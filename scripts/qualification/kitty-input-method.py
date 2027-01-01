@@ -177,6 +177,18 @@ def last_ink(photo, rect):
     )
 
 
+def width(text):
+    return sum(2 if ord(letter) > 0x2FFF else 1 for letter in text)
+
+
+def cell_after(screen, text):
+    """The column and row right after `text` in the lines of a screen."""
+    found = [(width(line[: line.index(text)] + text), row) for row, line in enumerate(screen) if text in line]
+    if len(found) != 1:
+        sys.exit(f"{text!r} is on {len(found)} lines of the screen")
+    return found[0]
+
+
 def check(kitty, out, renderer):
     directory = tempfile.mkdtemp(prefix="sytui-kitty-")
     remote_socket, rects = "unix:" + os.path.join(directory, "s"), os.path.join(directory, "rects.json")
@@ -210,23 +222,25 @@ def check(kitty, out, renderer):
 
     bad = []
 
-    def expect(step, rect, row, text, typed_last=True):
-        """The caret stands after `text` in line `row` of a field."""
+    def expect(step, rect, row, before, at_end=True):
+        """The caret stands right after the letters `before`, in line `row` of a field."""
         x, column, line, cell = settled()
-        cells = sum(2 if ord(letter) > 0x2FFF else 1 for letter in text)
         where = f"{renderer} {step}: column {column}, row {line}"
-        ok = line == rect["row"] + row
         if renderer == "cell":
-            ok &= column == rect["column"] + cells
-            where += f", expected {rect['column'] + cells}, {rect['row'] + row}"
-        elif typed_last:
+            right = cell_after(remote("get-text").decode().split("\n"), before)
+            ok = (column, line) == right
+            where += f", expected {right[0]}, {right[1]}"
+        else:
+            ok = line == rect["row"] + row
+            where += f", expected row {rect['row'] + row}"
+        if renderer == "kitty" and at_end:
             photo = os.path.join(out, f"{renderer}-{step.replace(' ', '-')}.png")
             remote("screenshot", photo)
             wait_for(photo, lambda: os.path.exists(photo) and os.path.getsize(photo))
             time.sleep(0.5)
             ink = last_ink(photo, {**rect, "row": rect["row"] + row})
             ok &= abs(x - ink) <= cell
-            where += f", {x - ink:+d} px from the caret drawn, expected row {rect['row'] + row}"
+            where += f", {x - ink:+d} px from the caret drawn"
         print(where + ("" if ok else "   FAIL"))
         if not ok:
             bad.append(where)
@@ -241,18 +255,21 @@ def check(kitty, out, renderer):
         give_focus(window)
         time.sleep(1.0)
         line, area = fields["line"], fields["area"]
+        # A text area has its border and padding itself; those of a line belong to its field.
+        area = {"column": area["column"] + 2, "row": area["row"] + 1, "width": area["width"] - 4}
         method.compose("か")
-        expect("composing", line, 0, "hello", typed_last=False)
+        expect("composing", line, 0, "hello", at_end=False)
         method.compose("かん")
-        expect("composing more", line, 0, "hello", typed_last=False)
+        expect("composing more", line, 0, "hello", at_end=False)
         method.compose("")
         method.commit("漢")
-        end = expect("committed", line, 0, "hello漢")
+        end = expect("committed", line, 0, "漢")
+        # The field is narrower than its text and the caret now, so it scrolls.
         remote("send-text", "ab")
-        expect("typed", line, 0, "hello漢ab")
+        expect("typed", line, 0, "ab")
         for _ in range(3):
             remote("send-key", "left")
-        back = expect("moved left", line, 0, "hello", typed_last=False)
+        back = expect("moved left", line, 0, "llo", at_end=False)
         if back >= end:
             bad.append(f"{renderer}: the place did not follow the caret to the left")
         remote("send-key", "tab")
