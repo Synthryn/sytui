@@ -7,7 +7,7 @@ fn ensure_output_readable(state: &SessionState) -> BindingResult<()> {
         return Err(BindingError::invalid_state("native session is already disposed"));
     }
     if state.output_desynchronized {
-        return Err(BindingError::invalid_state(
+        return Err(BindingError::output_recovering(
             "native terminal output is desynchronized; full repaint recovery is required",
         ));
     }

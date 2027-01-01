@@ -15,9 +15,10 @@ source carries, or the note in `docs/reference/environment-notes.json` when one 
 | `SYTUI_HOST_*` | [HOST errors](errors/host.md) |
 | `SYTUI_INPUT_*` | [INPUT errors](errors/input.md) |
 | `SYTUI_LIMIT_*` | [LIMIT errors](errors/limit.md) |
+| `SYTUI_NAPI_*` | [NAPI errors](errors/napi.md) |
 | `SYTUI_NATIVE_*` | [NATIVE errors](errors/native.md) |
 | `SYTUI_PROBE_*` | [PROBE errors](errors/probe.md) |
 | `SYTUI_SESSION_*` | [SESSION errors](errors/session.md) |
 | `SYTUI_STYLE_*` | [STYLE errors](errors/style.md) |
 | `SYTUI_WRITER_*` | [WRITER errors](errors/writer.md) |
-| `SYTUI_ACCESSIBILITY_*`, `SYTUI_ADAPTER_*`, `SYTUI_AXIS_*`, `SYTUI_CANVAS_*`, `SYTUI_CAPABILITY_*`, `SYTUI_CONDITION_*`, `SYTUI_CONFIG_*`, `SYTUI_CONTRACT_*`, `SYTUI_CROSS_*`, `SYTUI_CSS_*`, `SYTUI_FEATURE_*`, `SYTUI_GRAPH_*`, `SYTUI_HASH_*`, `SYTUI_ICON_*`, `SYTUI_ID_*`, `SYTUI_IMAGE_*`, `SYTUI_KEYMAP_*`, `SYTUI_MANIFEST_*`, `SYTUI_MODE_*`, `SYTUI_NAPI_*`, `SYTUI_NEGOTIATION_*`, `SYTUI_PACKAGE_*`, `SYTUI_PLATFORM_*`, `SYTUI_PROFILE_*`, `SYTUI_REACT_*`, `SYTUI_REENTRANT_*`, `SYTUI_REQUIRED_*`, `SYTUI_REVISION_*`, `SYTUI_SCHEMA_*`, `SYTUI_STALE_*`, `SYTUI_THEME_*`, `SYTUI_TRANSACTION_*`, `SYTUI_UNKNOWN_*` | [Other errors](errors/other.md) |
+| `SYTUI_ACCESSIBILITY_*`, `SYTUI_ADAPTER_*`, `SYTUI_AXIS_*`, `SYTUI_CANVAS_*`, `SYTUI_CAPABILITY_*`, `SYTUI_CONDITION_*`, `SYTUI_CONFIG_*`, `SYTUI_CONTRACT_*`, `SYTUI_CROSS_*`, `SYTUI_CSS_*`, `SYTUI_FEATURE_*`, `SYTUI_GRAPH_*`, `SYTUI_HASH_*`, `SYTUI_ICON_*`, `SYTUI_ID_*`, `SYTUI_IMAGE_*`, `SYTUI_KEYMAP_*`, `SYTUI_MANIFEST_*`, `SYTUI_MODE_*`, `SYTUI_NEGOTIATION_*`, `SYTUI_PACKAGE_*`, `SYTUI_PLATFORM_*`, `SYTUI_PROFILE_*`, `SYTUI_REACT_*`, `SYTUI_REENTRANT_*`, `SYTUI_REQUIRED_*`, `SYTUI_REVISION_*`, `SYTUI_SCHEMA_*`, `SYTUI_STALE_*`, `SYTUI_THEME_*`, `SYTUI_TRANSACTION_*`, `SYTUI_UNKNOWN_*` | [Other errors](errors/other.md) |

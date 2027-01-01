@@ -11,6 +11,10 @@ import { admitNativeMessages } from "../src/host/native-messages.ts";
 import { createNativeFacadeResizeHandler } from "../src/native-facade-resize.ts";
 import { FakeNativeSession } from "./native-facade-fake-session.ts";
 
+function outputRecovering(): never {
+  throw new Error("SYTUI_NAPI_OUTPUT_RECOVERING: native terminal output is desynchronized");
+}
+
 function queueFull(): never {
   throw new Error(
     "SYTUI_NAPI_INVALID_STATE: native pending work queue is full (4194419 > 4194304)",
@@ -160,7 +164,7 @@ describe("native facade physical resize", () => {
     await expect(resize(82, 24)).rejects.toThrow(dispatchError.remedy);
   });
 
-  it("waits for native queue room instead of failing when a resize is refused as full", async () => {
+  it("offers a resize again that a full queue and a damaged screen refuse", async () => {
     admitNativeMessages(
       {
         queueFull: "native pending work queue is full",
@@ -172,7 +176,7 @@ describe("native facade physical resize", () => {
     const session = new FakeNativeSession();
     vi.spyOn(session, "resize")
       .mockImplementationOnce(queueFull)
-      .mockImplementationOnce(queueFull)
+      .mockImplementationOnce(outputRecovering)
       .mockImplementationOnce(queueFull);
     const resize = createNativeFacadeResizeHandler({
       committedViewport: { columns: 80, rows: 12 },
