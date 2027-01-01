@@ -48,7 +48,10 @@ const ENDINGS = [
   ["SIGTERM", 143],
 ];
 /** An app that waits for its terminal at its start must not be left behind by a closed window. */
-const ENDINGS_OF = { start: [...ENDINGS, ["SIGHUP", 129]] };
+const ENDINGS_OF = {
+  start: [...ENDINGS, ["SIGHUP", 129]],
+  queue: [...ENDINGS, ["exit()", 0]],
+};
 /**
  * How long an app may take to end on a terminal that reads nothing. It takes itself for stuck,
  * waits for the terminal once more and drops what is left, which is some four seconds in all.
@@ -153,7 +156,11 @@ async function start(t, app, answersAfter) {
         .filter((event) => event.startsWith("key:"))
         .map((event) => event.slice("key:".length))
         .join(""),
-    end: (signal) => (signal === "Ctrl+C" ? terminal.write(CTRL_C) : process.kill(pid(), signal)),
+    end: (how) => {
+      if (how === "Ctrl+C") terminal.write(CTRL_C);
+      else if (how === "exit()") writeFileSync(`${sidecar}.exit`, "");
+      else process.kill(pid(), how);
+    },
     fill: () => writeFileSync(`${sidecar}.fill`, ""),
     output: () => output,
     until: (condition, missing) =>
@@ -224,7 +231,7 @@ async function startStopped(t, app, answersAfter) {
   return run;
 }
 
-for (const app of ["start", "idle", "frame", "mouse"]) {
+for (const app of ["start", "idle", "frame", "mouse", "queue"]) {
   for (const [signal, status] of ENDINGS_OF[app] ?? ENDINGS) {
     test(`${signal} ends an app (${app}) whose terminal stopped reading`, { skip }, async (t) => {
       const run = await startStopped(t, app);

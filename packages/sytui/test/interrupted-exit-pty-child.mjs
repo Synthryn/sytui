@@ -9,7 +9,8 @@ import { until } from "./support/until.mjs";
 // An app that is told to end while it is behind. APP says why: `slow` works on every key for a
 // while; the terminal of the others takes no further byte once they are asked to fill it, `idle`
 // has nothing to write then, `frame` a frame and `mouse` the mouse modes. The terminal of `start`
-// takes nothing before the app even starts. `late` is too busy to close in the time a signal gives.
+// takes nothing before the app even starts. `queue` goes on until the engine's queue is full as well
+// and refuses a frame. `late` is too busy to close in the time a signal gives.
 const { APP, SIDECAR } = process.env;
 const KEY_MS = 100;
 const LATE_MS = 4_000;
@@ -18,6 +19,27 @@ const work = (milliseconds) => {
   while (performance.now() < done);
 };
 const record = (event) => appendFileSync(SIDECAR, `${event}\n`);
+/** More than the engine's queue takes. */
+const SEQUENCES = 5_000;
+
+if (APP === "queue") {
+  const load = process.dlopen.bind(process);
+  process.dlopen = (module, ...rest) => {
+    load(module, ...rest);
+    const session = module.exports.NativeSession.prototype;
+    const commit = session.commitWithContext;
+    let refused = false;
+    session.commitWithContext = function (...values) {
+      try {
+        return commit.apply(this, values);
+      } catch (error) {
+        if (!refused && String(error).includes("queue is full")) record("full");
+        refused = true;
+        throw error;
+      }
+    };
+  };
+}
 
 let app;
 let type;
@@ -66,8 +88,15 @@ if (APP === "start") {
 } else if (APP !== "slow") {
   await askedToFill();
   fillTerminal(true);
-  if (APP === "frame") type("x".repeat(40));
+  if (APP === "queue") {
+    for (let count = 0; count < SEQUENCES; count += 1) {
+      app.writeSequence(`\u001b]9;${count}\u0007`).catch(() => undefined);
+    }
+  }
+  if (APP === "frame" || APP === "queue") type("x".repeat(40));
   if (APP === "mouse") app.setMouseReporting(false);
-  record("full");
+  if (APP === "queue") {
+    void until(forever, () => existsSync(`${SIDECAR}.exit`)).then(() => app.exit());
+  } else record("full");
 }
 await handle.waitUntilExit();
