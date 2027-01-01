@@ -2,8 +2,9 @@
 // the directory it is given.
 // SyTUI draws each one on the Kitty graphics route: `capture` runs app.mjs behind a scripted
 // terminal and resvg rasterises what it shows, the cell text in the engine's bundled monospace
-// font. The animation also needs ffmpeg; without it the still pictures are made and the command
-// fails naming it.
+// font. One picture is Chrome's, for comparison with SyTUI's of the same page. That one needs Chrome
+// and the animation needs ffmpeg; without them the other pictures are made and the command fails
+// naming what is missing.
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -23,9 +24,13 @@ import process from "node:process";
 import { setTimeout } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
+import { browserPicture, findChrome } from "./browser.mjs";
+import { PAGE } from "./from-web-page.mjs";
 
 // The cell size SyTUI draws at: the pixels of every picture but the link preview.
 const CELL = [12, 24];
+/** The page of docs/guides/from-web.md, in cells of that size and in CSS pixels at 8 x 16 a cell. */
+const WEB_PAGE = { cells: [64, 24], width: 512, height: 384, scale: CELL[0] / 8 };
 
 const root = resolve(import.meta.dirname, "../..");
 const media = resolve(process.argv[2] ?? join(root, "docs/public/media"));
@@ -225,6 +230,7 @@ try {
   await still("social.png", "page:editor-layout", [120, 30], [10, 21], pty);
   await still("sizing-right.png", "sizing:right", [70, 10], CELL, pty, 16);
   await still("sizing-wrong.png", "sizing:wrong", [70, 10], CELL, pty, 16);
+  await still("from-web-terminal.png", "web:page", WEB_PAGE.cells, CELL, pty);
   for (const { slug } of COMPONENT_DOCS) {
     const file = `components/${slug}.png`;
     const window = WINDOWS[slug];
@@ -232,6 +238,17 @@ try {
     await still(file, `demo:${slug}`, window ?? [72, 48], CELL, pty, margin, OPENS[slug]);
   }
 
+  const chrome = findChrome();
+  if (chrome === undefined) {
+    process.stderr.write(
+      "from-web-browser.png was not made: install Chrome, or name one in CHROME_PATH\n",
+    );
+    process.exitCode = 1;
+  } else {
+    const output = join(media, "from-web-browser.png");
+    await browserPicture(chrome, PAGE, { ...WEB_PAGE, work, output });
+    process.stdout.write(`from-web-browser.png ${statSync(output).size}\n`);
+  }
   if (spawnSync("ffmpeg", ["-version"]).status === 0) await animation(pty);
   else {
     process.stderr.write(
