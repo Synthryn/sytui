@@ -39,8 +39,13 @@ function failingFirst<Value>(
 describe("a frame owed to a request that came during a read", () => {
   it("is rebuilt when a resize aborts its root", async () => {
     const abort = await abortError();
+    const onRender = vi
+      .fn<(render: number) => void>()
+      .mockReturnValueOnce()
+      .mockImplementationOnce(() => {
+        throw abort;
+      });
     let interruptWaiting = false;
-    let aborts = 0;
     const { app, frames } = fixture({
       reads: [{ outcome: "eof" }],
       // Nothing is drawn while a Ctrl+C may be waiting, so the request is owed its frame.
@@ -50,14 +55,14 @@ describe("a frame owed to a request that came during a read", () => {
         await app.requestRender();
         interruptWaiting = false;
       },
-      onRender: (render) => {
-        if (render !== 2) return;
-        aborts += 1;
-        throw abort;
-      },
+      onRender,
     });
     await app.run();
-    expect(aborts).toBe(1);
+    expect(onRender.mock.results.map((result) => result.type)).toEqual([
+      "return",
+      "throw",
+      "return",
+    ]);
     expect(frames).toHaveLength(3);
   });
 });
