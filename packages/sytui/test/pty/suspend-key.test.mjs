@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
-import { setTimeout as pause } from "node:timers/promises";
 import { createTerminalModel } from "../../../../showcase/test/terminal-model.mjs";
 import { until } from "../support/until.mjs";
 import { jobControlShell } from "./job-control-shell.mjs";
@@ -237,9 +236,8 @@ for (const mode of ["full-screen", "split-footer"]) {
         const pid = Number(/pid (\d+)/.exec(screen())[1]);
         terminal.write("z");
         await until(t.signal, () => stopped(pid), screen);
+        // It runs once this returns. Taking the terminal back, which is the shell's, stops it again.
         process.kill(pid, "SIGCONT");
-        // Taking the terminal back stops it again: the terminal belongs to the shell.
-        await pause(300);
         await until(t.signal, () => stopped(pid), screen);
         output = "";
         terminal.write("\r");
