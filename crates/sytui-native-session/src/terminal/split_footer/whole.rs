@@ -290,7 +290,11 @@ impl SplitFooter {
         size: (u16, u16),
         (lines, count): (&[String], usize),
     ) -> bool {
-        if !self.is_text(size) {
+        // `WezTerm` may have moved a cursor in the first column up, to a printed line. Rows inserted for `lines`
+        // clear nothing there.
+        let may_be_higher =
+            self.reflow == Reflow::WezTerm && self.cursor.column == 0 && !self.at_bottom;
+        if may_be_higher || !self.is_text(size) {
             return false;
         }
         let text = if self.repaint {

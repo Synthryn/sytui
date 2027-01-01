@@ -536,3 +536,20 @@ fn rewrites_in_a_kitty_that_joined_a_line_leave_it_there_once() {
         assert_eq!(shown, 1, "{paints_first} {text:#?}");
     }
 }
+
+/// `WezTerm` moves a cursor in the first column up at a new width, and a footer that is not at the foot of the
+/// screen gives no way back to it. What is printed then clears no line.
+#[test]
+fn a_print_under_a_wezterm_cursor_that_moved_up_clears_no_line() {
+    for field in 1..=3 {
+        for columns in [COLUMNS - 1, COLUMNS + 1, 50] {
+            let mut inline = Inline::new(true, 1, Emulated::WezTerm);
+            inline.paint_changes(&format!("\x1b[2J\x1b[H\x1b[{field};1H\x1b[?25h"));
+            inline.screen.resize(columns, ROWS);
+            inline.write(1);
+            let shown = names(&inline.screen);
+            let all = inline.written.iter().all(|line| shown.contains(line));
+            assert!(all, "field in row {field}, {columns} columns: {shown:#?}");
+        }
+    }
+}
