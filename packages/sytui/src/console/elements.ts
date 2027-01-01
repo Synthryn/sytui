@@ -11,14 +11,15 @@ const boxOf = ({ column, row, width, height }: NativeGeometryRect): ConsoleBox =
   height,
 });
 
-function pixelsOf({ rect, pixelBox }: NativeGeometryPlacement): ElementRecord["pixels"] {
+export function pixelsOf({ rect, pixelBox }: NativeGeometryPlacement): ElementRecord["pixels"] {
   if (pixelBox === undefined) return null;
   const { left, top, width, height, cellWidth, cellHeight } = pixelBox;
   return { x: rect.column * cellWidth + left, y: rect.row * cellHeight + top, width, height };
 }
 
 /** The number of the frame a page comes from. */
-const frameOf = ({ commit }: Pick<Page, "commit">): string => commit.frame ?? commit.transaction;
+export const frameOf = ({ commit }: Pick<Page, "commit">): string =>
+  commit.frame ?? commit.transaction;
 
 /** Everything about one element of the page; its styles only where asked for. */
 export function elementRecord(

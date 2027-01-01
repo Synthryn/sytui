@@ -10,6 +10,8 @@ import type {
   HelloRecord,
   InputRecord,
   ResizeRecord,
+  ScreenQuery,
+  ScreenRecord,
 } from "./schema.ts";
 
 /** The page as the last committed frame shows it. */
@@ -19,6 +21,8 @@ export interface PageSource {
   committed(commit: NativeAppliedCommit): void;
   surface(): Pick<HelloRecord, "columns" | "rows" | "route" | "cellPixels">;
   elements(query: ElementQuery): readonly ElementRecord[];
+  /** Null before the first frame. */
+  screen(query: ScreenQuery): ScreenRecord | null;
   /** What masked fields hold now: only to take it out of other text, never to answer with. */
   maskedValues(): readonly string[];
 }

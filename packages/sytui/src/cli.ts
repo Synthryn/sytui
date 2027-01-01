@@ -18,7 +18,7 @@ const USAGE =
   "       sytui dev <entry> [--watch <path>]... [--inspect[=<port>]] [--no-console] [-- <app arguments>]\n" +
   "       sytui test [<file>...] [-- <node --test options>]\n" +
   "       sytui editor-css [--theme <file.css>]\n" +
-  "       sytui apps|console|inspect|frames [--help]   read a running app\n" +
+  "       sytui apps|console|inspect|screen|frames [--help]   read a running app\n" +
   "       sytui --help\n" +
   "       sytui --version";
 
@@ -76,7 +76,7 @@ async function printEditorCss(arguments_: readonly string[]): Promise<void> {
   );
 }
 
-const CONSOLE_COMMANDS = ["apps", "console", "inspect", "frames"] as const;
+const CONSOLE_COMMANDS = ["apps", "console", "inspect", "screen", "frames"] as const;
 
 async function readRunningApp(
   command: (typeof CONSOLE_COMMANDS)[number],

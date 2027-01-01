@@ -143,6 +143,10 @@ function read(
       return log.read(request);
     case "elements":
       return page.elements(request);
+    case "screen": {
+      const screen = page.screen(request);
+      return screen === null ? [] : [screen];
+    }
     case "frames":
       return timing.read(request);
     default:

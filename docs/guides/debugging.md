@@ -76,6 +76,17 @@ does not hold, `not a Tailwind class` or `SyTUI does not draw this`.
 With `--at`, a line below says which element a press at that cell goes to, where the app tells it:
 `a press here goes to button "Pay" (id 14)`.
 
+**`sytui screen`** prints the text on the screen, one line per row. `--svg screen.svg` also writes a picture.
+
+```console
+$ npx sytui screen
+
+ Table 7
+
+ Note for the kitchen
+...
+```
+
 **`sytui frames`** shows the newest frames, their cause and their times, size changes, and typed input the app has
 not read yet.
 
@@ -163,6 +174,8 @@ The box ends at row 10 and the button starts there. `h-[6lh]` holds the four lin
   means that each of its values comes from something else, and `to` names it, or is `null` where that is more than one.
   `rejected` has a `reason`: `unknown` is no Tailwind class, `unsupported` is one SyTUI does not draw. The state
   `unknown` means not told.
+- The picture of `--svg` is approximate. Fonts, theme colours on the graphics route, shadows and gradients can look
+  different in the terminal.
 - What password fields hold is taken out as well as it can be. It misses changed or split copies, values under four
   characters inside words, and a value of several lines that is written in pieces.
 

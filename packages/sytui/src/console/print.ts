@@ -9,6 +9,7 @@ import type {
   FrameRecord,
   InputRecord,
   ResizeRecord,
+  ScreenRecord,
 } from "./schema.ts";
 
 /** Wraps text in a style; gives it back as it is where colours are off. */
@@ -187,6 +188,12 @@ function stateOf(element: ElementRecord): string {
     );
   }
   return inline(words.filter((word) => word !== "").join(", "));
+}
+
+export function printScreen(screen: ScreenRecord): string {
+  return screen.text
+    .map((row) => `${row.replace(/[\n\t\u2028\u2029]/gu, " ").trimEnd()}\n`)
+    .join("");
 }
 
 const ms = (value: number | null): string => (value === null ? "-" : value.toFixed(1));

@@ -161,7 +161,7 @@ describe.skipIf(process.platform === "win32")("the server of a console", () => {
     "no JSON": "hello\n",
     "a list": "[1]\n",
     "an unknown kind": { ...ONCE, kind: "press" },
-    "a missing field": { v: 1, kind: "frames" },
+    "a missing field": { v: 1, kind: "screen" },
     "a field of the wrong type": { ...ONCE, follow: "yes" },
     "an unknown level": { ...ONCE, level: "loud" },
     "a time that is none": { ...ONCE, since: "yesterday" },

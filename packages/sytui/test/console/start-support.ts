@@ -97,6 +97,7 @@ export function fakePage(parts: Partial<PageSource> = {}): PageSource {
     committed: () => undefined,
     surface: () => ({ columns: 80, rows: 24, route: "cell", cellPixels: null }),
     elements: () => [],
+    screen: () => null,
     maskedValues: () => [],
     ...parts,
   };

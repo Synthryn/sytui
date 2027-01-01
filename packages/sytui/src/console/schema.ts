@@ -1,4 +1,4 @@
-/** The records `sytui console`, `inspect` and `frames` print with `--json`, one per line. */
+/** The records `sytui console`, `inspect`, `screen` and `frames` print with `--json`, one per line. */
 
 /** Adding a field keeps the version; removing or changing one raises it. */
 export const CONSOLE_VERSION = 1;
@@ -165,6 +165,14 @@ export interface ElementRecord extends Versioned<"element"> {
   readonly classes: readonly ElementClass[] | null;
 }
 
+export interface ScreenRecord extends Versioned<"screen"> {
+  readonly frame: string;
+  /** One string per row. */
+  readonly text: readonly string[];
+  /** An approximate picture; null unless asked for. */
+  readonly svg: string | null;
+}
+
 export interface FrameRecord extends Versioned<"frame"> {
   readonly frame: number;
   /** When the app was done with the frame and the engine began: `jsMs` after the cause. */
@@ -244,6 +252,7 @@ export type AnswerRecord =
   | HelloRecord
   | ConsoleRecord
   | ElementRecord
+  | ScreenRecord
   | FrameRecord
   | ResizeRecord
   | InputRecord
@@ -274,10 +283,20 @@ export interface ElementQuery {
   readonly limit: number;
 }
 
+export interface ScreenQuery {
+  readonly kind: "screen";
+  readonly svg: boolean;
+}
+
 export interface FramesQuery {
   readonly kind: "frames";
   readonly limit: number;
 }
 
 /** The one line a viewer sends. Every request reads; none presses, types or changes the app. */
-export type ConsoleRequest = { readonly v: number } & (ConsoleQuery | ElementQuery | FramesQuery);
+export type ConsoleRequest = { readonly v: number } & (
+  | ConsoleQuery
+  | ElementQuery
+  | ScreenQuery
+  | FramesQuery
+);

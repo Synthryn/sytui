@@ -56,6 +56,13 @@ const RECORDS: {
     cut: flag(sent["cut"]),
   }),
   element: readElement,
+  screen: (sent) => ({
+    v,
+    type: "screen",
+    frame: text(sent["frame"]),
+    text: list(text)(sent["text"]),
+    svg: nullable(text)(sent["svg"]),
+  }),
   frame: (sent) => ({
     v,
     type: "frame",

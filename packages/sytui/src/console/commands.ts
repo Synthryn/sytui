@@ -1,6 +1,10 @@
+import { randomUUID } from "node:crypto";
+import { closeSync, lstatSync, openSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { environmentValue } from "../env/env.ts";
 import { unreachable } from "../runtime/unreachable.ts";
 import { ask, ConsoleClientError } from "./client.ts";
+import { onlyDraws } from "./client-svg.ts";
 import {
   CommandUsageError,
   HELP,
@@ -17,6 +21,7 @@ import {
   printElements,
   printFrames,
   printPress,
+  printScreen,
 } from "./print.ts";
 import {
   CONSOLE_LIMITS,
@@ -92,6 +97,7 @@ export async function executeCommand(
       await system.write(HELP[command]);
       return EXIT.done;
     }
+    if (parsed.svg !== null) refuseFile(parsed.svg, parsed.force);
     const place = system.place();
     const apps = await findApps(place);
     if (parsed.request === null) return await listApps(apps, parsed.json, system);
@@ -156,7 +162,7 @@ function jsonLine(record: AnswerRecord | AppRecord): string {
 async function show(
   pid: number,
   request: ConsoleRequest,
-  { json }: ParsedCommand,
+  { json, svg, force }: ParsedCommand,
   place: ConsolePlace,
   system: CommandSystem,
   say: (text: string) => void,
@@ -165,9 +171,18 @@ async function show(
   const records: AnswerRecord[] = [];
   let printed = 0;
   for await (const record of ask(pid, request, { ...system, place })) {
+    if (record.type === "screen" && svg !== null) {
+      if (record.svg === null) throw new CommandEnd(EXIT.nothing, "the app has no picture yet");
+      if (!onlyDraws(record.svg)) {
+        throw new ConsoleClientError("the app sent a picture that does more than draw");
+      }
+      writePicture(svg, record.svg, force);
+      say(`wrote ${svg}`);
+    }
     if (record.type !== "hello") printed += 1;
     if (json) {
-      await system.write(jsonLine(record));
+      // The picture is in its file, not in the line.
+      await system.write(jsonLine(record.type === "screen" ? { ...record, svg: null } : record));
     } else if (record.type === "console") {
       await system.write(printConsole(record, paint));
     } else if (record.type === "dropped") {
@@ -209,6 +224,7 @@ function printAnswer(records: readonly AnswerRecord[]): string {
   const elements = records.filter((record) => record.type === "element");
   return [
     elements.length === 0 ? "" : printElements(elements),
+    ...records.filter((record) => record.type === "screen").map(printScreen),
     printFrames(
       records.filter(
         (record) => record.type === "frame" || record.type === "resize" || record.type === "input",
@@ -225,10 +241,45 @@ function nothingFound(request: ConsoleRequest, say: (text: string) => void): num
     case "elements":
       say("no element matches");
       return EXIT.nothing;
+    case "screen":
+      say("the app has not drawn yet");
+      return EXIT.nothing;
     case "frames":
       say("no frame yet");
       return EXIT.nothing;
     default:
       return unreachable(request);
+  }
+}
+
+/** Throws before the app is asked when the picture could not be written. */
+function refuseFile(path: string, force: boolean): void {
+  const found = lstatSync(path, { throwIfNoEntry: false });
+  if (found === undefined) return;
+  if (!force) throw new CommandEnd(EXIT.usage, `${path} exists: --force replaces it`);
+  if (!found.isFile()) throw new CommandEnd(EXIT.usage, `${path} is a link or no file`);
+}
+
+/**
+ * Always a new file, put in the place of an old one: somebody else may own that one, or it may have
+ * a second name elsewhere.
+ */
+function writePicture(path: string, picture: string, force: boolean): void {
+  refuseFile(path, force);
+  const made = force ? join(dirname(path), `.sytui-${randomUUID()}.tmp`) : path;
+  let isOurs = false;
+  try {
+    const descriptor = openSync(made, "wx", 0o600);
+    isOurs = true;
+    try {
+      writeFileSync(descriptor, picture);
+    } finally {
+      closeSync(descriptor);
+    }
+    if (force) renameSync(made, path);
+  } catch (cause: unknown) {
+    if (isOurs) rmSync(made, { force: true });
+    const why = cause instanceof Error ? cause.message : String(cause);
+    throw new CommandEnd(EXIT.usage, `${path} cannot be written: ${why}`);
   }
 }

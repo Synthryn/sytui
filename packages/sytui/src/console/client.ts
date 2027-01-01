@@ -29,6 +29,7 @@ const ANSWER_MS = CONSOLE_LIMITS.slowReaderMs;
 const BELONGS: Readonly<Record<ConsoleRequest["kind"], ReadonlySet<AnswerRecord["type"]>>> = {
   console: new Set(["hello", "console", "dropped", "failure"]),
   elements: new Set(["hello", "element", "failure"]),
+  screen: new Set(["hello", "screen", "failure"]),
   frames: new Set(["hello", "frame", "resize", "input", "failure"]),
 };
 

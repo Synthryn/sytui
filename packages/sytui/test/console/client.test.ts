@@ -1,5 +1,6 @@
 import type { Socket } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { onlyDraws } from "../../src/console/client-svg.ts";
 import type { ConsoleEndpoint } from "../../src/console/folder.ts";
 import type { AnswerRecord, HelloRecord } from "../../src/console/schema.ts";
 import { eventually } from "../support/eventually.ts";
@@ -25,6 +26,10 @@ const HELLO: HelloRecord = {
   route: "cell",
   cellPixels: [10, 20],
 };
+
+function svg(inner: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+}
 
 /** Commands against an app that answers as the test says. */
 describe.skipIf(process.platform === "win32")("a command and an app it cannot trust", () => {
@@ -64,7 +69,7 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
 
   it("gives up after two seconds without an answer", async () => {
     answer = () => undefined;
-    const result = command(place, clock, "inspect");
+    const result = command(place, clock, "screen");
     await eventually(() => expect(asked).toBe(1));
 
     clock.pass(2000);
@@ -76,7 +81,7 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
   it("gives up when the rest of an answer does not come", async () => {
     answer = (socket) => void socket.write(`${JSON.stringify(HELLO)}\n{"v":1,`);
     let ended = false;
-    const result = command(place, clock, "inspect").finally(() => (ended = true));
+    const result = command(place, clock, "screen").finally(() => (ended = true));
     await eventually(() => expect(asked).toBe(1));
 
     await eventually(() => {
@@ -93,7 +98,7 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
       viewer = socket;
     };
     let ended = false;
-    const result = command(place, clock, "inspect").finally(() => (ended = true));
+    const result = command(place, clock, "screen").finally(() => (ended = true));
     await eventually(() => expect(asked).toBe(1));
 
     let parts = 0;
@@ -124,6 +129,7 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
     ],
     ["console", element()],
     ["inspect", { v: 1, type: "dropped", count: 1 }],
+    ["screen", element()],
     ["frames", element()],
   ] as const)("takes no record that is no answer: %s", async (name, record) => {
     sends(HELLO, record);
@@ -232,5 +238,41 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
 
     expect(exit).toBe(0);
     expect(out).not.toContain("hunter2");
+  });
+});
+
+describe("a picture an app sends", () => {
+  it("is taken when it only draws", () => {
+    const picture = svg(
+      '<defs><clipPath id="c"><rect width="1" height="2"/></clipPath></defs>' +
+        '<g clip-path="url(#c)"><text x="1" font-family="&quot;Mono&quot;">a &lt;b&gt; onload=x url(http://x)</text></g>' +
+        '<image href="data:image/png;base64,AAAA"/>',
+    );
+
+    expect(onlyDraws(picture)).toBe(true);
+  });
+
+  it.each([
+    "<script>alert(1)</script>",
+    '<rect onload="alert(1)"/>',
+    '<rect ONLOAD="alert(1)"/>',
+    "<rect onload=alert(1) />",
+    '<a href="javascript:alert(1)"><text>x</text></a>',
+    '<image href="http://example.com/x.png"/>',
+    '<image xlink:href="file:///etc/passwd"/>',
+    '<image href="data:image/svg+xml;base64,AAAA"/>',
+    '<rect fill="url(http://example.com/x)"/>',
+    '<rect style="fill:u\\72l(http://example.com/x)"/>',
+    '<rect style="fill:&#117;rl(http://example.com/x)"/>',
+    "<style>@import 'http://example.com/x'</style>",
+    "<foreignObject><text>x</text></foreignObject>",
+    "<!-- x --><rect/>",
+    '<text x="1"',
+  ])("is refused with %s", (inner) => {
+    expect(onlyDraws(svg(inner))).toBe(false);
+  });
+
+  it("is refused when it is none", () => {
+    expect(onlyDraws("<html></html>")).toBe(false);
   });
 });

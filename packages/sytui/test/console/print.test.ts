@@ -7,6 +7,7 @@ import {
   printElements,
   printFrames,
   printPress,
+  printScreen,
 } from "../../src/console/print.ts";
 import type { ElementRecord, ElementState } from "../../src/console/schema.ts";
 import { openAppConsole } from "../../src/console/start.ts";
@@ -173,6 +174,9 @@ describe("what an app sends, printed as text", () => {
       .split(/[\n\u2028\u2029]/u);
     expect(further).toHaveLength(3);
     for (const line of further) expect(line).toMatch(/^ {20}/u);
+
+    const screen = { v: 1, type: "screen", frame: "1", text: [forged], svg: null } as const;
+    expect(printScreen(screen).split(/[\n\u2028\u2029]/u)).toHaveLength(2);
   });
 
   it("is not padded to one text that is very long", () => {

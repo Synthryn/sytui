@@ -2,7 +2,7 @@ import { sanitizeSytuiReceiptText } from "../core/diagnostic-text.ts";
 import { CONSOLE_LIMITS } from "./schema.ts";
 
 /** What stands for text that may not be shown. */
-const WITHHELD = "<redacted>";
+export const WITHHELD = "<redacted>";
 
 /**
  * A shorter hidden value is taken out only where it is the whole text: a password of one letter,

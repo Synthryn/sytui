@@ -29,6 +29,8 @@ export interface Page {
   readonly accessibility: ReadonlyMap<string, Accessibility["nodes"][number]>;
   readonly focused: string | null;
   readonly clean: TextCleaner;
+  /** What the password fields hold: for the pieces of text `clean` cannot see as a whole. */
+  readonly masked: readonly string[];
   /** What the app knows of its terminal: null before it started. */
   readonly environment: StyleEnvironment | null;
 }
@@ -69,6 +71,7 @@ export function readPage(
     return element;
   };
   for (const id of placed.keys()) add(id);
+  const masked = maskedValues(view);
   const accessibility = view.artifacts()?.accessibility;
   return {
     view,
@@ -77,7 +80,8 @@ export function readPage(
     byId,
     accessibility: new Map(accessibility?.nodes.map((node) => [node.id, node])),
     focused: accessibility?.focusedNodeId ?? null,
-    clean: textCleaner(maskedValues(view)),
+    clean: textCleaner(masked),
+    masked,
     environment,
   };
 }

@@ -9,7 +9,7 @@ import {
 } from "./schema.ts";
 import { MOST_ELEMENTS } from "./server-request.ts";
 
-export type ConsoleCommand = "apps" | "console" | "inspect" | "frames";
+export type ConsoleCommand = "apps" | "console" | "inspect" | "screen" | "frames";
 
 /** A wrong flag, in words for who typed it. */
 export class CommandUsageError extends Error {
@@ -22,6 +22,8 @@ export interface ParsedCommand {
   readonly app: string | null;
   /** Null for `apps`, which asks none of them. */
   readonly request: ConsoleRequest | null;
+  readonly svg: string | null;
+  readonly force: boolean;
 }
 
 const COMMON = `  --app <pid|name>   which app, when several run
@@ -51,6 +53,11 @@ ${COMMON}  What a password field holds is taken out as well as it can be: an ear
   --at <column,row>  the element at this cell, counted from 0,0
   --styles           each style value and the class it comes from, and the classes that do not apply
   --limit <n>        at most n elements (default 500)
+${COMMON}`,
+  screen: `usage: sytui screen [options]
+  What a running app shows, one line per row.
+  --svg <file>       also write a picture of it; fonts differ from the terminal's
+  --force            replace the file when it is there
 ${COMMON}`,
   frames: `usage: sytui frames [options]
   The newest frames with their cause and times, the resizes, and input that waits.
@@ -90,6 +97,7 @@ const FLAGS: Readonly<Record<ConsoleCommand, ParseArgsOptionsConfig>> = {
     styles: SWITCH,
     limit: TEXT,
   },
+  screen: { ...EVERY, app: TEXT, svg: TEXT, force: SWITCH },
   frames: { ...EVERY, app: TEXT, limit: TEXT },
 };
 
@@ -117,8 +125,11 @@ export function parseCommand(
     help: on("help"),
     json: on("json"),
     app: given("app"),
+    svg: given("svg"),
+    force: on("force"),
   };
   if (common.help) return { ...common, request: null };
+  if (common.force && common.svg === null) throw new CommandUsageError("--force needs --svg");
   const request = requestOf(command, given, on, now);
   if (Buffer.byteLength(JSON.stringify(request)) > CONSOLE_LIMITS.requestBytes) {
     throw new CommandUsageError(
@@ -150,6 +161,8 @@ function requestOf(
       };
     case "inspect":
       return { v, ...selectorOf(given), styles: on("styles"), kind: "elements" };
+    case "screen":
+      return { v, kind: "screen", svg: given("svg") !== null };
     case "frames":
       return { v, kind: "frames", limit: limitOf(given("limit"), 20, CONSOLE_LIMITS.frames) };
     default:

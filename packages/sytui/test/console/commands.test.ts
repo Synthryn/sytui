@@ -147,7 +147,7 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
     });
   });
 
-  it.each(["apps", "console", "inspect", "frames"] as const)(
+  it.each(["apps", "console", "inspect", "screen", "frames"] as const)(
     "end with 3 when no app runs: %s",
     async (name) => {
       app?.close();
@@ -162,7 +162,7 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
   it("end with 4 and a list when several apps run, and take the one that is named", async () => {
     await addApp("billing");
 
-    const several = await run("inspect");
+    const several = await run("screen");
     expect([several.exit, several.out]).toEqual([4, ""]);
     expect(several.notes).toMatch(
       /--app[\s\S]*billing[\s\S]*orders|--app[\s\S]*orders[\s\S]*billing/u,
@@ -193,6 +193,8 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
     ["inspect", "--name", "a"],
     ["inspect", "--at", "4"],
     ["inspect", "--role"],
+    ["screen", "--force"],
+    ["screen", "--follow"],
     ["frames", "--limit", "121"],
     ["apps", "--app", "1"],
   ] as const)("end with 2 and the usage for a wrong flag: %s %s %s", async (...typed) => {
@@ -212,7 +214,7 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
 
   it("explain themselves, and what stays of a password", async () => {
     app?.close();
-    for (const name of ["apps", "console", "inspect", "frames"] as const) {
+    for (const name of ["apps", "console", "inspect", "screen", "frames"] as const) {
       expect(await run(name, "--help")).toEqual({ exit: 0, out: HELP[name], notes: "" });
     }
     expect(HELP.console).toContain("earlier, shortened or changed copy stays");

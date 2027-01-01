@@ -130,6 +130,7 @@ describe.skipIf(process.platform === "win32")("the console of an app", () => {
       await command(place, clock, "console"),
       await command(place, clock, "inspect", "--json"),
       await command(place, clock, "inspect"),
+      await command(place, clock, "screen", "--json"),
       await command(place, clock, "frames", "--json"),
     ];
 
