@@ -530,9 +530,9 @@ impl NativeTerminal {
         let size = self.terminal_dimensions();
         let live = self.live_dimensions();
         let (told, now) = (self.told_dimensions(), self.runtime_now_ms());
-        let pictures = self.has_graphics_state();
+        let looks = self.footer_looks();
         self.footer_mut().map(|footer| {
-            footer.together.pictures = pictures;
+            footer.together.looks = looks;
             footer.check.pass_time(now);
             let waiting = footer.together.waiting.take().filter(|_| frame.is_empty());
             let frame = waiting.as_ref().map_or(frame, Waiting::frame);
@@ -720,11 +720,11 @@ impl NativeTerminal {
             self.retire_footer_graphics(cancel);
         }
         let guard = guard.unwrap_or_default();
-        let (pictures, now) = (self.has_graphics_state(), self.runtime_now_ms());
+        let (looks, now) = (self.footer_looks(), self.runtime_now_ms());
         self.footer_operation(cancel, |footer, size| {
-            footer.together.pictures = pictures;
+            footer.together.looks = looks;
             footer.together.printed_ms = Some(now);
-            if pictures {
+            if looks == draw::Looks::Pictures {
                 // The frame alone does not draw those again.
                 footer.together.shown = None;
             }

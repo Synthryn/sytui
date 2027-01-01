@@ -60,6 +60,15 @@ struct Inline {
 impl Inline {
     /// A shell that printed `shell` lines, and then a footer of three rows.
     fn new(anchor_cursor: bool, shell: u16, terminal: Emulated) -> Self {
+        let mut inline = Self::unnamed(anchor_cursor, terminal);
+        answer(&mut inline.terminal, terminal.version());
+        inline.shell("shell", shell);
+        inline.place(3);
+        inline
+    }
+
+    /// Before the terminal has given its name.
+    fn unnamed(anchor_cursor: bool, terminal: Emulated) -> Self {
         let settings = SplitFooterSettings { rows: 3, anchor_cursor, ..Default::default() };
         let mut inline = Self {
             terminal: footer_of(COLUMNS, ROWS, settings),
@@ -75,17 +84,6 @@ impl Inline {
             tells: Tells::Everything,
         };
         inline.screen.terminal = terminal;
-        let version = match terminal {
-            Emulated::Ghostty => "ghostty 1.2.3",
-            Emulated::Kitty => "kitty(0.51.1)",
-            Emulated::WezTerm => "WezTerm 20240203-110809-5046fc22",
-            Emulated::Tmux => "tmux 3.8a",
-            Emulated::XtermJs => "xterm.js(5.6.0)",
-            Emulated::Xterm => "XTerm(390)",
-        };
-        answer(&mut inline.terminal, version);
-        inline.shell("shell", shell);
-        inline.place(3);
         inline
     }
 

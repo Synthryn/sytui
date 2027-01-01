@@ -50,6 +50,20 @@ pub(crate) enum Emulated {
     Xterm,
 }
 
+impl Emulated {
+    /// The name it gives.
+    pub(crate) const fn version(self) -> &'static str {
+        match self {
+            Self::Ghostty => "ghostty 1.2.3",
+            Self::Kitty => "kitty(0.51.1)",
+            Self::WezTerm => "WezTerm 20240203-110809-5046fc22",
+            Self::Tmux => "tmux 3.8a",
+            Self::XtermJs => "xterm.js(5.6.0)",
+            Self::Xterm => "XTerm(390)",
+        }
+    }
+}
+
 /// What the main screen held when the alternate one was shown.
 #[derive(Clone)]
 struct Main {

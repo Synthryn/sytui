@@ -596,3 +596,24 @@ fn a_line_on_blank_rows_above_a_wrapped_ghostty_footer_stays() {
         assert_eq!(names(&inline.screen), inline.written, "{narrow}");
     }
 }
+
+/// The terminal's name can come after the first frame, and a new width before the next write.
+#[test]
+fn a_first_frame_without_the_terminals_name_leaves_no_row_in_a_narrower_one() {
+    for terminal in [Emulated::Kitty, Emulated::WezTerm, Emulated::Ghostty, Emulated::Tmux] {
+        for caret in [None, Some(1)] {
+            let mut inline = Inline::unnamed(false, terminal);
+            inline.terminal.identity_asked = true;
+            inline.placements.push(0);
+            inline.paint(3, caret);
+            answer(&mut inline.terminal, terminal.version());
+            inline.screen.resize(30, ROWS);
+            inline.terminal.resize(30, ROWS).expect("resize");
+            inline.width = 30;
+            inline.write(2);
+            inline.paint(3, caret);
+            inline.check();
+            inline.assert_one_footer();
+        }
+    }
+}

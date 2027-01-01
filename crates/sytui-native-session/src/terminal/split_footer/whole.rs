@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use super::bytes::{self, Cell, PaintedRow, csi};
 use super::climb::MOST_NARROWED;
-use super::draw::after_clear;
+use super::draw::{Looks, after_clear};
 use super::place::Reflow;
 use super::{Above, BEGIN_SYNCHRONIZED, END_SYNCHRONIZED, NativeTerminal, SplitFooter};
 
@@ -188,6 +188,23 @@ impl Text<'_> {
     }
 }
 
+impl NativeTerminal {
+    /// What the footer is drawn with from here on.
+    pub(super) fn footer_looks(&self) -> Looks {
+        let asked = self.identity_asked && !self.inside_pane;
+        if self.has_graphics_state() {
+            Looks::Pictures
+        } else if asked
+            && self.identity.version().is_none()
+            && self.identity.device_attributes().is_none()
+        {
+            Looks::Unnamed
+        } else {
+            Looks::Cells
+        }
+    }
+}
+
 /// Where `body` leaves the cursor, if it goes there after all it draws.
 fn last_address(body: &[u8]) -> Option<Cell> {
     let mut last = None;
@@ -212,7 +229,7 @@ impl SplitFooter {
     pub(super) fn is_text(&self, size: (u16, u16)) -> bool {
         matches!(self.reflow, Reflow::Kitty | Reflow::WezTerm)
             && self.overlay.is_none()
-            && !self.together.pictures
+            && self.together.looks != Looks::Pictures
             && self.stands(size)
     }
 
@@ -289,7 +306,10 @@ impl SplitFooter {
 
     /// Draw the complete `frame` as text; false where that cannot be, with nothing written.
     pub(super) fn draw_text(&mut self, out: &mut Vec<u8>, size: (u16, u16), frame: &[u8]) -> bool {
-        if !self.is_text(size) {
+        // How a terminal without a name wraps the first rows is known later if they are text.
+        let first =
+            self.together.looks == Looks::Unnamed && self.shows_nothing() && self.stands(size);
+        if !first && !self.is_text(size) {
             return false;
         }
         let Some(Text { painted, caret, out: text, lead, .. }) = self.as_text(size, frame, true)
@@ -372,7 +392,7 @@ impl SplitFooter {
         size: (u16, u16),
         lines: &[String],
     ) -> bool {
-        let holds = self.reflow == Reflow::WezTerm && !self.together.pictures;
+        let holds = self.reflow == Reflow::WezTerm && self.together.looks != Looks::Pictures;
         // At another width a print Ghostty read before the app heard of it can be among the footer's rows.
         let clear = self.reflow == Reflow::Ghostty && self.since.at(size).same_width();
         let goes = (holds || clear)

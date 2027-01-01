@@ -35,7 +35,7 @@ impl SizeCheck {
 
 impl SplitFooter {
     /// Whether nothing was drawn on the footer yet.
-    pub(super) fn shows_nothing(&self) -> bool {
+    pub(in crate::terminal::split_footer) fn shows_nothing(&self) -> bool {
         self.painted.iter().all(|row| row.text() == 0)
     }
 

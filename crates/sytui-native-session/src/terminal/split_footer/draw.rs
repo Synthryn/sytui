@@ -22,6 +22,17 @@ use crate::terminal::NativeTerminal;
 /// How long a frame waits for lines at most. They follow it within a millisecond or two.
 const LINES_WAIT_MS: u64 = 8;
 
+/// What the footer is drawn with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Looks {
+    #[default]
+    Cells,
+    /// Cells, in a terminal that has been asked for its name and may still give it.
+    Unnamed,
+    /// Pictures too, which its frame alone does not draw.
+    Pictures,
+}
+
 /// What lines and frames need to go out in one write.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Together {
@@ -30,8 +41,7 @@ pub(super) struct Together {
     pub(super) shown: Option<Arc<[u8]>>,
     /// When lines were printed last.
     pub(super) printed_ms: Option<u64>,
-    /// The footer has pictures, which its frame alone does not draw.
-    pub(super) pictures: bool,
+    pub(super) looks: Looks,
     pub(super) waiting: Option<Waiting>,
     /// Something was typed since the last frame.
     typed: bool,
