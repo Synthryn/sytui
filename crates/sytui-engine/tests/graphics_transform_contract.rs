@@ -10,7 +10,8 @@ use graphics_transform_common::*;
 
 use std::collections::BTreeSet;
 use sytui_engine::{
-    CommittedFrame, Engine, GraphicsDeferral, GraphicsFramePlan, LayoutResult, LayoutViewport,
+    AnsiColorDepth, CommittedFrame, Engine, FramePipelineOptions, GraphicsDeferral,
+    GraphicsFramePlan, LayoutResult, LayoutViewport, NoGraphicsDeferral,
 };
 use sytui_protocol::{
     BoundedText, HostHandle, MAX_TEXT_BYTES, Mutation, PropertyValue, StylePaintColor,
@@ -64,6 +65,22 @@ fn card_destination(card_styles: &[(&str, &str)]) -> (i32, i32, u32, u32) {
 #[test]
 fn an_untransformed_card_sits_where_layout_put_it() {
     assert_eq!(card_destination(&[]), (CARD_LEFT, 0, CARD_WIDTH, 64));
+}
+
+#[test]
+fn a_rounded_box_is_one_picture_where_cells_have_few_colors() {
+    let mut engine = scene(&[]);
+    let viewport = LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) };
+    let layout = engine.layout(viewport).expect("layout");
+    let mut drawn = |depth| {
+        let mut options = FramePipelineOptions::new(COLUMNS);
+        options.ansi.capabilities.color_depth = depth;
+        surfaces(&kitty_frame_with(&mut engine, &layout, CELL, options, &NoGraphicsDeferral))
+    };
+    assert_eq!(drawn(AnsiColorDepth::TrueColor).len(), 4, "its corners");
+    for depth in [AnsiColorDepth::Ansi16, AnsiColorDepth::Ansi256] {
+        assert_eq!(drawn(depth), [(CARD_LEFT, 0, CARD_WIDTH, 64)], "{depth:?}");
+    }
 }
 
 #[test]

@@ -27,7 +27,8 @@ use crate::{
 };
 
 /// The direct raster groups. Splitting trades pixels for placements; a frame the split would
-/// push past its budget keeps whole groups.
+/// push past its budget keeps whole groups, and so does a palette of few colors: its cells would
+/// not match the corners.
 pub(super) fn direct_groups_within_budget<'a>(
     order: &PaintOrder<'a>,
     promotion: &crate::RasterPromotionPlan,
@@ -35,10 +36,15 @@ pub(super) fn direct_groups_within_budget<'a>(
     text: &TextRaster<'_>,
     (grid, budget): (SurfaceGrid<'_>, GraphicsBudget),
 ) -> Result<DirectGroups<'a>, FramePipelineError> {
+    let whole =
+        || direct_raster_groups(order, promotion, promoted_source_orders, text, (grid, false));
+    if text.cells_have_few_colors() {
+        return whole();
+    }
     let split = direct_raster_groups(order, promotion, promoted_source_orders, text, (grid, true))?;
     let count = promotion.promotions().len().saturating_add(split.0.len());
     if count > budget.max_placements.min(budget.max_resources).min(budget.max_surfaces) {
-        direct_raster_groups(order, promotion, promoted_source_orders, text, (grid, false))
+        whole()
     } else {
         Ok(split)
     }
