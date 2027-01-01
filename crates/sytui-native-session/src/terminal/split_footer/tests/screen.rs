@@ -207,15 +207,17 @@ impl Screen {
                         if end == Some('\x1b') {
                             characters.next();
                         }
-                        // A block of text sizing takes the cells its `w=` states.
+                        // A block of text sizing takes the cells its `w=` states, or those of its text, `s=`
+                        // times as many.
                         if let Some((keys, words)) =
-                            body.strip_prefix("66;w=").and_then(|rest| rest.split_once(';'))
+                            body.strip_prefix("66;").and_then(|rest| rest.split_once(';'))
                         {
-                            let cells: usize = keys
-                                .split(':')
-                                .next()
-                                .and_then(|width| width.parse().ok())
-                                .expect("width");
+                            let key = |name: &str| -> usize {
+                                let value = keys.split(':').find_map(|key| key.strip_prefix(name));
+                                value.map_or(0, |value| value.parse().expect("a number"))
+                            };
+                            let width = if key("w=") == 0 { words.len() } else { key("w=") };
+                            let cells = width * key("s=").max(1);
                             for character in format!("{words:<cells$}").chars().take(cells) {
                                 self.print(character);
                             }

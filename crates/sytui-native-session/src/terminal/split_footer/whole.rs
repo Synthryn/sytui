@@ -9,9 +9,10 @@
 use std::sync::Arc;
 
 use super::bytes::{self, Cell, PaintedRow, csi};
+use super::climb::MOST_NARROWED;
 use super::draw::after_clear;
 use super::place::Reflow;
-use super::{BEGIN_SYNCHRONIZED, END_SYNCHRONIZED, NativeTerminal, SplitFooter};
+use super::{Above, BEGIN_SYNCHRONIZED, END_SYNCHRONIZED, NativeTerminal, SplitFooter};
 
 /// How long after a print Kitty gets whole frames: those go out again with the next lines.
 const PRINTS_ON_MS: u64 = 1_000;
@@ -22,6 +23,9 @@ const NO_LINK: &[u8] = b"\x1b]8;;\x1b\\";
 struct Text<'a> {
     out: Vec<u8>,
     painted: Vec<PaintedRow>,
+    /// The rows this is drawn over, up to the first new one that exceeds what the terminal wraps of the one
+    /// it replaces and is not too short to be wrapped. They are all there, at any width.
+    over: &'a [PaintedRow],
     /// The caret, and the start of its row up to there: written again it leads to that cell.
     caret: Option<Cell>,
     lead: Vec<u8>,
@@ -31,6 +35,7 @@ struct Text<'a> {
     background: &'a [u8],
     style: Vec<u8>,
     columns: u16,
+    reflow: Reflow,
     /// Written on a row that has to hold something.
     mark: &'static str,
 }
@@ -86,8 +91,20 @@ impl Text<'_> {
         }
         while self.at.row < to.row {
             self.end_row();
-            self.out.extend_from_slice(b"\r\n");
-            if !background.is_empty() {
+            let row = usize::from(self.at.row);
+            let least = self.columns / MOST_NARROWED;
+            let fits = self.over.get(row).is_some_and(|old| {
+                self.painted[row].written() <= self.reflow.wrapped_columns(old).max(least)
+            });
+            if fits {
+                // On a screen that has become too short for the footer, a line feed would scroll its first rows
+                // into the scrollback with each frame.
+                self.out.extend_from_slice(b"\r\x1b[B");
+            } else {
+                self.over = &[];
+                self.out.extend_from_slice(b"\r\n");
+            }
+            if fits || !background.is_empty() {
                 self.out.extend_from_slice(b"\x1b[2K");
             }
             self.at = Cell { row: self.at.row + 1, column: 0 };
@@ -199,8 +216,9 @@ impl SplitFooter {
             && self.stands(size)
     }
 
-    /// The complete `frame` as text, or none for one that cannot be.
-    fn as_text(&self, size: (u16, u16), frame: &[u8]) -> Option<Text<'_>> {
+    /// The complete `frame` as text, or none for one that cannot be. With `over` it takes the place of the
+    /// footer on the screen.
+    fn as_text(&self, size: (u16, u16), frame: &[u8], over: bool) -> Option<Text<'_>> {
         let body = after_clear(frame)?;
         let body = body.strip_suffix(END_SYNCHRONIZED).unwrap_or(body);
         let height = self.height(size.1);
@@ -208,9 +226,16 @@ impl SplitFooter {
         let caret = if shows { Some(last_address(body)?) } else { None };
         // One below the footer is shown by the frame that follows.
         let clipped = caret.is_some_and(|caret| caret.row >= height);
+        // A print that counted screen rows has left just as many for the footer, wrapped ones or not. And from a
+        // cursor Kitty left behind when it moved the footer up, the way there may have ended too low.
+        let found = self.reflow != Reflow::Kitty
+            || usize::from(self.cursor.row) + 1 == self.painted.len()
+            || !self.wraps_from(self.cursor.row, size.0 / MOST_NARROWED);
+        let known = over && found && !self.last_row_is_blank() && !self.check.wrote_untold();
         let mut text = Text {
             out: Vec::with_capacity(body.len() * 2),
             painted: vec![PaintedRow::default(); usize::from(height)],
+            over: if known { &self.painted } else { &[] },
             caret: caret.filter(|caret| !clipped && caret.column < size.0),
             lead: Vec::new(),
             at: Cell::default(),
@@ -218,6 +243,7 @@ impl SplitFooter {
             background: &self.background,
             style: Vec::new(),
             columns: size.0,
+            reflow: self.reflow,
             mark: if self.reflow == Reflow::WezTerm { "\u{a0}" } else { " " },
         };
         text.lay_out(body)?;
@@ -266,7 +292,8 @@ impl SplitFooter {
         if !self.is_text(size) {
             return false;
         }
-        let Some(Text { painted, caret, out: text, lead, .. }) = self.as_text(size, frame) else {
+        let Some(Text { painted, caret, out: text, lead, .. }) = self.as_text(size, frame, true)
+        else {
             return false;
         };
         let synchronized = frame.starts_with(BEGIN_SYNCHRONIZED);
@@ -302,7 +329,7 @@ impl SplitFooter {
             None
         } else {
             let Some(frame) = self.together.shown.clone() else { return false };
-            let Some(text) = self.as_text(size, &frame) else { return false };
+            let Some(text) = self.as_text(size, &frame, false) else { return false };
             Some((text.painted, text.caret, text.out, text.lead))
         };
         self.clear_footer(out, size, self.spare);
@@ -320,12 +347,47 @@ impl SplitFooter {
             self.put_text(out, size, text);
             self.together.note_parked();
         } else {
-            bytes::reserve(out, self.height(size.1), self.keeps_the_foot());
-            self.painted.clear();
-            self.inserted = 0;
-            self.check.note_text();
+            self.hold_blank_rows(out, self.height(size.1));
         }
         true
+    }
+
+    /// Make `height` blank rows from the cursor's on and mark the last, for a footer that is to be drawn.
+    fn hold_blank_rows(&mut self, out: &mut Vec<u8>, height: u16) {
+        bytes::make_rows(out, height, false);
+        // Marked from here: on a screen too short for the footer a second way down would scroll it.
+        self.painted.iter_mut().for_each(PaintedRow::clear);
+        self.painted.resize_with(usize::from(height), PaintedRow::default);
+        self.mark_row(out, height - 1);
+        self.cursor = Cell { row: height - 1, column: 1 };
+        self.inserted = 0;
+        self.check.note_text();
+    }
+
+    /// Print `lines` in the write that puts `WezTerm`'s footer in place at a new size, with blank rows for it
+    /// below them. False where that cannot be; the footer may be in place then.
+    pub(super) fn print_settling(
+        &mut self,
+        out: &mut Vec<u8>,
+        size: (u16, u16),
+        lines: &[String],
+    ) -> bool {
+        let goes = self.reflow == Reflow::WezTerm
+            && self.placed.is_some()
+            && self.overlay.is_none()
+            && !self.together.pictures
+            && self.may_ask()
+            && self.settle_over(out, size, lines);
+        if goes {
+            if std::mem::take(&mut self.stale) > 0 {
+                // The lines are below those rows now.
+                self.above = self.above.max(Above::LinesFurtherUp);
+            }
+            self.hold_blank_rows(out, self.height(size.1));
+            self.pushed = lines.iter().map(|line| bytes::screen_rows(line, size.0)).sum();
+            out.extend_from_slice(RESET);
+        }
+        goes
     }
 
     /// Whether a frame of single cells has left the footer's rows as wide as they were, and the cursor in

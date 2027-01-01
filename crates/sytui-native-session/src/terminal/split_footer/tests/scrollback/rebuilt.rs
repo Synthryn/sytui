@@ -1,0 +1,268 @@
+//! An app that lays its written lines out again at each new width it hears of, in a terminal whose height
+//! changed in between without a word.
+
+use super::*;
+
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    /// The app hears of this size.
+    Told(u16, u16),
+    /// The screen has this height, and the app does not hear of it.
+    Untold(u16),
+    /// A line with so many more characters than its name.
+    Print(usize),
+    /// The footer has another height.
+    Footer(u16),
+    /// A complete frame, with the caret in this row and column or hidden.
+    Frame(Option<(u16, u16)>),
+    /// The last lines are laid out again, as many as this.
+    Rebuild(usize),
+}
+use Step::{Footer, Frame, Print, Rebuild, Told, Untold};
+
+/// Takes `steps` in `terminal`, and returns each printed line with how often it is there.
+fn run(terminal: Emulated, steps: &[Step]) -> Vec<(String, usize)> {
+    let mut inline = Inline::new(false, 0, terminal);
+    inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = true;
+    let mut lines: Vec<String> = Vec::new();
+    for &step in steps {
+        match step {
+            Told(columns, rows) => inline.resize(columns, rows),
+            Untold(rows) => {
+                let (columns, _) = inline.screen.size();
+                inline.screen.resize(columns, rows);
+            }
+            Print(more) => {
+                let line = format!("item {:03} {}", lines.len(), "x".repeat(more));
+                let print = std::slice::from_ref(&line);
+                inline.ask_first();
+                inline.terminal.write_above(print, &AtomicBool::new(false)).expect("print");
+                inline.drain();
+                lines.push(line);
+            }
+            Footer(rows) => inline.set_rows(rows),
+            Frame(caret) => {
+                let caret = caret.map_or("\x1b[?25l".to_owned(), |(row, column)| {
+                    format!("\x1b[{};{}H\x1b[?25h", row + 1, column + 1)
+                });
+                inline.paint_changes(&format!("\x1b[2J\x1b[H{caret}"));
+            }
+            Rebuild(count) => {
+                let replaced = lines[lines.len() - count..].to_vec();
+                inline.rewrite(&replaced);
+            }
+        }
+    }
+    let shown = inline.screen.text().join("\n");
+    lines.into_iter().map(|line| (line.clone(), shown.matches(&line[..8]).count())).collect()
+}
+
+fn leaves_each_line_once(terminal: Emulated, forms: &[&[Step]]) {
+    for steps in forms {
+        let lines = run(terminal, steps);
+        assert!(lines.iter().all(|(_, count)| *count == 1), "{terminal:?} {steps:?}: {lines:#?}");
+    }
+}
+
+/// Kitty gives no lines back when it gets taller. Its footer then has blank rows below it, and the cursor
+/// shows where it is.
+#[test]
+fn a_kitty_that_got_taller_without_a_word_keeps_each_line_once() {
+    leaves_each_line_once(
+        Emulated::Kitty,
+        &[
+            &[
+                Print(0),
+                Untold(13),
+                Frame(Some((1, 0))),
+                Frame(None),
+                Told(39, 12),
+                Frame(None),
+                Rebuild(1),
+            ],
+            &[
+                Print(0),
+                Untold(13),
+                Frame(Some((0, 0))),
+                Frame(None),
+                Told(39, 12),
+                Frame(None),
+                Rebuild(1),
+            ],
+            &[
+                Print(0),
+                Told(19, 9),
+                Frame(None),
+                Rebuild(1),
+                Untold(12),
+                Frame(Some((0, 6))),
+                Frame(None),
+                Told(40, 12),
+                Frame(None),
+                Rebuild(1),
+            ],
+        ],
+    );
+}
+
+/// Kitty moves the footer up when it gets shorter and leaves the cursor on its screen row, which is a lower
+/// one of the footer then.
+#[test]
+fn a_kitty_that_got_shorter_without_a_word_keeps_each_line_once() {
+    leaves_each_line_once(
+        Emulated::Kitty,
+        &[
+            &[Untold(13), Frame(Some((1, 0))), Print(0), Told(41, 12), Frame(None), Rebuild(1)],
+            &[
+                Told(44, 12),
+                Frame(None),
+                Rebuild(0),
+                Frame(Some((0, 0))),
+                Untold(13),
+                Print(0),
+                Told(45, 12),
+                Frame(None),
+                Rebuild(1),
+            ],
+            &[
+                Print(0),
+                Told(37, 13),
+                Frame(None),
+                Rebuild(1),
+                Frame(Some((0, 0))),
+                Untold(12),
+                Frame(None),
+                Told(40, 12),
+                Frame(None),
+                Rebuild(1),
+            ],
+        ],
+    );
+}
+
+/// A wider Kitty puts a line that reached over the top of the screen into the scrollback as a whole, and the
+/// rows a smaller footer left blank were no room for one.
+#[test]
+fn a_line_a_wider_kitty_joined_in_the_scrollback_is_there_once() {
+    leaves_each_line_once(
+        Emulated::Kitty,
+        &[
+            &[
+                Print(36),
+                Told(22, 10),
+                Frame(None),
+                Rebuild(1),
+                Footer(8),
+                Footer(1),
+                Told(40, 12),
+                Frame(None),
+                Rebuild(1),
+            ],
+            &[
+                Told(24, 9),
+                Frame(None),
+                Rebuild(0),
+                Print(16),
+                Print(16),
+                Print(0),
+                Print(16),
+                Told(24, 12),
+                Frame(None),
+                Told(40, 12),
+                Frame(None),
+                Rebuild(4),
+            ],
+            &[Print(32), Print(0), Print(0), Footer(9), Told(39, 12), Frame(None), Rebuild(1)],
+        ],
+    );
+}
+
+/// `WezTerm` has rows of the scrollback above the footer when it gets taller. A print that went to the foot
+/// of the screen would leave as many blank ones under the lines, which nobody has counted.
+#[test]
+fn a_print_in_a_wezterm_that_got_taller_without_a_word_stays_by_the_footer() {
+    leaves_each_line_once(
+        Emulated::WezTerm,
+        &[
+            &[Footer(1), Untold(16), Print(0), Told(41, 12), Frame(None), Rebuild(1)],
+            &[
+                Told(47, 12),
+                Frame(None),
+                Rebuild(0),
+                Untold(14),
+                Print(0),
+                Told(40, 12),
+                Frame(None),
+                Rebuild(1),
+            ],
+        ],
+    );
+}
+
+/// Blank rows above the footer leave a screen that gets too short for them, and are back when it is taller
+/// again. They are between the lines and the footer then.
+#[test]
+fn blank_rows_a_shorter_wezterm_hid_are_no_lines() {
+    leaves_each_line_once(
+        Emulated::WezTerm,
+        &[
+            &[Print(0), Told(39, 12), Frame(None), Told(40, 5), Print(0), Told(40, 12), Rebuild(2)],
+            &[
+                Print(0),
+                Told(41, 8),
+                Frame(None),
+                Rebuild(1),
+                Told(21, 19),
+                Frame(None),
+                Rebuild(1),
+                Told(21, 12),
+                Frame(None),
+                Told(40, 13),
+                Frame(None),
+                Rebuild(1),
+            ],
+        ],
+    );
+}
+
+/// The rows a narrower `WezTerm` has wrapped the footer to are free once it is drawn anew. A line printed in
+/// that same write stands above them, so that the next ones take them.
+#[test]
+fn a_print_that_finds_wezterm_narrower_leaves_no_blank_rows_above_its_line() {
+    for columns in [30, 25] {
+        let mut inline = Inline::new(false, 0, Emulated::WezTerm);
+        inline.write(2);
+        inline.paint(3, None);
+        for at in [columns, COLUMNS, columns] {
+            inline.resize(at, ROWS);
+            inline.write(1);
+            inline.paint(3, None);
+            inline.write(4);
+            inline.paint(3, None);
+            inline.check();
+            inline.assert_no_stale_footer(false);
+        }
+    }
+}
+
+/// Frames a screen reads that has become too short for the footer scroll none of its rows into the
+/// scrollback: only those are there that the terminal put there itself.
+#[test]
+fn frames_on_a_screen_too_short_for_the_footer_leave_no_copies() {
+    for terminal in [Emulated::WezTerm, Emulated::Kitty] {
+        for caret in [None, Some(7)] {
+            let mut inline = Inline::new(false, 0, terminal);
+            inline.write(2);
+            inline.set_rows(8);
+            inline.paint(8, caret);
+            inline.screen.resize(COLUMNS, 5);
+            let before = inline.screen.text().len();
+            for _ in 0..5 {
+                let frame = inline.frame(8, caret);
+                inline.read(&frame);
+            }
+            let text = inline.screen.text();
+            assert_eq!(text.len(), before, "{terminal:?} {caret:?} {text:#?}");
+        }
+    }
+}

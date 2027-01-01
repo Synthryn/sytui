@@ -254,6 +254,10 @@ impl SplitFooter {
         images: &KittyScrollGuard,
     ) -> Vec<u8> {
         let mut out = BEGIN_SYNCHRONIZED.to_vec();
+        if self.print_settling(&mut out, size, lines) {
+            out.extend_from_slice(END_SYNCHRONIZED);
+            return out;
+        }
         self.settle(&mut out, size);
         // The lines go between those rows and the footer.
         self.pass_blank_rows();

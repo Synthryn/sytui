@@ -16,6 +16,7 @@ mod leaving;
 mod overlay;
 mod probes;
 mod random;
+mod rebuilt;
 mod refusals;
 mod resizes;
 mod streams;

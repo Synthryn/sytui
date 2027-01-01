@@ -30,7 +30,7 @@ impl SplitFooter {
             self.doubt_reach(old_rows);
         }
         if let Some((_, old_rows)) = moved {
-            self.note_joined_lines(old_rows, columns);
+            self.note_joined_lines(old_rows, size);
         }
         if let Some((width, room)) = self.joined.take()
             && self.rewrapped(replaced, width).is_none_or(|rows| rows > usize::from(room))

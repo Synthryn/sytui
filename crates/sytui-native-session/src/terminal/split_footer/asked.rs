@@ -426,9 +426,11 @@ impl SplitFooter {
             return;
         };
         let above = rows - height;
-        let left = blank.before.saturating_add(above.saturating_sub(row)).min(above);
+        let all = blank.before.saturating_add(above.saturating_sub(row));
+        let left = all.min(above);
+        // Some have left the screen, and come back below the lines when it gets taller.
+        self.note_passed_rows(if blank.passed { all } else { all - left });
         if blank.passed {
-            self.note_passed_rows(left);
             return;
         }
         let spare = self.spare.saturating_add(left);

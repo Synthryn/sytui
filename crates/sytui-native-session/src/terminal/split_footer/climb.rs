@@ -5,7 +5,7 @@ use super::place::Reflow;
 use super::{Above, SplitFooter, bytes};
 
 /// How much narrower than told a tmux pane may be for a write to find the top of a footer it has wrapped.
-const MOST_NARROWED: u16 = 4;
+pub(super) const MOST_NARROWED: u16 = 4;
 
 impl SplitFooter {
     /// A write as the terminal is to read it. `WezTerm` applies a synchronized block as one, and lets a
@@ -47,24 +47,51 @@ impl SplitFooter {
     /// A print that was not made for text has left just as many screen rows for the footer below its lines,
     /// wrapped ones or not, so in Kitty and `WezTerm` those are counted after it.
     ///
-    /// Kitty scrolls the footer up from under a cursor with rows below it that are wrapped now. From the foot
-    /// the way is right there, and ends too low at most where the screen has become wider or taller.
+    /// Kitty scrolls the footer up from under a cursor with rows below it that are wrapped now, so the way starts
+    /// at the foot of the screen then. On one that has become taller that leaves a blank row above the footer,
+    /// and lines laid out again would miss those above it: in rebuild mode, and past rows too short to be
+    /// wrapped, it goes down to the footer's last row and back, where the foot of a shorter screen stops it.
     pub(super) fn climb_untold(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
         let last = self.painted.len().saturating_sub(1);
+        let below = u16::try_from(last).unwrap_or(u16::MAX).saturating_sub(self.cursor.row);
+        let rows_below = self.reflow == Reflow::Kitty && below > 0 && !self.last_row_is_blank();
         if self.reflow != Reflow::Tmux && self.check.wrote_untold() {
             self.home(out, size.1);
-        } else if self.reflow == Reflow::Kitty
+        } else if rows_below
             && self.at_bottom
-            && usize::from(self.cursor.row) < last
-            && !self.last_row_is_blank()
+            && !self.settings.rebuilds
+            && self.wraps_from(self.cursor.row, size.0 / 2)
         {
             bytes::to_foot(out);
             let from = (last, self.cells_after_first(last));
             self.climb_by_cells(out, from, 0, size.0, size.1.saturating_sub(1));
         } else {
+            self.touch_last_row(out, size.0 / MOST_NARROWED);
             self.climb(out, size, size.0 / MOST_NARROWED);
         }
         self.cursor = Cell::default();
+    }
+
+    /// Go down to the footer's last row and back to the cursor's. Kitty moves the footer up when it gets
+    /// shorter and leaves the cursor, and the foot of that screen stops the way down by as many rows. Rows
+    /// that may be wrapped on a screen of `narrowest` columns are further apart than that counts.
+    pub(super) fn touch_last_row(&self, out: &mut Vec<u8>, narrowest: u16) {
+        let last = u16::try_from(self.painted.len().saturating_sub(1)).unwrap_or(u16::MAX);
+        let below = last.saturating_sub(self.cursor.row);
+        if self.reflow == Reflow::Kitty
+            && below > 0
+            && !self.last_row_is_blank()
+            && !self.wraps_from(self.cursor.row, narrowest)
+        {
+            csi(out, u32::from(below), 'B');
+            csi(out, u32::from(below), 'A');
+        }
+    }
+
+    /// Whether a footer row from `row` on is wrapped on a screen of `columns`.
+    pub(super) fn wraps_from(&self, row: u16, columns: u16) -> bool {
+        let mut rows = self.painted.iter().skip(usize::from(row));
+        rows.any(|row| self.reflow.wrapped_columns(row) > columns)
     }
 
     /// Clear that footer and the `spare` rows above it, and be at the start of the first of all.

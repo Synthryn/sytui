@@ -10,14 +10,17 @@ impl SplitFooter {
     pub(super) fn home_after_resize(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
         let (columns, rows) = size;
         self.come_down(out);
-        // A cursor that rests on the footer's last row is still there, and the way up from it is right on
-        // a screen that has become taller again and has not told so too.
-        let rests_below = self
-            .placed
-            .map(|(_, old_rows)| self.height(old_rows))
-            .is_some_and(|height| self.cursor.row + 1 == height && height <= self.since.shortest);
-        let same_width = self.since.at(size).same_width();
-        if self.ends_at_the_foot(size) && !(rests_below && same_width) {
+        // A cursor on the footer's last row is still there, and one above rows that are not wrapped finds its
+        // row (see `touch_last_row`). The way up from it is right on a screen that has become taller again and
+        // has not told so too. Kitty has a blank row at its foot where a line that reached over the top of the
+        // screen has gone into the scrollback as a whole.
+        let since = self.since.at(size);
+        let height = self.placed.map_or(0, |(_, old_rows)| self.height(old_rows));
+        let fits = height > 0 && height <= self.since.shortest;
+        let rests_below = fits && self.cursor.row + 1 == height;
+        let finds_its_row = (rests_below && since.same_width())
+            || (fits && !self.wraps_from(self.cursor.row, since.narrowest));
+        if self.ends_at_the_foot(size) && !finds_its_row {
             bytes::to_foot(out);
             let taken = self.placed.map_or(0, |(_, old)| self.reflowed(self.height(old), columns));
             bytes::to_top(out, taken.min(rows).saturating_sub(1));
@@ -38,6 +41,7 @@ impl SplitFooter {
             // With none of the footer left, the last line can stand at the foot, and the cursor on it.
             out.extend_from_slice(b"\r\n");
         } else if self.climbs() {
+            self.touch_last_row(out, since.narrowest);
             self.climb(out, size, self.since.at(size).narrowest);
         } else {
             let row = self
@@ -155,22 +159,40 @@ impl SplitFooter {
 
     /// Put the footer on screen, or take up its new position after the terminal changed size.
     pub(super) fn settle(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
+        self.settle_over(out, size, &[]);
+    }
+
+    /// As [`Self::settle`], with `lines` printed where the old footer started if it goes to the foot of the
+    /// screen in a terminal that tells its rows; whether they were. Rows the old footer was wrapped to are
+    /// then between them and the new one, where later prints go, and not above them for good.
+    pub(super) fn settle_over(
+        &mut self,
+        out: &mut Vec<u8>,
+        size: (u16, u16),
+        lines: &[String],
+    ) -> bool {
+        let mut printed = false;
         let (columns, rows) = size;
         let height = self.height(rows);
         if self.overlay.is_some() && !self.stands(size) {
             self.resized(size);
             self.paint_overlay(out, size);
-            return;
+            return false;
         }
         match self.placed {
-            Some(_) if self.stands(size) => return,
+            Some(_) if self.stands(size) => return false,
             Some((_, old_rows)) => {
                 self.check.note_move();
                 self.resized(size);
-                self.note_joined_lines(old_rows, columns);
+                self.note_joined_lines(old_rows, size);
                 let was_at_bottom = self.at_bottom;
                 self.come_down(out);
                 let found = !self.may_leave_rows(size);
+                // With a part of it in the scrollback the next row would go on from a wrapped one there.
+                let whole = found
+                    && self.stale == 0
+                    && self.reflowed(self.height(old_rows), self.since.narrowest)
+                        < self.since.shortest;
                 let stale = self.shown_again(out, old_rows, rows);
                 let taken = self.taken(self.height(old_rows), columns).saturating_add(stale);
                 let most = taken.max(self.reflowed(self.height(old_rows), columns));
@@ -203,12 +225,23 @@ impl SplitFooter {
                 }
                 out.extend_from_slice(b"\x1b[0m");
                 self.clear_below(out);
-                self.spare = self.spare.min(rows - height);
+                if self.spare > rows - height {
+                    // The others have left the screen, and are between the lines and the footer when it gets
+                    // taller again.
+                    self.spare = rows - height;
+                    self.above = self.above.max(Above::LinesFurtherUp);
+                }
                 if self.reflow.tells_its_size() {
                     if bottom {
                         if stale > 0 {
                             // They are among the rows just cleared.
                             self.spare = 0;
+                        }
+                        if whole && !lines.is_empty() {
+                            csi(out, u32::from(std::mem::take(&mut self.spare)), 'A');
+                            self.clear_below(out);
+                            bytes::print_lines(out, lines, &self.background, false);
+                            printed = true;
                         }
                         self.ask_blank_rows(out, height);
                     } else {
@@ -236,33 +269,39 @@ impl SplitFooter {
                 }
                 self.repaint = true;
             }
-            None => {
-                let bottom = !self.settings.anchor_cursor;
-                if self.lost {
-                    self.leave_lost_overlay(out);
-                } else if self.reflow == Reflow::WezTerm && !bottom {
-                    // Each new width since the footer left has moved a cursor in the first column one row up,
-                    // onto what is written there.
-                    let up = self.since.at(size).turns.min(rows - 1);
-                    if up > 0 {
-                        out.extend(std::iter::repeat_n(b'\n', usize::from(up)));
-                        out.push(b'\r');
-                    }
-                }
-                out.extend_from_slice(b"\x1b[0m");
-                self.check.note_move();
-                bytes::start(out, height, columns, bottom);
-                self.at_bottom = bottom;
-                self.cursor = Cell::default();
-                self.pushed = 0;
-                self.spare = 0;
-                self.stale = 0;
-                self.below = None;
-                self.slack = 0;
-                self.repaint = true;
-            }
+            None => self.put_first(out, size),
         }
         self.painted.clear();
         self.place(size);
+        printed
+    }
+
+    /// Put the footer on a screen it is not on.
+    fn put_first(&mut self, out: &mut Vec<u8>, (columns, rows): (u16, u16)) {
+        let size = (columns, rows);
+        let height = self.height(rows);
+        let bottom = !self.settings.anchor_cursor;
+        if self.lost {
+            self.leave_lost_overlay(out);
+        } else if self.reflow == Reflow::WezTerm && !bottom {
+            // Each new width since the footer left has moved a cursor in the first column one row up,
+            // onto what is written there.
+            let up = self.since.at(size).turns.min(rows - 1);
+            if up > 0 {
+                out.extend(std::iter::repeat_n(b'\n', usize::from(up)));
+                out.push(b'\r');
+            }
+        }
+        out.extend_from_slice(b"\x1b[0m");
+        self.check.note_move();
+        bytes::start(out, height, columns, bottom);
+        self.at_bottom = bottom;
+        self.cursor = Cell::default();
+        self.pushed = 0;
+        self.spare = 0;
+        self.stale = 0;
+        self.below = None;
+        self.slack = 0;
+        self.repaint = true;
     }
 }

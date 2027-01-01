@@ -647,12 +647,15 @@ impl SplitFooter {
     }
 
     /// Kitty puts a line that reached over the top of a narrower screen into the scrollback as a whole when
-    /// it joins its rows again. The rows such a screen had left for lines are noted.
-    pub(super) fn note_joined_lines(&mut self, old_rows: u16, columns: u16) {
+    /// it joins its rows again, and takes none back when it gets taller. The rows such a screen had left for
+    /// lines are noted.
+    pub(super) fn note_joined_lines(&mut self, old_rows: u16, (columns, rows): (u16, u16)) {
         let since = self.since;
-        if self.reflow == Reflow::Kitty && self.settings.rebuilds && since.narrowest < columns {
-            let footer = self.reflowed(self.height(old_rows), since.narrowest) + self.spare;
-            let room = since.shortest.saturating_sub(footer);
+        let lost_some = since.narrowest < columns || since.shortest < rows;
+        if self.reflow == Reflow::Kitty && self.settings.rebuilds && lost_some {
+            let footer = self.reflowed(self.height(old_rows), since.narrowest);
+            let blank = self.spare.saturating_add(self.slack);
+            let room = since.shortest.saturating_sub(footer).saturating_sub(blank);
             self.joined = Some(self.joined.map_or((since.narrowest, room), |(width, rows)| {
                 (width.min(since.narrowest), rows.min(room))
             }));
