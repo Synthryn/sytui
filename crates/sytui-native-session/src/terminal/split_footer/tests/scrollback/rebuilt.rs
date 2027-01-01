@@ -245,6 +245,28 @@ fn a_print_that_finds_wezterm_narrower_leaves_no_blank_rows_above_its_line() {
     }
 }
 
+/// A Ghostty that gets taller takes its scrollback back, and has blank rows below where that is not enough. The
+/// first lines printed on it come right below the older ones, and those after them take the blank rows.
+#[test]
+fn a_print_that_finds_ghostty_taller_leaves_no_blank_rows_above_its_lines() {
+    for count in [1, 3, 9] {
+        let mut inline = Inline::new(false, 0, Emulated::Ghostty);
+        inline.set_rows(6);
+        inline.paint(6, None);
+        inline.resize(COLUMNS, 6);
+        inline.paint(6, None);
+        inline.write(1);
+        inline.paint(6, None);
+        inline.resize(COLUMNS, 24);
+        inline.write(count);
+        inline.paint(6, None);
+        inline.write(9);
+        inline.paint(6, None);
+        inline.check();
+        inline.assert_one_footer();
+    }
+}
+
 /// Frames a screen reads that has become too short for the footer scroll none of its rows into the
 /// scrollback: only those are there that the terminal put there itself.
 #[test]

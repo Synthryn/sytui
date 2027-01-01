@@ -364,18 +364,20 @@ impl SplitFooter {
         self.check.note_text();
     }
 
-    /// Print `lines` in the write that puts `WezTerm`'s footer in place at a new size, with blank rows for it
-    /// below them. False where that cannot be; the footer may be in place then.
+    /// Print `lines` in the write that puts the footer of `WezTerm` or Ghostty in place at a new size, with blank
+    /// rows for it below them. False where that cannot be; the footer may be in place then.
     pub(super) fn print_settling(
         &mut self,
         out: &mut Vec<u8>,
         size: (u16, u16),
         lines: &[String],
     ) -> bool {
-        let goes = self.reflow == Reflow::WezTerm
+        let holds = self.reflow == Reflow::WezTerm && !self.together.pictures;
+        // At another width a print Ghostty read before the app heard of it can be among the footer's rows.
+        let clear = self.reflow == Reflow::Ghostty && self.since.at(size).same_width();
+        let goes = (holds || clear)
             && self.placed.is_some()
             && self.overlay.is_none()
-            && !self.together.pictures
             && self.may_ask()
             && self.settle_over(out, size, lines);
         if goes {
@@ -383,7 +385,11 @@ impl SplitFooter {
                 // The lines are below those rows now.
                 self.above = self.above.max(Above::LinesFurtherUp);
             }
-            self.hold_blank_rows(out, self.height(size.1));
+            if holds {
+                self.hold_blank_rows(out, self.height(size.1));
+            } else {
+                self.check.note_new_rows();
+            }
             self.pushed = lines.iter().map(|line| bytes::screen_rows(line, size.0)).sum();
             out.extend_from_slice(RESET);
         }

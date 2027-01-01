@@ -192,7 +192,7 @@ impl SplitFooter {
                 let whole = found
                     && self.stale == 0
                     && self.reflowed(self.height(old_rows), self.since.narrowest)
-                        < self.since.shortest;
+                        <= self.since.shortest;
                 let stale = self.shown_again(out, old_rows, rows);
                 let taken = self.taken(self.height(old_rows), columns).saturating_add(stale);
                 let most = taken.max(self.reflowed(self.height(old_rows), columns));
