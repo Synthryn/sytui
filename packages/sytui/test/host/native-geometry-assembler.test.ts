@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { NativeGeometryAssembler } from "../../src/host/native-geometry-assembler.ts";
 import { parseNativeGeometry } from "../../src/host/native-geometry.ts";
 import { PlacementList, placementsOf } from "../../src/host/placement-list.ts";
-import { patchShifts, rewrittenPositions } from "../../src/runtime/array-patch.ts";
+import { patchShifts } from "../../src/runtime/array-patch.ts";
+import { listEdit } from "../../src/runtime/list-edit.ts";
 import { at } from "../../src/runtime/indexed.ts";
 import { packGeometry, type PackedGeometryWire } from "./native-geometry-packed-fixture.ts";
 
@@ -474,7 +475,7 @@ describe("native geometry delta assembly", () => {
         { start: 0, count: 20, columns: 0, rows: -3 },
         { start: 21, count: 19, columns: 0, rows: -3 },
       ]);
-      expect(rewrittenPositions(listOf(after), listOf(before))).toEqual([20]);
+      expect(listEdit(listOf(after), listOf(before), true)).toEqual({ gone: [20], fresh: [20] });
       const again = {
         ...nativeWire(expected, expected, 3),
         packed: packGeometry({

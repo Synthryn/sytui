@@ -1,5 +1,5 @@
 import { alsoReplacing, patchedArray, type ListEdit } from "../runtime/list-edit.ts";
-import { positionIndex, type PositionIndex } from "./incremental-index.ts";
+import { positionIndex, type PositionIndex } from "../runtime/incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
 import { sameArtifactData } from "./interaction-artifact-sharing.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";

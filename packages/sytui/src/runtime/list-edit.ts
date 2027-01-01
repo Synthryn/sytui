@@ -193,6 +193,35 @@ function agreement(
   return undefined;
 }
 
+/** The keys of the entries an edit took out of a list, by what the later list holds under them. */
+export interface Departures<Key> {
+  /** It holds none. */
+  readonly gone: readonly Key[];
+  /** It holds one that is not the same. */
+  readonly changed: readonly Key[];
+}
+
+/** `find` looks a key up in the later list; `same` says whether what reads an entry reads no change. */
+export function departures<Entry, Key>(
+  base: Entries<Entry>,
+  edit: ListEdit,
+  keyOf: (entry: Entry) => Key,
+  find: (key: Key) => Entry | undefined,
+  same: (before: Entry, after: Entry) => boolean,
+): Departures<Key> {
+  const gone: Key[] = [];
+  const changed: Key[] = [];
+  for (const position of edit.gone) {
+    const before = base.at(position);
+    if (before === undefined) continue;
+    const key = keyOf(before);
+    const after = find(key);
+    if (after === undefined) gone.push(key);
+    else if (!same(before, after)) changed.push(key);
+  }
+  return { gone, changed };
+}
+
 /** `edit` that also replaces the entries at the sorted `positions` of the later list. */
 export function alsoReplacing(edit: ListEdit, positions: readonly number[]): ListEdit {
   const edited = new Set(edit.fresh);

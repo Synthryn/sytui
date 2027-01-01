@@ -1,3 +1,4 @@
+import { listEdit } from "../runtime/list-edit.ts";
 import {
   interactionAdmission,
   type InteractionAdmission,
@@ -160,6 +161,8 @@ export class EventDispatcher {
   readonly #maxTargets: number;
   /** The deeply frozen array the targets were last replaced with, until anything else changes them. */
   #source: readonly InteractionTarget[] | null = null;
+  /** What `#targets` holds, until a target is registered or removed on its own. */
+  #checked: readonly InteractionTarget[] | null = null;
 
   constructor(options: Readonly<{ readonly maxTargets?: number }> = {}) {
     this.#maxTargets = Math.min(
@@ -198,6 +201,7 @@ export class EventDispatcher {
     }
     this.#targets.set(key, Object.freeze({ ...target }));
     this.#source = null;
+    this.#checked = null;
     return success(true);
   }
 
@@ -216,6 +220,7 @@ export class EventDispatcher {
     }
     this.#listeners.delete(decimalId(nodeId));
     this.#source = null;
+    this.#checked = null;
     return success(true);
   }
 
@@ -224,16 +229,23 @@ export class EventDispatcher {
     if (targets === this.#source) return success(true);
     const checked = validateTargetReplacement(targets, this.#maxTargets);
     if (!checked.ok) return checked;
-    const retainedListeners = new Map<string, ListenerBucket>();
-    for (const target of checked.value) {
-      const key = decimalId(target.nodeId);
-      const bucket = this.#listeners.get(key);
-      if (bucket !== undefined) retainedListeners.set(key, bucket);
+    const edit = this.#checked === null ? undefined : listEdit(checked.value, this.#checked);
+    if (edit === undefined || this.#checked === null) {
+      this.#targets.clear();
+    } else {
+      for (const position of edit.gone) {
+        const gone = this.#checked[position];
+        if (gone !== undefined) this.#targets.delete(decimalId(gone.nodeId));
+      }
     }
-    this.#targets.clear();
-    for (const target of checked.value) this.#targets.set(decimalId(target.nodeId), target);
-    this.#listeners.clear();
-    for (const [key, bucket] of retainedListeners) this.#listeners.set(key, bucket);
+    const fresh = edit?.fresh.flatMap((position) => checked.value[position] ?? []);
+    for (const target of fresh ?? checked.value) {
+      this.#targets.set(decimalId(target.nodeId), target);
+    }
+    for (const key of this.#listeners.keys()) {
+      if (!this.#targets.has(key)) this.#listeners.delete(key);
+    }
+    this.#checked = checked.value;
     this.#source = DEEP_FROZEN.has(targets) ? targets : null;
     return success(true);
   }

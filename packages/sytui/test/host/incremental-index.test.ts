@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { incrementalIndex, positionIndex } from "../../src/host/incremental-index.ts";
+import { incrementalIndex, positionIndex } from "../../src/runtime/incremental-index.ts";
 import { recordArrayPatch } from "../../src/runtime/array-patch.ts";
 
 interface Item {

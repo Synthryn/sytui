@@ -12,6 +12,7 @@ import type {
 import {
   alsoReplacing,
   carried,
+  departures,
   isInPlace,
   isSame,
   listEdit,
@@ -19,7 +20,7 @@ import {
   patchedArray,
   type ListEdit,
 } from "./runtime/list-edit.ts";
-import { incrementalIndex, positionIndex } from "./host/incremental-index.ts";
+import { incrementalIndex, positionIndex } from "./runtime/incremental-index.ts";
 import {
   MAX_PATCHED_ENTRIES,
   boundGeometry,
@@ -360,8 +361,16 @@ function patchEvidenceCore(
   const joined = placementEdit.fresh
     .flatMap((position) => placements.identityAt(position)?.node ?? [])
     .filter((node) => !before.has(node));
-  const gone = goneTargets(core.targets, artifacts.targets, targets);
-  if (gone === undefined) return undefined;
+  const byNode = targetsByNode(artifacts.targets);
+  if (byNode.size !== artifacts.targets.length) return undefined;
+  const { gone, changed } = departures(
+    core.targets,
+    targets,
+    ({ nodeId }) => nodeId.toString(10),
+    (node) => byNode.get(node),
+    sameRegionFacts,
+  );
+  if (changed.length > 0) return undefined;
   const missing = new Set([...lost, ...gone]);
   if (
     (missing.size + joined.length > 0 && core.focusCandidates.length > 0) ||
@@ -395,34 +404,14 @@ function patchEvidenceCore(
   };
 }
 
-/**
- * The nodes of the targets an edit took out for good. `undefined` when a replaced one changed what
- * its hit regions show, or when a node names two targets.
- */
-function goneTargets(
-  before: EvidenceCore["targets"],
-  after: EvidenceCore["targets"],
-  edit: ListEdit,
-): readonly string[] | undefined {
-  const byNode = targetsByNode(after);
-  if (byNode.size !== after.length) return undefined;
-  const gone: string[] = [];
-  for (const position of edit.gone) {
-    const was = before[position];
-    if (was === undefined) continue;
-    const node = was.nodeId.toString(10);
-    const now = byNode.get(node);
-    if (now === undefined) gone.push(node);
-    else if (
-      now.layer !== was.layer ||
-      now.pointerEvents !== was.pointerEvents ||
-      now.disabled !== was.disabled
-    ) {
-      return undefined;
-    }
-  }
-  return gone;
-}
+/** Whether the hit regions of a target show as before. */
+const sameRegionFacts = (
+  before: EvidenceCore["targets"][number],
+  after: EvidenceCore["targets"][number],
+): boolean =>
+  before.layer === after.layer &&
+  before.pointerEvents === after.pointerEvents &&
+  before.disabled === after.disabled;
 
 /** The native targets after `edit`, with those of `nodes`, whose placements came or went, anew. */
 function patchNativeTargets(

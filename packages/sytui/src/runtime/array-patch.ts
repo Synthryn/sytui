@@ -35,8 +35,6 @@ export interface PositionShift {
 const PATCHES = new WeakMap<Entries<unknown>, ArrayPatch>();
 /** How many chained patches are followed when the consumer skipped an intermediate array. */
 const MAX_CHAIN = 8;
-/** Most differing records a comparison reports before the arrays count as unrelated. */
-const MAX_SCANNED = 1024;
 
 /**
  * Notes that `next` is `base` with the entries at `changed` replaced and those of `shifts` moved.
@@ -57,95 +55,6 @@ export function recordArrayPatch(
     oldest = PATCHES.get(oldest)?.base;
   }
   if (oldest !== undefined) PATCHES.delete(oldest);
-}
-
-/**
- * The positions at which `next` differs from `base` when it holds the same records but for at
- * most `MAX_SCANNED` of them: found from the recorded patch chain when there is one, else by
- * comparing the two arrays record by record. `undefined` when they differ in more, or in length.
- * The positions are sorted and unique.
- */
-export function patchedPositions(
-  next: Entries<unknown>,
-  base: Entries<unknown>,
-): readonly number[] | undefined {
-  if (next === base) return [];
-  if (next.length !== base.length) return undefined;
-  const recorded = recordedPositions(next, base);
-  if (recorded !== undefined) return recorded;
-  return Array.isArray(next) && Array.isArray(base)
-    ? differingItems(next, base)
-    : differingEntries(next, base);
-}
-
-/** As `differingEntries`: reading arrays by index is many times faster than through `at`. */
-function differingItems(
-  next: readonly unknown[],
-  base: readonly unknown[],
-): readonly number[] | undefined {
-  const found: number[] = [];
-  for (let position = 0; position < next.length; position += 1) {
-    if (next[position] === base[position]) continue;
-    if (found.length >= MAX_SCANNED) return undefined;
-    found.push(position);
-  }
-  return found;
-}
-
-function differingEntries(
-  next: Entries<unknown>,
-  base: Entries<unknown>,
-): readonly number[] | undefined {
-  const found: number[] = [];
-  for (let position = 0; position < next.length; position += 1) {
-    if (next.at(position) === base.at(position)) continue;
-    if (found.length >= MAX_SCANNED) return undefined;
-    found.push(position);
-  }
-  return found;
-}
-
-function recordedPositions(
-  next: Entries<unknown>,
-  base: Entries<unknown>,
-): readonly number[] | undefined {
-  let merged: number[] | undefined;
-  let current = next;
-  for (let step = 0; step < MAX_CHAIN; step += 1) {
-    const patch = PATCHES.get(current);
-    if (patch === undefined || patch.gone !== patch.changed) return undefined;
-    merged ??= [];
-    for (const position of patch.changed) merged.push(position);
-    for (const { start, count } of patch.shifts) {
-      for (let position = start; position < start + count; position += 1) merged.push(position);
-    }
-    if (patch.base === base) return [...new Set(merged)].toSorted((a, b) => a - b);
-    current = patch.base;
-  }
-  return undefined;
-}
-
-/**
- * The positions at which `next` differs from `base` other than by whole-entry moves, found like
- * `patchedPositions`; a pair without a recorded chain counts every differing position.
- */
-export function rewrittenPositions(
-  next: Entries<unknown>,
-  base: Entries<unknown>,
-): readonly number[] | undefined {
-  if (next === base) return [];
-  if (next.length !== base.length) return undefined;
-  let merged: number[] | undefined;
-  let current = next;
-  for (let step = 0; step < MAX_CHAIN; step += 1) {
-    const patch = PATCHES.get(current);
-    if (patch === undefined || patch.gone !== patch.changed) return patchedPositions(next, base);
-    merged ??= [];
-    for (const position of patch.changed) merged.push(position);
-    if (patch.base === base) return [...new Set(merged)].toSorted((a, b) => a - b);
-    current = patch.base;
-  }
-  return patchedPositions(next, base);
 }
 
 /** The runs `next` moved whole from `base`, when `next` was patched from exactly `base`. */

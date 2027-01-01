@@ -8,6 +8,8 @@ import {
 } from "./interaction-shared.ts";
 import type { InteractionTarget } from "./interaction-events.ts";
 import { DEEP_FROZEN, replacementValidations } from "./interaction-prepared-private.ts";
+import { incrementalIndex } from "../runtime/incremental-index.ts";
+import { departures, listEdit, patchedArray } from "../runtime/list-edit.ts";
 import { success, failure } from "../runtime/result.ts";
 
 const PREPARED_TARGETS = new WeakMap<
@@ -29,10 +31,81 @@ export function validateTargetReplacement(
   const prepared = PREPARED_TARGETS.get(targets);
   if (prepared?.maxTargets === maxTargets) return prepared.checked;
   replacementValidations.targets += 1;
-  const checked = checkTargetReplacement(targets, maxTargets);
-  if (checked.ok && DEEP_FROZEN.has(targets))
+  const checked =
+    recheckedTargets(targets, maxTargets) ?? checkTargetReplacement(targets, maxTargets);
+  if (checked.ok && DEEP_FROZEN.has(targets)) {
     PREPARED_TARGETS.set(targets, { maxTargets, checked });
+    lastChecked = { targets, maxTargets, checked: checked.value };
+  }
   return checked;
+}
+
+interface CheckedTargets {
+  readonly targets: readonly InteractionTarget[];
+  readonly maxTargets: number;
+  readonly checked: readonly InteractionTarget[];
+}
+
+// The next frame's targets mostly are these: only what came, went or changed is checked then.
+let lastChecked: CheckedTargets | undefined;
+
+const targetsByNode = incrementalIndex(
+  (target: InteractionTarget) => target.nodeId,
+  (target) => target,
+  true,
+);
+
+const normalizedTarget = (target: InteractionTarget): InteractionTarget =>
+  Object.freeze({ ...target, parentId: target.parentId ?? null });
+
+/**
+ * `checkTargetReplacement` of deeply frozen targets that differ in a few from the last checked ones:
+ * those that stay keep their place under parents that stay. `undefined` when one may not, or when
+ * a new one is not valid, which the whole check then says.
+ */
+function recheckedTargets(
+  targets: readonly InteractionTarget[],
+  maxTargets: number,
+): InteractionResult<readonly InteractionTarget[]> | undefined {
+  const last = lastChecked;
+  if (last?.maxTargets !== maxTargets || targets.length > maxTargets || !DEEP_FROZEN.has(targets)) {
+    return undefined;
+  }
+  const edit = listEdit(targets, last.targets);
+  const byNode = targetsByNode(targets);
+  if (edit === undefined || byNode.size !== targets.length) return undefined;
+  const { gone, changed } = departures(
+    last.targets,
+    edit,
+    ({ nodeId }) => nodeId,
+    (nodeId) => byNode.get(nodeId),
+    (before, after) => (before.parentId ?? null) === (after.parentId ?? null),
+  );
+  const lost = new Set(gone);
+  if (
+    changed.length > 0 ||
+    (lost.size > 0 && targets.some(({ parentId }) => parentId !== null && lost.has(parentId)))
+  ) {
+    return undefined;
+  }
+  const fresh = edit.fresh.flatMap((position) => targets[position] ?? []);
+  const unrooted = new Set(fresh.map(({ nodeId }) => nodeId));
+  for (const target of fresh) {
+    if (target.nodeId < 0n) return undefined;
+    // A chain is complete and acyclic once it reaches a target that is.
+    const chain = new Set<bigint>();
+    let at: InteractionTarget | undefined = target;
+    while (at !== undefined && unrooted.has(at.nodeId)) {
+      if (chain.has(at.nodeId)) return undefined;
+      chain.add(at.nodeId);
+      const parentId: bigint | null = at.parentId ?? null;
+      if (parentId === null) break;
+      at = byNode.get(parentId);
+      if (at === undefined) return undefined;
+    }
+    for (const nodeId of chain) unrooted.delete(nodeId);
+  }
+  return success(patchedArray(last.checked, edit, fresh.map(normalizedTarget)));
 }
 
 function checkTargetReplacement(
@@ -76,7 +149,7 @@ function checkTargetReplacement(
         ),
       );
     }
-    const normalized = Object.freeze({ ...target, parentId: target.parentId ?? null });
+    const normalized = normalizedTarget(target);
     checked.push(normalized);
     byKey.set(key, normalized);
   }

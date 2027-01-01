@@ -1,5 +1,5 @@
-import { isSame, listEdit, MAX_EDITED, type ListEdit } from "../runtime/list-edit.ts";
-import { incrementalIndex, positionIndex } from "./incremental-index.ts";
+import { departures, isSame, listEdit, MAX_EDITED, type ListEdit } from "../runtime/list-edit.ts";
+import { incrementalIndex, positionIndex } from "../runtime/incremental-index.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type { NativeInteractionEvidence } from "./native-interaction-evidence.ts";
 import { artifactTarget, artifactTargetsByNode } from "./native-modal-scope.ts";
@@ -108,19 +108,18 @@ export function evidenceEdits(
 export function goneArtifactTargets(
   base: Artifacts["targets"],
   artifacts: Artifacts,
-  { gone }: ListEdit,
+  edit: ListEdit,
   same: (before: Artifacts["targets"][number], after: Artifacts["targets"][number]) => boolean,
 ): readonly bigint[] | undefined {
   if (artifactTargetsByNode(artifacts.targets).size !== artifacts.targets.length) return undefined;
-  const nodes: bigint[] = [];
-  for (const position of gone) {
-    const before = base[position];
-    if (before === undefined) continue;
-    const after = artifactTarget(artifacts, before.nodeId.toString(10));
-    if (after === undefined) nodes.push(before.nodeId);
-    else if (!same(before, after)) return undefined;
-  }
-  return nodes;
+  const { gone, changed } = departures(
+    base,
+    edit,
+    ({ nodeId }) => nodeId,
+    (node) => artifactTarget(artifacts, node.toString(10)),
+    same,
+  );
+  return changed.length > 0 ? undefined : gone;
 }
 
 // The first region of each target/owner pair, as `Array.find` would match it.
@@ -153,7 +152,7 @@ const regionsByPair = positionIndex(
  * from `before`: those of the same target/owner pair. `undefined` when the semantic arrays differ
  * in more than a few records or pairs repeat, so any region may read a changed one.
  */
-export function regionsReadingArtifacts(
+function regionsReadingArtifacts(
   regions: EvidenceRegions,
   before: Artifacts["hitRegions"],
   after: Artifacts["hitRegions"],

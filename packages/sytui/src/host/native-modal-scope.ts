@@ -13,7 +13,7 @@ import type {
   NativeIdentityIndex,
   NativeInteractionEvidence,
 } from "./native-interaction-evidence.ts";
-import { incrementalIndex } from "./incremental-index.ts";
+import { incrementalIndex } from "../runtime/incremental-index.ts";
 import { placementsOf } from "./placement-list.ts";
 import { success, failure } from "../runtime/result.ts";
 import { compareOrdinal } from "../runtime/text.ts";

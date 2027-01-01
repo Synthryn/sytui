@@ -9,7 +9,11 @@ import {
   editNativeSnapshot,
   sameNativeData,
 } from "./host/native-input-publication-private.ts";
-import { incrementalIndex, positionIndex, type PositionIndex } from "./host/incremental-index.ts";
+import {
+  incrementalIndex,
+  positionIndex,
+  type PositionIndex,
+} from "./runtime/incremental-index.ts";
 import type { DirectStyleEvidence, StyleEvidenceMap } from "./react/index.ts";
 import { alsoReplacing, isSame, listEdit, type ListEdit } from "./runtime/list-edit.ts";
 import type { DirectStyleNodes } from "./direct-event-types.ts";

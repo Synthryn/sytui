@@ -1,6 +1,6 @@
 import type { NativeCommitContext, NativeStyleStateEvidence } from "./native-context.ts";
 import type { NativeTargetBinding } from "./native-public-types.ts";
-import { incrementalIndex } from "./incremental-index.ts";
+import { incrementalIndex } from "../runtime/incremental-index.ts";
 import { listEdit } from "../runtime/list-edit.ts";
 
 interface NativeCommitContextDeltaWire {

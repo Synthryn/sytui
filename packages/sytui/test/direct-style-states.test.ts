@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { numbers } from "./support/random.ts";
 import { DirectContextCache } from "../src/direct-style-states.ts";
 import type { DirectStyleEvidence } from "../src/react/index.ts";
 import { StyleEvidenceMap } from "../src/react/direct/style-evidence.ts";
@@ -45,15 +46,6 @@ function randomWrite(live: StyleEvidenceMap, next: () => number, label: string):
   const node = BigInt([1, 2, 3, 7, 40, 900, 901].at(Math.floor(next() * 7)) ?? 1);
   if (next() >= 0.35) live.set(node, evidenceOf(label));
   else live.delete(node);
-}
-
-/** Deterministic numbers in [0, 1), so a failing walk replays. */
-function numbers(start: number): () => number {
-  let seed = start;
-  return () => {
-    seed = (seed * 1_664_525 + 1_013_904_223) % 4_294_967_296;
-    return seed / 4_294_967_296;
-  };
 }
 
 type Scene = Omit<ReturnType<typeof scene>, "parents"> & {

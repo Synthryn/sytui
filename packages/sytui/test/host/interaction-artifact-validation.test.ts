@@ -266,7 +266,7 @@ describe("the producer and projected publications of one frame", () => {
   it("validates a target the projection changed", () => {
     const { host, producer } = pageSwitch();
     const first = prepared(host, producer);
-    const { targets } = spyOnRegistryReplacements();
+    const before = replacementValidations.targets;
     const hidden = { ...target(4n), focusable: false, visible: false };
 
     const second = prepared(
@@ -281,7 +281,7 @@ describe("the producer and projected publications of one frame", () => {
     expect(second.targets).not.toBe(first.targets);
     expect(second.targets[0]).toBe(first.targets[0]);
     expect(second.targets[1]).toEqual(hidden);
-    expect(targets).toHaveBeenCalledTimes(1);
+    expect(replacementValidations.targets).toBe(before + 1);
   });
 
   it("rejects a projected snapshot that is invalid where it differs", () => {

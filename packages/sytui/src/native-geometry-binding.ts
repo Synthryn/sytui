@@ -6,14 +6,24 @@ import type {
   NativeTargetBinding,
 } from "./host/index.ts";
 import { patchShifts } from "./runtime/array-patch.ts";
-import { isInPlace, listEdit, patchedArray, type ListEdit } from "./runtime/list-edit.ts";
+import {
+  departures,
+  isInPlace,
+  listEdit,
+  patchedArray,
+  type ListEdit,
+} from "./runtime/list-edit.ts";
 import {
   PlacementList,
   geometryOf,
   placementsOf,
   type PlacementIdentity,
 } from "./host/placement-list.ts";
-import { incrementalIndex, positionIndex, type PositionIndex } from "./host/incremental-index.ts";
+import {
+  incrementalIndex,
+  positionIndex,
+  type PositionIndex,
+} from "./runtime/incremental-index.ts";
 
 const MAX_NATIVE_TARGET_BINDINGS = 65_536;
 
@@ -61,7 +71,7 @@ interface BoundMemo {
 let lastBound: BoundMemo | undefined;
 
 /** A placement keeps the identity everything else resolves it by. */
-export const sameFixedPlacement = (before: PlacementIdentity, after: PlacementIdentity): boolean =>
+const sameFixedPlacement = (before: PlacementIdentity, after: PlacementIdentity): boolean =>
   before.nativeNode === after.nativeNode &&
   before.node === after.node &&
   before.generation === after.generation;
@@ -72,18 +82,18 @@ export const sameFixedPlacement = (before: PlacementIdentity, after: PlacementId
  */
 export function lostPlacements(
   base: PlacementList,
-  { gone }: ListEdit,
+  edit: ListEdit,
   index: PositionIndex<PlacementIdentity, string>,
   keyOf: (placement: PlacementIdentity) => string,
 ): ReadonlySet<string> {
-  const lost = new Set<string>();
-  for (const position of gone) {
-    const before = base.identityAt(position);
-    if (before === undefined) continue;
-    const after = index.get(keyOf(before));
-    if (after === undefined || !sameFixedPlacement(before, after)) lost.add(keyOf(before));
-  }
-  return lost;
+  const { gone, changed } = departures<PlacementIdentity, string>(
+    { length: base.length, at: (position) => base.identityAt(position) },
+    edit,
+    keyOf,
+    (key) => index.get(key),
+    sameFixedPlacement,
+  );
+  return new Set([...gone, ...changed]);
 }
 
 const namesLost = (region: NativeGeometryHitRegion, lost: ReadonlySet<string>): boolean =>

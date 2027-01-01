@@ -9,9 +9,11 @@ import {
 } from "../core/interaction-shared.ts";
 import type { AccessibilitySnapshot, Uint64String } from "../spec/index.ts";
 import { DEEP_FROZEN } from "../core/interaction-prepared-private.ts";
+import { validateTargetReplacement } from "../core/interaction-reconciliation.ts";
 import { success, failure } from "../runtime/result.ts";
 import { isCanonicalUint64 } from "../runtime/guards.ts";
-import { patchedPositions } from "../runtime/array-patch.ts";
+import { incrementalIndex } from "../runtime/incremental-index.ts";
+import { departures, listEdit } from "../runtime/list-edit.ts";
 
 /** Metadata of one native commit, deliberately independent of any scene or rendering representation. */
 export interface InputInteractionArtifactSource {
@@ -148,7 +150,12 @@ export class ArtifactValidationMemo {
   readonly targets = new WeakSet<object>();
   readonly scopes = new WeakMap<object, string>();
   readonly hitRegions = new WeakSet<object>();
-  readonly topologies = new WeakMap<object, Topology>();
+  /** Checked `targets` array -> the `parents` array it was checked with. */
+  readonly topologies = new WeakMap<object, readonly InputInteractionParent[]>();
+  /** The pair checked last: the next one mostly differs from it in a few records. */
+  lastTopology: Topology | undefined;
+  /** The regions, if any, whose targets and owners were checked last, and in which tree. */
+  lastHitReferences: (Topology & { readonly regions: readonly HitRegion[] }) | undefined;
   /** Reference-checked array -> the `targets` array it was checked against. */
   readonly focusOrder = new WeakMap<object, object>();
   readonly focusScopes = new WeakMap<object, object>();
@@ -156,11 +163,28 @@ export class ArtifactValidationMemo {
 }
 
 interface Topology {
-  readonly parentRecords: readonly InputInteractionParent[];
-  readonly targets: ReadonlyMap<string, InteractionTarget>;
-  readonly parents: ReadonlyMap<string, bigint | null>;
-  readonly checkedRegions: WeakSet<object>;
+  readonly targets: readonly InteractionTarget[];
+  readonly parents: readonly InputInteractionParent[];
 }
+
+const nodeOf = (target: InteractionTarget): bigint => target.nodeId;
+const childOf = (parent: InputInteractionParent): bigint => parent.childId;
+const frozenTargetsByNode = incrementalIndex(nodeOf, (target) => target, false);
+const frozenParentsByChild = incrementalIndex(childOf, (parent) => parent.parentId, false);
+
+// An index is kept for an array, so one that can still change gets its own each time.
+const targetsByNode = (
+  targets: readonly InteractionTarget[],
+): ReadonlyMap<bigint, InteractionTarget> =>
+  DEEP_FROZEN.has(targets)
+    ? frozenTargetsByNode(targets)
+    : new Map(targets.map((target) => [target.nodeId, target]));
+const parentsByChild = (
+  parents: readonly InputInteractionParent[],
+): ReadonlyMap<bigint, bigint | null> =>
+  DEEP_FROZEN.has(parents)
+    ? frozenParentsByChild(parents)
+    : new Map(parents.map((parent) => [parent.childId, parent.parentId]));
 
 /** A `memo` only skips work: the verdict is the same as without one. */
 export function validateArtifactSnapshot(
@@ -177,7 +201,10 @@ export function validateArtifactSnapshot(
     );
     if (!commands.ok) return commands;
     const targets = validatedOnce(memo?.targets, artifacts.targets, () =>
-      new EventDispatcher({ maxTargets: limits.maxTargets }).replaceTargets(artifacts.targets),
+      validateTargetReplacement(
+        artifacts.targets,
+        new EventDispatcher({ maxTargets: limits.maxTargets }).limits.maxTargets,
+      ),
     );
     if (!targets.ok) return targets;
     const rootScopeId = limits.rootScopeId;
@@ -213,12 +240,13 @@ export function validateArtifactSnapshot(
 function validatedOnce(
   known: WeakSet<object> | undefined,
   array: readonly unknown[],
-  validate: () => InteractionResult<boolean>,
+  validate: () => InteractionResult<unknown>,
 ): InteractionResult<boolean> {
   if (known?.has(array) === true) return success(true);
   const result = validate();
-  if (result.ok && known !== undefined && DEEP_FROZEN.has(array)) known.add(array);
-  return result;
+  if (!result.ok) return result;
+  if (known !== undefined && DEEP_FROZEN.has(array)) known.add(array);
+  return success(true);
 }
 
 /** The last hit region array each validated-regions set covered whole: every region in it is known. */
@@ -236,8 +264,8 @@ function validateHitRegions(
   const tester = new HitTester({ maxRegions: limits.maxRegions });
   if (known === undefined || regions.length > limits.maxRegions) return tester.replace(regions);
   const covered = COVERED_REGIONS.get(known);
-  const replaced = covered === undefined ? undefined : patchedPositions(regions, covered);
-  const candidates = replaced === undefined ? regions : replaced.map((at) => regions[at]);
+  const edit = covered === undefined ? undefined : listEdit(regions, covered);
+  const candidates = edit?.fresh.map((at) => regions[at]) ?? regions;
   const fresh = candidates.filter(
     (region): region is HitRegion => region !== undefined && !known.has(region),
   );
@@ -334,15 +362,15 @@ function validateArtifactReferences(
       ),
     );
   }
-  const topology = topologyOf(artifacts, memo);
+  const topology = validateTopology(artifacts, memo);
   if (!topology.ok) return topology;
-  const { targets } = topology.value;
+  const targets = targetsByNode(artifacts.targets);
 
   if (memo?.focusOrder.get(artifacts.focusOrder) !== artifacts.targets) {
     const focusOrder = new Set<string>();
     for (const nodeId of artifacts.focusOrder) {
       const key = nodeId.toString(10);
-      const target = targets.get(key);
+      const target = targets.get(nodeId);
       if (target === undefined || !target.focusable || target.disabled || focusOrder.has(key)) {
         return failure(
           artifactError(
@@ -362,7 +390,7 @@ function validateArtifactReferences(
     for (const scope of artifacts.focusScopes) {
       for (const nodeId of scope.nodeIds) {
         const key = nodeId.toString(10);
-        const target = targets.get(key);
+        const target = targets.get(nodeId);
         if (target === undefined || !target.focusable || target.disabled) {
           return failure(
             artifactError(
@@ -383,7 +411,7 @@ function validateArtifactReferences(
       if (
         binding.targetId !== undefined &&
         binding.targetId !== null &&
-        !targets.has(binding.targetId.toString(10))
+        !targets.has(binding.targetId)
       ) {
         return failure(
           artifactError(
@@ -398,19 +426,23 @@ function validateArtifactReferences(
     }
     rememberAgainstTargets(memo?.bindingTargets, artifacts.bindings, artifacts);
   }
-  return validateHitReferences(artifacts.hitRegions, topology.value, memo !== undefined);
+  return validateHitReferences(artifacts, memo);
 }
 
-/** With `memoize`, regions that already passed against `topology` are skipped. */
+/** Checks that regions name targets and their ancestors; with a memo, only those that may not. */
 function validateHitReferences(
-  allRegions: readonly HitRegion[],
-  topology: Topology,
-  memoize: boolean,
+  { hitRegions, targets, parents }: InputInteractionArtifactSnapshot,
+  memo: ArtifactValidationMemo | undefined,
 ): InteractionResult<boolean> {
-  const { targets, parents, checkedRegions } = topology;
-  const regions = memoize ? allRegions.filter((region) => !checkedRegions.has(region)) : allRegions;
+  // The producer's snapshot has none; the regions checked last are those of a projected one.
+  if (hitRegions.length === 0) return success(true);
+  const regions =
+    memo?.lastHitReferences === undefined
+      ? hitRegions
+      : uncheckedRegions({ targets, parents }, hitRegions, memo.lastHitReferences);
+  const byNode = targetsByNode(targets);
   for (const region of regions) {
-    if (!targets.has(region.targetId.toString(10)) || !targets.has(region.ownerId.toString(10))) {
+    if (!byNode.has(region.targetId) || !byNode.has(region.ownerId)) {
       return failure(
         artifactError(
           "interaction-hit-test-invalid",
@@ -422,11 +454,54 @@ function validateHitReferences(
       );
     }
   }
-  const owned = validateHitOwnership(regions, parents);
-  if (owned.ok && memoize) {
-    for (const region of regions) if (DEEP_FROZEN.has(region)) checkedRegions.add(region);
+  const owned = validateHitOwnership(regions, parentsByChild(parents));
+  if (
+    owned.ok &&
+    memo !== undefined &&
+    DEEP_FROZEN.has(hitRegions) &&
+    DEEP_FROZEN.has(targets) &&
+    DEEP_FROZEN.has(parents)
+  ) {
+    memo.lastHitReferences = { regions: hitRegions, targets, parents };
   }
   return owned;
+}
+
+/**
+ * The regions that are new since `last` was checked, or name a node that went. All of them when a
+ * node moved in the tree, since any region may be owned through it.
+ */
+function uncheckedRegions(
+  topology: Topology,
+  regions: readonly HitRegion[],
+  last: NonNullable<ArtifactValidationMemo["lastHitReferences"]>,
+): readonly HitRegion[] {
+  const edit = listEdit(regions, last.regions);
+  const moves = topologyDepartures(topology, last);
+  if (edit === undefined || moves === undefined || moves.changed.length > 0) return regions;
+  const fresh = edit.fresh.flatMap((position) => regions[position] ?? []);
+  if (moves.gone.length === 0) return fresh;
+  const gone = new Set(moves.gone);
+  return [
+    ...fresh,
+    ...regions.filter(({ targetId, ownerId }) => gone.has(targetId) || gone.has(ownerId)),
+  ];
+}
+
+/** The targets that left the tree since `last`, and those that changed their parent. */
+function topologyDepartures(topology: Topology, last: Topology) {
+  const edit = listEdit(topology.targets, last.targets);
+  const byNode = targetsByNode(topology.targets);
+  return (
+    edit &&
+    departures(
+      last.targets,
+      edit,
+      nodeOf,
+      (nodeId) => byNode.get(nodeId),
+      (before, after) => (before.parentId ?? null) === (after.parentId ?? null),
+    )
+  );
 }
 
 function rememberAgainstTargets(
@@ -439,14 +514,53 @@ function rememberAgainstTargets(
   }
 }
 
-function topologyOf(
-  artifacts: InputInteractionArtifactSnapshot,
+/** Checks that every target has one parent record, which says what the target does. */
+function validateTopology(
+  { targets, parents }: InputInteractionArtifactSnapshot,
   memo: ArtifactValidationMemo | undefined,
-): InteractionResult<Topology> {
-  const known = memo?.topologies.get(artifacts.targets);
-  if (known !== undefined && known.parentRecords === artifacts.parents) return success(known);
-  const targets = new Map<string, InteractionTarget>();
-  for (const target of artifacts.targets) {
+): InteractionResult<boolean> {
+  if (memo?.topologies.get(targets) === parents) return success(true);
+  const topology = { targets, parents };
+  const last = memo?.lastTopology;
+  if (last === undefined || !keepsTopology(topology, last)) {
+    const checked = checkTopology(topology);
+    if (!checked.ok) return checked;
+  }
+  if (memo !== undefined && DEEP_FROZEN.has(targets) && DEEP_FROZEN.has(parents)) {
+    memo.topologies.set(targets, parents);
+    memo.lastTopology = topology;
+  }
+  return success(true);
+}
+
+/** Whether the few records that differ from `last`, which passed, leave targets and parents paired. */
+function keepsTopology({ targets, parents }: Topology, last: Topology): boolean {
+  const targetEdit = listEdit(targets, last.targets);
+  const parentEdit = listEdit(parents, last.parents);
+  if (targetEdit === undefined || parentEdit === undefined) return false;
+  const byNode = targetsByNode(targets);
+  const byChild = parentsByChild(parents);
+  const isPaired = (nodeId: bigint): boolean => {
+    const target = byNode.get(nodeId);
+    return target === undefined
+      ? !byChild.has(nodeId)
+      : byChild.get(nodeId) === (target.parentId ?? null);
+  };
+  const named = [
+    ...targetEdit.gone.map((position) => last.targets[position]?.nodeId),
+    ...targetEdit.fresh.map((position) => targets[position]?.nodeId),
+    ...parentEdit.gone.map((position) => last.parents[position]?.childId),
+    ...parentEdit.fresh.map((position) => parents[position]?.childId),
+  ];
+  return (
+    byNode.size === targets.length &&
+    byChild.size === parents.length &&
+    named.every((nodeId) => typeof nodeId === "bigint" && isPaired(nodeId))
+  );
+}
+
+function checkTopology(topology: Topology): InteractionResult<boolean> {
+  for (const target of topology.targets) {
     if (typeof target.nodeId !== "bigint") {
       return failure(
         artifactError(
@@ -458,11 +572,10 @@ function topologyOf(
         ),
       );
     }
-    targets.set(target.nodeId.toString(10), target);
   }
-
-  const parents = new Map<string, bigint | null>();
-  for (const parent of artifacts.parents) {
+  const targets = targetsByNode(topology.targets);
+  const parents = new Set<bigint>();
+  for (const parent of topology.parents) {
     if (typeof parent.childId !== "bigint") {
       return failure(
         artifactError(
@@ -474,32 +587,30 @@ function topologyOf(
         ),
       );
     }
-    const childKey = parent.childId.toString(10);
-    if (!targets.has(childKey) || parents.has(childKey)) {
+    const target = targets.get(parent.childId);
+    if (target === undefined || parents.has(parent.childId)) {
       return failure(
         artifactError(
           "interaction-target-invalid",
           "interaction.artifacts.parents",
           ["one parent record for every admitted target"],
-          [childKey],
+          [parent.childId.toString(10)],
           "emit parent metadata once for each target in the scene",
         ),
       );
     }
-    const target = targets.get(childKey);
-    const targetParent = target?.parentId ?? null;
-    if (parent.parentId !== targetParent) {
+    if (parent.parentId !== (target.parentId ?? null)) {
       return failure(
         artifactError(
           "interaction-target-invalid",
           "interaction.artifacts.parents",
           ["parent metadata matching each target parentId"],
-          [childKey],
+          [parent.childId.toString(10)],
           "derive target and parent registries from the same scene",
         ),
       );
     }
-    parents.set(childKey, parent.parentId);
+    parents.add(parent.childId);
   }
   if (parents.size !== targets.size) {
     return failure(
@@ -512,25 +623,12 @@ function topologyOf(
       ),
     );
   }
-  const topology: Topology = {
-    parentRecords: artifacts.parents,
-    targets,
-    parents,
-    checkedRegions: new WeakSet(),
-  };
-  if (
-    memo !== undefined &&
-    DEEP_FROZEN.has(artifacts.targets) &&
-    DEEP_FROZEN.has(artifacts.parents)
-  ) {
-    memo.topologies.set(artifacts.targets, topology);
-  }
-  return success(topology);
+  return success(true);
 }
 
 function validateHitOwnership(
   regions: readonly HitRegion[],
-  parents: ReadonlyMap<string, bigint | null>,
+  parents: ReadonlyMap<bigint, bigint | null>,
 ): InteractionResult<boolean> {
   for (const region of regions) {
     if (isDeclaredOwner(region.targetId, region.ownerId, parents)) continue;
@@ -550,16 +648,15 @@ function validateHitOwnership(
 function isDeclaredOwner(
   targetId: bigint,
   ownerId: bigint,
-  parents: ReadonlyMap<string, bigint | null>,
+  parents: ReadonlyMap<bigint, bigint | null>,
 ): boolean {
-  const seen = new Set<string>();
+  const seen = new Set<bigint>();
   let current: bigint | null = targetId;
   while (current !== null) {
-    const key = current.toString(10);
     if (current === ownerId) return true;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    current = parents.get(key) ?? null;
+    if (seen.has(current)) return false;
+    seen.add(current);
+    current = parents.get(current) ?? null;
   }
   return false;
 }

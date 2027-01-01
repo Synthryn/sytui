@@ -1,5 +1,5 @@
-import type { Entries } from "../runtime/array-patch.ts";
-import { comparedEdit, keptRuns, listEdit, recordedEdit } from "../runtime/list-edit.ts";
+import type { Entries } from "./array-patch.ts";
+import { comparedEdit, keptRuns, listEdit, recordedEdit } from "./list-edit.ts";
 
 /**
  * A `Map` index of an immutable array, derived from the index of the array it replaces at the cost

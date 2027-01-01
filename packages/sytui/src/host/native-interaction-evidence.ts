@@ -1,5 +1,5 @@
 import { listEdit } from "../runtime/list-edit.ts";
-import { incrementalIndex } from "./incremental-index.ts";
+import { incrementalIndex } from "../runtime/incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
 import type { FocusDirection, FocusScopeDefinition } from "../core/interaction-focus.ts";
 import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";

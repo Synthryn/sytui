@@ -3,8 +3,9 @@ import type {
   NativeScrollCommand,
   NativeScrollInput,
 } from "./host/index.ts";
-import { PlacementList, placementsOf } from "./host/placement-list.ts";
-import { rewrittenPositions } from "./runtime/array-patch.ts";
+import { PlacementList, type PlacementIdentity, placementsOf } from "./host/placement-list.ts";
+import { positionIndex, type PositionIndex } from "./runtime/incremental-index.ts";
+import { listEdit } from "./runtime/list-edit.ts";
 import type {
   DirectInstance,
   DirectRect,
@@ -136,8 +137,13 @@ class Scroll implements DirectScroll {
   readonly #now: () => number;
   readonly #gestureClock: (() => number) | undefined;
   #placements = PlacementList.of([]);
-  /** Where each node stands in `#placements`: built on the first read, kept while the nodes stay the same. */
-  #positions: ReadonlyMap<string, number> | null = null;
+  readonly #byNode = positionIndex(
+    (placements: PlacementList, position) => placements.identityAt(position),
+    (placement) => placement.nativeNode,
+    false,
+  );
+  /** Where each node stands in `#placements`: built on the first read, then led from commit to commit. */
+  #positions: PositionIndex<PlacementIdentity, string> | null = null;
   #commands: NativeScrollCommand[] = [];
   /** When wheel reports were last handed to a commit, and how long the event loop had idled then. */
   #wheeled: { readonly at: number; readonly idle: number } | undefined;
@@ -190,10 +196,9 @@ class Scroll implements DirectScroll {
 
   accept(commit: ScrollGeometry | null): void {
     const placements = placementsOf(commit?.geometry) ?? PlacementList.of([]);
-    const { scrolled, sameNodes } = scrolledNodes(this.#placements, placements);
-    this.#scrolled = scrolled;
+    this.#scrolled = scrolledNodes(this.#placements, placements);
     this.#placements = placements;
-    if (!sameNodes) this.#positions = null;
+    if (this.#positions !== null) this.#positions = this.#byNode(placements);
   }
 
   scrolled(): readonly string[] {
@@ -466,46 +471,29 @@ class Scroll implements DirectScroll {
   }
 
   #placed(node: string): NativeGeometryPlacement | undefined {
-    this.#positions ??= new Map(
-      this.#placements.toArray().map((placement, position) => [placement.nativeNode, position]),
-    );
-    const position = this.#positions.get(node);
+    this.#positions ??= this.#byNode(this.#placements);
+    const position = this.#positions.positionOf(node);
     return position === undefined ? undefined : this.#placements.at(position);
   }
 }
 
 /**
- * The nodes of placements present in both commits whose scroll offset changed, and whether both
- * commits place the same nodes in the same order. A commit that replaced a few placements of the
- * last one is compared at those positions alone; one that moved whole keeps its node and offset.
+ * The nodes of placements present in both commits whose scroll offset changed. Of a commit that
+ * differs from the last one in a few placements, only those are compared; one that moved whole
+ * keeps its offset.
  */
-function scrolledNodes(
-  before: PlacementList,
-  after: PlacementList,
-): { readonly scrolled: readonly string[]; readonly sameNodes: boolean } {
-  const scrolled: string[] = [];
-  const compare = (known: NativeGeometryPlacement | undefined, next: NativeGeometryPlacement) => {
-    if (
-      known !== undefined &&
-      (known.scrollOffset.rows !== next.scrollOffset.rows ||
-        known.scrollOffset.columns !== next.scrollOffset.columns)
-    ) {
-      scrolled.push(next.nativeNode);
-    }
-  };
-  const changed = rewrittenPositions(after, before);
-  const sameNodes =
-    changed?.every((at) => before.at(at)?.nativeNode === after.at(at)?.nativeNode) === true;
-  if (changed !== undefined && sameNodes) {
-    for (const at of changed) {
-      const next = after.at(at);
-      if (next !== undefined) compare(before.at(at), next);
-    }
-  } else {
-    const earlier = new Map(before.toArray().map((placement) => [placement.nativeNode, placement]));
-    for (const placement of after.toArray()) compare(earlier.get(placement.nativeNode), placement);
-  }
-  return { scrolled, sameNodes };
+function scrolledNodes(before: PlacementList, after: PlacementList): readonly string[] {
+  const edit = listEdit(after, before, true);
+  const gone = edit?.gone.flatMap((at) => before.at(at) ?? []) ?? before.toArray();
+  const fresh = edit?.fresh.flatMap((at) => after.at(at) ?? []) ?? after.toArray();
+  const earlier = new Map(gone.map((placement) => [placement.nativeNode, placement]));
+  return fresh.flatMap(({ nativeNode, scrollOffset }) => {
+    const known = earlier.get(nativeNode)?.scrollOffset;
+    return known === undefined ||
+      (known.rows === scrollOffset.rows && known.columns === scrollOffset.columns)
+      ? []
+      : nativeNode;
+  });
 }
 
 /** One axis of a reveal: the element's span on screen inside a container's content box. */
