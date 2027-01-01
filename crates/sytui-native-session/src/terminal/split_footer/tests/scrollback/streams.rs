@@ -22,6 +22,8 @@ struct Stream {
     steps: Vec<String>,
     /// The row and the column of the text cursor, from one, if the app shows one.
     caret: Option<(u16, u16)>,
+    /// Cells of a rule in each row, before what changes.
+    rule: usize,
 }
 
 impl Stream {
@@ -39,6 +41,7 @@ impl Stream {
             frame: 0,
             steps: vec![format!("{height} rows, answers after {lag:?} frames, caret {caret:?}")],
             caret,
+            rule: 0,
         };
         for _ in 0..8 {
             stream.next();
@@ -84,8 +87,14 @@ impl Stream {
 
     /// Draws the rows as the engine does: all where their place may have changed, else the cells that differ.
     fn draw(&mut self) {
-        let rows: Vec<String> =
-            (0..self.height).map(|row| format!("{FOOTER}reply {row} at {}", self.frame)).collect();
+        let rule = "-".repeat(self.rule);
+        let rows: Vec<String> = (0..self.height)
+            .map(|row| {
+                let mut text = format!("{FOOTER}reply {row} {rule}at {}", self.frame);
+                text.truncate(usize::from(self.inline.width));
+                text
+            })
+            .collect();
         let terminal = &self.inline.terminal;
         let whole = self.shown.len() != rows.len()
             || terminal.split_footer_needs_repaint()
@@ -180,6 +189,7 @@ fn a_wezterm_of_another_width_than_told_shows_no_mixed_row() {
         for seed in 0..60 {
             let mut numbers = Numbers(seed);
             let mut stream = Stream::new(Emulated::WezTerm, 3, lag, Some((3, 1)));
+            stream.rule = 20;
             for _ in 0..4 {
                 stream.change_width(numbers.between(20, 60));
                 for _ in 0..numbers.between(0, 6) {
