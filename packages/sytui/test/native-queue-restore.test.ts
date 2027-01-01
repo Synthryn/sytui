@@ -6,6 +6,7 @@ import {
   type NativeScrollInput,
 } from "../src/host/index.ts";
 import { lazyCommit } from "../src/react/direct/commit.ts";
+import { createDirectScroll } from "../src/direct-scroll.ts";
 import { createDirectInteractionGraph } from "../src/direct-interaction-graph.ts";
 import { DirectFramePublisher } from "../src/direct-frame-publisher.ts";
 import type { NativeFacadePendingCommit } from "../src/native-facade-commit.ts";
@@ -21,6 +22,7 @@ import {
 } from "../src/native-facade-root-abort.ts";
 import { discardPendingNativeCommit } from "../src/native-facade-root-support.ts";
 import type { SytuiRenderOutput } from "../src/facade-types.ts";
+import type { DirectInputHooks } from "../src/direct-event-types.ts";
 import type { DirectFramePayload } from "../src/host-source.ts";
 import { renderContext as context } from "./native-facade-fixtures.ts";
 
@@ -69,9 +71,9 @@ describe("discarding never-admitted queued commits", () => {
   });
 });
 
-const noScroll = {
-  takeScroll: (): NativeScrollInput | undefined => undefined,
-  returnScroll: vi.fn<(scroll: NativeScrollInput) => void>(),
+const noScroll: Pick<DirectInputHooks, "takeScroll" | "returnScroll"> = {
+  takeScroll: () => undefined,
+  returnScroll: () => undefined,
 };
 
 /** A published frame and the reconciler that submits it, over a queue the native side never takes from. */
@@ -130,7 +132,7 @@ function submitting(
           pointerFocus: () => null,
           focusStaysPut: () => false,
         },
-        overlays: () => ({ roots: [], handles: new Map() }),
+        overlays: () => ({ roots: [], handles: new Map(), formerIds: new Set() }),
         styleNodes: () => ({}),
         styleEvidence: () => ({}),
         generationOf: () => 1n,
@@ -171,6 +173,24 @@ describe("a queued frame dropped before native admitted it", () => {
     expect(requestReconcile).not.toHaveBeenCalled();
     expect(submit()?.context.fullFrame).toBe(true);
     expect(submit()?.context.fullFrame).toBeUndefined();
+  });
+
+  it("hands back scrolls of several frames in the order they were made, ahead of later ones", () => {
+    const graph = { topModal: (): undefined => undefined };
+    const scroll = createDirectScroll({ graph });
+    const { queue, submit } = submitting({
+      takeScroll: () => scroll.take(),
+      returnScroll: (returned) => scroll.giveBack(returned),
+    });
+    for (const rows of [1, 2]) {
+      scroll.wheel(9n, rows, rows);
+      submit();
+    }
+    scroll.wheel(9n, 3, 3);
+
+    discardPendingNativeCommit(queue, 7n);
+
+    expect(scroll.take()?.commands.map((command) => command.amount)).toEqual([1, 2, 3]);
   });
 
   it("hands back the scroll and the focus it was to bring into view", () => {

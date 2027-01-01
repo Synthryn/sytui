@@ -100,6 +100,8 @@ function nestedInText(parent: DirectInstance, child: DirectInstance): ReactHostE
   );
 }
 
+const MAX_FORMER_IDS = 1024;
+
 /**
  * The instance tree plus the native mutations its changes imply. React's host
  * config calls the tree methods; `take` seals everything since the last call
@@ -108,6 +110,8 @@ function nestedInText(parent: DirectInstance, child: DirectInstance): ReactHostE
 export class DirectSink {
   readonly root: DirectInstance;
   readonly handles = new Map<string, SliceHandle>();
+  /** The `id`s removed last, without those in use again: what named one of them is not a mistake. */
+  readonly formerIds = new Set<string>();
 
   /** Overlay instances currently emitted, for the host to plan their placement. */
   readonly overlays = new Set<DirectInstance>();
@@ -918,11 +922,19 @@ export class DirectSink {
 
   #registerId(instance: DirectInstance): void {
     const id = idKey(instance.props.id);
-    if (id !== null) this.handles.set(id, instance.handle);
+    if (id === null) return;
+    this.handles.set(id, instance.handle);
+    this.formerIds.delete(id);
   }
 
   #unregisterId(instance: DirectInstance, id: unknown): void {
     const key = idKey(id);
-    if (key !== null && this.handles.get(key) === instance.handle) this.handles.delete(key);
+    if (key === null || this.handles.get(key) !== instance.handle) return;
+    this.handles.delete(key);
+    this.formerIds.add(key);
+    for (const oldest of this.formerIds) {
+      if (this.formerIds.size <= MAX_FORMER_IDS) break;
+      this.formerIds.delete(oldest);
+    }
   }
 }
