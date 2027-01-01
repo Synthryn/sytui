@@ -16,6 +16,7 @@ import type {
   NativeCommitContext,
   NativeCommitSubmission,
   NativeSessionHandle,
+  NativeResizeAcknowledgement,
 } from "./native.ts";
 import { NativeMotionOrchestrator } from "./native-motion-orchestrator.ts";
 import { createNativeOrchestratorSchedulers } from "./native-orchestrator-scheduler.ts";
@@ -503,6 +504,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         this.#resizePending = null;
         try {
           if (!(await this.#offerResize(resize))) {
+            if (this.#closed) return;
             this.#resizePending ??= resize;
             this.#pending = 1;
             if (this.#isRecoveryPaused()) return;
@@ -756,21 +758,27 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     }
   }
   /**
-   * Gives native a new size. False while a failed write is not repaired: that must not be waited
-   * for here, because the replay after a recovery holds up the drain that would start the next one.
+   * Gives native a new size. False once closed, and while a failed write is not repaired: that must
+   * not be waited for here, because the replay after a recovery holds up the drain that would start
+   * the next one.
    */
   async #offerResize(resize: NativeOrchestratorPendingResize): Promise<boolean> {
-    const acknowledgement = await retryWhileNativeBackpressured(
-      () => {
-        try {
-          return this.#session.resize(resize.columns, resize.rows);
-        } catch (error: unknown) {
-          if (isNativeOutputRecovering(error)) return null;
-          throw error;
-        }
-      },
-      () => !this.#closed,
-    );
+    const offer = (): NativeResizeAcknowledgement | null => {
+      try {
+        return this.#session.resize(resize.columns, resize.rows);
+      } catch (error: unknown) {
+        if (isNativeOutputRecovering(error)) return null;
+        throw error;
+      }
+    };
+    let acknowledgement: NativeResizeAcknowledgement | null;
+    try {
+      acknowledgement = await retryWhileNativeBackpressured(offer, () => !this.#closed);
+    } catch (error: unknown) {
+      // An app that closes has no use for a new size.
+      if (this.#closed) return false;
+      throw error;
+    }
     if (acknowledgement === null) return false;
     await this.#onResizeAcknowledged?.(acknowledgement, resize.origin);
     return true;

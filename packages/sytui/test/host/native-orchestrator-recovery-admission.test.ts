@@ -8,6 +8,7 @@ import {
   NativeCallbackRegistry,
   type NativeSessionHandle,
 } from "../../src/host/index.ts";
+import { loadNativeBinding } from "../../src/host/native-loader.ts";
 import type { NativeCommitSubmission } from "../../src/host/native.ts";
 
 import {
@@ -370,6 +371,35 @@ describe("native orchestrator", () => {
     expect(terminalFailures).toEqual([]);
     expect(orchestrator.lastError).toBeNull();
     await orchestrator.disposeAsync();
+  });
+
+  it("does not report a resize that still waits for room when the app closes", async () => {
+    const fixture = fakeSession();
+    const errors: unknown[] = [];
+    const offered = Promise.withResolvers<void>();
+    const orchestrator = createNativeOrchestrator({
+      source: new FakeSource(),
+      session: {
+        ...fixture.session,
+        resize: () => {
+          offered.resolve();
+          throw new Error(`SYTUI_NAPI_INVALID_STATE: ${loadNativeBinding().messages.queueFull}`);
+        },
+      },
+      columns: 100,
+      rows: 30,
+      onError: (error) => {
+        errors.push(error);
+      },
+      reconciler: { reconcile: () => Uint8Array.of(1), dispose: () => undefined },
+    });
+    const flushed = orchestrator.flush();
+    await offered.promise;
+    await orchestrator.disposeAsync();
+    await flushed;
+
+    expect(errors).toEqual([]);
+    expect(orchestrator.lastError).toBeNull();
   });
 
   it("offers a resize again when another write fails as it is replayed", async () => {
