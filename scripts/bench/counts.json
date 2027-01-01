@@ -76,7 +76,7 @@
       "graphicsDamageRectsP95": 0
     },
     "frame dashboard-hover/cell": {
-      "bytesP95": 929,
+      "bytesP95": 1512,
       "frameAllocBytesP95": 13271914,
       "layoutAllocBytesP95": 4328,
       "graphicsDamageRectsP95": 0
@@ -100,7 +100,7 @@
       "graphicsDamageRectsP95": 1
     },
     "frame dashboard-scroll/cell": {
-      "bytesP95": 119708,
+      "bytesP95": 102042,
       "frameAllocBytesP95": 18707391,
       "layoutAllocBytesP95": 60048,
       "graphicsDamageRectsP95": 0
