@@ -20,6 +20,7 @@ use super::model::{
     MAX_FLEX_WEIGHT, MAX_PERCENT_BASIS_POINTS,
 };
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
+use super::paths::ChildPairs;
 use super::placements::Fragments;
 use super::solver::LayoutTree;
 use super::style::{LayoutGridBound, LayoutGridLine, MAX_LAYOUT_GRID_TRACKS};
@@ -97,9 +98,11 @@ pub(crate) struct ReuseInputs<'previous> {
     pub(crate) dirty_ids: &'previous BTreeSet<u64>,
     pub(crate) scroll_intents: &'previous BTreeMap<(u64, u64), LayoutScrollAxes>,
     pub(crate) allow_reuse: bool,
-    /// Whether the tree keeps the previous solve's topology and no scroll intent is pending, so
-    /// the subtrees it left unchanged can be skipped.
+    /// Whether nodes of the previous solve's tree only came and went and no scroll intent is
+    /// pending, so the subtrees it left unchanged can be skipped.
     pub(crate) skipping: bool,
+    /// The ids and generations of those that went.
+    pub(crate) departed: &'previous [(u64, u64)],
 }
 
 /// What is around the node being placed.
@@ -146,9 +149,11 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     /// Nodes with a sticky box at or below them, as the retained maps carry them.
     pub(crate) subtree_sticky: IdSet<(u64, u64)>,
     /// Whether subtrees the previous solve already admitted, validated and mirrored are skipped:
-    /// the maps above start as copies of the previous solve's and only changed nodes update them,
-    /// and a node missing from `subtree_dirty` sits in such a subtree and is unchanged.
+    /// the maps above start as copies of the previous solve's without the nodes that went, only
+    /// changed nodes update them, and a node missing from `subtree_dirty` sits in such a subtree and is unchanged.
     pub(crate) skipping: bool,
+    /// The nodes of the previous solve that are gone from a skipping one, by id and generation.
+    pub(crate) departed: &'previous [(u64, u64)],
     pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
     pub(crate) containing_blocks: IdMap<u64, Option<ContainingBlock>>,
     pub(crate) seen: IdSet<u64>,
@@ -163,6 +168,15 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     /// The previous solve's node at this child's position under its parent, set just before the
     /// child is placed so reuse can confirm an unchanged subtree by identity.
     pub(crate) prior_node: Option<&'previous LayoutNode>,
+}
+
+/// `known` without what it holds of the nodes of `departed`; shared when that is nothing.
+fn without<T: Clone>(known: &Arc<IdMap<u64, T>>, departed: &[(u64, u64)]) -> Arc<IdMap<u64, T>> {
+    let mut kept = Arc::clone(known);
+    for (id, _) in departed.iter().filter(|(id, _)| known.contains_key(id)) {
+        Arc::make_mut(&mut kept).remove(id);
+    }
+    kept
 }
 
 impl<'cache, 'previous> SolveContext<'cache, 'previous> {
@@ -202,6 +216,11 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             fingerprints.clone_from(&previous.fingerprints);
             counts.clone_from(&previous.counts);
             sticky.clone_from(&previous.sticky);
+            for key in reuse.departed {
+                fingerprints.remove(key);
+                counts.remove(key);
+                sticky.remove(key);
+            }
         } else {
             fingerprints.clear();
             counts.clear();
@@ -232,6 +251,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             subtree_dirty: dirty,
             subtree_sticky: sticky,
             skipping,
+            departed: reuse.departed,
             inherited_clips: IdMap::default(),
             // A skipping solve only records the nodes it places anew; any other fills the map.
             containing_blocks: IdMap::with_capacity_and_hasher(
@@ -248,12 +268,14 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 .previous
                 .filter(|_| skipping)
                 .map_or_else(Fragments::default, |previous| {
-                    Arc::clone(previous.result.placements.all_fragments())
+                    without(previous.result.placements.all_fragments(), reuse.departed)
                 }),
             fractions: reuse
                 .previous
                 .filter(|_| skipping)
-                .map_or_else(Fractions::default, |previous| Arc::clone(&previous.fractions)),
+                .map_or_else(Fractions::default, |previous| {
+                    without(&previous.fractions, reuse.departed)
+                }),
             work: SolveWork::default(),
             prior_node: None,
             scrollports: Vec::new(),
@@ -306,10 +328,10 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             self.validate_fields(node)?;
         }
         let mut sticky_below = false;
+        let pairs = previous.map(|previous| ChildPairs::of(previous, node));
         for (index, child) in node.children.iter().enumerate() {
-            let previous_child = previous.and_then(|previous| previous.children.get(index));
-            sticky_below |=
-                self.validate_node(child, previous_child.map(|child| &**child), depth + 1)?;
+            let previous_child = pairs.as_ref().and_then(|pairs| pairs.previous(index));
+            sticky_below |= self.validate_node(child, previous_child, depth + 1)?;
         }
         let fingerprint = match retained_fingerprint {
             Some(fingerprint) => fingerprint,
@@ -545,14 +567,13 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         Ok(())
     }
 
-    /// Whether `id` is a node of this request. Skipped subtrees are not walked, but skipping
-    /// needs an unchanged topology, so the previous solve's nodes are the request's nodes.
+    /// Whether `id` is a node of this request. Skipped subtrees are not walked, but the nodes of
+    /// the previous solve that did not go are the request's nodes.
     fn has_node(&self, id: u64) -> bool {
         self.seen.contains(&id)
             || (self.skipping
-                && self
-                    .previous
-                    .is_some_and(|previous| previous.placement_ranges.contains_key(&id)))
+                && self.previous.is_some_and(|previous| previous.places.contains(id))
+                && !self.departed.iter().any(|(departed, _)| *departed == id))
     }
 
     pub(crate) fn validate_overlays(&self, overlays: &[LayoutOverlay]) -> Result<(), LayoutError> {

@@ -15,11 +15,11 @@ use super::limits::{
 };
 use super::measurement::IntrinsicMeasurementCache;
 use super::model::{
-    LayoutCondition, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutScrollAxes,
-    LayoutScrollIntent, LayoutViewport, LayoutVisibleChildAnchor,
+    LayoutCondition, LayoutNode, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult,
+    LayoutScrollAxes, LayoutScrollIntent, LayoutViewport, LayoutVisibleChildAnchor,
 };
 use super::overlay::presentation_result;
-use super::paths::{build_node_paths, build_placement_ranges};
+use super::paths::{ChildPairs, NodePlaces};
 use super::placements::LayoutPlacements;
 use super::solver::LayoutTree;
 use super::types::{ContainingBlock, NodeBox, NodePlacement, SolveOutput, SolveWork};
@@ -34,10 +34,58 @@ pub struct LayoutAdapter {
     measurement_cache: RefCell<IntrinsicMeasurementCache>,
 }
 
+/// How the nodes of a request differ from those of the previous one.
+enum Topology {
+    /// The same nodes at the same places.
+    Same,
+    /// Nodes came, and those named by id and generation went; none changed its parent or its
+    /// place among the others that stay.
+    Edited { departed: Vec<(u64, u64)> },
+    /// Any other, or not known.
+    Anew,
+}
+
+impl Topology {
+    /// Whether what the previous solve keeps per node still holds for the nodes of both.
+    const fn follows(&self) -> bool {
+        !matches!(self, Self::Anew)
+    }
+
+    /// What the roots alone tell.
+    fn of_roots(previous: Option<&LayoutNode>, root: &LayoutNode) -> Self {
+        match previous {
+            Some(held) if (held.id, held.generation) == (root.id, root.generation) => Self::Same,
+            _ => Self::Anew,
+        }
+    }
+
+    /// Takes in how the children of one more node pair; `told` when new nodes are told from moved
+    /// ones.
+    fn note(&mut self, pairs: &ChildPairs<'_>, told: bool) {
+        if pairs.is_same() || matches!(self, Self::Anew) {
+            return;
+        }
+        if !told {
+            *self = Self::Anew;
+            return;
+        }
+        let mut departed = self.departed().to_vec();
+        identities(pairs.departed(), &mut departed);
+        *self = Self::Edited { departed };
+    }
+
+    fn departed(&self) -> &[(u64, u64)] {
+        match self {
+            Self::Edited { departed } => departed,
+            Self::Same | Self::Anew => &[],
+        }
+    }
+}
+
 struct ValidatedDirtyIds {
     ids: BTreeSet<u64>,
     node_count: usize,
-    stable_topology: bool,
+    topology: Topology,
     /// No scrolled node sits in a subtree the previous solve placed unchanged.
     scrolled_in_walk: bool,
     scroll_intents: ScrollIntents,
@@ -107,6 +155,7 @@ impl LayoutAdapter {
                 scroll_intents: &ScrollIntents::new(),
                 allow_reuse: false,
                 skipping: false,
+                departed: &[],
             },
         )
         .map(|output| {
@@ -223,7 +272,7 @@ impl LayoutAdapter {
         let ValidatedDirtyIds {
             ids: mut dirty_ids,
             node_count: validated_nodes,
-            stable_topology,
+            topology,
             scrolled_in_walk,
             scroll_intents: active_scroll_intents,
         } = self.admit_request(
@@ -241,7 +290,6 @@ impl LayoutAdapter {
         }
 
         let previous = layout_cache.snapshot.as_ref();
-        let reusable_metadata = if stable_topology { previous } else { None };
         let allow_reuse =
             previous.is_some_and(|snapshot| snapshot.request.viewport == request.viewport);
         // The measurement cache is a bounded memo keyed by its full inputs, so entries a failed
@@ -264,45 +312,36 @@ impl LayoutAdapter {
                 dirty_ids: &dirty_ids,
                 scroll_intents: &active_scroll_intents,
                 allow_reuse,
-                skipping: stable_topology && scrolled_in_walk,
+                skipping: topology.follows() && scrolled_in_walk,
+                departed: topology.departed(),
             },
         )?;
-        let node_paths = reusable_metadata.map_or_else(
-            || build_node_paths(&request.root).map(Arc::new),
-            |snapshot| Ok(Arc::clone(&snapshot.node_paths)),
-        )?;
-        let placement_ranges = reusable_metadata.map_or_else(
-            || build_placement_ranges(&request.root, &output.result.placements).map(Arc::new),
-            |snapshot| Ok(Arc::clone(&snapshot.placement_ranges)),
-        )?;
+        let places = match (&topology, previous) {
+            (Topology::Same, Some(previous)) => Arc::clone(&previous.places),
+            (Topology::Edited { departed }, Some(previous)) => {
+                let mut places = NodePlaces::clone(&previous.places);
+                let before = &previous.request.root;
+                places.follow(before, &request.root, departed, &output.result.placements)?;
+                Arc::new(places)
+            }
+            _ => Arc::new(NodePlaces::of(&request.root, &output.result.placements)?),
+        };
         output.work.validated_nodes = output.work.validated_nodes.saturating_add(validated_nodes);
         output.work.snapshot_nodes = validated_nodes;
         output.work.result_copy_nodes = output.result.placements.len();
         let anchors_of = |placements: &[LayoutPlacement]| {
-            committed_scroll_anchors(
-                &request.root,
-                placements,
-                &placement_ranges,
-                &node_paths,
-                &request.overlays,
-            )
+            committed_scroll_anchors(&request.root, placements, &places, &request.overlays)
         };
         let visible_scroll_anchors = anchors_of(&output.result.placements)?;
         let cells = cell_view(request.units, &output.result, anchors_of)?;
-        let rebuilt_metadata = if stable_topology {
+        let rebuilt_metadata = if topology.follows() {
             None
         } else {
             Some(rebuilt_node_metadata(&mut output, previous)?)
         };
         let overlays = request.overlays.clone();
-        let parts = SnapshotParts {
-            stable_topology,
-            node_paths,
-            placement_ranges,
-            visible_scroll_anchors,
-            cells,
-            rebuilt_metadata,
-        };
+        let parts =
+            SnapshotParts { topology, places, visible_scroll_anchors, cells, rebuilt_metadata };
         let (result, work) = store_snapshot(layout_cache, scratch, request, output, parts)?;
         layout_cache.outdated = None;
         layout_cache.stats.record(work);
@@ -394,8 +433,7 @@ impl LayoutAdapter {
         let mut active_scroll_intents = ScrollIntents::new();
         let mut stack = vec![(&request.root, previous_root, 0_usize)];
         let mut admitted_nodes = 0_usize;
-        // Stable preorder identities keep the prior path and placement-range maps valid.
-        let mut same_topology = previous_root.is_some();
+        let mut topology = Topology::of_roots(previous_root, &request.root);
         while let Some((node, previous_node, depth)) = stack.pop() {
             // The very allocation the previous solve admitted: counted, not walked.
             if let (Some(snapshot), Some(previous_node)) = (skipping, previous_node)
@@ -412,12 +450,16 @@ impl LayoutAdapter {
                 }
                 continue;
             }
-            if previous_node.is_none_or(|previous_node| {
-                previous_node.id != node.id
-                    || previous_node.generation != node.generation
-                    || previous_node.children.len() != node.children.len()
-            }) {
-                same_topology = false;
+            // Only a walk that knows what it skips tells a node that came from one that moved.
+            if let Some(snapshot) = skipping
+                && previous_node.is_none()
+                && snapshot.places.contains(node.id)
+            {
+                return Ok(None);
+            }
+            let pairs = previous_node.map(|previous_node| ChildPairs::of(previous_node, node));
+            if let Some(pairs) = &pairs {
+                topology.note(pairs, skipping.is_some());
             }
             if depth >= self.limits.max_depth {
                 return Err(LayoutError::limit(
@@ -468,9 +510,8 @@ impl LayoutAdapter {
                 ));
             }
             for (index, child) in node.children.iter().enumerate().rev() {
-                let previous_child =
-                    previous_node.and_then(|previous_node| previous_node.children.get(index));
-                stack.push((&**child, previous_child.map(|previous| &**previous), child_depth));
+                let previous_child = pairs.as_ref().and_then(|pairs| pairs.previous(index));
+                stack.push((&**child, previous_child, child_depth));
             }
         }
 
@@ -483,7 +524,7 @@ impl LayoutAdapter {
         Ok(Some(ValidatedDirtyIds {
             ids,
             node_count: admitted_nodes,
-            stable_topology: same_topology,
+            topology,
             scrolled_in_walk: skipping.is_some() || active_scroll_intents.is_empty(),
             scroll_intents: active_scroll_intents,
         }))
@@ -508,7 +549,7 @@ impl LayoutAdapter {
         context.validate_conditions(&request.conditions)?;
         context.validate_overlays(&request.overlays)?;
         let mut viewport = context.viewport;
-        context.tree.sync(&request.root, viewport, context.skipping)?;
+        context.tree.sync(&request.root, viewport, context.skipping, context.departed)?;
         let visits = context.tree.compute(viewport, context.measurement_cache)?;
         context.measurement_visits = context.measurement_visits.saturating_add(visits);
         let root = context.tree.solved(request.root.id)?;
@@ -552,6 +593,14 @@ impl LayoutAdapter {
     }
 }
 
+/// Adds the ids and generations of `nodes` and everything in them.
+fn identities(nodes: &[Rc<LayoutNode>], found: &mut Vec<(u64, u64)>) {
+    for node in nodes {
+        found.push((node.id, node.generation));
+        identities(&node.children, found);
+    }
+}
+
 /// The axes the host scrolled, by node and generation.
 type ScrollIntents = BTreeMap<(u64, u64), LayoutScrollAxes>;
 
@@ -591,15 +640,14 @@ fn cell_view(
 
 /// Solve products that outlive one `solve_incremental_in` call.
 struct SnapshotParts {
-    stable_topology: bool,
-    node_paths: Arc<IdMap<(u64, u64), Vec<usize>>>,
-    placement_ranges: Arc<IdMap<u64, (usize, usize)>>,
+    topology: Topology,
+    places: Arc<NodePlaces>,
     visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,
     cells: Option<CellView>,
     rebuilt_metadata: Option<RebuiltMetadata>,
 }
 
-/// Publish the solved request into the cache, reusing buffers when the topology is stable.
+/// Publish the solved request into the cache, reusing buffers when it follows the previous one.
 fn store_snapshot(
     layout_cache: &mut LayoutCache,
     scratch: &mut SolveScratch,
@@ -607,14 +655,7 @@ fn store_snapshot(
     output: SolveOutput,
     parts: SnapshotParts,
 ) -> Result<(LayoutResult, SolveWork), LayoutError> {
-    let SnapshotParts {
-        stable_topology,
-        node_paths,
-        placement_ranges,
-        visible_scroll_anchors,
-        cells,
-        rebuilt_metadata,
-    } = parts;
+    let SnapshotParts { topology, places, visible_scroll_anchors, cells, rebuilt_metadata } = parts;
     let SolveOutput {
         result,
         work,
@@ -627,7 +668,7 @@ fn store_snapshot(
         containing_blocks,
     } = output;
     let shown = cells.as_ref().map_or(&result, |cells| &cells.result).clone();
-    if stable_topology {
+    if topology.follows() {
         let Some(snapshot) = layout_cache.snapshot.as_mut() else {
             return Err(LayoutError::invalid("layout snapshot disappeared during solve"));
         };
@@ -644,10 +685,13 @@ fn store_snapshot(
         scratch.sticky = std::mem::replace(&mut snapshot.sticky, sticky);
         snapshot.unscrolled = unscrolled;
         snapshot.fractions = fractions;
-        snapshot.node_paths = node_paths;
-        snapshot.placement_ranges = placement_ranges;
+        snapshot.places = places;
         snapshot.visible_scroll_anchors = visible_scroll_anchors;
-        // Stable topology means reused nodes remain present in these maps.
+        // Reused nodes remain present in these maps.
+        for (id, _) in topology.departed() {
+            snapshot.inherited_clips.remove(id);
+            snapshot.containing_blocks.remove(id);
+        }
         snapshot.inherited_clips.extend(inherited_clips);
         snapshot.containing_blocks.extend(containing_blocks);
     } else {
@@ -671,8 +715,7 @@ fn store_snapshot(
             sticky,
             unscrolled,
             fractions,
-            node_paths,
-            placement_ranges,
+            places,
             visible_scroll_anchors,
             inherited_clips,
             containing_blocks,

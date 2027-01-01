@@ -59,8 +59,7 @@ impl LayoutCache {
 
     fn placement(&self, id: u64) -> Option<&LayoutPlacement> {
         let snapshot = self.snapshot.as_ref()?;
-        let (start, _) = snapshot.placement_ranges.get(&id)?;
-        snapshot.result.placements.get(*start)
+        snapshot.result.placements.get(snapshot.places.range(id)?.start)
     }
 }
 

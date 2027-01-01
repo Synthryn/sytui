@@ -16,8 +16,7 @@
 //! Clip and opacity wrappers of the paint IR are contexts of their own, so a `z-index` child
 //! of a rounded or clipped non-context parent cannot rise above that parent's later siblings.
 
-use std::collections::BTreeMap;
-
+use sytui_engine_core::IdMap;
 use sytui_protocol::{NodeId, PropertyValue};
 
 use super::model::PlacementPaint;
@@ -88,7 +87,7 @@ const ROOT: Scope = Scope { context: 0, real: 0, root: false };
 struct Stacking<'a> {
     state: &'a crate::EngineState,
     contexts: Vec<Context>,
-    scopes: BTreeMap<NodeId, Scope>,
+    scopes: IdMap<NodeId, Scope>,
     /// Whether any node can form a context or lift itself to a layer; when none can, every node
     /// stacks in the root context with no lift and no scope needs resolving.
     shaped: bool,
@@ -205,7 +204,7 @@ fn stack<'a, 'p>(
     let mut stacking = Stacking {
         state,
         contexts: vec![Context { floor: 0, items: Vec::new() }],
-        scopes: BTreeMap::new(),
+        scopes: IdMap::default(),
         shaped: state.nodes.shapes_stacking(),
     };
     for (index, node_id, placement) in placements {

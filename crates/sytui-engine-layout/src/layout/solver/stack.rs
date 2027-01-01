@@ -16,7 +16,9 @@
 
 use std::rc::Rc;
 
-use taffy::prelude::{AlignItems, BoxSizing, Dimension, Layout, NodeId, Size, Style};
+use taffy::prelude::{
+    AlignItems, BoxSizing, Dimension, Layout, LengthPercentageAuto, NodeId, Rect, Size, Style,
+};
 
 use super::super::helpers::{overflow_axes, overflow_escapes};
 use super::super::limits::LayoutError;
@@ -155,28 +157,44 @@ fn starts_within(child: &LayoutNode, layout: &Layout) -> bool {
     top <= 0.0 && layout.location.x - left >= 0.0
 }
 
-/// The box a spacer stands for: the height of a run of children, and how far right and down of
-/// its top left corner their content reaches.
+/// The box a spacer stands for: its height, the margin below it, and how far right and down of its
+/// top left corner its content reaches.
 struct Run {
     height: f32,
+    below: f32,
     reach: Size<f32>,
 }
 
 impl Run {
-    fn of(children: &[Rc<LayoutNode>], layouts: &[Layout], column: &Layout) -> Self {
+    /// The boxes that stand for a run of children: one down to the last child that is not empty,
+    /// and one for the empty children below it, whose room the column does not count as content.
+    fn of(children: &[Rc<LayoutNode>], layouts: &[Layout], column: &Layout) -> [Option<Self>; 2] {
         let (Some(first), Some(last)) = (layouts.first(), layouts.last()) else {
-            return Self { height: 0.0, reach: Size::ZERO };
+            return [None, None];
         };
         let top = outer_top(first);
         let start = column.border.left + column.padding.left;
         let mut reach = Size::ZERO;
-        for (child, layout) in children.iter().zip(layouts) {
+        let mut filled = None;
+        for (index, (child, layout)) in children.iter().zip(layouts).enumerate() {
             let [_, right, bottom, _] = escaping(child, layout);
-            reach.width = (layout.location.x + layout.size.width + right - start).max(reach.width);
-            reach.height =
-                (layout.location.y + layout.size.height + bottom - top).max(reach.height);
+            let (width, height) = (layout.size.width + right, layout.size.height + bottom);
+            if width <= 0.0 || height <= 0.0 {
+                continue;
+            }
+            reach.width = (layout.location.x + width - start).max(reach.width);
+            reach.height = (layout.location.y + height - top).max(reach.height);
+            filled = Some((index, layout));
         }
-        Self { height: outer_bottom(last) - top, reach }
+        let content = filled.map(|(_, lowest)| {
+            let height = lowest.location.y + lowest.size.height - top;
+            Self { height, below: lowest.margin.bottom, reach }
+        });
+        let empty = layouts.get(filled.map_or(0, |(index, _)| index + 1)).map(|next| {
+            let below = outer_bottom(last) - outer_top(next);
+            Self { height: 0.0, below, reach: Size::ZERO }
+        });
+        [content, empty]
     }
 }
 
@@ -341,40 +359,25 @@ impl LayoutTree {
         let column = entry.node;
         let solved = *self.layout_of(column);
         // Each run of unchanged children is as tall as it was, gaps within it included.
-        let mut runs = Vec::new();
-        let mut next = 0;
-        for index in resynced {
-            if *index > next {
-                runs.push(next..*index);
-            }
-            next = *index + 1;
-        }
-        let tail = next..kids.len();
-        if !tail.is_empty() {
-            runs.push(tail);
-        }
-        let mut runs = runs
-            .into_iter()
-            .map(|run| Run::of(&node.children[run.clone()], &stack.layouts[run], &solved))
-            .collect::<Vec<_>>()
-            .into_iter();
+        let starts = [0].into_iter().chain(resynced.iter().map(|index| index + 1));
+        let ends = resynced.iter().copied().chain([kids.len()]);
+        let runs = starts
+            .zip(ends)
+            .map(|(start, end)| {
+                Run::of(&node.children[start..end], &stack.layouts[start..end], &solved)
+            })
+            .collect::<Vec<_>>();
         let mut spacers = stack.spacers.clone();
         let previous = stack.compact.clone();
         let mut list = Vec::with_capacity(runs.len() + resynced.len());
         let mut used = 0;
-        let mut next = 0;
-        for index in resynced {
-            if let Some(run) = (*index > next).then(|| runs.next()).flatten() {
+        let mut changed = resynced.iter().filter_map(|index| kids.get(*index));
+        for boxes in runs {
+            for run in boxes.into_iter().flatten() {
                 list.push(self.spacer(&mut spacers, used, &run)?);
                 used += 1;
             }
-            if let Some(kid) = kids.get(*index) {
-                list.push(*kid);
-            }
-            next = *index + 1;
-        }
-        if let Some(run) = runs.next() {
-            list.push(self.spacer(&mut spacers, used, &run)?);
+            list.extend(changed.next());
         }
         if previous.as_ref() != Some(&list) {
             Self::runtime(self.tree.set_children(column, &list))?;
@@ -401,6 +404,7 @@ impl LayoutTree {
     ) -> Result<NodeId, LayoutError> {
         let style = Style {
             size: Size { width: Dimension::length(0.0), height: Dimension::length(run.height) },
+            margin: Rect { bottom: LengthPercentageAuto::length(run.below), ..Rect::zero() },
             align_self: Some(AlignItems::START),
             flex_grow: 0.0,
             flex_shrink: 0.0,

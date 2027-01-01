@@ -250,25 +250,36 @@ impl LayoutTree {
         })
     }
 
+    /// The entries, and whether the last walk visited each of them.
+    #[cfg(test)]
+    pub(crate) fn mirrored(&self) -> (usize, bool) {
+        (self.entries.len(), self.full_walk)
+    }
+
     /// What the tree is solved in.
     pub(crate) const fn units(&self) -> LayoutUnits {
         self.units
     }
 
-    /// Mirror `root` (and its overlay roots) into the runtime tree.
+    /// Mirror `root` (and its overlay roots) into the runtime tree. A skipping walk passes the
+    /// subtrees it knows, and the nodes of `departed` left the tree since.
     pub(crate) fn sync(
         &mut self,
         root: &LayoutNode,
         viewport: LayoutViewport,
         skipping: bool,
+        departed: &[(u64, u64)],
     ) -> Result<(), LayoutError> {
         self.full_walk = !skipping;
         self.candidates.clear();
         self.release_unchecked_stacks()?;
         self.culprit = None;
         let mut root_node = self.walk(root, viewport)?;
+        for (id, _) in departed.iter().filter(|_| skipping) {
+            self.forget(*id)?;
+        }
         if self.walk_visited != self.entries.len() && !self.full_walk {
-            // Entries lie outside the walk: nodes left the tree. An unchanged subtree the walk
+            // Entries lie outside the walk: other nodes left the tree. An unchanged subtree the walk
             // skipped keeps its entries' epochs, so a full walk must mark every live entry
             // before the stale ones are swept.
             self.full_walk = true;
@@ -319,12 +330,18 @@ impl LayoutTree {
             .map(|(id, _)| *id)
             .collect();
         for id in stale {
-            self.refined.remove(&id);
-            self.forget_inline(id)?;
-            if let Some(mut entry) = self.entries.remove(&id) {
-                self.forget_stack(id, &mut entry)?;
-                Self::runtime(self.tree.remove(entry.node))?;
-            }
+            self.forget(id)?;
+        }
+        Ok(())
+    }
+
+    /// Drop all that mirrors the node `id`, which left the tree.
+    fn forget(&mut self, id: u64) -> Result<(), LayoutError> {
+        self.refined.remove(&id);
+        self.forget_inline(id)?;
+        if let Some(mut entry) = self.entries.remove(&id) {
+            self.forget_stack(id, &mut entry)?;
+            Self::runtime(self.tree.remove(entry.node))?;
         }
         Ok(())
     }

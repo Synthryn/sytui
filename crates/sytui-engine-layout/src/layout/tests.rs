@@ -22,14 +22,12 @@ fn collision_request(child_width: u32) -> LayoutRequest {
 }
 
 #[test]
-fn stable_topology_reuses_path_and_range_metadata() {
+fn stable_topology_reuses_the_places_of_the_nodes() {
     let adapter = LayoutAdapter::new();
     let mut cache = LayoutCache::new();
     let initial = collision_request(1);
     adapter.solve_incremental(&initial, &mut cache, &[1, 2]).expect("initial layout should solve");
-    let old_paths = Arc::clone(&cache.snapshot.as_ref().expect("initial snapshot").node_paths);
-    let old_ranges =
-        Arc::clone(&cache.snapshot.as_ref().expect("initial snapshot").placement_ranges);
+    let old_places = Arc::clone(&cache.snapshot.as_ref().expect("initial snapshot").places);
 
     let changed = collision_request(2);
     let actual = adapter
@@ -39,21 +37,18 @@ fn stable_topology_reuses_path_and_range_metadata() {
 
     assert_eq!(actual, expected);
     let snapshot = cache.snapshot.as_ref().expect("updated snapshot");
-    assert!(Arc::ptr_eq(&old_paths, &snapshot.node_paths));
-    assert!(Arc::ptr_eq(&old_ranges, &snapshot.placement_ranges));
+    assert!(Arc::ptr_eq(&old_places, &snapshot.places));
     assert_eq!(snapshot.inherited_clips.len(), 2);
     assert_eq!(snapshot.containing_blocks.len(), 2);
 }
 
 #[test]
-fn structural_change_rebuilds_path_and_range_metadata() {
+fn structural_change_moves_the_places_of_the_nodes() {
     let adapter = LayoutAdapter::new();
     let mut cache = LayoutCache::new();
     let initial = collision_request(1);
     adapter.solve_incremental(&initial, &mut cache, &[1, 2]).expect("initial layout should solve");
-    let old_paths = Arc::clone(&cache.snapshot.as_ref().expect("initial snapshot").node_paths);
-    let old_ranges =
-        Arc::clone(&cache.snapshot.as_ref().expect("initial snapshot").placement_ranges);
+    let old_places = Arc::clone(&cache.snapshot.as_ref().expect("initial snapshot").places);
 
     let mut changed = collision_request(1);
     changed.root.children[0] = std::rc::Rc::new(LayoutNode::new(3));
@@ -64,8 +59,8 @@ fn structural_change_rebuilds_path_and_range_metadata() {
 
     assert_eq!(actual, expected);
     let snapshot = cache.snapshot.as_ref().expect("updated snapshot");
-    assert!(!Arc::ptr_eq(&old_paths, &snapshot.node_paths));
-    assert!(!Arc::ptr_eq(&old_ranges, &snapshot.placement_ranges));
+    assert!(old_places.contains(2) && !old_places.contains(3));
+    assert!(!snapshot.places.contains(2) && snapshot.places.contains(3));
     assert_eq!(snapshot.inherited_clips.len(), 2);
     assert_eq!(snapshot.containing_blocks.len(), 2);
     assert!(!snapshot.inherited_clips.contains_key(&2));

@@ -5,6 +5,7 @@ mod chunked_map;
 mod error;
 mod graphics_content_hash;
 mod handles;
+mod id_map;
 mod invalidation;
 pub mod perf_spans;
 mod rich_style_budget;
@@ -15,6 +16,7 @@ pub use chunked_map::{Chunk, ChunkedMap};
 pub use error::{EngineError, EngineErrorKind};
 pub use graphics_content_hash::{GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsResourceContentHash};
 pub use handles::HandleArena;
+pub use id_map::{IdHasher, IdMap, IdSet};
 pub use invalidation::{
     DirtyFlags, DirtyKind, DirtyState, InvalidationRevision, MAX_INVALIDATION_REVISION,
 };
