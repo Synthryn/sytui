@@ -88,7 +88,7 @@ describe("what a password field held at the last frame", () => {
   it("is replaced at the next one, and gone once it is dropped", async () => {
     const { page, rerender } = await open(field("swordfish"));
     const held: unknown[] = [];
-    for (const next of [field("marlin"), field("sturgeon"), <p>none</p>]) {
+    for (const next of [field("marlin"), field("sturgeon"), <p key="none">none</p>]) {
       page.keepMasked();
       await rerender(next);
       held.push(page.maskedValues());
