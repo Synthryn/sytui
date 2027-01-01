@@ -230,6 +230,17 @@ A text that holds a sign the bundled fonts lack, such as `✓` or a spinner, is 
 terminal's font: that font draws only in whole cells, so the sign cannot stand among proportional
 letters. Give the sign an element of its own, or use `Icon`.
 
+Letters the bundled fonts do not have (Hebrew, Hindi, Thai, Khmer, Korean and many others), flags and
+joined emoji come from the installed fonts, which are read the first time a text needs one. Each
+script gets one font: a sans serif one the system uses for its own windows or a Noto Sans, else the
+closest to the text around it. Without an installed font for it, a line with such a letter is drawn
+in the terminal's font. Bold is thickened where a font has no bold, as for the bundled Arabic.
+
+In cells, letters joined into one character (`क्ष`, `ខ្មែ`, `น้ำ`) take two cells. Kitty is told so and
+draws them across both. Other terminals do not agree on their width, so a space may follow them, and
+three or more joined letters can be cut in a terminal that gives each its own cell. A joined emoji
+takes two cells; a terminal that does not join them shows only its first part.
+
 ## Behaviour notes
 
 - **Long documents.** An element tree holds at most 65,536 elements; past that the app ends with a

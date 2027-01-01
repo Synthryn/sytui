@@ -6,11 +6,15 @@
 //! gradient paints as its first stop, and a glyph with no color data at all
 //! falls back to its monochrome outline.
 
-use skrifa::GlyphId;
+use fontdb::{Database, FaceInfo, ID};
+use skrifa::bitmap::{BitmapData, BitmapGlyph, BitmapStrikes, Origin};
 use skrifa::font::Font;
 use skrifa::font::glyph::color::{Brush, ColorStop, CompositeMode, Extend, PaintSink};
 use skrifa::font::glyph::outline::{DrawMemory, DrawOptions, PathSink};
+use skrifa::instance::Size;
 use skrifa::raw::types::{BoundingBox, Matrix};
+use skrifa::raw::{FontData, TableProvider};
+use skrifa::{FontRef, GlyphId, Tag};
 use sytui_engine_core::SaturatingFrom;
 use tiny_skia::{
     BlendMode, Color, FillRule, FilterQuality, GradientStop, LinearGradient, Mask, Paint,
@@ -33,6 +37,66 @@ pub(super) struct ColorBitmap {
     pub(super) rgba: Vec<u8>,
 }
 
+/// The bitmaps of a color font. They are nearly all of its file (190 MB in the one of macOS), so
+/// they stay there, and each is read when it is drawn.
+pub(super) struct Pictures {
+    db: Database,
+    id: ID,
+}
+
+impl Pictures {
+    /// The bitmaps of a face, and the rest of it as a font of its own; `None` when it
+    /// has no bitmaps.
+    pub(super) fn split(db: &Database, info: &FaceInfo) -> Option<(Self, Vec<u8>)> {
+        let rest = db.with_face_data(info.id, without_pictures)??;
+        let mut db = Database::new();
+        let id = db.push_face_info(info.clone());
+        Some((Self { db, id }, rest))
+    }
+
+    fn draw(&self, glyph: GlyphId, upem: f32, px: f32, phase: f32) -> Option<ColorBitmap> {
+        self.db.with_face_data(self.id, |data, index| {
+            let font = FontRef::from_index(data, index).ok()?;
+            let strikes = BitmapStrikes::new(&font);
+            let found = strikes.glyph_for_size(Size::new(px), shared_picture(&font, glyph))?;
+            bitmap(&found, upem, px, phase)
+        })?
+    }
+}
+
+/// The face at `index` of a font file without its bitmap tables, if it has any.
+fn without_pictures(data: &[u8], index: u32) -> Option<Vec<u8>> {
+    const PICTURES: [&[u8; 4]; 3] = [b"sbix", b"CBDT", b"CBLC"];
+    let font = FontRef::from_index(data, index).ok()?;
+    let directory = font.table_directory();
+    let records = directory.table_records();
+    let is_picture = |tag: [u8; 4]| PICTURES.contains(&&tag);
+    let kept: Vec<_> =
+        records.iter().filter(|record| !is_picture(record.tag().to_be_bytes())).collect();
+    if kept.len() == records.len() {
+        return None;
+    }
+    // The header, a record for each table, then the tables, each on a multiple of four bytes.
+    let mut out = directory.sfnt_version().to_be_bytes().to_vec();
+    out.extend(u16::try_from(kept.len()).ok()?.to_be_bytes());
+    out.extend([0; 6]);
+    let mut offset = out.len() + 16 * kept.len();
+    let mut tables = Vec::new();
+    for record in kept {
+        let table = font.table_data(record.tag())?;
+        let table = table.as_bytes();
+        out.extend(record.tag().to_be_bytes());
+        out.extend(record.checksum().to_be_bytes());
+        out.extend(u32::try_from(offset).ok()?.to_be_bytes());
+        out.extend(u32::try_from(table.len()).ok()?.to_be_bytes());
+        tables.extend_from_slice(table);
+        tables.resize(tables.len().next_multiple_of(4), 0);
+        offset += table.len().next_multiple_of(4);
+    }
+    out.extend(tables);
+    Some(out)
+}
+
 /// Renders `glyph` from the face's color tables at `px` device pixels per em
 /// with a horizontal subpixel `phase`, or `None` when the glyph has none.
 pub(super) fn color_glyph(
@@ -41,7 +105,9 @@ pub(super) fn color_glyph(
     px: f32,
     phase: f32,
 ) -> Option<ColorBitmap> {
-    layered(&face.font, glyph, px, phase).or_else(|| bitmap(&face.font, glyph, px, phase))
+    layered(&face.font, glyph, px, phase).or_else(|| {
+        face.pictures.as_ref().and_then(|own| own.draw(glyph, face.units_per_em, px, phase))
+    })
 }
 
 fn layered(font: &Font, glyph: GlyphId, px: f32, phase: f32) -> Option<ColorBitmap> {
@@ -310,29 +376,41 @@ fn blend_mode(mode: CompositeMode) -> BlendMode {
     }
 }
 
-/// Renders the `sbix`/`CBDT` bitmap of `glyph`, scaled from its strike.
-fn bitmap(font: &Font, glyph: GlyphId, px: f32, phase: f32) -> Option<ColorBitmap> {
-    use skrifa::font::glyph::bitmap::Pixels;
-    let strikes = font.bitmap_strikes();
-    let bitmap = strikes.select_bitmap(glyph, Some(px))?;
-    let source = match bitmap.pixels() {
-        Pixels::Png(data) => decode_png(data)?,
-        Pixels::Bgra(bgra) => {
-            let mut rgba = Vec::with_capacity(bgra.data().len());
-            for pixel in bgra.data().as_chunks::<4>().0 {
+/// The glyph whose `sbix` picture `glyph` shows: its own, or the one a `dupe` entry names.
+fn shared_picture(font: &FontRef<'_>, glyph: GlyphId) -> GlyphId {
+    let named = || {
+        let strike = font.sbix().ok()?.strikes().get(0).ok()?;
+        let entry = strike.glyph_data(glyph).ok()??;
+        (entry.graphic_type() == Tag::new(b"dupe"))
+            .then(|| FontData::new(entry.data()).read_at::<u16>(0).ok())?
+    };
+    named().map_or(glyph, GlyphId::from)
+}
+
+/// Renders the picture of a glyph, scaled from its strike.
+fn bitmap(glyph: &BitmapGlyph<'_>, upem: f32, px: f32, phase: f32) -> Option<ColorBitmap> {
+    let source = match glyph.data {
+        BitmapData::Png(data) => decode_png(data)?,
+        BitmapData::Bgra(bgra) => {
+            let mut rgba = Vec::with_capacity(bgra.len());
+            for pixel in bgra.as_chunks::<4>().0 {
                 rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
             }
-            Pixmap::from_vec(rgba, tiny_skia::IntSize::from_wh(bgra.width(), bgra.height())?)?
+            Pixmap::from_vec(rgba, tiny_skia::IntSize::from_wh(glyph.width, glyph.height)?)?
         }
         // A mask is a monochrome bitmap, not a color glyph.
-        Pixels::Mask(_) => return None,
+        BitmapData::Mask(_) => return None,
     };
-    let upem = f32::from(font.metrics().units_per_em);
-    let extents = bitmap.extents();
-    let to_px = px / upem;
-    let x = (f32::saturating_from(bitmap.x_bearing()) + extents.x_bearing) * to_px + phase;
-    let y = -(f32::saturating_from(bitmap.y_bearing()) + extents.y_bearing) * to_px;
-    let (w, h) = (extents.width * to_px, extents.height * to_px);
+    let (columns, rows) = (f32::saturating_from(glyph.width), f32::saturating_from(glyph.height));
+    // The strike gives the place of the top or the bottom edge above the baseline.
+    let above = match glyph.placement_origin {
+        Origin::TopLeft => glyph.inner_bearing_y,
+        Origin::BottomLeft => glyph.inner_bearing_y + rows,
+    };
+    let (to_px, scale_x, scale_y) = (px / upem, px / glyph.ppem_x, px / glyph.ppem_y);
+    let x = glyph.bearing_x * to_px + glyph.inner_bearing_x * scale_x + phase;
+    let y = -(glyph.bearing_y * to_px + above * scale_y);
+    let (w, h) = (columns * scale_x, rows * scale_y);
     if !(w >= 1.0 && h >= 1.0 && w <= MAX_EDGE && h <= MAX_EDGE) {
         return None;
     }

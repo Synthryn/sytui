@@ -1,6 +1,6 @@
 //! Frame output options on the coordinator: profile, color depth and cursor admission.
 
-use sytui_engine::{Redraw, SentText, UnderlineSupport};
+use sytui_engine::{ClusterWidths, Redraw, SentText, UnderlineSupport};
 
 use super::super::{
     AnsiCapabilities, AnsiColorDepth, BindingError, BindingResult, CommitContext,
@@ -126,6 +126,9 @@ pub(in crate::session) fn frame_options(
     options.ansi.plain_output = plain_output;
     options.ansi.scroll_grid = terminal.scroll_grid();
     options.ansi.own_background = terminal.own_background_to_avoid();
+    if terminal.fits_text_into_cells() {
+        options.ansi.cluster_widths = ClusterWidths::Stated;
+    }
     options.ansi.maximum_bytes = terminal.maximum_output()?;
     Ok(options)
 }
@@ -558,5 +561,22 @@ mod tests {
         assert!(!hides(true, "kitty(0.51.1)", true));
         assert!(!hides(true, "kitty(0.32.2)", false));
         assert!(!hides(true, "WezTerm 20240203", false), "it was not asked and is not known");
+    }
+
+    #[test]
+    fn widths_are_stated_only_to_a_terminal_that_fits_text_into_cells() {
+        let context = crate::session::CommitContext::default();
+        let states = |version: &str, behind_tmux: bool| {
+            let mut terminal = NativeTerminal::owning_screen_for_test(
+                format!("\x1bP>|{version}\x1b\\").as_bytes(),
+            );
+            terminal.hide_words_for_test(false, behind_tmux);
+            let options = frame_options(&terminal, 80, &context).expect("options");
+            options.ansi.cluster_widths == sytui_engine::ClusterWidths::Stated
+        };
+        assert!(states("kitty(0.51.1)", false));
+        assert!(!states("kitty(0.51.1)", true));
+        assert!(!states("kitty(0.32.2)", false));
+        assert!(!states("WezTerm 20240203", false));
     }
 }

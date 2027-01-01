@@ -1,4 +1,4 @@
-// The app under kitty-centring.py: one page of controls. After the page has drawn it writes each
+// The app under kitty-centring.py and kitty-input-method.py: one page of controls. After the page has drawn it writes each
 // control's cell rectangle, by name (`<size>/<control>`), to the file named on the command line.
 import { writeFileSync } from "node:fs";
 import { createElement as h, useEffect, useRef } from "react";
@@ -10,6 +10,7 @@ import {
   Heading,
   Input,
   Modal,
+  TextArea,
   TextField,
   ToggleButton,
   run,
@@ -46,6 +47,15 @@ const PAGES = {
       h("div", { ref: ref("badge/beside") }, h(Badge, null, "New")),
       h(Button, { className: "w-[20ch] justify-start", ref: ref("default/start") }, "Left"),
     ),
+  ],
+  // Two fields to type in, the first with focus. Their handles are their lines of text.
+  typing: () => [
+    h(
+      TextField,
+      { key: "line", "aria-label": "Line", autoFocus: true, defaultValue: "hello" },
+      h(Input, { ref: ref("line") }),
+    ),
+    h(TextField, { key: "area", "aria-label": "Area" }, h(TextArea, { rows: 3, ref: ref("area") })),
   ],
   sizes: () => ["small", "default", "large"].map(controls),
   dialog: () => [
