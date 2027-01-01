@@ -381,7 +381,7 @@ void test(
     });
     let rowsTold = 0;
     kitty.onData((answer) => {
-      if (/^\u001b\[\d+;\d+R$/.test(answer)) rowsTold += 1;
+      if (answer.startsWith("\u001b[") && answer.endsWith("R")) rowsTold += 1;
       app.write(answer);
     });
     app.onData((chunk) => kitty.write(chunk));
