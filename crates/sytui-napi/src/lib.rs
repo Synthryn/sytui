@@ -140,6 +140,7 @@ pub fn reclaim_console() -> napi::Result<bool> {
 /// Tells once whether a Ctrl+C was typed while the terminal was last given back: it was read with
 /// the answers that were awaited.
 #[napi(catch_unwind)]
+#[must_use]
 pub fn take_interrupt() -> bool {
     core::take_interrupt()
 }

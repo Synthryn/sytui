@@ -81,6 +81,7 @@ static ORIGINAL_MODE: Mutex<Option<(Termios, OFlags)>> = Mutex::new(None);
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
 /// Whether a Ctrl+C was typed while the terminal was last given back. Tells it once.
+#[must_use]
 pub fn take_interrupt() -> bool {
     INTERRUPTED.swap(false, Ordering::AcqRel)
 }

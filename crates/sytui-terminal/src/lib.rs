@@ -249,6 +249,7 @@ pub const fn reclaim_console() -> std::io::Result<bool> {
 /// Whether a Ctrl+C was typed while the terminal was last given back. Nothing is awaited then on
 /// this platform.
 #[cfg(not(unix))]
+#[must_use]
 pub const fn take_interrupt() -> bool {
     false
 }
