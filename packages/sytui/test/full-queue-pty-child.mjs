@@ -50,6 +50,7 @@ const NEVER_REFUSED = new Set([
   "pendingReadyInputEvents",
   "pollMotion",
   "presentCommit",
+  "readComputedStyle",
   "readFrameInspection",
   "readStyleInspection",
   "renderCustomSurface",

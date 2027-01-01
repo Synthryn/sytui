@@ -35,6 +35,7 @@ import {
 } from "./native-input.ts";
 import { nativeInputCaretCandidate } from "./native-input-caret.ts";
 import { nativeOptionalFrameInspectionMethods } from "./native-frame-inspection-binding.ts";
+import { nativeOptionalComputedStyleMethod } from "./native-computed-style.ts";
 import { nativeOptionalStyleInspectionMethods } from "./native-style-inspection-binding.ts";
 import { nativeAuthoritySnapshot } from "./native-authority-snapshot.ts";
 import { nativeVectorGraphicsEvidenceMethods } from "./native-vector-graphics-adapter.ts";
@@ -600,6 +601,7 @@ export function nativeOptionalSessionMethods(
     ...nativeOptionalInputCaretMethod(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalPaintDetachedMethod(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalSplitFooterMethods(value, artifactPath, invalidArtifact, receiverGuard),
+    ...nativeOptionalComputedStyleMethod(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalStyleInspectionMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalFrameInspectionMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...(isFunction(setMouseModeLease)

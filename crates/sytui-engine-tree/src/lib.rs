@@ -63,12 +63,12 @@ use sytui_engine_layout::{
     LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult,
     LayoutScrollAxes, LayoutScrollIntent, LayoutScrollSnap, LayoutShift, LayoutSize,
     LayoutSnapAlign, LayoutText, LayoutTextAlign, LayoutTextPolicy, LayoutTextTransform,
-    LayoutTextWrap, LayoutUnits, LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace,
-    LayoutWordBreak, LayoutWorkStats, LineMeasure, MAX_HIT_REGIONS, MAX_LAYOUT_DEPTH,
-    MAX_LAYOUT_DIMENSION, MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES,
-    MappingBase, PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions, ScrollAxis, ScrollCommand,
-    ScrollFeel, ScrollOffsetRequest, ScrollRevealMove, TextMeasure, mirrored_mark, paint_text,
-    right_to_left_parts,
+    LayoutTextWrap, LayoutUnits, LayoutUsedBox, LayoutUsedLength, LayoutViewport,
+    LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak, LayoutWorkStats, LineMeasure,
+    MAX_HIT_REGIONS, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_GRID_TRACKS,
+    MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES, MappingBase, PERCENT_BASIS_POINTS_PER_HUNDRED,
+    PixelDimensions, ScrollAxis, ScrollCommand, ScrollFeel, ScrollOffsetRequest, ScrollRevealMove,
+    TextMeasure, mirrored_mark, paint_text, right_to_left_parts,
 };
 #[cfg(test)]
 use sytui_engine_paint::*;
@@ -138,7 +138,9 @@ pub use scroll_thumb::ScrollThumbEdit;
 pub use sytui_engine_text::CacheCounters;
 #[cfg(feature = "unsent-mutations")]
 pub use tree::StyleClassProducer;
-pub use tree::{Engine, FrameBaseline, StyleClassCapture, StyleMergeProducer};
+pub use tree::{
+    ComputedLength, ComputedValue, Engine, FrameBaseline, StyleClassCapture, StyleMergeProducer,
+};
 
 // For sibling crates only; `sytui-engine` does not re-export these.
 pub use tree::EngineState;

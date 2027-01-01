@@ -57,7 +57,7 @@ pub(super) const STYLE_TEXT_POLICY: &str = "textPolicy";
 /// Whether CSS `visibility` resolves to `hidden` for the node: the property inherits, so the
 /// nearest ancestor-or-self that authors it decides. A hidden box keeps its layout but paints
 /// nothing; a descendant may reveal itself with `visibility: visible`.
-pub(super) fn is_hidden(nodes: &crate::tree::NodeMap, node: &crate::node::RetainedNode) -> bool {
+pub(crate) fn is_hidden(nodes: &crate::tree::NodeMap, node: &crate::node::RetainedNode) -> bool {
     let mut current = node;
     // The chain cannot be longer than the tree; the bound only stops a corrupt cycle.
     for _ in 0..=nodes.len() {

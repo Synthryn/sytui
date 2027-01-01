@@ -1,4 +1,5 @@
 import type { InputCompositionPhase, InputSignal } from "./input-types.ts";
+import { installNativeLoadedComputedStyleMethod } from "./native-computed-style.ts";
 import type { NativeCommitContext } from "./native-context.ts";
 import type { NativeSessionHandle } from "./native-public-types.ts";
 
@@ -408,6 +409,7 @@ function installNativeLoadedObservationMethods(
       },
     });
   }
+  installNativeLoadedComputedStyleMethod(target, handle, receiverGuard);
   installNativeLoadedFrameInspectionMethods(target, handle, receiverGuard);
   if (handle.snapshot === undefined) return;
   defineProperty(target, "snapshot", {

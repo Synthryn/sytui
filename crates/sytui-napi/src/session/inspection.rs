@@ -53,6 +53,21 @@ impl NativeSession {
         self.inner.paint_detached_handle(&target, columns).map_err(Into::into)
     }
 
+    /// Reads the computed style values of one node as the last frame left them, lengths as layout
+    /// used them. A value the engine does not know on the node is absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for malformed identifiers, an unknown node, before the first committed
+    /// frame, or after disposal.
+    #[napi(catch_unwind)]
+    pub fn read_computed_style(
+        &self,
+        target: NativeInputTarget,
+    ) -> napi::Result<Vec<crate::NativeComputedStyleProperty>> {
+        self.inner.read_computed_style_handle(&target).map_err(Into::into)
+    }
+
     /// Selects the one node whose style producers are captured, or disables
     /// capture with `null`. Capture is opt-in, bounded, redacted, and starts at
     /// the node's next class lowering.

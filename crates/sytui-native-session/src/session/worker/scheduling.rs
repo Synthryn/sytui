@@ -13,8 +13,8 @@ use super::super::types::WorkerOperationKind;
 #[cfg(test)]
 use super::super::types::WorkerPanicPoint;
 use super::super::types::{
-    DetachedPaint, InFlightInputIdentity, InFlightWork, NativeTerminalControl, PendingWork,
-    SessionState, SplitFooterOp,
+    CommitContext, EngineRead, InFlightInputIdentity, InFlightWork, NativeTerminalControl,
+    PendingWork, SessionState, SplitFooterOp,
 };
 use super::commit::execute_commit;
 use super::cursor_wait::{CURSOR_WAIT_SLICE, CursorGate, gate_commit_on_cursor_proof};
@@ -89,11 +89,11 @@ fn next_work(
         if guard.disposed || guard.worker_failure.is_some() || cancel.load(Ordering::Acquire) {
             return None;
         }
-        if !guard.detached_paints.is_empty() {
-            let requests = std::mem::take(&mut guard.detached_paints);
+        if !guard.engine_reads.is_empty() {
+            let requests = std::mem::take(&mut guard.engine_reads);
             drop(guard);
             for request in requests {
-                serve_detached_paint(runtime, &request);
+                serve_engine_read(runtime, &request);
             }
             guard = crate::lock::lock(state);
             continue;
@@ -133,26 +133,41 @@ fn next_work(
     }
 }
 
-pub(super) fn serve_detached_paint(runtime: &WorkerRuntime, request: &DetachedPaint) {
-    let result = runtime
-        .detached_context
-        .as_ref()
-        .ok_or_else(|| BindingError::invalid_state("no frame has been committed to paint with"))
-        .and_then(|context| {
-            let mut options = frame_options(&runtime.terminal, request.columns, context)?;
-            options.columns = request.columns;
-            runtime
-                .pending_engine
-                .as_ref()
-                .unwrap_or(&runtime.engine)
-                .paint_detached(request.handle, &options)
-                .map_err(|error| {
+pub(super) fn serve_engine_read(runtime: &WorkerRuntime, request: &EngineRead) {
+    let engine = runtime.pending_engine.as_ref().unwrap_or(&runtime.engine);
+    // The requester may have timed out; the reply has nowhere to go then.
+    match request {
+        EngineRead::DetachedPaint { handle, columns, reply } => {
+            let result = committed_context(runtime, "paint").and_then(|context| {
+                let mut options = frame_options(&runtime.terminal, *columns, context)?;
+                options.columns = *columns;
+                engine.paint_detached(*handle, &options).map_err(|error| {
                     BindingError::invalid_input(format!("native detached paint failed: {error}"))
                 })
-        });
-    // The requester may have timed out; the reply has nowhere to go then.
-    #[expect(clippy::let_underscore_must_use, reason = "a gone receiver owns no outcome")]
-    let _ = request.reply.send(result);
+            });
+            #[expect(clippy::let_underscore_must_use, reason = "a gone receiver owns no outcome")]
+            let _ = reply.send(result);
+        }
+        EngineRead::ComputedStyle { handle, reply } => {
+            let result = committed_context(runtime, "read styles").and_then(|_| {
+                let values = engine.computed_values(*handle).map_err(|error| {
+                    BindingError::invalid_input(format!("native style read failed: {error}"))
+                })?;
+                Ok(values.into_iter().map(Into::into).collect())
+            });
+            #[expect(clippy::let_underscore_must_use, reason = "a gone receiver owns no outcome")]
+            let _ = reply.send(result);
+        }
+    }
+}
+
+fn committed_context<'a>(
+    runtime: &'a WorkerRuntime,
+    purpose: &str,
+) -> BindingResult<&'a CommitContext> {
+    runtime.detached_context.as_ref().ok_or_else(|| {
+        BindingError::invalid_state(format!("no frame has been committed to {purpose} with"))
+    })
 }
 
 fn pick_work(
