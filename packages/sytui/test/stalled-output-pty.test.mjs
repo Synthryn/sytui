@@ -318,7 +318,8 @@ async function startChild(t, mode, environment = {}, versionAnswer = null) {
   const sidecar = join(directory, "sidecar.jsonl");
   const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
   const command = [
-    "stty sane",
+    // Linux takes more output once a full terminal stops processing it, as the start makes it do.
+    mode === "blocked" ? "stty sane -opost" : "stty sane",
     "before=$(stty -g)",
     '"$SYTUI_TEST_STALL_NODE" "$SYTUI_TEST_STALL_CHILD"',
     "status=$?",
