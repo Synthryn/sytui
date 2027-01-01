@@ -332,7 +332,14 @@ Keys keep their order, but a Ctrl+C that was not read for 5 s goes first. What w
 dropped, as in a shell, and the key then does what it always does in the app. Marked pastes the app
 has begun to read, resizes and answers of the terminal are kept. A Ctrl+C inside a marked paste is
 text. The app holds up to 4 MiB of unread input, and a Ctrl+C behind more than that is still in the
-terminal, where the app cannot see it. SIGTERM ends the app without waiting for its input.
+terminal, where the app cannot see it. Every other key waits its turn, so behind megabytes of input it
+can take minutes. SIGTERM ends the app without waiting for its input.
+
+### Closing behind a terminal that paused
+
+Rows of a `Scrollback` that gathered while the terminal took no output are all written before
+`exit()` closes the app, so none is missing: 2,000 rows took about 8 s. Ctrl+C and SIGTERM end the app
+sooner.
 
 ### Scrolling
 
