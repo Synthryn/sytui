@@ -136,6 +136,8 @@ pub(crate) struct SplitFooter {
     cut: u16,
     /// Set while the alternate screen is shown.
     overlay: Option<Overlay>,
+    /// The rows it was given last, without those the screen had no room for.
+    shown: u16,
     /// The last printed lines, where they may be shown there. Shared, because every write keeps a
     /// copy of the footer to go back to.
     recent: Arc<VecDeque<String>>,
@@ -144,7 +146,7 @@ pub(crate) struct SplitFooter {
 
 impl SplitFooter {
     fn new(settings: SplitFooterSettings) -> Self {
-        Self { settings, ..Self::default() }
+        Self { shown: settings.rows, settings, ..Self::default() }
     }
 
     /// Rows the footer occupies on a terminal of `terminal_rows`.
@@ -165,12 +167,7 @@ impl SplitFooter {
 
     fn set_rows_on_main(&mut self, size: (u16, u16), rows: u16) -> Vec<u8> {
         let previous = std::mem::replace(&mut self.settings.rows, rows);
-        if rows >= size.1 {
-            self.cut = self.cut.max(previous);
-        } else if rows != previous {
-            // The height made for the shorter screen can come once more on the taller one.
-            self.cut = 0;
-        }
+        self.note_cut(size.1, rows, previous);
         let (before, after) = (previous.min(size.1).max(1), self.height(size.1));
         let mut out = Vec::new();
         // A footer not yet on screen is simply placed at its new height. One the terminal moved is

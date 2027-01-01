@@ -184,6 +184,19 @@ impl SplitFooter {
         }
     }
 
+    /// The footer gets `rows` rows after `previous` on a screen of `screen_rows`. What it had before that became
+    /// too short is no menu when it gets that back. A height laid out for a taller screen can come when that is
+    /// gone again: the footer has had no more rows than the screen.
+    pub(super) fn note_cut(&mut self, screen_rows: u16, rows: u16, previous: u16) {
+        if rows >= screen_rows {
+            self.cut = self.cut.max(self.shown);
+        } else if rows != previous {
+            // The height made for the shorter screen can come once more on the taller one.
+            self.cut = 0;
+        }
+        self.shown = rows.min(screen_rows);
+    }
+
     /// Show a footer of `rows` rows on the alternate screen, below the last printed lines.
     pub(super) fn show_overlay(&mut self, out: &mut Vec<u8>, size: (u16, u16), rows: u16) {
         out.extend_from_slice(BEGIN_SYNCHRONIZED);
