@@ -24,8 +24,7 @@ const PARTS: ReadonlyMap<string, readonly [whole: string, index: number]> = new 
 );
 
 function lengthText(page: Page, cells: number | null, pixels: number): string {
-  if (pixels === 0) return "0";
-  if (cells === null || page.view.pixelLayout) return `${String(pixels)}px`;
+  if (pixels === 0 || cells === null || page.view.pixelLayout) return `${String(pixels)}px`;
   return `${String(cells)} ${cells === 1 ? "cell" : "cells"}`;
 }
 

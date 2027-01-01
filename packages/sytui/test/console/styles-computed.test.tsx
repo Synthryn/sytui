@@ -62,7 +62,7 @@ describe("what the engine makes of a style", () => {
     ["h-8", "height", { kind: "length", text: "2 cells", cells: 2, pixels: 32 }],
     ["w-1/2", "width", { kind: "length", text: "20 cells", cells: 20, pixels: 160 }],
     ["w-2", "width", { kind: "length", text: "1 cell", cells: 1, pixels: 8 }],
-    ["m-0", "margin", { kind: "length", text: "0", cells: 0, pixels: 0 }],
+    ["m-0", "margin", { kind: "length", text: "0px", cells: 0, pixels: 0 }],
     ["rounded-[6px]", "border-radius", { kind: "length", text: "6px", cells: null, pixels: 6 }],
     ["font-bold", "font-weight", { kind: "number", text: "700", number: 700 }],
     ["max-w-none", "max-width", { kind: "keyword", text: "none" }],
@@ -120,7 +120,7 @@ describe("what the engine makes of a style", () => {
     const app = await open(
       <div data-testid="one" className="rounded-[6px] rounded-tr-none border" />,
     );
-    expect(styleOf(app, "border-top-right-radius")?.computed?.text).toBe("0");
+    expect(styleOf(app, "border-top-right-radius")?.computed?.text).toBe("0px");
     expect(styleOf(app, "border-bottom-left-radius")?.computed?.text).toBe("6px");
   });
 
