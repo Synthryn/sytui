@@ -239,9 +239,12 @@ test(
   },
 );
 
-for (const [session, environment] of [
-  ["", {}],
-  [" and its session takes no signal", { SYTUI_TEST_STALL_REFUSES_SIGNALS: "1" }],
+for (const { session, environment } of [
+  { session: "", environment: {} },
+  {
+    session: " and its session takes no signal",
+    environment: { SYTUI_TEST_STALL_REFUSES_SIGNALS: "1" },
+  },
 ]) {
   test(
     `Ctrl+C ends a start whose terminal does not read${session}, and restores termios`,

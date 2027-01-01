@@ -83,9 +83,9 @@ function isControl(instance: DirectInstance): boolean {
  * Whether the text at `instance` can be selected although a press there presses something: as in a
  * browser, a handler on a box around text leaves the text selectable, a control does not.
  */
-export function pressKeepsText(instance: DirectInstance): boolean {
+export function pressKeepsText(instance: DirectInstance | undefined): boolean {
   let pressable = false;
-  let at: DirectInstance | null = instance;
+  let at = instance ?? null;
   for (; at !== null && at.kind !== "overlay"; at = at.parent) {
     if (isControl(at)) return false;
     pressable ||= isPressable(at);
@@ -171,6 +171,16 @@ export function namedByAria(instance: DirectInstance | undefined): boolean {
 
 export function hasHandler(instance: DirectInstance, names: readonly string[]): boolean {
   return names.some((name) => propFunction(instance, name) !== null);
+}
+
+/** The nearest element from `instance` upwards with one of the handlers. */
+export function nearestWithHandler(
+  instance: DirectInstance | undefined,
+  names: readonly string[],
+): DirectInstance | null {
+  let at = instance ?? null;
+  while (at !== null && !hasHandler(at, names)) at = at.parent;
+  return at;
 }
 
 export function pressCommandId(node: bigint): string {
