@@ -99,7 +99,7 @@ function refuse(method, name) {
   };
 }
 
-const load = process.dlopen;
+const load = process.dlopen.bind(process);
 process.dlopen = (module, ...rest) => {
   load(module, ...rest);
   const session = module.exports.NativeSession.prototype;
@@ -159,7 +159,7 @@ function Asking() {
     SCREEN === "split-footer"
       ? createElement(Scrollback, {
           items: Array.from({ length: round }, (_, index) => index + 1),
-          children: (item) => createElement("text", { key: item }, `item-${item}`),
+          children: (item) => createElement("text", { key: item }, `item-${String(item)}`),
         })
       : null,
     createElement("view", null, `sytui-ready at ${columns}`),

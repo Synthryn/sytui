@@ -56,7 +56,7 @@ describe("native backpressure limit", () => {
 
   it("waits for room that a promise refuses as it does for a thrown refusal", async () => {
     const admit = failingFirst(2, QUEUE_FULL, "admitted");
-    const operation = vi.fn<() => Promise<string>>(async () => admit());
+    const operation = vi.fn<() => Promise<string>>(() => Promise.resolve().then(admit));
     expect(await retryWhileNativeBackpressured(operation)).toBe("admitted");
     expect(operation).toHaveBeenCalledTimes(3);
   });
