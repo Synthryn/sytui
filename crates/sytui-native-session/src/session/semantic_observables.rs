@@ -214,8 +214,9 @@ impl AuthoritySnapshot {
 }
 
 /// The properties typing, moving a caret and scrolling write. None is a role, a name, a route, a
-/// hit state or the cell fallback mark; `value` is semantic content, which `patched` compares.
-const PATCHED_PROPERTIES: [&str; 11] = [
+/// hit state or the cell fallback mark; `value` and `semanticValue` are semantic content, which
+/// `patched` compares.
+const PATCHED_PROPERTIES: [&str; 12] = [
     "inputCursor",
     "inputCursorStartsRow",
     "inputFocused",
@@ -226,6 +227,7 @@ const PATCHED_PROPERTIES: [&str; 11] = [
     "inputWordWrap",
     "inputWrap",
     "offsetRow",
+    "semanticValue",
     "value",
 ];
 
