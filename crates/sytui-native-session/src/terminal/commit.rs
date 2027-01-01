@@ -60,7 +60,7 @@ impl NativeTerminal {
         let generation = self.probe_generation();
         let size = self.session_size();
         let region = self.layout_graphics_geometry()?;
-        let row_offset = self.footer_region().map_or(0, |(_, offset)| offset);
+        let row_offset = self.top_row()?;
         let cell = evidence.geometry.observed.cell_dimensions?;
         let window = evidence.geometry.observed.window_pixels?;
         if identity.generation().session() != generation.session()
@@ -79,9 +79,10 @@ impl NativeTerminal {
         let file_uploads =
             evidence.graphics.transfer.supports(sytui_terminal::TransferMedia::TemporaryFile);
         // The checks above pin the other inputs of the lowering to the identity of `graphics`.
-        if let Some((_, plan)) = crate::lock::lock(&self.lowered_graphics)
-            .as_ref()
-            .filter(|(source, plan)| source == graphics && plan.file_uploads == file_uploads)
+        if let Some((_, _, plan)) =
+            crate::lock::lock(&self.lowered_graphics).as_ref().filter(|(source, row, plan)| {
+                source == graphics && *row == row_offset && plan.file_uploads == file_uploads
+            })
         {
             return Some(Arc::clone(plan));
         }
@@ -152,7 +153,8 @@ impl NativeTerminal {
         plan.resources = resident_graphics_resources(graphics, &plan);
         plan.split_oversized_resources(&mut crate::lock::lock(&self.picture_facts));
         let plan = Arc::new(plan);
-        *crate::lock::lock(&self.lowered_graphics) = Some((graphics.clone(), Arc::clone(&plan)));
+        *crate::lock::lock(&self.lowered_graphics) =
+            Some((graphics.clone(), row_offset, Arc::clone(&plan)));
         Some(plan)
     }
 

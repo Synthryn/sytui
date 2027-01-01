@@ -93,6 +93,17 @@ pub(super) fn sized_graphics_fixture(
     destination: sytui_engine::PaintRect,
     visible_destination: Option<sytui_engine::PaintRect>,
 ) -> sytui_engine::GraphicsFramePlan {
+    with_image(empty_graphics_fixture(rows), source_order, size, destination, visible_destination)
+}
+
+/// `plan` with one image of `size` pixels shown over `destination`.
+pub(super) fn with_image(
+    mut plan: sytui_engine::GraphicsFramePlan,
+    source_order: usize,
+    size: (u32, u32),
+    destination: sytui_engine::PaintRect,
+    visible_destination: Option<sytui_engine::PaintRect>,
+) -> sytui_engine::GraphicsFramePlan {
     let bytes = usize::try_from(size.0 * size.1 * 4).expect("image bytes");
     let resource = sytui_engine::GraphicsFrameResource::new(
         sytui_engine::PaintResourceRef::image(1, 1).expect("resource"),
@@ -102,7 +113,6 @@ pub(super) fn sized_graphics_fixture(
     )
     .expect("frame resource");
     let reference = resource.resource();
-    let mut plan = empty_graphics_fixture(rows);
     plan.push_resource(resource).expect("resource admission");
     let placement = sytui_engine::GraphicsFramePlacement::new(1, reference, destination)
         .with_source_order(source_order)
@@ -113,25 +123,28 @@ pub(super) fn sized_graphics_fixture(
 
 /// A frame of the same geometry without any image.
 pub(super) fn empty_graphics_fixture(rows: u32) -> sytui_engine::GraphicsFramePlan {
+    empty_graphics_plan((10, rows), (7, "kitty", 1))
+}
+
+/// A frame of `columns` by `rows` cells for the session, route and resize of `generation`.
+pub(super) fn empty_graphics_plan(
+    (columns, rows): (u32, u32),
+    (session, route, resize): (u64, &str, u64),
+) -> sytui_engine::GraphicsFramePlan {
     let layout = sytui_engine::LayoutResult {
-        viewport: sytui_engine::LayoutViewport { columns: 10, rows },
+        viewport: sytui_engine::LayoutViewport { columns, rows },
         placements: sytui_engine::LayoutPlacements::default(),
         active_conditions: Vec::new(),
     };
-    let generation = sytui_engine::PixelGeometryGeneration::new(7, "kitty", 1).expect("generation");
+    let generation =
+        sytui_engine::PixelGeometryGeneration::new(session, route, resize).expect("generation");
     let cell = sytui_engine::PixelDimensions::try_new(8, 16).expect("cell");
-    let window = sytui_engine::PixelDimensions::try_new(80, 16 * rows).expect("window");
+    let window = sytui_engine::PixelDimensions::try_new(8 * columns, 16 * rows).expect("window");
     let witness = sytui_engine::PixelGeometryWitness::try_new(
         layout.viewport,
-        generation,
-        sytui_engine::PixelGeometryEvidence::observed(
-            cell,
-            sytui_engine::PixelGeometryGeneration::new(7, "kitty", 1).expect("generation"),
-        ),
-        sytui_engine::PixelGeometryEvidence::observed(
-            window,
-            sytui_engine::PixelGeometryGeneration::new(7, "kitty", 1).expect("generation"),
-        ),
+        generation.clone(),
+        sytui_engine::PixelGeometryEvidence::observed(cell, generation.clone()),
+        sytui_engine::PixelGeometryEvidence::observed(window, generation),
     )
     .expect("witness");
     let geometry =

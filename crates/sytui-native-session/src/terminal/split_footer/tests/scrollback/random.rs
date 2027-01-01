@@ -408,6 +408,27 @@ impl Run {
         if screen.terminal != Emulated::Xterm {
             assert_eq!(cut_line(screen, written), None, "{:#?}\n{text:#?}", self.steps);
         }
+        self.check_top();
+    }
+}
+
+impl Run {
+    /// The row pictures and the pointer go by is the one the footer starts at, where it is known.
+    fn check_top(&self) {
+        let (screen, terminal) = (&self.inline.screen, &self.inline.terminal);
+        let footer = terminal.split_footer.as_ref().expect("footer");
+        let size = screen.size();
+        if terminal.terminal_dimensions() != size
+            || !footer.stands(size)
+            || footer.rest.is_some()
+            || footer.check.wrote_untold()
+            || !matches!(screen.terminal, Emulated::Kitty | Emulated::Ghostty)
+        {
+            return;
+        }
+        let Some(top) = terminal.top_row() else { return };
+        let drawn = screen.cursor().0.checked_sub(usize::from(footer.cursor.row));
+        assert_eq!(drawn, Some(usize::from(top)), "{:#?}\n{:#?}", self.steps, screen.visible());
     }
 }
 

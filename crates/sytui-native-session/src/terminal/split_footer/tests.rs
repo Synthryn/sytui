@@ -72,11 +72,11 @@ mod split_footer {
         let mut terminal =
             footer(SplitFooterSettings { rows: ROWS, anchor_cursor: true, ..Default::default() });
         assert!(!first_write(&mut terminal).contains("\x1b[9999B"));
-        assert_eq!(terminal.pointer_row_offset(), None, "its screen row is unknown");
+        assert_eq!(terminal.top_row(), None, "its screen row is unknown");
 
         let rows = vec!["row".to_owned(); 5];
         terminal.write_above(&rows, &AtomicBool::new(false)).expect("write above");
-        assert_eq!(terminal.pointer_row_offset(), Some(5), "pushed to the foot");
+        assert_eq!(terminal.top_row(), Some(5), "pushed to the foot");
     }
 
     /// A caret drawn as a picture has the cursor on its cell unseen: the frame ends in its address.

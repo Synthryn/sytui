@@ -135,6 +135,7 @@ impl SplitFooter {
     /// The footer is on a screen of `size` now.
     pub(super) fn place(&mut self, size: (u16, u16)) {
         self.placed = Some(size);
+        self.top_row.forget();
         self.lost = false;
         self.cursor_above = 0;
         self.check.note_new_rows();

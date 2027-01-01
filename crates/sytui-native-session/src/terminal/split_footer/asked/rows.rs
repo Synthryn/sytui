@@ -3,9 +3,18 @@
 use super::super::bytes::{self, PaintedRow};
 use super::super::place::Since;
 use super::super::{Above, Reflow, SplitFooter};
-use super::{Drawn, Size, SizeCheck, columns_differ};
+use super::{Drawn, Size, SizeCheck};
 
 impl SizeCheck {
+    /// The cursor was on `row` at the question for it in the write whose answers come in.
+    pub(in crate::terminal::split_footer) fn note_row(&mut self, row: u16) {
+        if self.owed == 0
+            && let Some(asked) = self.asked.as_mut().filter(|asked| asked.first.is_some())
+        {
+            asked.row = Some(row);
+        }
+    }
+
     /// The footer is written as text.
     pub(in crate::terminal::split_footer) const fn note_text(&mut self) {
         self.drawn = Drawn::Text;
@@ -135,6 +144,7 @@ impl SplitFooter {
             return;
         }
         let left = height - gone;
+        self.top_row.forget();
         self.painted.drain(..usize::from(gone).min(self.painted.len()));
         self.check.widths.drain(..usize::from(gone).min(self.check.widths.len()));
         self.cursor.row = self.cursor.row.saturating_sub(gone);
@@ -185,4 +195,8 @@ impl SplitFooter {
         }
         bytes::csi(out, up, 'A');
     }
+}
+
+fn columns_differ(first: Size, last: Size, columns: u16) -> bool {
+    first.0 != columns || last.0 != columns
 }

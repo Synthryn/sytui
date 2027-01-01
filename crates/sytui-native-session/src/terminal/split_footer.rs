@@ -15,6 +15,7 @@ mod rewrite;
 mod settle;
 #[cfg(test)]
 pub(crate) mod tests;
+mod top;
 mod whole;
 
 use std::collections::VecDeque;
@@ -27,6 +28,7 @@ use self::bytes::{Cell, PaintedRow, csi};
 use self::draw::{Together, Waiting};
 use self::overlay::{Overlay, Overlays};
 use self::place::{Reflow, Since};
+use self::top::TopRow;
 use super::{NativeTerminal, NativeTerminalBackend};
 use crate::{BindingError, BindingResult};
 
@@ -89,6 +91,8 @@ pub(crate) struct SplitFooter {
     since: Since,
     /// Whether the footer's top row is known to be `terminal rows - footer rows`.
     at_bottom: bool,
+    /// That row where it is another one.
+    top_row: TopRow,
     /// Blank rows under a footer that was at the foot until the terminal rewrapped it, for the
     /// rows laid out again after the frame at the new width.
     below: Option<u16>,
@@ -211,6 +215,7 @@ impl SplitFooter {
             let grown = after - before;
             let taken = grown.min(self.spare);
             self.spare -= taken;
+            self.top_row.shift(-i32::from(taken), size.1 - after);
             csi(&mut out, u32::from(before - 1), 'B');
             out.extend(std::iter::repeat_n(b'\n', usize::from(grown - taken)));
             csi(&mut out, u32::from(after - 1), 'A');
@@ -275,6 +280,7 @@ impl SplitFooter {
         }
         let inserted = heights.iter().sum::<usize>();
         let rows = u16::try_from(inserted).unwrap_or(u16::MAX);
+        self.top_row.shift(i32::from(rows.saturating_sub(self.spare)), size.1 - height);
         let text = self.print_over_text(&mut out, size, (lines, inserted));
         let together = if text { None } else { self.frame_below_lines(size) };
         let tight = room == 0 || heights.iter().any(|&taken| taken > room);
@@ -458,7 +464,8 @@ impl NativeTerminal {
         (size.columns, size.rows)
     }
 
-    /// Rows and zero-based first row of the footer region, or `None` outside split-footer mode.
+    /// Rows of the footer, and those a screen has beside it, or `None` outside split-footer mode. Where it
+    /// starts is for [`Self::top_row`].
     pub(crate) fn footer_region(&self) -> Option<(u16, u16)> {
         let footer = self.split_footer.as_ref()?;
         let (_, rows) = self.terminal_dimensions();
@@ -466,7 +473,7 @@ impl NativeTerminal {
         Some((height, rows - height))
     }
 
-    /// Whether pictures can be placed: they are addressed absolutely, which a footer that starts
+    /// Whether pictures can be placed at all: they are addressed absolutely, which a footer that starts
     /// under the cursor does not allow, so it is drawn with cells.
     pub(crate) fn places_pictures(&self) -> bool {
         self.split_footer.as_ref().is_none_or(|footer| {
@@ -479,17 +486,6 @@ impl NativeTerminal {
         if let Some(footer) = &mut self.split_footer {
             footer.drawing = drawing;
         }
-    }
-
-    /// The screen rows above what is being drawn, for pointer reports: zero outside split-footer
-    /// mode, `None` while a footer placed under the cursor has not reached a known row.
-    pub(crate) fn pointer_row_offset(&self) -> Option<u16> {
-        let Some(footer) = &self.split_footer else {
-            return Some(0);
-        };
-        let (_, rows) = self.terminal_dimensions();
-        // shortcut: an unknown row drops pointer reports; a cursor position query would locate it.
-        footer.at_bottom.then(|| rows - footer.height(rows))
     }
 
     /// Retire the footer's Kitty placements before an operation that scrolls or clears the
@@ -544,7 +540,8 @@ impl NativeTerminal {
                 let asked = footer.asks();
                 // The rest of a write that was cut short puts the cursor in its place itself.
                 let mut start = if rest.is_empty() { footer.back_to_caret() } else { Vec::new() };
-                let bytes = footer.frame(size, frame);
+                let mut bytes = footer.frame(size, frame);
+                footer.ask_top_again(&mut bytes, size);
                 if bytes.is_empty() {
                     start.clear();
                 }
@@ -716,6 +713,7 @@ impl NativeTerminal {
         let moves = self.split_footer_needs_repaint()
             || size != self.terminal_dimensions()
             || room == 0
+            || self.split_footer.as_ref().is_some_and(|footer| !footer.at_bottom)
             || rows.iter().any(|row| bytes::screen_rows(row, size.0) > room);
         let guard = if moves { None } else { self.footer_scroll_guard() };
         if guard.is_none() {
