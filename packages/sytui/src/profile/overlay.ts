@@ -1,5 +1,5 @@
 import * as React from "react";
-import { createElement, Profiler, type ReactElement, type ReactNode } from "react";
+import { createElement, Fragment, Profiler, type ReactElement, type ReactNode } from "react";
 import type { DirectRoot } from "../react/index.ts";
 import type { FrameProfiler } from "./profiler.ts";
 import type { OverlayStore } from "./overlay-store.ts";
@@ -24,6 +24,12 @@ export function profiledTree(
   profiler: FrameProfiler,
   root: Pick<DirectRoot, "renderTimings">,
 ): ReactElement {
+  const tree = measuredTree(element, profiler, root);
+  const { inspector } = profiler.options;
+  return inspector === undefined ? tree : createElement(Fragment, null, tree, inspector.element);
+}
+
+function measuredTree(...[element, profiler, root]: Parameters<typeof profiledTree>): ReactElement {
   // Nobody reads the component times or can open the overlay.
   if (profiler.options.observedOnly === true) {
     return createElement(

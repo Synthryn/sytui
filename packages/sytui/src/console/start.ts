@@ -12,6 +12,7 @@ import { ConsoleLog, quietly } from "./log.ts";
 import { REAL_CLOCK, type ConsoleClock } from "./log-clock.ts";
 import { cleanText } from "./log-text.ts";
 import { createPageSource } from "./page.ts";
+import { withOverlay } from "./overlay.ts";
 import type { AppConsole } from "./port.ts";
 import {
   CONSOLE_VERSION,
@@ -53,7 +54,8 @@ export async function openAppConsole(
 
 async function open(name: string | undefined, parts: ConsoleParts): Promise<AppConsole> {
   const clock = parts.clock ?? REAL_CLOCK;
-  const page = parts.page ?? createPageSource();
+  const overlay = withOverlay(parts.page ?? createPageSource());
+  const { page } = overlay;
   const timing = parts.timing ?? createTimingSource();
   const plainProfile = resolveProfile(true, undefined);
   if (plainProfile === null) throw new TypeError("profiling is off");
@@ -86,7 +88,7 @@ async function open(name: string | undefined, parts: ConsoleParts): Promise<AppC
   return {
     profile: (own) => {
       try {
-        return timing.profile(own);
+        return overlay.profile(timing.profile(own));
       } catch {
         return own ?? plainProfile;
       }

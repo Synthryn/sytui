@@ -1,4 +1,6 @@
+import type { ReactElement } from "react";
 import type { SytuiProfileConfig } from "../config/types.ts";
+import type { DirectInputHooks } from "../direct-event-types.ts";
 
 export interface KeyChord {
   readonly key: string;
@@ -40,11 +42,22 @@ export interface FrameObserver {
   handled(): void;
 }
 
+/** Drawn over the app for somebody who looks at it from outside; no part of the app. */
+export interface AppInspector {
+  /** Rendered beside the app's tree and outside what is measured. */
+  readonly element: ReactElement;
+  /** Asked before the app and before the profiler's own key; true keeps the input from both. */
+  readonly input: Pick<DirectInputHooks, "preRouteEvent" | "preRouteRecord" | "preRouteKey">;
+  /** Whether a native node is its own. */
+  owns(node: bigint): boolean;
+}
+
 export interface ResolvedProfile {
   readonly budgetMs: number;
   readonly overlayKey: KeyChord;
   readonly file: string | undefined;
   readonly observer?: FrameObserver;
+  readonly inspector?: AppInspector;
   /** Only `observer` wants the frames: no log, no exit summary and no overlay key. */
   readonly observedOnly?: boolean;
   /** The clock to measure with instead of `performance.now`. */

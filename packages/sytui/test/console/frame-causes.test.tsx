@@ -5,10 +5,11 @@ import { createElement, startTransition, useState, type ReactElement } from "rea
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { FrameRecord } from "../../src/console/schema.ts";
 import { createTimingSource } from "../../src/console/timing.ts";
-import { resolveProfile, type ResolvedProfile } from "../../src/profile/index.ts";
+import { FrameProfiler, resolveProfile, type ResolvedProfile } from "../../src/profile/index.ts";
 import { framesIn, timedApp, type TimedApp } from "./timed-app.ts";
 
 const ENTER = "\r";
+const nodeHandle = (node: bigint) => ({ session: 1n, node, generation: 1n });
 const CLICK = "\u001b[<0;2;1M\u001b[<0;2;1m";
 
 /** The clock of the profiler: it moves only where a test says so. */
@@ -151,6 +152,41 @@ describe("the input a frame is drawn for", () => {
     now += 4000;
     show("Later");
     expect(causes(await changed(app)).at(-1)).toEqual(["state", 0]);
+  });
+
+  it("is over when only the frame of an inspector came after it", () => {
+    const profile = createTimingSource({ now: () => now }).profile(null);
+    const causesSeen: string[] = [];
+    const profiler = new FrameProfiler({
+      ...profile,
+      observer: {
+        targetOf: () => null,
+        handling: () => undefined,
+        handled: () => undefined,
+        applied: () => undefined,
+        published: ({ trigger, startedAt }) => void causesSeen.push(`${trigger} ${startedAt}`),
+      },
+      inspector: {
+        element: <Page />,
+        input: {
+          preRouteEvent: () => false,
+          preRouteRecord: () => false,
+          preRouteKey: () => false,
+        },
+        owns: () => true,
+      },
+    });
+    profiler.handling("key", undefined, null);
+    profiler.requested();
+    profiler.handled(false);
+    profiler.renderBegin();
+    profiler.renderEnd();
+    profiler.published([{ kind: "remove", parent: nodeHandle(1n), child: nodeHandle(2n) }], 0);
+    now += 4000;
+    profiler.renderBegin();
+    profiler.renderEnd();
+    profiler.published([], 0);
+    expect(causesSeen).toEqual(["state 5000"]);
   });
 
   it("is the key of a frame that only restyles the focused element", async () => {

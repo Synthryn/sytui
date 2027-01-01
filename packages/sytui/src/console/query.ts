@@ -101,7 +101,7 @@ function pressAt(
   if (receiver === undefined) return null;
   if (receiver === null) return { id: null };
   const element = elementAround(page, receiver);
-  // Not on the page: the element is gone already.
+  // Not on the page: the element inspector lies over the cell, or the element is gone already.
   return element === undefined ? null : { id: element.id };
 }
 

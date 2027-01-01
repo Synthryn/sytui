@@ -41,6 +41,7 @@ function draws(receipt: InputInteractionReceipt | null): boolean {
  * it, and the overlay chord is consumed before the application sees it.
  */
 export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler): DirectInputHooks {
+  const inspector = profiler.options.inspector?.input;
   /** An event a handler took is not routed, so no later hook reports its end. */
   const taken = (consumed: boolean): boolean => {
     if (consumed) profiler.handled(false);
@@ -65,6 +66,7 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
     acceptCommit: (commit, published) => events.acceptCommit(commit, published),
     announceLayouts: () => events.announceLayouts(),
     preRouteEvent: (event) => {
+      if (inspector?.preRouteEvent(event) === true) return true;
       handling(semanticTrigger(event), "target" in event ? event.target : null);
       if (event.kind === "key" && event.phase === "press") {
         if (profiler.handleKey(event.key, event.modifiers)) return taken(true);
@@ -72,6 +74,7 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
       return taken(events.preRouteEvent(event));
     },
     preRouteRecord: (record, run) => {
+      if (inspector?.preRouteRecord(record, run) === true) return true;
       handling(recordTrigger(record), record.target, record.arrivedAtMs);
       const { event } = record;
       if (event.type === "key" && (event.eventType ?? "press") === "press") {
@@ -81,6 +84,7 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
     },
     capturesInterrupt: () => events.capturesInterrupt(),
     preRouteKey: (event) => {
+      if (inspector?.preRouteKey(event) === true) return true;
       handling("key", null);
       if (event.eventType !== "release" && profiler.handleKey(event.key, event.modifiers)) {
         return taken(true);

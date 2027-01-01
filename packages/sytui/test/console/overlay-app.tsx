@@ -5,17 +5,50 @@ import { openAppConsole } from "../../src/console/start.ts";
 import { createDirectAppAssembly } from "../../src/direct-app-assembly.ts";
 import type { SytuiApp } from "../../src/facade-types.ts";
 import { createSourceApp } from "../../src/host-app.ts";
+import type { NativeAppliedCommit, NativeFrameSnapshot } from "../../src/host/index.ts";
 import { InlineBridge } from "../../src/inline-bridge.ts";
+import type { ResolvedProfile } from "../../src/profile/index.ts";
 import { observeRejection } from "../../src/runtime/promise-observation.ts";
 import { isRecord } from "../../src/runtime/guards.ts";
+import { at } from "../../src/runtime/indexed.ts";
+import { styleReader } from "../../src/console/svg-style.ts";
 import { settle } from "../../src/settled.ts";
 import { TestInputStream, TestOutputStream } from "../../src/testing-streams.ts";
 import { command, fakeClock, scratchPlace } from "./start-support.ts";
 
+export const KEYS = {
+  toggle: "\u001b[24;2~",
+  escape: "\u001b[27u",
+  tab: "\t",
+  backTab: "\u001b[Z",
+  up: "\u001b[A",
+  down: "\u001b[B",
+  right: "\u001b[C",
+  left: "\u001b[D",
+  pageDown: "\u001b[6~",
+  pageUp: "\u001b[5~",
+};
+
+/** A mouse report as a terminal sends it: a move has no button down. */
+export const mouse = (
+  what: "move" | "press" | "release" | "wheel",
+  column: number,
+  row: number,
+): string =>
+  `\u001b[<${{ move: 35, press: 0, release: 0, wheel: 65 }[what]};${column + 1};${row + 1}${
+    what === "release" ? "m" : "M"
+  }`;
+
 export interface ConsoledApp {
+  readonly app: SytuiApp<null>;
+  /** What the terminal shows, the overlay included, one string per row. */
+  readonly seen: () => readonly string[];
+  /** The colour behind a cell. */
+  readonly ground: (column: number, row: number) => string | null;
   readonly type: (bytes: string) => Promise<void>;
   /** What a command prints, one parsed line each. */
   readonly ask: (name: ConsoleCommand, ...flags: string[]) => Promise<readonly Answer[]>;
+  readonly rerender: (element: ReactNode) => Promise<void>;
 }
 
 export type Answer = Readonly<Record<string, unknown>>;
@@ -28,15 +61,31 @@ export async function closeConsoled(): Promise<void> {
 }
 
 /** A real app with its real console, as `run()` gives it one, and a folder of its own. */
-export async function consoled(element: ReactNode): Promise<ConsoledApp> {
+export async function consoled(
+  element: ReactNode,
+  {
+    columns = 80,
+    rows = 24,
+    ascii = false,
+    profile = null,
+    selection,
+  }: {
+    readonly columns?: number;
+    readonly rows?: number;
+    readonly ascii?: boolean;
+    readonly profile?: ResolvedProfile | null;
+    readonly selection?: NonNullable<Parameters<typeof createSourceApp>[0]["textSelection"]>;
+  } = {},
+): Promise<ConsoledApp> {
   const clock = fakeClock();
   const place = scratchPlace();
-  const input = new TestInputStream(80, 24);
-  const output = new TestOutputStream(80, 24);
+  const input = new TestInputStream(columns, rows);
+  const output = new TestOutputStream(columns, rows);
   const appConsole = await openAppConsole("demo", { place, clock });
   if (appConsole === null) throw new Error("the console did not open");
+  let last: NativeAppliedCommit | null = null;
   const assembly = createDirectAppAssembly({
-    profile: appConsole.profile(null),
+    profile: appConsole.profile(profile),
     app: createAppServices({
       exit: () => undefined,
       started: () => app,
@@ -60,9 +109,16 @@ export async function consoled(element: ReactNode): Promise<ConsoledApp> {
       output,
     },
     actions: assembly.actionRegistry,
-    styleEnvironment: { colorDepth: "truecolor", mouse: true, ascii: false },
+    styleEnvironment: { colorDepth: "truecolor", mouse: true, ascii },
     source: assembly.source,
-    console: appConsole,
+    ...(selection === undefined ? {} : { textSelection: selection }),
+    console: {
+      ...appConsole,
+      committed: (commit) => {
+        last = commit;
+        appConsole.committed(commit);
+      },
+    },
   });
   const running = app.run();
   observeRejection(running);
@@ -76,7 +132,27 @@ export async function consoled(element: ReactNode): Promise<ConsoledApp> {
     appConsole.close();
     place.remove();
   });
+  const frame = (): NativeFrameSnapshot => {
+    const drawn = last?.nativeFrame;
+    if (drawn === undefined) throw new Error("the app drew nothing");
+    return drawn;
+  };
   return {
+    app,
+    ground: (column, row) => {
+      const { cells, columns: width } = frame();
+      return styleReader()(at(cells, row * width + column).styleId).background;
+    },
+    seen: () => {
+      const { spans, rows: count } = frame();
+      return Array.from({ length: count }, (_row, row) =>
+        spans
+          .filter((span) => span.row === row)
+          .toSorted((a, b) => a.column - b.column)
+          .reduce((text, span) => text.padEnd(span.column) + span.text, "")
+          .trimEnd(),
+      );
+    },
     type: async (bytes) => {
       input.feed(bytes);
       await settle(app);
@@ -93,6 +169,11 @@ export async function consoled(element: ReactNode): Promise<ConsoledApp> {
           if (!isRecord(answer)) throw new TypeError(`no record: ${line}`);
           return answer;
         });
+    },
+    rerender: async (next) => {
+      assembly.render(next);
+      await app.invalidate();
+      await settle(app);
     },
   };
 }

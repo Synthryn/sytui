@@ -69,12 +69,16 @@ export class FrameProfiler {
   #frames = 0;
   /** The earliest render, React's or the frame's, since the last frame. */
   #startedAt: number | null = null;
+  /** `#startedAt` before the frame that is being rendered. */
+  #startedBefore: number | null = null;
   #renderStart: number | null = null;
   #rendering = false;
   #renderMs = 0;
   #reactRenderMs = 0;
   #reactCommits = 0;
   #components = new Map<string, ComponentTiming>();
+  /** The newest frame that only an inspector changed. */
+  #inspected: string | null = null;
   #idleSince: { readonly wall: number; readonly cpu: number } | null;
   #idleWall = 0;
   #idleCpu = 0;
@@ -171,6 +175,7 @@ export class FrameProfiler {
     this.#wake();
     this.#rendering = true;
     this.#renderStart = this.#now();
+    this.#startedBefore = this.#startedAt;
     this.#touch(this.#renderStart);
   }
 
@@ -186,7 +191,20 @@ export class FrameProfiler {
   /** The frame's encoded mutations are staged for the native session. */
   published(operations: readonly SliceMutation[], encodedBytes: number): void {
     const now = this.#now();
-    const { transaction, ops, nodes } = describeOperations(operations);
+    const { inspector } = this.options;
+    const { transaction, ops, nodes, foreign } = describeOperations(
+      operations,
+      (node) => inspector?.owns(node) === true,
+    );
+    if (foreign > 0 && nodes === 0 && this.#reactCommits === 0) {
+      // Not the app's frame, though one the app asked for without a change is in it.
+      this.#causes.settle(true);
+      this.#inspected = transaction;
+      this.#startedAt = this.#startedBefore;
+      this.#renderStart = null;
+      this.#renderMs = 0;
+      return;
+    }
     const { trigger, startedAt, target }: FrameCause = this.#causes.take(
       ops === 0 && this.#reactCommits === 0,
     ) ?? { trigger: "state", startedAt: this.#startedAt ?? now, target: null };
@@ -229,6 +247,7 @@ export class FrameProfiler {
 
   /** A native commit was accepted: its frame's record is complete. */
   applied(transaction: string): void {
+    if (transaction === this.#inspected) return;
     const now = this.#now();
     this.options.observer?.applied(transaction, now);
     // A commit that has no record of its own (an overlay's) closes the newest one made before it.
