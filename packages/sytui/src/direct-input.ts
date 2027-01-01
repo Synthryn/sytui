@@ -193,6 +193,19 @@ class Input implements DirectInput {
     return instance === undefined ? "" : dialogBody(instance);
   }
 
+  hiddenValues(): readonly string[] {
+    const values = new Set<string>();
+    for (const instance of this.#graph.mounted()) {
+      if (instance.kind !== "input") continue;
+      if (instance.props.inputMask !== true && !this.#hidden.has(instance)) continue;
+      values.add(inputValue(instance.props));
+      // What was typed is here before the app has taken it, and alone where the app sets no value.
+      values.add(this.#controllers.get(instance)?.snapshot.value ?? "");
+    }
+    values.delete("");
+    return [...values];
+  }
+
   observeSubmit(listener: (node: bigint, field: LinearField) => void): void {
     this.#submitted = listener;
   }

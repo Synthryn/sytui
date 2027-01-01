@@ -2,6 +2,7 @@ import { closeSync, constants, mkdirSync, openSync, writeSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { sanitizeSytuiReceiptText } from "./diagnostic-text.ts";
+import { consoleOutput } from "./console-output.ts";
 import { environmentValue, logSetting } from "../env/env.ts";
 import { isNativeError } from "../runtime/native-safe.ts";
 import { safeErrorName } from "../runtime/text.ts";
@@ -29,6 +30,7 @@ export function logEvent(
   event: string,
   fields: Readonly<Record<string, LogValue>> = {},
 ): Error | null {
+  consoleOutput.current?.logged(level, event, fields);
   const setting = logSetting();
   if (setting === undefined || setting === "" || setting === "off") return null;
   try {

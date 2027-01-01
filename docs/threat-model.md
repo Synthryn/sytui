@@ -29,6 +29,11 @@ Data can still leave through these routes:
 - **`sytui dev` with `SYTUI_DEVTOOLS=1`** loads `react-devtools-core` from your project and connects it to a DevTools
   server, by default on this machine. Do not use it with data you would not show in DevTools.
 
+Inside the machine, **an app with a console** (`sytui dev`, or `SYTUI_CONSOLE=1`) answers every program of your user
+through a socket in `/tmp/sytui-<user number>`, which other users cannot open. The console tells what the app printed,
+and changes nothing in it. Passwords are taken out only as far as they can be recognised: see
+[who can read it](guides/debugging.md#who-can-read-it).
+
 ## Programs SyTUI runs
 
 - `tmux`, inside tmux, to ask about the terminal and to fill the paste buffer. Where images pass through tmux, the app
@@ -55,6 +60,8 @@ copies what it receives lets the child fill your clipboard.
 - **A style cache**, readable by you alone and ignored if another user could have written it.
 - **Stored unmasked:** held error output, as it was written; profile records, with component names
   and timings; and in the log, besides metadata, any text written to stderr during a run.
+- **The place of an app with a console**, in `/tmp/sytui-<user number>`: a socket, and a file with the app's name, folder
+  and command without its arguments. They go when the app ends.
 - **Temporary files** for held error output and, on some graphics routes, for passing images to the terminal.
 
 ## Text from outside

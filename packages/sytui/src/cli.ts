@@ -15,9 +15,10 @@ import { VERSION } from "./runtime/version.ts";
 
 const USAGE =
   "usage: sytui starter <directory> [--name <package-name>] [--template chat|logs|settings]\n" +
-  "       sytui dev <entry> [--watch <path>]... [--inspect[=<port>]] [-- <app arguments>]\n" +
+  "       sytui dev <entry> [--watch <path>]... [--inspect[=<port>]] [--no-console] [-- <app arguments>]\n" +
   "       sytui test [<file>...] [-- <node --test options>]\n" +
   "       sytui editor-css [--theme <file.css>]\n" +
+  "       sytui apps|console [--help]   read a running app\n" +
   "       sytui --help\n" +
   "       sytui --version";
 
@@ -73,6 +74,17 @@ async function printEditorCss(arguments_: readonly string[]): Promise<void> {
   process.stdout.write(
     await editorCss(file === undefined ? {} : { theme: readFileSync(file, "utf8") }),
   );
+}
+
+const CONSOLE_COMMANDS = ["apps", "console"] as const;
+
+async function readRunningApp(
+  command: (typeof CONSOLE_COMMANDS)[number],
+  arguments_: readonly string[],
+): Promise<void> {
+  // Loaded here, so that the other commands start without it.
+  const { runCommand } = await import("./console/commands.ts");
+  process.exitCode = await runCommand(command, arguments_);
 }
 
 /** `path` as one shell argument. */
@@ -138,6 +150,16 @@ function run(arguments_: readonly string[]): void {
     fireAndReport(printEditorCss(rest), (cause) => {
       process.stderr.write(
         `sytui editor-css: ${cause instanceof Error ? cause.message : String(cause)}\n`,
+      );
+      process.exitCode = 1;
+    });
+    return;
+  }
+  const reading = CONSOLE_COMMANDS.find((one) => one === command);
+  if (reading !== undefined) {
+    fireAndReport(readRunningApp(reading, rest), (cause) => {
+      process.stderr.write(
+        `sytui ${reading}: ${cause instanceof Error ? cause.message : String(cause)}\n`,
       );
       process.exitCode = 1;
     });

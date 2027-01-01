@@ -185,8 +185,9 @@ function adoptInteraction<State>(
  */
 function directCommit(
   direct: DirectFrameHost,
-  inline: InlineBridge | undefined,
+  { inline, console: appConsole }: SourceAppOptions<unknown>,
   interaction: NonNullable<FacadeState<unknown>["current"]>,
+  lease: { readonly session: NativeSessionHandle | null },
 ): {
   readonly onAcceptedAppliedCommit: (commit: NativeAppliedCommit | null) => void;
   readonly finishOutput?: InlineBridge["finishOutput"];
@@ -195,6 +196,7 @@ function directCommit(
   observeAcceptedRenderPublication(interaction, () =>
     queueMicrotask(() => direct.events.announceLayouts()),
   );
+  appConsole?.attach({ direct, session: () => lease.session });
   const published = (commit: NativeAppliedCommit): boolean => {
     const revision = interaction.artifacts?.sceneRevision;
     return revision !== undefined && BigInt(revision) >= BigInt(commit.sceneRevision);
@@ -205,6 +207,7 @@ function directCommit(
       if (commit !== null) direct.profile?.applied(commit.transaction);
       direct.events.syncFocus();
       inline?.onApplied(commit);
+      if (commit !== null) appConsole?.committed(commit);
     },
     ...(inline === undefined
       ? {}
@@ -498,7 +501,7 @@ export function createSourceAppInternal<State>(
     });
     const interaction = interactionAssembly.publicInteraction;
     adoptInteraction(interactionState, interaction, source.direct);
-    const acceptedCommit = directCommit(source.direct, options.inline, interaction);
+    const accepted = directCommit(source.direct, options, interaction, sessionLease);
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,
       canonicalRenderOptions,
@@ -513,12 +516,12 @@ export function createSourceAppInternal<State>(
       lifecycle,
       jobControlOptions,
       ...assemblyCallbacks(options, assemblyState, interactionState, sessionLease),
-      ...acceptedCommit,
+      ...accepted,
       ...frameObservation(
         options.onFrameAccessibility,
         source.direct,
         () => interactionState.current?.artifacts,
-        acceptedCommit.onAcceptedAppliedCommit,
+        accepted.onAcceptedAppliedCommit,
         interaction,
         options.nativeSettings?.pixelLayout,
       ),

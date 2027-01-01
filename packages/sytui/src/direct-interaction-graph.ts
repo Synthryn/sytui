@@ -63,6 +63,8 @@ export interface DirectInteractionGraph
   extends InteractionGraph<InputInteractionArtifactSnapshot>, DirectFocusHost {
   /** The React-visible instance for a native node. */
   resolve(node: bigint): DirectInstance | undefined;
+  /** Every element on the page. */
+  mounted(): Iterable<DirectInstance>;
   focusedNode(): bigint | null;
   /** The node `ref.focus({ preventScroll: true })` last moved focus to: that move scrolls nothing. */
   preventedScroll(): bigint | null;
@@ -378,6 +380,10 @@ class Graph implements DirectInteractionGraph {
     if (instance === undefined) return false;
     publicInstanceOf(instance).focus();
     return true;
+  }
+
+  mounted(): Iterable<DirectInstance> {
+    return this.#mounted.values();
   }
 
   resolve(node: bigint): DirectInstance | undefined {

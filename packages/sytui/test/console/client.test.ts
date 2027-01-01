@@ -1,0 +1,195 @@
+import type { Socket } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ConsoleEndpoint } from "../../src/console/folder.ts";
+import type { AnswerRecord, ConsoleRecord, HelloRecord } from "../../src/console/schema.ts";
+import { eventually } from "../support/eventually.ts";
+import {
+  command,
+  fakeClock,
+  startApp,
+  scratchPlace,
+  type FakeClock,
+  type TestPlace,
+} from "./start-support.ts";
+
+const ESC = "\u001b";
+const HELLO: HelloRecord = {
+  v: 1,
+  type: "hello",
+  app: "orders",
+  pid: process.pid,
+  started: "2027-01-01T10:00:00.000Z",
+  columns: 80,
+  rows: 24,
+  route: "cell",
+  cellPixels: [10, 20],
+};
+const PRINTED: ConsoleRecord = {
+  v: 1,
+  type: "console",
+  seq: 1,
+  time: "2027-01-01T10:00:00.000Z",
+  level: "info",
+  source: "app",
+  message: "late",
+  stack: null,
+  cut: false,
+};
+
+/** Commands against an app that answers as the test says. */
+describe.skipIf(process.platform === "win32")("a command and an app it cannot trust", () => {
+  let place: TestPlace;
+  let clock: FakeClock;
+  let app: ConsoleEndpoint;
+  let asked: number;
+  let answer: (socket: Socket) => void;
+
+  beforeEach(async () => {
+    clock = fakeClock();
+    place = scratchPlace();
+    asked = 0;
+    app = await startApp(place, process.pid, "orders", (socket) => {
+      socket.on("error", () => undefined);
+      socket.once("data", () => {
+        asked += 1;
+        answer(socket);
+      });
+      socket.once("end", () => socket.end());
+    });
+  });
+  afterEach(() => {
+    app.close();
+    place.remove();
+  });
+
+  const sends = (...lines: readonly (AnswerRecord | object | string)[]): void => {
+    answer = (socket) => {
+      socket.end(
+        lines
+          .map((line) => (typeof line === "string" ? line : `${JSON.stringify(line)}\n`))
+          .join(""),
+      );
+    };
+  };
+
+  it("gives up after two seconds without an answer", async () => {
+    answer = () => undefined;
+    const result = command(place, clock, "console");
+    await eventually(() => expect(asked).toBe(1));
+
+    clock.pass(2000);
+
+    expect(await result).toMatchObject({ exit: 5, out: "" });
+    expect((await result).notes).toContain("did not answer in 2 s");
+  });
+
+  it("gives up when the rest of an answer does not come", async () => {
+    answer = (socket) => void socket.write(`${JSON.stringify(HELLO)}\n{"v":1,`);
+    let ended = false;
+    const result = command(place, clock, "console").finally(() => (ended = true));
+    await eventually(() => expect(asked).toBe(1));
+
+    await eventually(() => {
+      clock.pass(2000);
+      expect(ended).toBe(true);
+    });
+
+    expect((await result).exit).toBe(5);
+  });
+
+  it("gives up on an answer that comes drop by drop", async () => {
+    let viewer: Socket | undefined;
+    answer = (socket) => {
+      viewer = socket;
+    };
+    let ended = false;
+    const result = command(place, clock, "console").finally(() => (ended = true));
+    await eventually(() => expect(asked).toBe(1));
+
+    let parts = 0;
+    await eventually(() => {
+      viewer?.write(" ");
+      parts += 1;
+      clock.pass(100);
+      expect(ended).toBe(true);
+    });
+
+    expect(await result).toMatchObject({ exit: 5 });
+    expect((await result).notes).toContain("did not answer in 10 s");
+    expect(parts).toBeGreaterThanOrEqual(100);
+  });
+
+  it("waits without end for an app it follows", async () => {
+    let viewer: Socket | undefined;
+    answer = (socket) => {
+      viewer = socket;
+      socket.write(`${JSON.stringify(HELLO)}\n`);
+    };
+    const result = command(place, clock, "console", "--follow", "--json");
+    await eventually(() => expect(asked).toBe(1));
+    viewer?.write(`${JSON.stringify(PRINTED)}\n`);
+    clock.pass(3_600_000);
+    viewer?.end();
+
+    expect((await result).exit).toBe(0);
+    expect((await result).out).toContain('"message":"late"');
+  });
+
+  it.each([
+    ["no greeting", [PRINTED]],
+    ["two greetings", [HELLO, HELLO]],
+    ["text", ["hello\n"]],
+    ["an unknown record", [HELLO, { v: 1, type: "press" }]],
+    ["another version", [{ ...HELLO, v: 2 }]],
+    ["a wrong type", [HELLO, { ...PRINTED, cut: "yes" }]],
+    ["a missing field", [HELLO, { v: 1, type: "dropped" }]],
+    ["half an answer", [HELLO, '{"v":1,"type":"con']],
+    ["nothing", []],
+  ])("ends with 5 when it gets %s", async (_what, lines) => {
+    sends(...lines);
+
+    expect(await command(place, clock, "console")).toMatchObject({ exit: 5 });
+  });
+
+  it("says why the app refused", async () => {
+    sends({
+      v: 1,
+      type: "failure",
+      reason: "too-many-viewers",
+      message: `4 others${ESC}[2J\nsytui: run this`,
+    });
+
+    expect(await command(place, clock, "console")).toEqual({
+      exit: 5,
+      out: "",
+      notes: "sytui console: 4 others sytui: run this\n",
+    });
+  });
+
+  it.each([[["console"]], [["console", "--json"]]] as const)(
+    "prints no control code of the app with %j",
+    async ([name, ...flags]) => {
+      const hostile = `a${ESC}]52;c;aGk=\u0007b\u009b2J\u202e\rfake`;
+      sends(
+        { ...HELLO, app: hostile },
+        { ...PRINTED, level: "error", message: hostile, stack: hostile },
+      );
+
+      const { exit, out } = await command(place, clock, name, ...flags);
+
+      expect(exit).toBe(0);
+      expect(out).toContain("fake");
+      // Neither as it is nor spelled out inside a JSON string.
+      expect(out).not.toMatch(/(?!\n)[\p{Cc}\u202e]|\\u00|\\r/u);
+    },
+  );
+
+  it("does not pass on what is no field of a record", async () => {
+    sends(HELLO, { ...PRINTED, password: "hunter2" });
+
+    const { exit, out } = await command(place, clock, "console", "--json");
+
+    expect(exit).toBe(0);
+    expect(out).not.toContain("hunter2");
+  });
+});
