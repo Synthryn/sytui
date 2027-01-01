@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NodeHostReader } from "../../src/host/host-node-read.ts";
 import { feedEscapeWindowSegments } from "../../src/host/native-input-parts.ts";
+import { settledInput } from "../../src/host/native-input-deadline.ts";
 import { inputArrivalRanges } from "../../src/host/stdio-utils.ts";
 import { StdioInputFraming } from "../../src/host/stdio-framing.ts";
 import {
@@ -161,6 +162,21 @@ describe("a key that arrives in two halves", () => {
   it("leaves a Ctrl+C alone that was read late", async () => {
     const fed = await feedsFor(["\u001b", "\u0003"], { afterMs: 300, blocked: true });
     expect(fed).toEqual([JSON.stringify("\u001b"), "Escape", JSON.stringify("\u0003")]);
+  });
+});
+
+describe("an Escape wait that ends while the app is late", () => {
+  it("takes what the event loop reads next, though the turn it was given is over at once", async () => {
+    const read = { outcome: "input", input: Buffer.from("[A") } as const;
+    // An immediate runs right after the event loop read the terminal.
+    const operation = new Promise<{ kind: string; value: typeof read }>((resolve) => {
+      setImmediate(() => resolve({ kind: "fulfilled", value: read }));
+    });
+    const turn = { expired: Promise.resolve(), cancel: () => undefined };
+    await expect(settledInput(operation, () => turn)).resolves.toEqual({
+      kind: "fulfilled",
+      value: read,
+    });
   });
 });
 
