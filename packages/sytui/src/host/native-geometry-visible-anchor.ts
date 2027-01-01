@@ -55,7 +55,7 @@ export function parseNativeGeometryVisibleChildAnchor(
  * `lookup` finds a placement by native node; without it the list is indexed on first use.
  */
 export function validateNativeGeometryVisibleChildAnchors(
-  placements: readonly NativeGeometryPlacement[],
+  placements: Iterable<NativeGeometryPlacement>,
   artifactPath: string,
   fail: NativeGeometryFailure,
   changed?: ReadonlySet<string>,
@@ -71,10 +71,9 @@ export function validateNativeGeometryVisibleChildAnchors(
       }
       return indexed.get(nativeNode);
     });
-  for (let index = 0; index < placements.length; index += 1) {
-    const owner = placements[index];
-    const anchor = owner?.visibleChildAnchor;
-    if (owner === undefined || anchor === undefined || anchor === null) continue;
+  for (const owner of placements) {
+    const anchor = owner.visibleChildAnchor;
+    if (anchor === undefined || anchor === null) continue;
     // A scroll box squeezed to no width or height shows nothing, so it has no row to keep.
     if (!owner.visible) continue;
     if (

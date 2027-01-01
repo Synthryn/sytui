@@ -1,4 +1,5 @@
 import type { InputCompositionPhase, InputSignal } from "./input-types.ts";
+import { carryAppliedTransaction } from "./native-applied-witness-reader.ts";
 import { installNativeLoadedComputedStyleMethod } from "./native-computed-style.ts";
 import type { NativeCommitContext } from "./native-context.ts";
 import type { NativeSessionHandle } from "./native-public-types.ts";
@@ -159,13 +160,14 @@ export function installNativeLoadedSessionMethods(
       },
     });
   }
-  if (handle.lastAppliedCommit !== undefined) {
-    defineProperty(target, "lastAppliedCommit", {
-      value: function (this: unknown) {
-        receiverGuard(this);
-        return handle.lastAppliedCommit?.() ?? null;
-      },
-    });
+  const { lastAppliedCommit } = handle;
+  if (lastAppliedCommit !== undefined) {
+    const read = function (this: unknown) {
+      receiverGuard(this);
+      return lastAppliedCommit.call(handle);
+    };
+    carryAppliedTransaction(read, lastAppliedCommit);
+    defineProperty(target, "lastAppliedCommit", { value: read });
   }
   installNativeLoadedObservationMethods(target, handle, receiverGuard);
   installNativeLoadedMouseModeLeaseMethod(target, handle, receiverGuard);

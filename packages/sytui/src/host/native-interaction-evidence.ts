@@ -7,6 +7,7 @@ import type { InteractionRect, VisualLayer } from "../core/interaction-pointer.t
 import { nativeRect, safeInteger } from "./native-interaction-hit-projection.ts";
 import { carryRegionPairs, regionsReadingArtifacts } from "./native-region-pairs.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
+import { placementsOf, type PlacementList } from "./placement-list.ts";
 import type { SemanticEventTarget } from "./event-decoder.ts";
 import type { NativeFrameSnapshot, NativeInteractionGeometry } from "./native.ts";
 import {
@@ -127,7 +128,7 @@ interface ValidatedEvidence {
   readonly targets: NativeInteractionEvidence["targets"];
   readonly hitRegions: NativeInteractionEvidence["hitRegions"];
   readonly focusCandidates: NativeInteractionEvidence["focusCandidates"];
-  readonly placements: NativeInteractionGeometry["placements"] | undefined;
+  readonly placements: PlacementList | undefined;
   readonly geometryHitRegions: NativeInteractionGeometry["hitRegions"] | undefined;
   readonly byNode: ReadonlyMap<string, NativeInteractionTarget>;
   /** The geometry held no modal scope, so a commit that replaced a few entries need not recheck all. */
@@ -598,7 +599,7 @@ function validateEvidenceContents(
   sceneRevision: string,
   commit: NativeCommitEvidence,
 ): InteractionResult<NativeIdentityIndex> {
-  const placements = evidence.commit.geometry?.placements;
+  const placements = placementsOf(evidence.commit.geometry);
   const geometryHitRegions = evidence.commit.geometry?.hitRegions;
   const elsewhere = (entry: ValidatedEvidence): boolean =>
     entry.session === expectedSession &&
@@ -720,7 +721,7 @@ function validatePatchedEvidence(
       continue;
     }
     // A placement that only moved keeps its identity, scope and visibility: nothing to recheck.
-    const placementPositions = rewrittenPositions(geometry.placements, base.placements);
+    const placementPositions = rewrittenPositions(placementsOf(geometry), base.placements);
     const geometryRegionPositions = replacedOrSame(geometry.hitRegions, base.geometryHitRegions);
     const replacedRegions = patchedPositions(evidence.hitRegions, base.hitRegions);
     if (replacedRegions !== undefined) carryRegionPairs(evidence.hitRegions, base.hitRegions);
@@ -764,7 +765,7 @@ function validatePatchedEvidence(
       ...base,
       artifactHitRegions: artifacts.hitRegions,
       hitRegions: evidence.hitRegions,
-      placements: geometry.placements,
+      placements: placementsOf(geometry),
       geometryHitRegions: geometry.hitRegions,
     });
     return success(index);

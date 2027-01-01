@@ -102,7 +102,7 @@ export interface DirectInteractionGraph
     batch: (run: () => void) => void,
   ): void;
   tellArrivals(
-    placements: readonly NativeGeometryPlacement[],
+    placements: () => readonly NativeGeometryPlacement[],
     batch: (run: () => void) => void,
   ): void;
   /** Tells the commit observers that a commit reached the terminal. */
@@ -321,11 +321,11 @@ class Graph implements DirectInteractionGraph {
   }
 
   tellArrivals(
-    placements: readonly NativeGeometryPlacement[],
+    placements: () => readonly NativeGeometryPlacement[],
     batch: (run: () => void) => void,
   ): void {
     if (this.#arrivals.size === 0) return;
-    for (const { nativeNode, rect } of placements) {
+    for (const { nativeNode, rect } of placements()) {
       const node = BigInt(nativeNode);
       const listener = this.#arrivals.get(node);
       if (listener === undefined) continue;

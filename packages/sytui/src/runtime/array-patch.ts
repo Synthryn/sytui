@@ -1,3 +1,9 @@
+/** Entries by their position: an array, or a list that builds an entry when it is read. */
+export interface Entries<Entry> {
+  readonly length: number;
+  at(position: number): Entry | undefined;
+}
+
 /**
  * Where an immutable array differs from the array it was patched from.
  *
@@ -6,7 +12,7 @@
  * from those positions alone, instead of walking every entry.
  */
 export interface ArrayPatch {
-  readonly base: readonly unknown[];
+  readonly base: Entries<unknown>;
   /** Replaced positions, other than the translated runs. */
   readonly changed: readonly number[];
   readonly shifts: readonly PositionShift[];
@@ -24,7 +30,7 @@ export interface PositionShift {
   readonly rows: number;
 }
 
-const PATCHES = new WeakMap<readonly unknown[], ArrayPatch>();
+const PATCHES = new WeakMap<Entries<unknown>, ArrayPatch>();
 /** How many chained patches are followed when the consumer skipped an intermediate array. */
 const MAX_CHAIN = 8;
 /** Most differing records a comparison reports before the arrays count as unrelated. */
@@ -35,14 +41,14 @@ const MAX_SCANNED = 1024;
  * and no entry added or removed. The shifted positions are not repeated in `changed`.
  */
 export function recordArrayPatch(
-  next: readonly unknown[],
-  base: readonly unknown[],
+  next: Entries<unknown>,
+  base: Entries<unknown>,
   changed: readonly number[],
   shifts: readonly PositionShift[] = [],
 ): void {
   PATCHES.set(next, { base, changed, shifts });
   // Each patch holds its base, so without a cut every array ever patched stays alive.
-  let oldest: readonly unknown[] | undefined = base;
+  let oldest: Entries<unknown> | undefined = base;
   for (let step = 1; step < MAX_CHAIN && oldest !== undefined; step += 1) {
     oldest = PATCHES.get(oldest)?.base;
   }
@@ -56,13 +62,23 @@ export function recordArrayPatch(
  * The positions are sorted and unique.
  */
 export function patchedPositions(
-  next: readonly unknown[],
-  base: readonly unknown[],
+  next: Entries<unknown>,
+  base: Entries<unknown>,
 ): readonly number[] | undefined {
   if (next === base) return [];
   if (next.length !== base.length) return undefined;
   const recorded = recordedPositions(next, base);
   if (recorded !== undefined) return recorded;
+  return Array.isArray(next) && Array.isArray(base)
+    ? differingItems(next, base)
+    : differingEntries(next, base);
+}
+
+/** As `differingEntries`: reading arrays by index is many times faster than through `at`. */
+function differingItems(
+  next: readonly unknown[],
+  base: readonly unknown[],
+): readonly number[] | undefined {
   const found: number[] = [];
   for (let position = 0; position < next.length; position += 1) {
     if (next[position] === base[position]) continue;
@@ -72,9 +88,22 @@ export function patchedPositions(
   return found;
 }
 
+function differingEntries(
+  next: Entries<unknown>,
+  base: Entries<unknown>,
+): readonly number[] | undefined {
+  const found: number[] = [];
+  for (let position = 0; position < next.length; position += 1) {
+    if (next.at(position) === base.at(position)) continue;
+    if (found.length >= MAX_SCANNED) return undefined;
+    found.push(position);
+  }
+  return found;
+}
+
 function recordedPositions(
-  next: readonly unknown[],
-  base: readonly unknown[],
+  next: Entries<unknown>,
+  base: Entries<unknown>,
 ): readonly number[] | undefined {
   let merged: number[] | undefined;
   let current = next;
@@ -97,8 +126,8 @@ function recordedPositions(
  * `patchedPositions`; a pair without a recorded chain counts every differing position.
  */
 export function rewrittenPositions(
-  next: readonly unknown[],
-  base: readonly unknown[],
+  next: Entries<unknown>,
+  base: Entries<unknown>,
 ): readonly number[] | undefined {
   if (next === base) return [];
   if (next.length !== base.length) return undefined;
@@ -117,14 +146,14 @@ export function rewrittenPositions(
 
 /** The runs `next` moved whole from `base`, when `next` was patched from exactly `base`. */
 export function patchShifts(
-  next: readonly unknown[],
-  base: readonly unknown[],
+  next: Entries<unknown>,
+  base: Entries<unknown>,
 ): readonly PositionShift[] | undefined {
   const patch = PATCHES.get(next);
   return patch?.base === base ? patch.shifts : undefined;
 }
 
 /** The array `next` was patched from and the positions it replaced, one step back. */
-export function patchStep(next: readonly unknown[]): ArrayPatch | undefined {
+export function patchStep(next: Entries<unknown>): ArrayPatch | undefined {
   return PATCHES.get(next);
 }

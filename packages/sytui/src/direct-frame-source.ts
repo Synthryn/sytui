@@ -80,7 +80,7 @@ export interface DirectFrameSourceOptions {
 
   /** Tells the elements that wait for their first place, each inside `batch`. */
   readonly tellArrivals: (
-    placements: readonly NativeGeometryPlacement[],
+    placements: () => readonly NativeGeometryPlacement[],
     batch: (run: () => void) => void,
   ) => void;
   /** Tells the elements whose picture did not decode, each inside `batch`. */
@@ -104,7 +104,10 @@ function layoutEffects({ root, env, tellArrivals }: DirectFrameSourceOptions): R
     let changed = false;
     const stop = root.subscribe(() => (changed = true));
     try {
-      tellArrivals(geometry?.placements ?? [], (run) => env.flushSync(run));
+      tellArrivals(
+        () => geometry?.placements ?? [],
+        (run) => env.flushSync(run),
+      );
     } finally {
       stop();
     }

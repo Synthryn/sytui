@@ -37,7 +37,7 @@ export interface NativeGeometryPackedEntries {
 }
 
 /** `count` consecutive placements from position `start` of the baseline list, moved by an offset. */
-export interface NativeGeometryShift {
+interface NativeGeometryShift {
   readonly start: number;
   readonly count: number;
   readonly columns: number;

@@ -1,15 +1,16 @@
 //! Packs geometry entries into the fixed-width records of [`NativeGeometryPacked`].
 
-use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
 use crate::error::{BindingError, BindingResult};
 
 use super::super::{
-    NativeGeometryHitRegion, NativeGeometryPacked, NativeGeometryPlacement, NativeGeometryRect,
-    NativeGeometryTarget, NativeId, NativeInteractionGeometry, NativePointerEvents,
+    ChunkedList, NativeGeometryHitRegion, NativeGeometryPacked, NativeGeometryPlacement,
+    NativeGeometryRect, NativeGeometryTarget, NativeId, NativeInteractionGeometry,
+    NativePointerEvents,
 };
-use super::geometry_shift::{ShiftRun, is_unseen_move, placement_shift, positional_delta};
+use super::geometry_keyed::{KeyedDelta, keyed_delta};
+use super::geometry_shift::{Shift, ShiftRun, is_unseen_move, placement_shift, positional_delta};
 
 const PLACEMENT_WORDS: usize = 43;
 const HIT_REGION_WORDS: usize = 42;
@@ -20,13 +21,12 @@ impl NativeInteractionGeometry {
         pack(false, &self.placements.to_vec(), &self.hit_regions.to_vec(), (&[], &[]), &[])
     }
 
-    /// The packed entries that differ from `baseline`, the geometry the host last
-    /// received. Returns `None` (send a full snapshot) when either side repeats a
-    /// key, because a keyed delta could then not reproduce the snapshot. A baseline is
-    /// only ever kept once its keys are known to be distinct. When both sides hold the same keys
-    /// in the same order, a run of consecutive placements that all moved by one offset is sent
-    /// as a shift instead of as entries, and a hit region that is invisible before and after
-    /// and only moved is not sent at all (see [`is_unseen_move`]).
+    /// The packed entries that differ from `baseline`, the geometry the host last received, whose
+    /// keys are distinct. Returns `None` (send a full snapshot) when this side repeats a key, or
+    /// when most of the entries the host holds would have to be sent again to keep their order.
+    /// A run of consecutive placements that all moved by one offset is sent as a shift instead of
+    /// as entries, and a hit region that is invisible before and after and only moved is not sent
+    /// at all (see [`is_unseen_move`]).
     pub(crate) fn packed_delta_from(
         &self,
         baseline: &Self,
@@ -34,56 +34,45 @@ impl NativeInteractionGeometry {
         if self.packed.is_some() || baseline.packed.is_some() {
             return Ok(None);
         }
-        let placement_key = |placement: &NativeGeometryPlacement| placement.native_node.get();
-        let region_key = |region: &NativeGeometryHitRegion| {
-            (region.target.native_node.get(), region.owner.native_node.get())
-        };
-        let mut shifts = Vec::new();
-        let (current_placements, current_regions);
-        let (placements, removed_placements) = if let Some(delta) = positional_delta(
+        let placements = list_delta(
             &baseline.placements,
             &self.placements,
-            placement_key,
+            |placement: &NativeGeometryPlacement| placement.native_node.get(),
             (|old, new| old == new, placement_shift),
-        ) {
-            shifts = delta.runs;
-            (delta.changed, Vec::new())
-        } else if let Some(delta) = {
-            current_placements = self.placements.to_vec();
-            keyed_delta(
-                &baseline.placements.to_vec(),
-                &current_placements,
-                |placement| Some(placement_key(placement)),
-                true,
-            )
-        } {
-            delta
-        } else {
-            return Ok(None);
-        };
-        let (hit_regions, removed_hit_regions) = if let Some(delta) = positional_delta(
+        );
+        let hit_regions = list_delta(
             &baseline.hit_regions,
             &self.hit_regions,
-            region_key,
+            |region: &NativeGeometryHitRegion| {
+                (region.target.native_node.get(), region.owner.native_node.get())
+            },
             (|old, new| old == new || is_unseen_move(old, new), |_, _| None),
-        ) {
-            (delta.changed, Vec::new())
-        } else if let Some(delta) = {
-            current_regions = self.hit_regions.to_vec();
-            keyed_delta(
-                &baseline.hit_regions.to_vec(),
-                &current_regions,
-                |region| Some(region_key(region)),
-                true,
-            )
-        } {
-            delta
-        } else {
+        );
+        let (Some(placements), Some(hit_regions)) = (placements, hit_regions) else {
             return Ok(None);
         };
-        pack(true, placements, hit_regions, (&removed_placements, &removed_hit_regions), &shifts)
-            .map(Some)
+        pack(
+            true,
+            placements.entries.changed,
+            hit_regions.entries.changed,
+            (&placements.removed, &hit_regions.removed),
+            &placements.entries.runs,
+        )
+        .map(Some)
     }
+}
+
+/// `current` against `baseline`: by position when both hold the same keys in the same order, else
+/// by key.
+fn list_delta<'a, T: Clone, K: Copy + Eq + Hash + Ord>(
+    baseline: &ChunkedList<T>,
+    current: &'a ChunkedList<T>,
+    key: impl Fn(&T) -> K,
+    (same, shift_of): (impl Fn(&T, &T) -> bool, impl Fn(&T, &T) -> Option<Shift>),
+) -> Option<KeyedDelta<'a, T, K>> {
+    positional_delta(baseline, current, &key, (&same, &shift_of))
+        .map(|entries| KeyedDelta { entries, removed: Vec::new() })
+        .or_else(|| keyed_delta(baseline, current, &key, (&same, &shift_of)))
 }
 
 fn pack_shifts(runs: &[ShiftRun]) -> Vec<u32> {
@@ -281,69 +270,6 @@ fn push_rect(words: &mut Vec<u32>, rect: Option<&NativeGeometryRect>) {
     }));
 }
 
-/// Entries of `current` that differ from `baseline`, and the keys `baseline`
-/// holds that `current` dropped. `None` when an entry has no key, when either
-/// side repeats a key, or when applying the delta (drop removed keys, replace
-/// changed ones in place, append new ones) would not reproduce the order of
-/// `current`. A `unique_baseline` (its keys are known to be distinct) whose keys `current` repeats
-/// in the same order is compared entry by entry, with no key indexed.
-fn keyed_delta<'a, T: PartialEq, K: Eq + Hash + Ord>(
-    baseline: &[T],
-    current: &'a [T],
-    key: impl Fn(&T) -> Option<K>,
-    unique_baseline: bool,
-) -> Option<(Vec<&'a T>, Vec<K>)> {
-    if unique_baseline && baseline.len() == current.len() {
-        let mut changed = Vec::new();
-        let mut same_keys = true;
-        for (old, item) in baseline.iter().zip(current) {
-            if key(old)? != key(item)? {
-                same_keys = false;
-                break;
-            }
-            if old != item {
-                changed.push(item);
-            }
-        }
-        if same_keys {
-            return Some((changed, Vec::new()));
-        }
-    }
-    let mut previous = HashMap::with_capacity(baseline.len());
-    for (position, item) in baseline.iter().enumerate() {
-        if previous.insert(key(item)?, (position, item)).is_some() {
-            return None;
-        }
-    }
-    let mut kept = HashSet::with_capacity(current.len());
-    let mut changed = Vec::new();
-    let mut last_survivor: Option<usize> = None;
-    let mut appended = false;
-    for item in current {
-        let item_key = key(item)?;
-        if let Some((position, old)) = previous.get(&item_key) {
-            // Survivors keep their baseline order and precede every new key.
-            if appended || last_survivor.is_some_and(|last| last >= *position) {
-                return None;
-            }
-            last_survivor = Some(*position);
-            if *old != item {
-                changed.push(item);
-            }
-        } else {
-            appended = true;
-            changed.push(item);
-        }
-        if !kept.insert(item_key) {
-            return None;
-        }
-    }
-    let mut removed: Vec<K> =
-        previous.into_keys().filter(|item_key| !kept.contains(item_key)).collect();
-    removed.sort_unstable();
-    Some((changed, removed))
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::super::{
@@ -352,48 +278,6 @@ mod tests {
         NativeGeometryWitness,
     };
     use super::*;
-
-    type OwnedDelta = (Vec<(String, u8)>, Vec<String>);
-
-    fn delta(baseline: &[(&str, u8)], current: &[(&str, u8)]) -> Option<OwnedDelta> {
-        let own = |items: &[(&str, u8)]| -> Vec<(String, u8)> {
-            items.iter().map(|(key, value)| ((*key).to_owned(), *value)).collect()
-        };
-        let current = own(current);
-        let (changed, removed) =
-            keyed_delta(&own(baseline), &current, |(key, _)| Some(key.clone()), false)?;
-        Some((changed.into_iter().cloned().collect(), removed))
-    }
-
-    #[test]
-    fn keeps_only_changed_new_and_removed_entries() {
-        let (changed, removed) =
-            delta(&[("a", 1), ("b", 2), ("c", 3)], &[("a", 1), ("c", 9), ("d", 4)]).expect("delta");
-        assert_eq!(changed, [("c".to_owned(), 9), ("d".to_owned(), 4)]);
-        assert_eq!(removed, ["b"]);
-    }
-
-    #[test]
-    fn falls_back_to_a_snapshot_when_a_delta_cannot_reproduce_the_order_or_keys() {
-        // Reordered survivors, an entry inserted before a survivor, and repeated keys.
-        assert!(delta(&[("a", 1), ("b", 2)], &[("b", 2), ("a", 1)]).is_none());
-        assert!(delta(&[("a", 1)], &[("n", 0), ("a", 1)]).is_none());
-        assert!(delta(&[("a", 1), ("a", 2)], &[("a", 1)]).is_none());
-        assert!(delta(&[("a", 1)], &[("a", 1), ("a", 1)]).is_none());
-    }
-
-    #[test]
-    fn a_unique_baseline_compared_in_place_gives_the_indexed_delta() {
-        let baseline = [("a".to_owned(), 1_u8), ("b".to_owned(), 2), ("c".to_owned(), 3)];
-        let current = [("a".to_owned(), 1_u8), ("b".to_owned(), 7), ("c".to_owned(), 9)];
-        let key = |(key, _): &(String, u8)| Some(key.clone());
-        assert_eq!(
-            keyed_delta(&baseline, &current, key, true),
-            keyed_delta(&baseline, &current, key, false)
-        );
-        let moved = [("a".to_owned(), 1_u8), ("c".to_owned(), 3), ("b".to_owned(), 2)];
-        assert_eq!(keyed_delta(&baseline, &moved, key, true), None);
-    }
 
     fn target(native: u64) -> NativeGeometryTarget {
         NativeGeometryTarget {

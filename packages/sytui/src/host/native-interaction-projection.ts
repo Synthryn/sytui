@@ -1,5 +1,5 @@
 import { patchedPositions, recordArrayPatch, rewrittenPositions } from "../runtime/array-patch.ts";
-import { incrementalIndex } from "./incremental-index.ts";
+import { positionIndex } from "./incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
 import { sameArtifactData } from "./interaction-artifact-sharing.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
@@ -19,6 +19,7 @@ import {
   scrollRevealableNodeIds,
 } from "./native-interaction-reveal.ts";
 import { artifactTarget, projectNativeModalFocusScopes } from "./native-modal-scope.ts";
+import { PlacementList, placementsOf } from "./placement-list.ts";
 import type { NativeGeometryWitness } from "./native-geometry-model.ts";
 import type { NativeInteractionGeometry } from "./native.ts";
 
@@ -29,7 +30,7 @@ interface NativeProjection {
   readonly artifactFocusOrder: InputInteractionArtifactSnapshot["focusOrder"];
   readonly hitRegions: NativeInteractionEvidence["hitRegions"];
   readonly focusCandidates: NativeInteractionEvidence["focusCandidates"];
-  readonly placements: NativeInteractionGeometry["placements"] | undefined;
+  readonly placements: PlacementList | undefined;
   readonly geometryHitRegions: NativeInteractionGeometry["hitRegions"] | undefined;
   readonly byNode: NativeIdentityIndex["byNode"];
   readonly parts: ProjectedParts;
@@ -47,6 +48,7 @@ type ProjectedParts = Pick<
 interface Projected {
   readonly parts: ProjectedParts;
   readonly enabledTargetIds: ReadonlySet<string>;
+  readonly noModalScope: boolean;
 }
 
 const recentProjections = new RecentMemo<NativeProjection>(4);
@@ -57,7 +59,7 @@ export function projectNativeEvidence(
   expectedSession: string,
   index: NativeIdentityIndex,
 ): InputInteractionArtifactSnapshot {
-  const placements = evidence.commit.geometry?.placements;
+  const placements = placementsOf(evidence.commit.geometry);
   const geometryHitRegions = evidence.commit.geometry?.hitRegions;
   let parts = recentProjections.find(
     (known) =>
@@ -88,11 +90,7 @@ export function projectNativeEvidence(
       byNode: index.byNode,
       parts,
       enabledTargetIds: projected.enabledTargetIds,
-      noModalScope:
-        placements !== undefined &&
-        !placements.some(
-          (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
-        ),
+      noModalScope: projected.noModalScope,
     });
   }
   return Object.freeze({ ...artifacts, ...parts, sessionGeneration: expectedSession });
@@ -121,14 +119,14 @@ function projectRegion(
  * owners it is revealed through. `undefined` when a replaced placement changed more than that.
  */
 function changedVisibility(
-  before: NonNullable<NativeProjection["placements"]>,
-  after: NativeInteractionGeometry["placements"],
+  before: PlacementList,
+  after: PlacementList,
   positions: readonly number[],
 ): readonly string[] | undefined {
   const nodes: string[] = [];
   for (const position of positions) {
-    const was = before[position];
-    const now = after[position];
+    const was = before.at(position);
+    const now = after.at(position);
     if (
       was === undefined ||
       now === undefined ||
@@ -147,9 +145,9 @@ function changedVisibility(
 /** The targets of `base` as the placements replaced at `positions` leave them; `undefined` when more changed. */
 function patchedTargetsFor(
   artifacts: InputInteractionArtifactSnapshot,
-  placements: NativeInteractionGeometry["placements"],
+  placements: PlacementList,
   base: NativeProjection,
-  before: NonNullable<NativeProjection["placements"]>,
+  before: PlacementList,
   positions: readonly number[],
   screen: NativeGeometryWitness | undefined,
 ): ProjectedTargets | undefined {
@@ -174,7 +172,7 @@ function patchProjection(
   artifacts: InputInteractionArtifactSnapshot,
   evidence: NativeInteractionEvidence,
   index: NativeIdentityIndex,
-  placements: NativeInteractionGeometry["placements"] | undefined,
+  placements: PlacementList | undefined,
   geometryHitRegions: NativeInteractionGeometry["hitRegions"] | undefined,
 ): Projected | undefined {
   const regions = evidence.hitRegions;
@@ -225,7 +223,7 @@ function patchProjection(
     if (reproject.size > MAX_PATCHED_PROJECTIONS) continue;
     const parts = { ...base.parts, targets: projectedTargets.targets };
     if (reproject.size === 0) {
-      return { enabledTargetIds: projectedTargets.enabledTargetIds, parts };
+      return { enabledTargetIds: projectedTargets.enabledTargetIds, parts, noModalScope: true };
     }
     const next = [...published];
     for (const position of reproject) {
@@ -251,6 +249,8 @@ function patchProjection(
     return {
       enabledTargetIds: projectedTargets.enabledTargetIds,
       parts: { ...parts, hitRegions },
+      // `base` has none, and a replaced placement that names one is not patched.
+      noModalScope: true,
     };
   }
   return undefined;
@@ -301,9 +301,15 @@ function projectNativeParts(
     evidence.commit.geometry === undefined
       ? Object.freeze(projectedFocusScopes)
       : projectNativeModalFocusScopes(projectedFocusScopes, targets, evidence.commit.geometry);
+  const placements = evidence.commit.geometry?.placements;
   // Unchanged parts keep the published objects so a steady scene republishes in O(parts).
   return {
     enabledTargetIds,
+    noModalScope:
+      placements !== undefined &&
+      !placements.some(
+        (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
+      ),
     parts: {
       targets: sharedIfSame(targets, artifacts.targets),
       focusOrder: sharedIfSame(
@@ -377,16 +383,16 @@ export function isRenderProjection(
     staged.evidence.targets === evidence.targets &&
     staged.evidence.hitRegions === evidence.hitRegions &&
     staged.evidence.focusCandidates === evidence.focusCandidates &&
-    known?.placements === geometry?.placements &&
+    placementsOf(known) === placementsOf(geometry) &&
     known?.hitRegions === geometry?.hitRegions
   );
 }
 
-const NO_PLACEMENTS: NativeInteractionGeometry["placements"] = Object.freeze([]);
+const NO_PLACEMENTS = PlacementList.of(Object.freeze([]));
 // The last placement of a node wins, as when the map was filled in order.
-const geometryPlacements = incrementalIndex(
-  (placement: NativeInteractionGeometry["placements"][number]) => placement.node,
-  (placement) => placement,
+const geometryPlacements = positionIndex(
+  (placements: PlacementList, position) => placements.at(position),
+  (placement) => placement.node,
   false,
 );
 
@@ -427,7 +433,7 @@ function projectNativeTargets(
   artifacts: InputInteractionArtifactSnapshot,
   evidence: NativeInteractionEvidence,
 ): ProjectedTargets {
-  const placements = geometryPlacements(evidence.commit.geometry?.placements ?? NO_PLACEMENTS);
+  const placements = geometryPlacements(placementsOf(evidence.commit.geometry) ?? NO_PLACEMENTS);
   const revealable = scrollRevealableNodeIds(placements);
   const targets = Object.freeze(
     artifacts.targets.map((target) => {
@@ -470,7 +476,7 @@ function targetPositions(targets: readonly ProjectedTarget[]): ReadonlyMap<strin
  */
 function patchTargets(
   artifacts: InputInteractionArtifactSnapshot,
-  placements: NativeInteractionGeometry["placements"],
+  placements: PlacementList,
   base: NativeProjection,
   nodes: readonly string[],
   screen: NativeGeometryWitness | undefined,

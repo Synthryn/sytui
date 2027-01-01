@@ -3,6 +3,7 @@ import type {
   NativeScrollCommand,
   NativeScrollInput,
 } from "./host/index.ts";
+import { PlacementList, placementsOf } from "./host/placement-list.ts";
 import { rewrittenPositions } from "./runtime/array-patch.ts";
 import type {
   DirectInstance,
@@ -134,7 +135,7 @@ class Scroll implements DirectScroll {
   readonly #feel: ScrollFeel | undefined;
   readonly #now: () => number;
   readonly #gestureClock: (() => number) | undefined;
-  #placements: readonly NativeGeometryPlacement[] = [];
+  #placements = PlacementList.of([]);
   /** Where each node stands in `#placements`: built on the first read, kept while the nodes stay the same. */
   #positions: ReadonlyMap<string, number> | null = null;
   #commands: NativeScrollCommand[] = [];
@@ -150,6 +151,7 @@ class Scroll implements DirectScroll {
     // The smallest scrollable box under the cell is the innermost one; its border and bar are of it.
     at: ({ column, row }) =>
       this.#placements
+        .toArray()
         .filter((placement) => {
           const box = placement.clippedRect;
           return (
@@ -187,7 +189,7 @@ class Scroll implements DirectScroll {
   }
 
   accept(commit: ScrollGeometry | null): void {
-    const placements = commit?.geometry?.placements ?? [];
+    const placements = placementsOf(commit?.geometry) ?? PlacementList.of([]);
     const { scrolled, sameNodes } = scrolledNodes(this.#placements, placements);
     this.#scrolled = scrolled;
     this.#placements = placements;
@@ -341,7 +343,7 @@ class Scroll implements DirectScroll {
     const modal = this.#graph.topModal()?.handle.node;
     let page: NativeGeometryPlacement | undefined;
     let largest = 0;
-    for (const placement of this.#placements) {
+    for (const placement of this.#placements.toArray()) {
       const area = placement.contentRect.width * placement.contentRect.height;
       if (area <= largest || maxRow(placement) === 0) continue;
       if (modal !== undefined && !this.#isWithin(placement.nativeNode, String(modal))) continue;
@@ -465,10 +467,10 @@ class Scroll implements DirectScroll {
 
   #placed(node: string): NativeGeometryPlacement | undefined {
     this.#positions ??= new Map(
-      this.#placements.map((placement, position) => [placement.nativeNode, position]),
+      this.#placements.toArray().map((placement, position) => [placement.nativeNode, position]),
     );
     const position = this.#positions.get(node);
-    return position === undefined ? undefined : this.#placements[position];
+    return position === undefined ? undefined : this.#placements.at(position);
   }
 }
 
@@ -478,8 +480,8 @@ class Scroll implements DirectScroll {
  * last one is compared at those positions alone; one that moved whole keeps its node and offset.
  */
 function scrolledNodes(
-  before: readonly NativeGeometryPlacement[],
-  after: readonly NativeGeometryPlacement[],
+  before: PlacementList,
+  after: PlacementList,
 ): { readonly scrolled: readonly string[]; readonly sameNodes: boolean } {
   const scrolled: string[] = [];
   const compare = (known: NativeGeometryPlacement | undefined, next: NativeGeometryPlacement) => {
@@ -493,15 +495,15 @@ function scrolledNodes(
   };
   const changed = rewrittenPositions(after, before);
   const sameNodes =
-    changed?.every((at) => before[at]?.nativeNode === after[at]?.nativeNode) === true;
+    changed?.every((at) => before.at(at)?.nativeNode === after.at(at)?.nativeNode) === true;
   if (changed !== undefined && sameNodes) {
     for (const at of changed) {
-      const next = after[at];
-      if (next !== undefined) compare(before[at], next);
+      const next = after.at(at);
+      if (next !== undefined) compare(before.at(at), next);
     }
   } else {
-    const earlier = new Map(before.map((placement) => [placement.nativeNode, placement]));
-    for (const placement of after) compare(earlier.get(placement.nativeNode), placement);
+    const earlier = new Map(before.toArray().map((placement) => [placement.nativeNode, placement]));
+    for (const placement of after.toArray()) compare(earlier.get(placement.nativeNode), placement);
   }
   return { scrolled, sameNodes };
 }

@@ -21,6 +21,7 @@ import type {
   NativeInteractionEvidence,
   NativeInteractionRouteBridge,
 } from "./host/index.ts";
+import { appliedCommitOf } from "./host/native-applied-witness-reader.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 
 /**
@@ -174,7 +175,7 @@ export class SelectionPaintCustody<State> implements RootPublisher {
       root.artifacts !== pending.artifacts ||
       !contextMatchesRoot(pending.context, root) ||
       runtime.nativeRouteBridge !== bridge ||
-      !sameAppliedWitness(runtime.session?.lastAppliedCommit?.(), applied)
+      !sameAppliedWitness(appliedCommitOf(runtime.session, applied.transaction), applied)
     )
       return undefined;
     // A foreign/duplicate receipt cannot displace a still useful unmatched projection.
@@ -240,7 +241,10 @@ export class SelectionPaintCustody<State> implements RootPublisher {
       this.unchanged(projection.baseline, projectedFocus) &&
       (projection.receipt === null || projection.receipt.current()) &&
       runtime.nativeRouteBridge === projection.bridge &&
-      sameAppliedWitness(runtime.session?.lastAppliedCommit?.(), projection.applied) &&
+      sameAppliedWitness(
+        appliedCommitOf(runtime.session, projection.applied.transaction),
+        projection.applied,
+      ) &&
       (artifacts === undefined || runtime.interaction?.artifacts === artifacts) &&
       [runtime.preparedRootCommit, runtime.committedRootCommit].some(
         (candidate) => candidate !== null && samePublicationRoot(candidate, root),
