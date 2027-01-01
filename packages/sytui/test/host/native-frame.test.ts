@@ -127,6 +127,19 @@ describe("native frame validation", () => {
     ]);
   });
 
+  it("reports covered text beside the spans it lies under, and checks it the same way", () => {
+    const under = { row: 0, column: 0, width: 1, text: "u", sourceStart: 0, sourceEnd: 1 };
+    const value = { ...validFrame(), covered: [{ ...under, sourceNode: "4", cover: "7" }] };
+    const wanted = [{ ...under, sourceNode: "4", cover: "7" }];
+    expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.covered).toEqual(wanted);
+    expect(nativeFrameSnapshot(header(), ARTIFACT_PATH, () => value)?.covered).toEqual(wanted);
+
+    for (const wrong of [{ column: 3 }, { width: 4 }, { text: "" }, { cover: "0" }])
+      expect(() =>
+        nativeFrameSnapshot({ ...value, covered: [{ ...under, ...wrong }] }, ARTIFACT_PATH),
+      ).toThrow(/native/);
+  });
+
   it("rejects overlapping spans even when each cell is otherwise well-formed", () => {
     const value = validFrame();
     spans(value).push({ id: "2", row: 0, column: 1, width: 1, text: "c", styleId: "0" });

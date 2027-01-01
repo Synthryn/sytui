@@ -58,7 +58,8 @@ impl RetainedNativeFrame {
             }
         }
         let (spans, cells) = NativeFrameSnapshot::tables(&self.screen)?;
-        Ok(NativeFrameSnapshot { spans, cells, ..self.header.clone() })
+        let covered = NativeFrameSnapshot::covered_spans(&self.screen)?;
+        Ok(NativeFrameSnapshot { spans, cells, covered, ..self.header.clone() })
     }
 
     #[cfg(test)]

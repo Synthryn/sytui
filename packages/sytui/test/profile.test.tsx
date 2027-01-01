@@ -130,6 +130,7 @@ function stubHooks(): DirectInputHooks {
     blurCovered: () => undefined,
     takeScroll: () => undefined,
     pressKeepsText: () => false,
+    selectableBoxes: () => [],
     selectionStarted: () => undefined,
     pointerHeld: () => false,
     focusStaysPut: () => false,

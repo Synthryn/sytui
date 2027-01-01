@@ -65,6 +65,9 @@ impl ToNapiValue for NativeFrameSnapshot {
         if !val.cells.is_empty() {
             object.set("spans", val.spans)?;
             object.set("emptyRuns", empty_runs(&val.cells)?)?;
+            if !val.covered.is_empty() {
+                object.set("covered", val.covered)?;
+            }
         }
         // SAFETY: `env` is the live environment this trait method was called with and `object` was created in it.
         unsafe { Object::to_napi_value(env, object) }

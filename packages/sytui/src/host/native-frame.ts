@@ -20,6 +20,19 @@ export interface NativeFrameSpan {
   readonly rendererSelected?: boolean;
 }
 
+/** A selectable grapheme that something painted later lies over. It has no cells of its own. */
+export interface NativeCoveredSpan {
+  readonly row: number;
+  readonly column: number;
+  readonly width: number;
+  readonly text: string;
+  readonly sourceStart: number | null;
+  readonly sourceEnd: number | null;
+  readonly sourceNode: string | null;
+  /** The node that is painted over it. */
+  readonly cover: string | null;
+}
+
 export interface NativeFrameCell {
   readonly kind: "empty" | "head" | "continuation";
   readonly spanId: string | null;
@@ -46,6 +59,8 @@ export interface NativeFrameSnapshot {
   readonly rows: number;
   readonly spans: readonly NativeFrameSpan[];
   readonly cells: readonly NativeFrameCell[];
+  /** Selectable text under something painted later; none when absent. */
+  readonly covered?: readonly NativeCoveredSpan[];
   readonly cursor: NativeFrameCursor | null;
 }
 
@@ -155,6 +170,7 @@ export function nativeFrameSnapshot(
     nativeFrameSpan(entry, index, columns, rows, spanIds, budget, artifactPath),
   );
   const cells = nativeFrameCells(spans, runsValue, columns, rows, artifactPath);
+  const covered = nativeCoveredSpans(value.covered, columns, rows, artifactPath);
   const cursor = nativeFrameCursor(value.cursor, columns, rows, artifactPath);
   return Object.freeze({
     frameHash,
@@ -163,11 +179,12 @@ export function nativeFrameSnapshot(
     rows,
     spans: Object.freeze(spans),
     cells: Object.freeze(cells),
+    ...(covered.length === 0 ? {} : { covered }),
     cursor,
   });
 }
 
-type NativeFrameTables = Pick<NativeFrameSnapshot, "spans" | "cells">;
+type NativeFrameTables = Required<Pick<NativeFrameSnapshot, "spans" | "cells" | "covered">>;
 
 /** How to read the tables of each header-only frame; `null` once native has dropped them. */
 const lazyFrameTables = new WeakMap<NativeFrameSnapshot, () => NativeFrameTables | null>();
@@ -220,7 +237,7 @@ function lazyNativeFrame(
         artifactPath,
       );
     }
-    tables = { spans: full.spans, cells: full.cells };
+    tables = { spans: full.spans, cells: full.cells, covered: full.covered ?? [] };
     return tables;
   };
   const read = (): NativeFrameTables => {
@@ -236,6 +253,9 @@ function lazyNativeFrame(
     },
     get cells() {
       return read().cells;
+    },
+    get covered() {
+      return read().covered;
     },
   });
   lazyFrameTables.set(frame, load);
@@ -422,6 +442,49 @@ function nativeFrameSpan(
     selected,
     rendererSelected,
   });
+}
+
+function nativeCoveredSpans(
+  value: unknown,
+  columns: number,
+  rows: number,
+  artifactPath: string,
+): readonly NativeCoveredSpan[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > MAX_NATIVE_FRAME_SPANS) {
+    throw invalidNativeArtifact("native covered spans are not a bounded list", artifactPath);
+  }
+  const budget: NativeFrameBudget = { textBytes: 0, textUnits: 0, spanCells: 0 };
+  const ids = new Set<string>();
+  const spans = value.map((entry: unknown, index: number): NativeCoveredSpan => {
+    if (!isRecord(entry)) {
+      throw invalidNativeArtifact(`native covered span ${index} is not an object`, artifactPath);
+    }
+    const { row, column, width, text, sourceStart, sourceEnd, sourceNode } = nativeFrameSpan(
+      { ...entry, id: String(index) },
+      index,
+      columns,
+      rows,
+      ids,
+      budget,
+      artifactPath,
+    );
+    const cover =
+      entry.cover === undefined || entry.cover === null
+        ? null
+        : nativeFrameUint64(entry.cover, `native covered span ${index} cover`, artifactPath, false);
+    return Object.freeze({
+      row,
+      column,
+      width,
+      text,
+      sourceStart,
+      sourceEnd,
+      sourceNode,
+      cover,
+    });
+  });
+  return Object.freeze(spans);
 }
 
 function validateNativeFrameSpanText(

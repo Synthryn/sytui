@@ -1,14 +1,14 @@
 import { graphemeMetrics } from "./text-input-graphemes.ts";
 import { wordRangeAt, type TextInputWordPolicy } from "./text-input-navigation.ts";
 import type { TextSelectionFrame } from "./text-selection-frame.ts";
-import { SelectionSourceReader, type TextSelectionSourceLookup } from "./text-selection-source.ts";
+import type { TextSelectionSourceLookup } from "./text-selection-source.ts";
 import type {
   TextSelectionGranularity,
   TextSelectionPoint,
   TextSelectionRange,
 } from "./text-selection-snapshot.ts";
 
-interface SelectionUnit {
+export interface SelectionUnit {
   readonly row: number;
   readonly column: number;
   readonly width: number;
@@ -164,7 +164,7 @@ function readRow(row: SelectionRow): SelectionRow {
 }
 
 /** The columns between two graphemes of a row, whichever is the left one. */
-function columnsBetween(one: SelectionUnit, other: SelectionUnit): number {
+export function columnsBetween(one: SelectionUnit, other: SelectionUnit): number {
   return Math.max(
     0,
     one.column - other.column - other.width,
@@ -260,95 +260,13 @@ export function withinBox(
   if (box === null || boxAt(selection.extent) !== box) return selection;
   let left = frame.columns;
   let right = 0;
-  for (const span of frame.spans) {
-    if (typeof span.sourceNode !== "string" || lookup(span.sourceNode)?.box !== box) continue;
-    left = Math.min(left, span.column);
-    right = Math.max(right, span.column + span.width - 1);
-  }
-  return Object.freeze({ anchor: selection.anchor, extent: selection.extent, left, right });
-}
-
-/**
- * The text a selection copies. Rows and columns decide which graphemes are in it; what stands
- * between them comes from the source, so padding, gutters and soft wraps add nothing.
- */
-export function extractSelection(
-  frame: TextSelectionFrame,
-  selection: TextSelectionRange,
-  lookup?: TextSelectionSourceLookup,
-): string {
-  const [start, end] =
-    comparePoint(selection.anchor, selection.extent) <= 0
-      ? [selection.anchor, selection.extent]
-      : [selection.extent, selection.anchor];
-  const reader = new SelectionSourceReader(
-    frame.spans,
-    (row) => row >= start.row && row <= end.row,
-    lookup ?? noSource,
-  );
-  let text = "";
-  let previous: SelectionUnit | undefined;
-  for (let row = start.row; row <= end.row; row += 1) {
-    const left = Math.max(row === start.row ? start.column : 0, selection.left ?? 0);
-    const last = row === end.row ? end.column : frame.columns - 1;
-    const right = Math.min(last, selection.right ?? last);
-    const taken = selectionRow(frame, row)
-      .units.map(({ unit }) => unit)
-      .filter(
-        (unit) =>
-          unit.selectable &&
-          unit.column + unit.width > left &&
-          unit.column <= right &&
-          !reader.isMasked(unit.span),
-      );
-    for (const unit of reader.inReadingOrder(taken)) {
-      const tab = reader.isTab(unit.span);
-      if (tab && previous?.span === unit.span) continue;
-      if (previous !== undefined && previous.span !== unit.span)
-        text += reader.between(previous.span, unit.span) ?? layoutGap(previous, unit, taken);
-      text += tab ? "\t" : reader.written(unit.span, textWithin(unit, start, end));
-      previous = unit;
+  for (const spans of [frame.spans, frame.covered ?? []])
+    for (const span of spans) {
+      if (typeof span.sourceNode !== "string" || lookup(span.sourceNode)?.box !== box) continue;
+      left = Math.min(left, span.column);
+      right = Math.max(right, span.column + span.width - 1);
     }
-  }
-  // An empty line of a code block is one drawn blank; no copied line ends in blanks.
-  return text.replaceAll(/[ \t]+$/gmu, "");
-}
-
-/** The part of a unit the selection takes: all of it, but for a word that starts or ends inside. */
-function textWithin(
-  unit: SelectionUnit,
-  start: TextSelectionPoint,
-  end: TextSelectionPoint,
-): string {
-  const held = [start, end].filter(
-    (point) =>
-      point.row === unit.row &&
-      point.column >= unit.column &&
-      point.column < unit.column + unit.width,
-  );
-  return unit.text.slice(
-    held.find((point) => point.textStart !== undefined)?.textStart,
-    held.find((point) => point.textEnd !== undefined)?.textEnd,
-  );
-}
-
-const noSource: TextSelectionSourceLookup = () => undefined;
-
-/**
- * Between two texts with nothing in common but the screen: line breaks for rows, blanks for the
- * columns none of the `taken` graphemes of the row is on.
- */
-function layoutGap(
-  before: SelectionUnit,
-  after: SelectionUnit,
-  taken: readonly SelectionUnit[],
-): string {
-  if (before.row !== after.row) return "\n".repeat(after.row - before.row);
-  const from = Math.min(before.column + before.width, after.column + after.width);
-  const to = Math.max(before.column, after.column);
-  let blanks = columnsBetween(before, after);
-  for (const { column, width } of taken) if (column >= from && column < to) blanks -= width;
-  return " ".repeat(Math.max(0, blanks));
+  return Object.freeze({ anchor: selection.anchor, extent: selection.extent, left, right });
 }
 
 /**
@@ -373,7 +291,7 @@ export function nearestSelectable(
   return null;
 }
 
-function comparePoint(left: TextSelectionPoint, right: TextSelectionPoint): number {
+export function comparePoint(left: TextSelectionPoint, right: TextSelectionPoint): number {
   return left.row - right.row || left.column - right.column;
 }
 

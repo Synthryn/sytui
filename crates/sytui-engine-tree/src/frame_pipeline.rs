@@ -1,3 +1,5 @@
+//! One frame from the retained tree: the cells under its pictures, composed into one screen.
+
 mod cell_backend;
 mod cell_border;
 mod cell_text;
@@ -124,7 +126,7 @@ pub(crate) fn build_composite(
             sidecar.hidden_fallback_orders.insert(placement.source_order as u64);
         }
     }
-    let frame = cell_backend::lower_to_composite(
+    let mut frame = cell_backend::lower_to_composite(
         cell_paint,
         &sidecar,
         &cell_backend::RasterOwnership {
@@ -142,6 +144,10 @@ pub(crate) fn build_composite(
         },
     )?
     .with_default_cursor_color(state.default_colors[0]);
+    frame.name_covers(|order| {
+        let placement = layout.placements.get(usize::try_from(order).ok()?)?;
+        placement.paint_source_id()
+    });
     Ok(match layer {
         CellLayer::UnderGraphics { pixel_paint, .. } => note_capped_shadows(frame, pixel_paint),
         CellLayer::Complete => frame,

@@ -71,6 +71,7 @@ export type {
   NativeFrameCursor,
   NativeFrameSnapshot,
   NativeFrameSpan,
+  NativeCoveredSpan,
 } from "./native-frame.ts";
 export type {
   NativeArtifactCell,

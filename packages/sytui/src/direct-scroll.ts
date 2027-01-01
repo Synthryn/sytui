@@ -5,6 +5,7 @@ import type {
 } from "./host/index.ts";
 import { patchedPositions } from "./runtime/array-patch.ts";
 import type {
+  DirectInstance,
   DirectRect,
   DirectScrollInfo,
   DirectScrollInsets,
@@ -78,6 +79,7 @@ export interface DirectScroll {
   take(): NativeScrollInput | undefined;
   /** The border box of a node in the last accepted commit, or null when that commit did not place it. */
   rect(node: bigint): DirectRect | null;
+  shownRects(instances: readonly DirectInstance[]): readonly DirectRect[];
   /** The border box of a node and a pointer, to the pixel where both are known to it, or null when that commit did not place the node. */
   place(node: bigint, point: PointerPoint): PointerPlace | null;
   /** The size of a node's content box (inside border and padding) in the last accepted commit, or null. */
@@ -251,6 +253,13 @@ class Scroll implements DirectScroll {
     if (placement === undefined) return null;
     const { column, row, width, height } = placement.rect;
     return { column, row, width, height };
+  }
+
+  /** The part of each element's box that its scroll areas leave visible, for those that have one. */
+  shownRects(instances: readonly DirectInstance[]): readonly DirectRect[] {
+    return instances.flatMap(
+      ({ handle }) => this.#lookup().get(String(handle.node))?.clippedRect ?? [],
+    );
   }
 
   place(node: bigint, point: PointerPoint): PointerPlace | null {
