@@ -8,7 +8,8 @@
 use std::time::Duration;
 
 use sytui_terminal::{
-    CursorPositionProbe, InputEvent, InputReplyKind, ProbeEvent, ProbeGeneration, TerminalInputEvent,
+    CursorPositionProbe, InputEvent, InputReplyKind, ProbeEvent, ProbeGeneration,
+    TerminalInputEvent,
 };
 
 use super::{NativeTerminal, NativeTerminalBackend};
