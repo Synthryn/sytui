@@ -163,8 +163,6 @@ export function nativeSessionHandle(
     registerCustomSurfaceNativeSession,
   );
   registerLoadedNativeSession(createdHandle);
-  if (isFunction(workerHasWork)) {
-    watchNativeWorker(value, () => workerHasWork.call(value) === true);
-  }
+  if (isFunction(workerHasWork)) watchNativeWorker(value, workerHasWork);
   return freezeNativeArtifactValue(createdHandle, artifactIdentity, receiverGuard);
 }
