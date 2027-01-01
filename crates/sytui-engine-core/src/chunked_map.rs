@@ -1,3 +1,6 @@
+//! An ordered map by node id, stored in shared chunks of neighbouring ids: clones are cheap, and two
+//! clones are compared at the cost of what was edited between them.
+
 use std::{collections::BTreeMap, sync::Arc};
 
 use sytui_protocol::NodeId;
