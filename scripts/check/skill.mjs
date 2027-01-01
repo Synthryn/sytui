@@ -41,7 +41,10 @@ export function readLibrary() {
         .filter(({ values }) => values.length > 0)
         .map(({ name, values }) => ({ component, prop: name, values })),
     ),
-    commands: unique([...usage.matchAll(/\bsytui ([a-z][a-z-]*)/gu)].map((match) => match[1])),
+    // `sytui apps|console` in the usage text is two commands.
+    commands: unique(
+      [...usage.matchAll(/\bsytui ([a-z][a-z|-]*)/gu)].flatMap((match) => match[1].split("|")),
+    ),
     hasFile: (path) => existsSync(join(ROOT, path)),
   };
 }
