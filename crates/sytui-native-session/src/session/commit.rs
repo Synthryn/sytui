@@ -349,8 +349,11 @@ impl NativeSession {
             if state.pending_work_len() >= queue_limit {
                 return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
             }
-            let (next_pending_work_bytes, next_rich_queued_bytes) =
-                state.checked_pending_work_with_rich(resident_bytes, rich_resident_bytes, 0)?;
+            let (next_pending_work_bytes, next_rich_queued_bytes) = if recovery {
+                state.checked_exempt_work(resident_bytes, rich_resident_bytes)?
+            } else {
+                state.checked_pending_work_with_rich(resident_bytes, rich_resident_bytes, 0)?
+            };
             // The state lock excludes competing admissions until ownership is enqueued.
             let batch = decode()?;
             let was_empty = !state.has_pending_work();

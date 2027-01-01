@@ -22,6 +22,7 @@ import { assertWriteProvenance, captureStderr, type OutputWrite } from "./captur
 import { BottomFooter, CursorFooter, type FooterLayout } from "./footer-layout.ts";
 import { completeFrameBackground } from "./canvas-background.ts";
 import { RegionSafeOutput } from "./region-safe-output.ts";
+import { isSizeReadFailure } from "./resize-source.ts";
 import {
   screenGeometry,
   type TerminalScreenGeometry,
@@ -465,6 +466,7 @@ export class CapturedOutput {
   };
 
   readonly #onError = (cause: unknown): void => {
+    if (isSizeReadFailure(cause)) return;
     this.#failAll(asOutputError(cause, "stdio captured output failed"));
   };
 

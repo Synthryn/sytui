@@ -159,6 +159,7 @@ export async function drainNativeInputSource(
   const bytes = drained.bytes;
   if ("events" in drained && drained.events !== undefined) {
     if (drained.events.length === 0) return emptyResult();
+    noteNativeProgress();
     let failures = 0;
     if (options.onInputRecords === undefined) {
       await options.reportInputError(
@@ -182,6 +183,7 @@ export async function drainNativeInputSource(
     };
   }
   if (bytes.byteLength === 0) return emptyResult();
+  noteNativeProgress();
   const decoded = decodeInput(bytes);
   if (!decoded.ok) {
     await options.reportInputError(decoded.error);

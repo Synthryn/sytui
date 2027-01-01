@@ -55,7 +55,8 @@ export function nativeTerminalTitle(
   const pop = async (): Promise<SytuiTerminalTitleReceipt> => {
     if (!pushed) return SET;
     setPushed(false);
-    const outcome = await writeSequence(bridge, restoreBytes());
+    const bytes = restoreBytes();
+    const outcome = await writeSequence(bridge, bytes, { kind: "title", from: bytes.length });
     if (outcome.written) return SET;
     return refused(outcome.available ? "failed" : "unavailable", outcome.message);
   };
@@ -74,7 +75,8 @@ export function nativeTerminalTitle(
     const sequence = new Uint8Array(push ? PUSH_TERMINAL_TITLE.length + body.length : body.length);
     if (push) sequence.set(PUSH_TERMINAL_TITLE);
     sequence.set(body, push ? PUSH_TERMINAL_TITLE.length : 0);
-    const outcome = await writeSequence(bridge, sequence);
+    const from = sequence.length - body.length;
+    const outcome = await writeSequence(bridge, sequence, { kind: "title", from });
     if (outcome.written) return SET;
     if (push) setPushed(false);
     return refused(outcome.available ? "failed" : "unavailable", outcome.message);
