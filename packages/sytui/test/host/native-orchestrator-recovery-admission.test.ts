@@ -18,6 +18,20 @@ import {
   requiredSubmissionBytes,
 } from "./native-orchestrator-support.ts";
 
+/** Refuses the first resize, as native does until a failed write is repaired, and notes each one. */
+function refusedOnce(
+  session: NativeSessionHandle,
+  offered: number[],
+  onRefusal: () => void = () => undefined,
+): NativeSessionHandle["resize"] {
+  return (columns, rows) => {
+    offered.push(columns);
+    if (offered.length > 1) return session.resize(columns, rows);
+    onRefusal();
+    throw new Error(outputDesynchronizedRejection);
+  };
+}
+
 describe("native orchestrator", () => {
   afterEach(() => vi.useRealTimers());
 
@@ -327,6 +341,95 @@ describe("native orchestrator", () => {
 
     await expect(orchestrator.disposeAsync()).resolves.toBeUndefined();
     expect(fixture.disposeCalls()).toBe(1);
+  });
+
+  it("keeps input that a failed write hides between its count and its drain", async () => {
+    const fixture = fakeSession();
+    const refused = vi.fn<(maximum: number) => Uint8Array>(fixture.session.drainInputEvents);
+    refused.mockImplementationOnce(() => {
+      throw new Error(outputDesynchronizedRejection);
+    });
+    const terminalFailures: unknown[] = [];
+    const routed: number[] = [];
+    const orchestrator = createNativeOrchestrator({
+      source: new FakeSource(),
+      session: { ...fixture.session, drainInputEvents: refused },
+      onInput: (batch) => {
+        routed.push(batch.events.length);
+      },
+      onTerminalFailure: (error) => {
+        terminalFailures.push(error);
+      },
+      reconciler: { reconcile: () => Uint8Array.of(1), dispose: () => undefined },
+    });
+    await orchestrator.flush();
+
+    fixture.enqueueInput(encodedKey(1n));
+    await vi.waitFor(() => expect(routed).toEqual([1]));
+    expect(refused).toHaveBeenCalledTimes(2);
+    expect(terminalFailures).toEqual([]);
+    expect(orchestrator.lastError).toBeNull();
+    await orchestrator.disposeAsync();
+  });
+
+  it("offers a resize again when another write fails as it is replayed", async () => {
+    const fixture = fakeSession({ appliedCommits: true, drainErrorTransaction: "1" });
+    const offered: number[] = [];
+    const terminalFailures: unknown[] = [];
+    const orchestrator = createNativeOrchestrator({
+      source: new FakeSource(),
+      session: {
+        ...fixture.session,
+        resize: refusedOnce(fixture.session, offered),
+      },
+      onCommitFailure: () => Object.freeze({ submission: Uint8Array.of(9), recoveryFor: "1" }),
+      onTerminalFailure: (error) => {
+        terminalFailures.push(error);
+      },
+      reconciler: { reconcile: () => Uint8Array.of(1), dispose: () => undefined },
+    });
+    orchestrator.resize(100, 30, "physical");
+
+    await orchestrator.flush();
+    await orchestrator.whenIdle();
+
+    expect(offered).toEqual([100, 100]);
+    expect(fixture.resizes).toEqual([[100, 30]]);
+    expect(terminalFailures).toEqual([]);
+    await orchestrator.disposeAsync();
+  });
+
+  it("offers a resize again after the recovery that refused it", async () => {
+    const fixture = fakeSession({ appliedCommits: true });
+    const offered: number[] = [];
+    const terminalFailures: unknown[] = [];
+    const orchestrator = createNativeOrchestrator({
+      source: new FakeSource(),
+      session: {
+        ...fixture.session,
+        resize: refusedOnce(fixture.session, offered, () => {
+          fixture.setOutputRecoveryTransaction("1");
+          fixture.setDrainErrorTransaction("1");
+          fixture.enqueue({ kind: "commit", transaction: "stale", nodeCount: 0 });
+        }),
+      },
+      columns: 100,
+      rows: 30,
+      onCommitFailure: () => Object.freeze({ submission: Uint8Array.of(9), recoveryFor: "1" }),
+      onTerminalFailure: (error) => {
+        terminalFailures.push(error);
+      },
+      reconciler: { reconcile: () => Uint8Array.of(1), dispose: () => undefined },
+    });
+
+    await orchestrator.flush();
+    await orchestrator.whenIdle();
+
+    expect(offered).toEqual([100, 100]);
+    expect(fixture.resizes).toEqual([[100, 30]]);
+    expect(fixture.commits).toContainEqual(Uint8Array.of(9));
+    expect(terminalFailures).toEqual([]);
+    await orchestrator.disposeAsync();
   });
 
   it("fails closed without replay when a context-bearing commit has no native context boundary", async () => {

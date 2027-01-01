@@ -137,7 +137,7 @@ fn partial_output_failure_requires_a_full_repaint_before_incremental_work() {
     assert!(session.output_desynchronized_for_test());
     assert_eq!(
         session.commit_handle(&batch(2)).expect_err("desynchronized session fails closed"),
-        BindingError::invalid_state(
+        BindingError::output_recovering(
             "native terminal output is desynchronized; submit a full-frame recovery commit",
         )
     );
@@ -254,7 +254,7 @@ fn recovery_is_linked_to_the_failed_transaction_and_skips_unlinked_queued_frames
         .expect_err("recovery must name the failed transaction");
     assert_eq!(
         wrong_recovery,
-        BindingError::invalid_state(
+        BindingError::output_recovering(
             "native terminal output is desynchronized; submit a full-frame recovery commit",
         )
     );

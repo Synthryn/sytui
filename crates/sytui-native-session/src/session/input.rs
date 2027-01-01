@@ -110,7 +110,6 @@ impl NativeSession {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         state.ensure_worker_available()?;
-        state.ensure_output_synchronized()?;
         Ok(InputDeadlineMetadata {
             pending: state.input_parser.pending_deadline_at_ms().is_some(),
             generation: state.input_deadline_generation,

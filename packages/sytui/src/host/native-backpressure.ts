@@ -1,6 +1,7 @@
 import { isPromiseLike } from "../runtime/guards.ts";
 import { sleep } from "../runtime/timers.ts";
 import { isNativeQueueFull } from "./native-messages.ts";
+import { isNativeOutputRecovering } from "./native-output-recovery.ts";
 
 const BACKPRESSURE_WAIT_LIMIT_MS = 10_000;
 const BACKPRESSURE_FIRST_DELAY_MS = 1;
@@ -16,18 +17,22 @@ export function noteNativeProgress(): void {
   progress += 1;
 }
 
-// A full queue drains. The permanent resident-limit refusal is not backpressure: no wait admits it.
-export function isNativeBackpressure(error: unknown): boolean {
-  return isNativeQueueFull(error);
+/**
+ * Whether native takes the same request a little later: a full queue drains, and a screen that a
+ * failed write left damaged is repaired. No wait admits what the permanent resident limit refuses.
+ * A commit must not wait for the repair, because it may be the repair: it asks `isNativeQueueFull`.
+ */
+export function isNativeRefusedForNow(error: unknown): boolean {
+  return isNativeQueueFull(error) || isNativeOutputRecovering(error);
 }
 
-/** Retries while the queue is full; past the wait limit or once stopped, rethrows the refusal. */
+/** Retries what native refuses for now; past the wait limit or once stopped, rethrows the refusal. */
 export function retryWhileNativeBackpressured<Value>(
   operation: () => Value,
   canContinue: () => boolean = () => true,
 ): Value | Promise<Awaited<Value>> {
   const retry = (error: unknown): Promise<Awaited<Value>> => {
-    if (!isNativeBackpressure(error)) throw error;
+    if (!isNativeRefusedForNow(error)) throw error;
     return retryAfterYield(operation, canContinue, error);
   };
   let result: Value;
@@ -87,7 +92,7 @@ async function retryAfterYield<Value>(
     try {
       return await operation();
     } catch (error: unknown) {
-      if (!isNativeBackpressure(error)) throw error;
+      if (!isNativeRefusedForNow(error)) throw error;
     }
   }
   throw refusal;

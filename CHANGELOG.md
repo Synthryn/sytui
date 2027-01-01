@@ -324,6 +324,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - An open popover or menu whose trigger disappears stays where it was until the app closes it. Before, the app ended with an error.
 - `whenIdle()` called in a hook the app waits for, such as `onKeyAsync`, only rejects. Before, it also closed the app.
 - An app that is closed while it starts restores the terminal also when its input queue is full.
+- After a failed write to the terminal, keys, resizes and other requests wait until the screen is repaired. Before, one that came too early could end the app. The refusal has its own code, `SYTUI_NAPI_OUTPUT_RECOVERING`.
 - A window resize no longer ends the app with `getWindowSize ENOTTY` when Node cannot read the size of its stderr or stdout.
 
 #### Split footer and inline mode
