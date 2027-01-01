@@ -301,10 +301,13 @@ is the input that follows, until input is silent for 5 s or Ctrl+C is pressed.
 
 A paste is taken whole up to 4 MiB and refused whole above that, with a notice. Text pasted into a
 terminal that does not mark pastes counts as typed, and the app reads it at about a megabyte a
-second. Keys keep their order, so Ctrl+C behind 5 MB of such text ends the app after about five
-seconds. Behind 13 MB of mixed input with resizes to a very large terminal it takes as long.
-Keys other than text cost more, about 10 KB of them a second, and an app that is busy itself takes
-longer for all of it. SIGTERM ends the app without waiting for its input.
+second. Keys other than text cost more: a large screen takes in about 1 KB of them a second.
+
+Keys keep their order, but a Ctrl+C that was not read for 5 s goes first. What was typed before it is
+dropped, as in a shell, and the key then does what it always does in the app. Marked pastes the app
+has begun to read, resizes and answers of the terminal are kept. A Ctrl+C inside a marked paste is
+text. The app holds up to 4 MiB of unread input, and a Ctrl+C behind more than that is still in the
+terminal, where the app cannot see it. SIGTERM ends the app without waiting for its input.
 
 ### Scrolling
 
