@@ -91,6 +91,10 @@ pub enum Color {
         /// Alpha multiplier applied when the inherited colour is substituted.
         alpha: u8,
     },
+    /// One of the terminal's own sixteen colours (`ansi16-red`), which its colour scheme decides.
+    Ansi16(u8),
+    /// A colour of the terminal's 256 (`ansi256-208`).
+    Ansi256(u8),
 }
 
 /// Colour interpolation space of a gradient.

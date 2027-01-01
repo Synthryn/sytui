@@ -37,6 +37,8 @@ enum Space {
 enum Parsed {
     Col(Col),
     Current(f64),
+    /// A terminal colour: it has no channels here, so nothing can mix or fade it.
+    Terminal(Color),
 }
 
 fn linearize(v: f64) -> f64 {
@@ -371,6 +373,7 @@ fn with_alpha(origin: &Tok, rest: &[Tok]) -> Res<Parsed> {
     match parse_parsed(std::slice::from_ref(origin))? {
         Parsed::Col(col) => Ok(Parsed::Col(Col { alpha: alpha.unwrap_or(col.alpha), ..col })),
         Parsed::Current(_) => unsupported("relative colours of currentColor are not lowered"),
+        Parsed::Terminal(_) => unsupported("relative colours of a terminal colour are unknown"),
     }
 }
 
@@ -484,6 +487,9 @@ fn color_mix(args: &[Tok]) -> Res<Parsed> {
         (Parsed::Col(other), Parsed::Current(alpha)) if other.alpha == 0.0 => {
             Ok(Parsed::Current(alpha * wb * alpha_scale))
         }
+        (Parsed::Terminal(_), _) | (_, Parsed::Terminal(_)) => {
+            unsupported("color-mix() cannot mix a terminal colour: its channels are unknown")
+        }
         _ => unsupported("color-mix() with currentColor is only lowered against `transparent`"),
     }
 }
@@ -589,6 +595,20 @@ pub(super) fn gradient_sample(
     finish(mix(a, b, 1.0 - t, t, 1.0, space, hue_method))
 }
 
+/// `ansi16-<name>` and `ansi256-<index>`.
+fn terminal(name: &str) -> Option<Color> {
+    const NAMES: [&str; 8] =
+        ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
+    if let Some(index) = name.strip_prefix("ansi256-") {
+        let digits = !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit());
+        return index.parse().ok().filter(|_| digits).map(Color::Ansi256);
+    }
+    let name = name.strip_prefix("ansi16-")?;
+    let (base, name) = name.strip_prefix("bright-").map_or((0, name), |name| (8, name));
+    let index = NAMES.iter().position(|known| *known == name)?;
+    u8::try_from(index).ok().map(|index| Color::Ansi16(base + index))
+}
+
 fn parse_parsed(tokens: &[Tok]) -> Res<Parsed> {
     match tokens {
         [Tok::Ident(name)] => match name.as_str() {
@@ -601,7 +621,10 @@ fn parse_parsed(tokens: &[Tok]) -> Res<Parsed> {
                     f64::from(rgb & 0xff) / 255.0,
                     1.0,
                 ))),
-                None => unsupported(format!("`{other}` is not a supported colour keyword")),
+                None => terminal(other).map_or_else(
+                    || unsupported(format!("`{other}` is not a supported colour keyword")),
+                    |color| Ok(Parsed::Terminal(color)),
+                ),
             },
         },
         [Tok::Hash(hex)] => hex_color(hex),
@@ -616,6 +639,7 @@ pub(super) fn parse_color(tokens: &[Tok]) -> Res<Color> {
     Ok(match parse_parsed(tokens)? {
         Parsed::Col(col) => Color::Rgba(finish(col)),
         Parsed::Current(alpha) => Color::CurrentColor { alpha: byte(alpha) },
+        Parsed::Terminal(color) => color,
     })
 }
 

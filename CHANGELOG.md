@@ -95,6 +95,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Components and styling
 
+- `ansi16-red` and `ansi256-208` colour values send the terminal's own palette entry, in utilities, inline styles and themes.
 - `Chip`, `Notice`, `EmptyState`, `ResizablePanelGroup`, `Sidebar`, `TokenField`, `HoverCard` and `Pagination` components, and a `warning` theme colour.
 - `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`, `DialogDescription` and `DialogFooter`.
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and `advanced.interrupts.failures`.

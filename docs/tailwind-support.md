@@ -176,6 +176,11 @@ same: `px-0.5`, `px-1` and `px-2` (one column), `px-3` and `px-4` (two), `px-5` 
 | `accent-pink-500` | no effect | no effect | UNKNOWN `SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES` |  |
 | `caret-blue-500` | works | works |  |  |
 
+`ansi16-red` (with `ansi16-bright-red` and the other names) and `ansi256-208` are colour values
+that send the terminal's own palette entry, so its colour scheme decides what shows:
+`text-[ansi16-red]`, `style={{ backgroundColor: "ansi256-21" }}` or a theme colour. They have no
+channels of their own, so an opacity modifier and `color-mix()` refuse them.
+
 ## Borders/radius
 
 On cells a border is one line glyph, so these look the same on a bordered box: every width from
