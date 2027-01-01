@@ -47,6 +47,7 @@ type ProjectedParts = Pick<
 interface Projected {
   readonly parts: ProjectedParts;
   readonly enabledTargetIds: ReadonlySet<string>;
+  readonly noModalScope: boolean;
 }
 
 const recentProjections = new RecentMemo<NativeProjection>(4);
@@ -88,11 +89,7 @@ export function projectNativeEvidence(
       byNode: index.byNode,
       parts,
       enabledTargetIds: projected.enabledTargetIds,
-      noModalScope:
-        placements !== undefined &&
-        !placements.some(
-          (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
-        ),
+      noModalScope: projected.noModalScope,
     });
   }
   return Object.freeze({ ...artifacts, ...parts, sessionGeneration: expectedSession });
@@ -225,7 +222,7 @@ function patchProjection(
     if (reproject.size > MAX_PATCHED_PROJECTIONS) continue;
     const parts = { ...base.parts, targets: projectedTargets.targets };
     if (reproject.size === 0) {
-      return { enabledTargetIds: projectedTargets.enabledTargetIds, parts };
+      return { enabledTargetIds: projectedTargets.enabledTargetIds, parts, noModalScope: true };
     }
     const next = [...published];
     for (const position of reproject) {
@@ -251,6 +248,8 @@ function patchProjection(
     return {
       enabledTargetIds: projectedTargets.enabledTargetIds,
       parts: { ...parts, hitRegions },
+      // `base` has none, and a replaced placement that names one is not patched.
+      noModalScope: true,
     };
   }
   return undefined;
@@ -301,9 +300,15 @@ function projectNativeParts(
     evidence.commit.geometry === undefined
       ? Object.freeze(projectedFocusScopes)
       : projectNativeModalFocusScopes(projectedFocusScopes, targets, evidence.commit.geometry);
+  const placements = evidence.commit.geometry?.placements;
   // Unchanged parts keep the published objects so a steady scene republishes in O(parts).
   return {
     enabledTargetIds,
+    noModalScope:
+      placements !== undefined &&
+      !placements.some(
+        (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
+      ),
     parts: {
       targets: sharedIfSame(targets, artifacts.targets),
       focusOrder: sharedIfSame(
