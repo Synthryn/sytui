@@ -1,9 +1,10 @@
 //! Which rows are still the footer's after a write the terminal read at another size.
 
 use super::super::bytes::{self, PaintedRow};
+use super::super::hidden::Hidden;
 use super::super::place::Since;
 use super::super::{Above, NativeTerminal, Reflow, SplitFooter};
-use super::{Drawn, Size, SizeCheck};
+use super::{Cells, Drawn, Size, SizeCheck};
 
 impl SizeCheck {
     /// The cursor was on `row` at the question for it in the write whose answers come in.
@@ -59,6 +60,9 @@ impl SplitFooter {
             if let Some(blank) = blank {
                 self.count_blank_rows(blank, row, rows);
             }
+            if self.check.drawn == Drawn::Rows {
+                self.check.cells = Cells::AsDrawn;
+            }
             if self.stands(first) {
                 return;
             }
@@ -68,10 +72,14 @@ impl SplitFooter {
             self.spare = 0;
             self.above = self.above.max(Above::LinesFurtherUp);
         }
+        self.check.cells = Cells::Unsure;
+        if self.was_drawn_at(first, last) {
+            return;
+        }
         let columns = first.0.min(last.0);
         // It showed them, and they are erased.
-        if self.check.hides_rows && first.1.max(last.1) > rows {
-            self.stale = 0;
+        if self.check.hides_rows && (first.1.max(last.1) > rows || first.0.max(last.0) > width) {
+            self.stale.clear();
         }
         if self.check.drawn == Drawn::Text && first == last {
             self.since.add(first);
@@ -125,7 +133,13 @@ impl SplitFooter {
         let below = if above_some { gone.max(wrapped) } else { gone };
         // A caret is counted from the footer's last row, so it can be above what is left.
         self.cursor_above = self.cursor_above.max(below.saturating_sub(self.cursor.row));
+        // In tmux rows above those counted as the footer's are its own too, unless lines are between them.
+        let keeps = self.reflow == Reflow::Tmux && self.check.drawn == Drawn::Rows;
+        let stale = if keeps { self.stale.clone() } else { Hidden::default() };
         self.count_as_gone(gone, height, columns);
+        if keeps {
+            self.stale = stale;
+        }
         self.since.add(first);
         self.since.add(last);
         self.repaint = true;
@@ -150,7 +164,7 @@ impl SplitFooter {
         self.cursor.row = self.cursor.row.saturating_sub(gone);
         self.placed = Some((columns, left));
         self.since = Since::only((columns, left));
-        self.stale = 0;
+        self.stale.clear();
         self.above = self.above.max(Above::LinesFurtherUp);
     }
 
@@ -179,6 +193,17 @@ impl SplitFooter {
     /// Go up to the footer's first cell from the row the cursor counts as being on, in a tmux pane that may
     /// have got as narrow as `columns`.
     pub(in crate::terminal::split_footer) fn climb_wraps(&self, out: &mut Vec<u8>, columns: u16) {
+        self.climb_wraps_asking(out, columns, b"");
+    }
+
+    /// As [`Self::climb_wraps`], with `question` on each row before the way leads on from it. Returns these rows.
+    pub(super) fn climb_wraps_asking(
+        &self,
+        out: &mut Vec<u8>,
+        columns: u16,
+        question: &[u8],
+    ) -> Vec<u16> {
+        let mut asked_on = Vec::new();
         let widths = &self.check.widths;
         let widest = widths.iter().copied().max().unwrap_or(0);
         let mut up = 0;
@@ -191,9 +216,15 @@ impl SplitFooter {
                 bytes::csi(out, std::mem::take(&mut up), 'A');
                 bytes::to_line_start(out, usize::from(width.div_ceil(columns.max(1))));
             }
+            if !question.is_empty() {
+                bytes::csi(out, std::mem::take(&mut up), 'A');
+                out.extend_from_slice(question);
+                asked_on.push(u16::try_from(row).unwrap_or(u16::MAX));
+            }
             up += u32::from(row > 0);
         }
         bytes::csi(out, up, 'A');
+        asked_on
     }
 }
 

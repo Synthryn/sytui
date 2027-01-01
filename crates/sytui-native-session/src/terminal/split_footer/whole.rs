@@ -419,7 +419,7 @@ impl SplitFooter {
             && self.may_ask()
             && self.settle_over(out, size, lines);
         if goes {
-            if std::mem::take(&mut self.stale) > 0 {
+            if !std::mem::take(&mut self.stale).is_empty() {
                 // The lines are below those rows now.
                 self.above = self.above.max(Above::LinesFurtherUp);
             }

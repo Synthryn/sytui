@@ -479,7 +479,7 @@ fn every_written_line_is_there_once_and_in_order_whatever_happens() {
 fn resizes_tmux_tells_of_too_late_lose_no_line() {
     for seed in [
         307, 359, 599, 771, 1253, 1446, 1973, 2563, 3264, 3530, 3738, 3861, 4078, 5760, 5962, 9371,
-        13_195, 15_135, 19_327, 24_714, 27_398, 35_327, 4888, 20_404, 29_599,
+        13_195, 15_135, 19_327, 24_714, 27_398, 35_327, 4888, 20_404, 29_599, 23_000_547, 26_002_880,
     ] {
         whole_run(Emulated::Tmux, seed);
     }
@@ -494,7 +494,9 @@ fn widths_told_too_late_lose_no_line() {
             finish(Run { late_widths: true, ..Run::new(terminal, seed) });
         }
     }
-    for seed in [1913, 1992, 9394, 22_071, 27_867, 35_109, 39_533, 39_704] {
+    for seed in [
+        1913, 1992, 9394, 22_071, 27_867, 35_109, 39_533, 39_704, 12_019_534, 14_011_591, 24_005_242,
+    ] {
         finish(Run { late_widths: true, ..Run::new(Emulated::Tmux, seed) });
     }
 }

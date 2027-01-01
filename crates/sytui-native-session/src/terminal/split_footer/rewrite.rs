@@ -38,7 +38,7 @@ impl SplitFooter {
         {
             self.above = self.above.max(Above::LinesFurtherUp);
         }
-        if self.stale > 0 {
+        if !self.stale.is_empty() {
             self.above = self.above.max(Above::LinesFurtherUp);
         }
         match self.above {
@@ -166,7 +166,7 @@ impl SplitFooter {
         self.cursor = Cell::default();
         self.painted.clear();
         self.spare = 0;
-        self.stale = 0;
+        self.stale.clear();
         self.above = Above::Lines;
         self.repaint = true;
         out.extend_from_slice(b"\x1b[0m");

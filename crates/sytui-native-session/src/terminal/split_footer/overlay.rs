@@ -252,7 +252,7 @@ impl SplitFooter {
         self.below = None;
         self.slack = 0;
         self.spare = 0;
-        self.stale = 0;
+        self.stale.clear();
         self.pushed = 0;
         self.inserted = 0;
         self.cursor = Cell::default();

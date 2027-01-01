@@ -316,6 +316,8 @@ pub(super) struct Placed {
     pub(super) clipped: bool,
     /// The bytes of the frame's last move and the row it started on, where nothing is drawn after it.
     last_move: Option<(std::ops::Range<usize>, u16)>,
+    /// The rows `mark` was written on, in order.
+    pub(super) marked: Vec<u16>,
 }
 
 impl Placed {
@@ -339,13 +341,15 @@ impl Placed {
 /// `painted` holds one entry for each footer row: what is written on it so far. A frame laid
 /// out for a taller footer draws nothing below the last of them, where it would land on rows that
 /// are not the footer's. `feeds` goes down with line feeds, which also get to rows the screen has
-/// dropped.
+/// dropped. `mark` is written after each move to another row.
 pub(super) fn relative(
     out: &mut Vec<u8>,
     frame: &[u8],
     painted: &mut [PaintedRow],
     feeds: bool,
+    mark: &[u8],
 ) -> Placed {
+    let mut marked = Vec::new();
     let mut cell = Cell::default();
     let mut column = 0_u16;
     let mut clipped = false;
@@ -381,6 +385,10 @@ pub(super) fn relative(
                     csi(out, u32::from(at) + 1, 'G');
                 }
                 last_move = Some((start..out.len(), cell.row));
+                if !mark.is_empty() && marked.last() != Some(&row) {
+                    out.extend_from_slice(mark);
+                    marked.push(row);
+                }
                 cell = Cell { row, column: at };
                 column = at;
                 continue;
@@ -411,7 +419,7 @@ pub(super) fn relative(
         }
         out.extend_from_slice(token);
     }
-    Placed { cursor: cell, clipped, last_move }
+    Placed { cursor: cell, clipped, last_move, marked }
 }
 
 /// Bytes of the control sequence, command string, or run of text that `rest` starts with.

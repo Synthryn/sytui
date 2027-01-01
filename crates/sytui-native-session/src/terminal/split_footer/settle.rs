@@ -1,6 +1,7 @@
 //! The footer put on screen, and found and placed again after the terminal resized.
 
 use super::bytes::{self, Cell, csi};
+use super::hidden::Shown;
 use super::place::Reflow;
 use super::{Above, SplitFooter, give_back, unscroll};
 
@@ -84,7 +85,12 @@ impl SplitFooter {
 
     /// Rows of the footer above its spare rows that a screen of `rows` shows again after a shorter one
     /// did not. What this screen does not show of a footer drawn for `old_rows` is noted.
-    fn shown_again(&mut self, out: &mut Vec<u8>, old_rows: u16, rows: u16) -> u16 {
+    fn shown_again(
+        &mut self,
+        out: &mut Vec<u8>,
+        old_rows: u16,
+        (columns, rows): (u16, u16),
+    ) -> Shown {
         let height = self.height(old_rows);
         if self.reflow == Reflow::Kitty {
             // It keeps them in its scrollback, from where they come back to be erased. A footer that filled
@@ -95,7 +101,7 @@ impl SplitFooter {
             {
                 unscroll(out, height.saturating_sub(self.since.shortest.min(rows)));
             }
-            return 0;
+            return Shown::default();
         }
         let drops = self.drops_rows_below_the_cursor();
         if drops && height > rows && self.since.same_width() {
@@ -104,6 +110,17 @@ impl SplitFooter {
             out.extend(std::iter::repeat_n(b'\n', usize::from(self.rows_below(height))));
             self.cursor.row = height - 1;
         }
+        if self.reflow == Reflow::Tmux {
+            if self.hide_rows(&self.rows_on_screen(0), (columns, rows)) {
+                self.check.note_hidden_rows();
+                return Shown::default();
+            }
+            let taken = self.taken(height, columns);
+            let taken =
+                taken.saturating_add(self.spare).saturating_add(self.foot_gap().unwrap_or(0));
+            let above = rows.saturating_sub(taken);
+            return self.stale.take_shown(above, columns);
+        }
         // The cursor is on the screen, or the footer's last row where the terminal keeps what is below
         // the cursor, so the rows that do not fit above that are not.
         let last = if drops { self.cursor.row } else { height - 1 };
@@ -111,20 +128,20 @@ impl SplitFooter {
         if hidden > 0 && !drops && self.last_row_is_blank() {
             // A print a shorter screen read has pushed the footer's last row off its foot, and blank
             // rows there go before the first ones do: which are hidden is not known.
-            self.stale = 0;
-            return 0;
+            self.stale.clear();
+            return Shown::default();
         }
         if hidden > 0 {
             // The spare rows are above the footer, so older rows of it are not next to these.
-            let older = if self.spare == 0 { self.stale } else { 0 };
-            self.stale = older.saturating_add(hidden);
+            if self.spare > 0 {
+                self.stale.clear();
+            }
+            self.stale.add_short(hidden);
             self.check.note_hidden_rows();
-            return 0;
+            return Shown::default();
         }
         let above = rows.saturating_sub(height).saturating_sub(self.spare);
-        let shown = self.stale.min(above);
-        self.stale -= shown;
-        shown
+        self.stale.take_shown(above, columns)
     }
 
     /// Leave no blank rows where a footer at the foot took `taken` rows and now takes `height`.
@@ -237,9 +254,9 @@ impl SplitFooter {
                 // With a part of it in the scrollback the next row would go on from a wrapped one there.
                 let fits = self.was_shown_whole(old_rows);
                 let exact = self.is_exact_from_the_foot(old_rows);
-                let whole = ((found && fits) || exact) && self.stale == 0;
-                let stale = self.shown_again(out, old_rows, rows);
-                let taken = self.taken(self.height(old_rows), columns).saturating_add(stale);
+                let whole = ((found && fits) || exact) && self.stale.is_empty();
+                let stale = self.shown_again(out, old_rows, size);
+                let taken = self.taken(self.height(old_rows), columns).saturating_add(stale.rows);
                 let most = taken.max(self.reflowed(self.height(old_rows), columns));
                 self.below = self
                     .foot_gap()
@@ -261,8 +278,8 @@ impl SplitFooter {
                     self.below = None;
                 }
                 self.home_after_resize(out, size, exact);
-                if stale > 0 {
-                    csi(out, u32::from(stale + self.spare), 'A');
+                if stale.rows > 0 {
+                    stale.climb(out, self.spare, (self.reflow == Reflow::Tmux).then_some(columns));
                     if !bottom {
                         // The footer goes on from there.
                         self.slack = self.slack.saturating_add(std::mem::take(&mut self.spare));
@@ -278,7 +295,7 @@ impl SplitFooter {
                 }
                 if self.reflow.tells_its_size() {
                     if bottom {
-                        if stale > 0 {
+                        if stale.rows > 0 {
                             // They are among the rows just cleared.
                             self.spare = 0;
                         }
@@ -349,7 +366,7 @@ impl SplitFooter {
         self.cursor = Cell::default();
         self.pushed = 0;
         self.spare = 0;
-        self.stale = 0;
+        self.stale.clear();
         self.below = None;
         self.slack = 0;
         self.repaint = true;

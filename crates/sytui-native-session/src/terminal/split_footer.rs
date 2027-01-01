@@ -9,6 +9,7 @@ mod bytes;
 mod climb;
 mod cut;
 mod draw;
+mod hidden;
 mod overlay;
 mod place;
 mod rewrite;
@@ -26,6 +27,7 @@ use sytui_terminal::{KittyFrameEnvelope, KittyScrollGuard};
 use self::asked::SizeCheck;
 use self::bytes::{Cell, PaintedRow, csi};
 use self::draw::{Together, Waiting};
+use self::hidden::Hidden;
 pub(super) use self::overlay::Keys;
 use self::overlay::{Overlay, Overlays};
 use self::place::{Reflow, Since};
@@ -123,7 +125,7 @@ pub(crate) struct SplitFooter {
     spare: u16,
     /// Rows of the footer, at least, that a shorter screen moved into the scrollback, right above the
     /// spare rows. A taller one shows them again. Kitty gives them back at once.
-    stale: u16,
+    stale: Hidden,
     /// The width of the narrowest Kitty screen since the lines were last written again, and the rows it
     /// had for them (see `note_joined_lines`).
     joined: Option<(u16, u16)>,
@@ -134,10 +136,10 @@ pub(crate) struct SplitFooter {
     keys: Keys,
     /// The rows the footer had before the screen became too short for them, while it fills that.
     cut: u16,
-    /// Set while the alternate screen is shown.
-    overlay: Option<Overlay>,
     /// The rows it was given last, without those the screen had no room for.
     shown: u16,
+    /// Set while the alternate screen is shown.
+    overlay: Option<Overlay>,
     /// The last printed lines, where they may be shown there. Shared, because every write keeps a
     /// copy of the footer to go back to.
     recent: Arc<VecDeque<String>>,
@@ -254,7 +256,7 @@ impl SplitFooter {
         self.settle(&mut out, size);
         // The lines go between those rows and the footer.
         self.pass_blank_rows();
-        if std::mem::take(&mut self.stale) > 0 {
+        if !std::mem::take(&mut self.stale).is_empty() {
             self.above = self.above.max(Above::LinesFurtherUp);
         }
         let height = self.height(size.1);
