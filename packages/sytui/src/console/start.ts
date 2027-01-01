@@ -151,7 +151,7 @@ function read(
   log: ConsoleLog,
   page: PageSource,
   timing: TimingSource,
-): readonly AnswerRecord[] {
+): Iterable<AnswerRecord> {
   switch (request.kind) {
     case "console":
       return log.read(request);

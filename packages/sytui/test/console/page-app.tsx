@@ -108,7 +108,7 @@ export async function watch(
       if (last === null) throw new Error("the app drew nothing");
       return last;
     },
-    list: (query = {}) => page.elements({ ...EVERYTHING, ...query }),
+    list: (query = {}) => [...page.elements({ ...EVERYTHING, ...query })],
     type: async (keys) => {
       input.feed(keys);
       await settle(app);

@@ -20,7 +20,8 @@ export interface PageSource {
   started(app: SytuiApp<null>): void;
   committed(commit: NativeAppliedCommit): void;
   surface(): Pick<HelloRecord, "columns" | "rows" | "route" | "cellPixels">;
-  elements(query: ElementQuery): readonly ElementRecord[];
+  /** Each is read when it is taken, all before the next frame. */
+  elements(query: ElementQuery): Iterable<ElementRecord>;
   /** Null before the first frame. */
   screen(query: ScreenQuery): ScreenRecord | null;
   /** What masked fields hold now: only to take it out of other text, never to answer with. */

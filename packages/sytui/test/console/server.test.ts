@@ -96,6 +96,13 @@ describe("the server of a console", () => {
     rmSync(root, { recursive: true });
   });
 
+  /** Another server takes the connections from now on. */
+  function replaceServer(own: ConsoleAnswers): void {
+    server = new ConsoleServer(own, clock);
+    listener.removeAllListeners("connection");
+    listener.on("connection", server.welcome);
+  }
+
   interface Seen {
     readonly socket: Socket;
     readonly records: () => AnswerRecord[];
@@ -234,6 +241,20 @@ describe("the server of a console", () => {
     expect(await view(ONCE).all).toEqual([answers.hello()]);
   });
 
+  it("reads no further than an answer may be long", async () => {
+    let taken = 0;
+    function* endless(): Generator<AnswerRecord> {
+      for (;;) {
+        taken += 1;
+        yield element({ text: "x".repeat(100_000) });
+      }
+    }
+    replaceServer({ ...answers, read: endless });
+
+    expect(await view(ONCE).all).toMatchObject([{ type: "failure", reason: "too-large" }]);
+    expect(taken).toBe(42);
+  });
+
   it("refuses an answer of more than 4 MiB as a whole", async () => {
     answer = Array.from({ length: 50 }, () => element({ text: "x".repeat(100_000) }));
 
@@ -241,17 +262,12 @@ describe("the server of a console", () => {
   });
 
   it("says that the app failed to read itself, not why", async () => {
-    const failing = new ConsoleServer(
-      {
-        ...answers,
-        read: () => {
-          throw new Error("hunter2");
-        },
+    replaceServer({
+      ...answers,
+      read: () => {
+        throw new Error("hunter2");
       },
-      clock,
-    );
-    listener.removeAllListeners("connection");
-    listener.on("connection", failing.welcome);
+    });
 
     const records = await view(ONCE).all;
 

@@ -13,10 +13,10 @@ import {
 import { failure, readRequest } from "./server-request.ts";
 import { lineOf, Viewer } from "./server-viewer.ts";
 
-/** What the app answers with. Each is read in one go, without waiting. */
+/** What the app answers with. Each is read in one go, without waiting, and no further than wanted. */
 export interface ConsoleAnswers {
   hello(): HelloRecord;
-  read(request: ConsoleRequest): readonly AnswerRecord[];
+  read(request: ConsoleRequest): Iterable<AnswerRecord>;
   /** Calls `ready` once all that was printed until now can be read. */
   whenReadable(ready: () => void): void;
   follow(query: ConsoleQuery, listener: (record: ConsoleRecord) => void): () => void;

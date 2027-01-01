@@ -115,6 +115,23 @@ describe("the work of a query", () => {
     expect([...queryElements({ ...page, cleanStart }, query)]).toEqual([]);
     expect(read).toBe(10 * (words.length + 2));
   });
+
+  it("reads an element only when it is taken", async () => {
+    const { view, commit } = await open(form);
+    const page = readPage(view(), commit(), null);
+    const asked: bigint[] = [];
+    const direct = {
+      ...view().direct,
+      testIdOf: (node: bigint) => {
+        asked.push(node);
+        return view().direct.testIdOf(node);
+      },
+    };
+    const records = queryElements({ ...page, view: { ...view(), direct } }, EVERYTHING);
+    expect(asked).toHaveLength(0);
+    records.next();
+    expect(asked).toHaveLength(1);
+  });
 });
 
 describe("a query for a secret", () => {

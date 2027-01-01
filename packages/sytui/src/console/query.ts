@@ -11,34 +11,37 @@ import { holdersOf } from "./query-text.ts";
 import { PageStyles } from "./styles.ts";
 import type { ElementQuery, ElementRecord } from "./schema.ts";
 
-/** The elements `query` asks for, in page order. */
-export function queryElements(page: Page, query: ElementQuery): readonly ElementRecord[] {
+/** The elements `query` asks for, in page order, each read when it is taken. */
+export function* queryElements(page: Page, query: ElementQuery): Generator<ElementRecord> {
   const { limit } = query;
   const styles = new PageStyles(page);
   const record = (element: PageElement): ElementRecord =>
     elementRecord(page, styles, element, query.styles);
-  const records = (elements: readonly (PageElement | undefined)[]): readonly ElementRecord[] =>
-    elements
-      .filter((element) => element !== undefined)
-      .slice(0, limit)
-      .map(record);
-  if (query.id !== null) return records([page.byId.get(query.id)]);
   if (query.at !== null) {
-    const pointer = pressAt(page, query.at);
-    return records([topmost(page, query.at)]).map((one) => ({ ...one, pointer }));
+    const element = topmost(page, query.at);
+    if (element !== undefined) yield { ...record(element), pointer: pressAt(page, query.at) };
+    return;
   }
-  if (query.text !== null) return records(holdersOf(page, query.text));
   const wanted = (["testId", "role", "name"] as const).filter((field) => query[field] !== null);
-  if (wanted.length === 0) return records(page.elements);
-  const found: ElementRecord[] = [];
+  if (wanted.length === 0) {
+    for (const element of candidates(page, query).slice(0, limit)) yield record(element);
+    return;
+  }
+  let found = 0;
   for (const element of page.elements) {
-    if (found.length >= limit) break;
+    if (found >= limit) return;
     if (!mayMatch(page, element, query)) continue;
     const one = record(element);
     // What is compared is what an answer shows: a question about hidden text finds nothing.
-    if (wanted.every((field) => one[field] === query[field])) found.push(one);
+    if (!wanted.every((field) => one[field] === query[field])) continue;
+    found += 1;
+    yield one;
   }
-  return found;
+}
+
+function candidates(page: Page, { id, text }: ElementQuery): readonly PageElement[] {
+  if (id !== null) return page.elements.filter((element) => element.id === id);
+  return text === null ? page.elements : holdersOf(page, text);
 }
 
 /** Leaves out at no cost what has no such field at all. */
