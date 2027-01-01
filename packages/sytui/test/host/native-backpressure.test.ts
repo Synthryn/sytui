@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  isNativeBackpressure,
+  isNativeRefusedForNow,
   noteNativeProgress,
   retryWhileNativeBackpressured,
 } from "../../src/host/native-backpressure.ts";
@@ -9,6 +9,9 @@ import { loadNativeBinding } from "../../src/host/native-loader.ts";
 
 const { messages } = loadNativeBinding();
 const QUEUE_FULL = new Error(`SYTUI_NAPI_INVALID_STATE: ${messages.queueFull} (5 > 4)`);
+const RECOVERING = new Error(
+  "SYTUI_NAPI_OUTPUT_RECOVERING: native terminal output is desynchronized",
+);
 const RESIDENT_LIMIT = new Error(`SYTUI_NAPI_INVALID_STATE: ${messages.residentLimit} (9 > 8)`);
 
 function failingFirst<Value>(failures: number, failure: Error, value: Value): () => Value {
@@ -22,14 +25,43 @@ function failingFirst<Value>(failures: number, failure: Error, value: Value): ()
 
 describe("native backpressure classification", () => {
   it("retries only the drainable queue-full refusal", async () => {
-    expect(isNativeBackpressure(QUEUE_FULL)).toBe(true);
-    expect(isNativeBackpressure(RESIDENT_LIMIT)).toBe(false);
-    expect(isNativeBackpressure(new Error("something else"))).toBe(false);
+    expect(isNativeRefusedForNow(QUEUE_FULL)).toBe(true);
+    expect(isNativeRefusedForNow(RESIDENT_LIMIT)).toBe(false);
+    expect(isNativeRefusedForNow(new Error("something else"))).toBe(false);
 
     const operation = vi.fn<() => string>(failingFirst(2, QUEUE_FULL, "admitted"));
     const result = await retryWhileNativeBackpressured(operation);
     expect(result).toBe("admitted");
     expect(operation).toHaveBeenCalledTimes(3);
+  });
+
+  it("outwaits the repair of a damaged screen", async () => {
+    expect(isNativeRefusedForNow(RECOVERING)).toBe(true);
+    const operation = vi.fn<() => string>(failingFirst(3, RECOVERING, "admitted"));
+    expect(await retryWhileNativeBackpressured(operation)).toBe("admitted");
+    expect(operation).toHaveBeenCalledTimes(4);
+  });
+
+  it("ends every wait at once with the error of a repair that failed for good", async () => {
+    const failure = new Error("SYTUI_NAPI_INVALID_STATE: native terminal write failed");
+    const operations = Array.from({ length: 3 }, () =>
+      vi.fn<() => string>(failingFirst(2, RECOVERING, "admitted")),
+    );
+    for (const operation of operations)
+      operation
+        .mockImplementationOnce(() => {
+          throw RECOVERING;
+        })
+        .mockImplementationOnce(() => {
+          throw failure;
+        });
+    const waits = operations.map((operation) =>
+      Promise.resolve(retryWhileNativeBackpressured(operation)),
+    );
+    expect(await Promise.allSettled(waits)).toEqual(
+      operations.map(() => ({ status: "rejected", reason: failure })),
+    );
+    for (const operation of operations) expect(operation).toHaveBeenCalledTimes(2);
   });
 
   it("fails a permanent resident-limit refusal at once instead of waiting", () => {

@@ -4,7 +4,7 @@ import type {
   NodeTerminalNativeInputResult,
 } from "./host-node-contracts.ts";
 import { mergeNativeInputResults } from "./host-node-read-receipts.ts";
-import { isNativeBackpressure, retryWhileNativeBackpressured } from "./native-backpressure.ts";
+import { isNativeRefusedForNow, retryWhileNativeBackpressured } from "./native-backpressure.ts";
 import {
   nativeInputDeadlineExpired,
   refreshNativeInputDeadline,
@@ -56,7 +56,7 @@ export async function feedNativeInputInParts(
   } catch (cause: unknown) {
     if (!canContinue()) throw cause;
     if (input.byteLength <= SMALLEST_INPUT_PART_BYTES) {
-      if (!isNativeBackpressure(cause)) throw cause;
+      if (!isNativeRefusedForNow(cause)) throw cause;
       return await retryWhileNativeBackpressured(
         () => ingress.feedInput(input, ranges),
         canContinue,

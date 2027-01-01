@@ -37,7 +37,7 @@ export class InputSilence {
   #emptyAt: number | undefined;
   #open = false;
   #look: Timer | null = null;
-  #chunks = 0;
+  #turn = 0;
 
   /** `isHeld`: whether the stream is paused; then an empty turn says nothing about the terminal. */
   constructor(now: () => number | undefined, isHeld: () => boolean) {
@@ -55,21 +55,29 @@ export class InputSilence {
     return emptyAt;
   }
 
-  stop(): void {
+  /**
+   * The app waits for input again. It times a held Escape by itself then and looks at the terminal
+   * before it decides, so a resting app is not woken for this.
+   */
+  rest(): void {
     this.#look?.cancel();
     this.#look = null;
+    this.#turn += 1;
+  }
+
+  stop(): void {
+    this.rest();
     this.#emptyAt = undefined;
-    this.#chunks += 1;
   }
 
   #lookAfter(delayMs: number): void {
-    const chunks = this.#chunks;
+    const turn = this.#turn;
     this.#look = startTimer(
       () => {
         const at = this.#now();
         // Timers run before the event loop reads, and this after it.
         startImmediate(() => {
-          if (chunks !== this.#chunks || at === undefined || this.#arrivedAt === undefined) return;
+          if (turn !== this.#turn || at === undefined || this.#arrivedAt === undefined) return;
           if (!this.#isHeld()) this.#emptyAt = at;
           const silence = at - this.#arrivedAt;
           if (silence < LAST_LOOK_MS)
