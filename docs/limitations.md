@@ -292,6 +292,11 @@ quotes lose their frame and further lists their indentation.
 A paste that stalls for 5 s without its end marker has lost it: the paste is discarded, and so
 is the input that follows, until input is silent for 5 s or Ctrl+C is pressed.
 
+A paste is taken whole up to 4 MiB and refused whole above that, with a notice. Text pasted into a
+terminal that does not mark pastes counts as typed, and the app reads it at about a megabyte a
+second. Keys keep their order, so Ctrl+C behind 5 MB of such text ends the app after about five
+seconds. Behind 13 MB of mixed input with resizes to a very large terminal it takes as long.
+
 ### Scrolling
 
 - The engine owns scrolling. Rust picks the container and the rows of a wheel
