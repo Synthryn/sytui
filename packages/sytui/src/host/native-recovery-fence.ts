@@ -35,7 +35,6 @@ export type NativeRecoveryFenceInput =
       readonly kind: "batch";
       readonly batch: SemanticEventBatch;
       readonly admissions: readonly NativeInputAdmission[] | undefined;
-      readonly group: NativeRecoveryInputGroup;
       readonly publication: NativeInputPublicationWatermark | null;
       readonly routeIdentity: number;
       readonly cancellation: NativeInputRouteCancellation;
@@ -46,7 +45,6 @@ export type NativeRecoveryFenceInput =
       readonly kind: "records";
       readonly records: readonly NativeInputRecord[];
       readonly admissions: readonly NativeInputAdmission[] | undefined;
-      readonly group: NativeRecoveryInputGroup;
       readonly publication: NativeInputPublicationWatermark | null;
       readonly routeIdentity: number;
       readonly cancellation: NativeInputRouteCancellation;
@@ -56,10 +54,6 @@ export type NativeRecoveryFenceInput =
 
 /** Enough for every frame that can still have unread input; older ones are long delivered. */
 const MAX_WITHDRAWN_ROOTS = 64;
-
-interface NativeRecoveryInputGroup {
-  remainingSegments: number;
-}
 
 export interface NativeRecoveryFenceToken {
   readonly failedTransaction: string;
@@ -107,7 +101,6 @@ export class NativeRecoveryFence<TReason> {
   #replayFailed = false;
   readonly #queuedSubmissions: NativeRecoveryFenceQueuedSubmission<TReason>[] = [];
   readonly #inputs: NativeRecoveryFenceInput[] = [];
-  readonly #inputGroups = new Set<NativeRecoveryInputGroup>();
   /** Shared byte budget for queued and replaying submission/input work. */
   #queuedSubmissionBytes = 0;
   #queuedGraphBytes = 0;
@@ -159,7 +152,7 @@ export class NativeRecoveryFence<TReason> {
     if (
       this.#barrier === null ||
       this.#replayFailed ||
-      this.#barrierWorkCount() >= this.#options.maxPending
+      this.#submissionCount() >= this.#options.maxPending
     )
       return false;
     let queued: NativeRecoveryFenceQueuedSubmission<TReason>;
@@ -215,7 +208,6 @@ export class NativeRecoveryFence<TReason> {
         segments.length * NATIVE_INPUT_ROUTE_TOKEN_BYTES;
       const unassignedGraphBytes = Math.max(0, snapshot.retainedGraphBytes - segmentGraphBytes);
       if (!this.#canRetainInput(totalRetainedGraphBytes)) return false;
-      const group: NativeRecoveryInputGroup = { remainingSegments: segments.length };
       for (const [index, segment] of segments.entries()) {
         const retainedGraphBytes =
           (segmentBytes[index] ?? 0) +
@@ -226,7 +218,6 @@ export class NativeRecoveryFence<TReason> {
             kind: "batch",
             batch: segment.batch,
             admissions: segment.admissions,
-            group,
             publication: segment.publication,
             routeIdentity: this.#routeIdentityGeneration,
             cancellation: segment.cancellation,
@@ -237,7 +228,6 @@ export class NativeRecoveryFence<TReason> {
         this.#queuedSubmissionBytes += retainedGraphBytes;
         this.#queuedGraphBytes += retainedGraphBytes;
       }
-      this.#inputGroups.add(group);
       this.#inputAdmissionCount += snapshot.batch.events.length;
     } catch {
       // An input group that cannot be snapshotted within bounds is rejected rather than queued.
@@ -267,8 +257,6 @@ export class NativeRecoveryFence<TReason> {
         segments.length * NATIVE_INPUT_ROUTE_TOKEN_BYTES;
       const unassignedGraphBytes = Math.max(0, snapshot.retainedGraphBytes - segmentGraphBytes);
       if (!this.#canRetainInput(totalRetainedGraphBytes)) return false;
-      const group: NativeRecoveryInputGroup = { remainingSegments: segments.length };
-      this.#inputGroups.add(group);
       for (const [index, segment] of segments.entries()) {
         const retainedGraphBytes =
           (segmentBytes[index] ?? 0) +
@@ -279,7 +267,6 @@ export class NativeRecoveryFence<TReason> {
             kind: "records",
             records: segment.records,
             admissions: segment.admissions,
-            group,
             publication: segment.publication,
             routeIdentity: this.#routeIdentityGeneration,
             cancellation: segment.cancellation,
@@ -375,10 +362,7 @@ export class NativeRecoveryFence<TReason> {
   }
 
   #hasInputCapacity(admissionCount: number): boolean {
-    return (
-      this.#barrierWorkCount() < this.#options.maxPending &&
-      admissionCount <= MAX_NATIVE_INPUT_ADMISSIONS - this.#inputAdmissionCount
-    );
+    return admissionCount <= MAX_NATIVE_INPUT_ADMISSIONS - this.#inputAdmissionCount;
   }
 
   #canRetainInput(retainedGraphBytes: number): boolean {
@@ -465,7 +449,6 @@ export class NativeRecoveryFence<TReason> {
     this.#queuedSubmissionBytes -= input.retainedGraphBytes;
     this.#queuedGraphBytes -= input.retainedGraphBytes;
     this.#inputAdmissionCount -= input.admissionCount;
-    this.#completeInputSegment(input.group);
   }
 
   #takeInput(): NativeRecoveryFenceInput | undefined {
@@ -488,14 +471,8 @@ export class NativeRecoveryFence<TReason> {
     this.#replayingGraphBytes = Math.max(0, this.#replayingGraphBytes - input.retainedGraphBytes);
     this.#replayingWorkCount = Math.max(0, this.#replayingWorkCount - 1);
     this.#inputAdmissionCount -= input.admissionCount;
-    this.#completeInputSegment(input.group);
     this.#activeInput = null;
     this.#resolveInputsIdle();
-  }
-
-  #completeInputSegment(group: NativeRecoveryInputGroup): void {
-    group.remainingSegments -= 1;
-    if (group.remainingSegments <= 0) this.#inputGroups.delete(group);
   }
 
   async #deliverInput(input: NativeRecoveryFenceInput): Promise<void> {
@@ -568,11 +545,6 @@ export class NativeRecoveryFence<TReason> {
     for (const input of this.#inputs) input.cancellation.cancel();
     this.#inputs.splice(0);
     this.#activeInput?.cancellation.cancel();
-    this.#inputGroups.clear();
-    if (this.#activeInput !== null) {
-      this.#activeInput.group.remainingSegments = 1;
-      this.#inputGroups.add(this.#activeInput.group);
-    }
     this.#barrier = null;
     this.#resume = null;
     this.#queuedSubmissions.length = 0;
@@ -587,10 +559,13 @@ export class NativeRecoveryFence<TReason> {
     this.#resolveInputsIdle();
   }
 
-  #barrierWorkCount(): number {
+  /**
+   * Frames that wait or are replayed. Input has a limit of its own: native may hand over the keys
+   * of one read one by one, and they all wait for a slow handler.
+   */
+  #submissionCount(): number {
     return (
       this.#queuedSubmissions.length +
-      this.#inputGroups.size +
       this.#replayingWorkCount -
       (this.#activeInput === null ? 0 : 1)
     );

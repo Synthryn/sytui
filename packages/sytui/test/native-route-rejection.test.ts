@@ -54,7 +54,10 @@ describe("rejected terminal input", () => {
   // The app asks for something that does not exist; its own mistake has the code of a bad event.
   it.each([
     ["interaction-focus-invalid", (app: App) => app.focus.focus(99n)],
-    ["interaction-target-invalid", (app: App) => app.dispatcher.dispatch(99n, { kind: "keyboard", sequence: [] })],
+    [
+      "interaction-target-invalid",
+      (app: App) => app.dispatcher.dispatch(99n, { kind: "keyboard", sequence: [] }),
+    ],
     [
       "interaction-command-invalid",
       (app: App) => app.commands.register({ id: "", title: "No name", source: "application" }),
