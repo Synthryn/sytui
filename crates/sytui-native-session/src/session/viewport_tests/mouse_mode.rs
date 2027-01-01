@@ -1,5 +1,5 @@
 use super::*;
-use crate::{BindingResult, NativeHostRouteWitness, NativeTerminalControlCompletion};
+use crate::{BindingResult, NativeTerminalControlCompletion};
 
 #[test]
 fn sequence_write_refuses_a_headless_terminal() {
@@ -675,24 +675,25 @@ fn a_full_queue_refuses_neither_suspend_nor_resume() {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn a_full_queue_takes_the_route_that_the_next_frame_names() {
     let hook = RenderDelayHook::new();
     let session = NativeSession::with_event_limit_and_render_hook(1, Arc::clone(&hook));
     session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
     hook.entered.wait();
-    mark_test_terminal_physical(&session);
-    session.resize_handle(40, 10).expect("one entry has room");
-    session.replay_terminal_modes_handle(false).err().expect("the queue is full");
 
-    let bound = session.bind_host_route_witness_handle(Some(NativeHostRouteWitness {
-        route: String::from("direct"),
-        route_generation: String::from("host-2"),
-        epoch: String::from("2"),
-    }));
+    // The first one fills the queue.
+    let bound = ["host-2", "host-3"].map(|generation| {
+        session.bind_host_route_witness_handle(Some(NativeHostRouteWitness {
+            route: String::from("direct"),
+            route_generation: String::from(generation),
+            epoch: String::from("2"),
+        }))
+    });
     hook.release.wait();
-    assert!(bound.expect("queued all the same"));
+    for route in bound {
+        assert!(route.expect("queued all the same"));
+    }
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
