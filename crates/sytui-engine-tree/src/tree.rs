@@ -121,6 +121,8 @@ pub struct EngineState {
     handles: Option<HandleArena>,
     detached: BTreeSet<NodeId>,
     hit_test: HitTestIndex,
+    /// Nodes the running batch took out of the tree and `hit_test` still holds.
+    unhittable: Vec<NodeId>,
     intrinsic_measurements: IntrinsicMeasurementCache,
     layout_cache: LayoutCache,
     pending_scroll_intents: BTreeSet<LayoutScrollIntent>,
@@ -162,14 +164,12 @@ pub struct EngineState {
     scroll_origins: BTreeMap<(NodeId, u64, crate::ScrollAxis), u32>,
     /// Nodes that ever carried `scrollId` or `scrollThumbFor`; entries of deleted or changed nodes are skipped.
     scroll_links: BTreeSet<NodeId>,
+    /// The nodes that carry `data-exiting`.
+    exiting: BTreeSet<NodeId>,
     #[cfg(feature = "unsent-mutations")]
     style_compiler: Option<StyleDynamicClassCompiler<'static>>,
     style_cache_context: StyleCacheContext,
     style_evidence: style_evidence::StyleEvidence,
-    /// The shared list `style_evidence` was last replaced from, while nothing else has
-    /// edited the map since: replacing it from that same list again changes nothing.
-    style_state_source:
-        Option<std::sync::Arc<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>>>,
     style_context_changed: bool,
     style_state_changed: bool,
     /// Counts restyles that moved what a pointer hits: stacking, visibility or `pointer-events`.
@@ -222,6 +222,7 @@ mod style_evidence;
 mod style_evidence_tests;
 #[cfg(feature = "unsent-mutations")]
 mod style_rich;
+mod style_states;
 mod traversal;
 mod validation;
 
@@ -229,3 +230,4 @@ pub use snapshot::{ComputedLength, ComputedValue, FrameBaseline};
 #[cfg(feature = "unsent-mutations")]
 pub use style_capture::StyleClassProducer;
 pub use style_capture::{StyleClassCapture, StyleMergeProducer};
+pub use style_states::StyleStates;

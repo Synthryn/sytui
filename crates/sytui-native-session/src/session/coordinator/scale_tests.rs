@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use sytui_engine::{
-    Engine, EngineResult, RichStyleBudget, StageVisits, StyleCacheNodeIdentity,
-    StyleLocalVariantContext, take_visits,
+    Engine, EngineResult, RichStyleBudget, StageVisits, StyleLocalVariantContext, StyleStates,
+    take_visits,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -94,6 +94,7 @@ struct Presented {
     authority: AuthoritySnapshot,
     dispatcher: NativeInputDispatcher,
     focused: Option<HostHandle>,
+    hovered: Option<u64>,
 }
 
 pub(super) fn pending(
@@ -115,15 +116,19 @@ pub(super) fn pending(
     }
 }
 
+fn row_state(hovered: bool) -> StyleLocalVariantContext {
+    let mut state = StyleLocalVariantContext::new();
+    state.add_group("").expect("group");
+    state.with_hover(hovered)
+}
+
 /// Every row is a hit region with a group marker, as a list of pressable rows reports it.
-fn context(rows: u64, hovered: Option<u64>) -> CommitContext {
-    let mut evidence = Vec::new();
+fn context(rows: u64) -> CommitContext {
+    let mut style_states = StyleStates::default();
     let mut target_bindings = Vec::new();
     for row in 0..rows {
         let id = ROW + row * 2;
-        let mut state = StyleLocalVariantContext::new();
-        state.add_group("").expect("group");
-        evidence.push((StyleCacheNodeIdentity::new(id, 1), state.with_hover(hovered == Some(id))));
+        style_states.insert(handle(id).node(), 1, row_state(false));
         target_bindings.push(crate::TargetBinding {
             public_node: id,
             native_node: id,
@@ -134,7 +139,7 @@ fn context(rows: u64, hovered: Option<u64>) -> CommitContext {
         columns: COLUMNS,
         rows: ROWS,
         hover_capable: Some(true),
-        style_states: Arc::new(evidence),
+        style_states: Arc::new(style_states),
         target_bindings: Arc::new(target_bindings),
         ..CommitContext::default()
     }
@@ -167,7 +172,7 @@ impl Presented {
         let mut engine = Engine::new();
         let terminal =
             NativeTerminal::new_injected(COLUMNS, ROWS, 4 * 1024 * 1024).expect("terminal");
-        let context = context(rows, None);
+        let context = context(rows);
         let mut pending = pending(1, context.clone(), operations);
         let previous = PreviousReceipt { authority: None, dispatcher: None, geometry: None };
         let applied = apply_pending_commit(
@@ -190,11 +195,24 @@ impl Presented {
             authority,
             dispatcher: dispatcher.expect("routes"),
             focused,
+            hovered: None,
         }
     }
 
-    /// The nodes visited to commit `operations` under `context`.
-    fn commit(&mut self, context: CommitContext, operations: Vec<Mutation>) -> StageVisits {
+    /// Say, as the host does, only what changed: which row is hovered now.
+    fn hover(&mut self, row: Option<u64>) {
+        let states = Arc::make_mut(&mut self.context.style_states);
+        if let Some(left) = std::mem::replace(&mut self.hovered, row) {
+            states.insert(handle(left).node(), 1, row_state(false));
+        }
+        if let Some(row) = row {
+            states.insert(handle(row).node(), 1, row_state(true));
+        }
+    }
+
+    /// The nodes visited to commit `operations`.
+    fn commit(&mut self, operations: Vec<Mutation>) -> StageVisits {
+        let context = self.context.clone();
         self.transaction += 1;
         let mut pending = pending(self.transaction, context.clone(), operations);
         let mut candidate = self.engine.fork_for_commit();
@@ -251,21 +269,18 @@ fn assert_independent_of_size(
 
 #[test]
 fn a_typed_character_visits_the_same_nodes_at_any_tree_size() {
-    assert_independent_of_size(|presented, rows, round| {
+    assert_independent_of_size(|presented, _, round| {
         let value = ["reedy", "ready"][usize::try_from(round).expect("round")];
-        presented.commit(
-            context(rows, None),
-            vec![
-                Mutation::SetText { handle: handle(LABEL), text: text(value) },
-                property(LABEL, "value", PropertyValue::Text(text(value))),
-                property(LABEL, "semanticValue", PropertyValue::Text(text(value))),
-                property(
-                    LABEL,
-                    "inputCursor",
-                    PropertyValue::Integer(i64::try_from(round).expect("round") + 1),
-                ),
-            ],
-        )
+        presented.commit(vec![
+            Mutation::SetText { handle: handle(LABEL), text: text(value) },
+            property(LABEL, "value", PropertyValue::Text(text(value))),
+            property(LABEL, "semanticValue", PropertyValue::Text(text(value))),
+            property(
+                LABEL,
+                "inputCursor",
+                PropertyValue::Integer(i64::try_from(round).expect("round") + 1),
+            ),
+        ])
     });
 }
 
@@ -274,16 +289,10 @@ fn typing_beside_a_small_button_visits_the_same_nodes_at_any_tree_size() {
     assert_independent_of_size(|presented, rows, round| {
         let row = ROW + 2 * (rows - 1);
         if round == 0 {
-            presented.commit(
-                context(rows, None),
-                vec![property(row, "hitSlop", PropertyValue::Integer(48))],
-            );
+            presented.commit(vec![property(row, "hitSlop", PropertyValue::Integer(48))]);
         }
         let value = ["reedy!", "ready"][usize::try_from(round).expect("round")];
-        presented.commit(
-            context(rows, None),
-            vec![Mutation::SetText { handle: handle(LABEL), text: text(value) }],
-        )
+        presented.commit(vec![Mutation::SetText { handle: handle(LABEL), text: text(value) }])
     });
 }
 
@@ -295,21 +304,18 @@ fn a_scrolled_line_visits_the_same_nodes_at_any_tree_size() {
             let mut setup = vec![scrolls(1)];
             // Rows that scroll by themselves come into view and leave it.
             setup.extend((0..rows).map(|row| scrolls(ROW + 2 * row)));
-            presented.commit(context(rows, None), setup);
+            presented.commit(setup);
         }
         let offset = i64::try_from(round).expect("round") + 1;
-        presented.commit(
-            context(rows, None),
-            vec![property(1, "offsetRow", PropertyValue::Integer(offset))],
-        )
+        presented.commit(vec![property(1, "offsetRow", PropertyValue::Integer(offset))])
     });
 }
 
 #[test]
 fn a_colour_class_visits_the_same_nodes_at_any_tree_size() {
-    assert_independent_of_size(|presented, rows, round| {
+    assert_independent_of_size(|presented, _, round| {
         let programs: &[u32] = if round == 0 { &[HOVER_BG_RED, BG_RED] } else { &[HOVER_BG_RED] };
-        let visits = presented.commit(context(rows, None), vec![attach(ROW, programs)]);
+        let visits = presented.commit(vec![attach(ROW, programs)]);
         assert_eq!(presented.background(ROW).is_some(), round == 0);
         visits
     });
@@ -317,9 +323,10 @@ fn a_colour_class_visits_the_same_nodes_at_any_tree_size() {
 
 #[test]
 fn a_moved_hover_visits_the_same_nodes_at_any_tree_size() {
-    assert_independent_of_size(|presented, rows, round| {
+    assert_independent_of_size(|presented, _, round| {
         let hovered = ROW + round * 2;
-        let visits = presented.commit(context(rows, Some(hovered)), vec![]);
+        presented.hover(Some(hovered));
+        let visits = presented.commit(vec![]);
         assert!(presented.background(hovered).is_some(), "the hovered row is painted");
         assert_eq!(presented.background(ROW).is_some(), round == 0, "the left row is not");
         visits
@@ -329,12 +336,9 @@ fn a_moved_hover_visits_the_same_nodes_at_any_tree_size() {
 #[test]
 fn a_new_node_does_not_look_for_callbacks_in_a_tree_without_any() {
     let mut presented = Presented::list(SMALL);
-    let visits = presented.commit(
-        context(SMALL, None),
-        vec![
-            Mutation::CreateView { handle: handle(900_000), parent: handle(1) },
-            Mutation::Append { parent: handle(1), child: handle(900_000) },
-        ],
-    );
+    let visits = presented.commit(vec![
+        Mutation::CreateView { handle: handle(900_000), parent: handle(1) },
+        Mutation::Append { parent: handle(1), child: handle(900_000) },
+    ]);
     assert_eq!(visits.routes, 0);
 }

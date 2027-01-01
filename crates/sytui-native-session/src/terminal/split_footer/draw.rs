@@ -10,7 +10,8 @@
 use std::borrow::Cow;
 use std::sync::{Arc, atomic::AtomicBool};
 
-use sytui_terminal::InputEvent;
+use sytui_protocol::KeyPhase;
+use sytui_terminal::{InputEvent, Key, MouseAction};
 
 use super::bytes::{self, Cell, PaintedRow};
 use super::place::Reflow;
@@ -35,6 +36,15 @@ pub(super) enum Looks {
     Pictures,
 }
 
+/// How the footer has grown since it shrank last.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Growth {
+    #[default]
+    Unknown,
+    /// By a few rows again and again, as a reply does.
+    Steps,
+}
+
 /// What lines and frames need to go out in one write.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Together {
@@ -49,6 +59,9 @@ pub(super) struct Together {
     pub(super) waiting: Option<Waiting>,
     /// Something was typed since the last frame.
     typed: bool,
+    /// A key or a button was pressed since the footer's height changed last.
+    pub(super) pressed: bool,
+    pub(super) growth: Growth,
     /// The operation being laid out has left the cursor where it rests.
     parked: bool,
 }
@@ -406,12 +419,23 @@ impl NativeTerminal {
         }
     }
 
-    /// The next frame may show what was typed, so it does not wait.
+    /// The next frame may show what was typed, so it does not wait, and a footer that grows may be a menu.
+    /// After Enter it is rather a reply that begins.
     pub(crate) fn note_typing(&mut self, event: &InputEvent) {
-        if let Some(footer) = &mut self.split_footer
-            && matches!(event, InputEvent::Text(_) | InputEvent::Key(_) | InputEvent::Paste(_))
-        {
-            footer.together.typed = true;
+        let Some(footer) = &mut self.split_footer else { return };
+        let together = &mut footer.together;
+        match event {
+            InputEvent::Mouse(mouse) => together.pressed |= mouse.action == MouseAction::Press,
+            InputEvent::Key(key) => {
+                together.typed = true;
+                if key.phase != KeyPhase::Release {
+                    together.pressed = key.key != Key::Enter;
+                }
+            }
+            InputEvent::Text(_) | InputEvent::Paste(_) => {
+                (together.typed, together.pressed) = (true, true);
+            }
+            _ => {}
         }
     }
 }

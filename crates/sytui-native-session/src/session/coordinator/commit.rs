@@ -4,14 +4,13 @@ use super::super::{
     AnsiColorDepth, AuthoritySnapshot, BindingError, BindingResult, CommitContext, Engine,
     HitTestIndex, HostHandle, LayoutResult, Mutation, MutationBatch, NativeEvent,
     NativeFrameSnapshot, NativeInputDispatcher, NativeInteractionGeometry, NativeTerminal,
-    PendingCommit, SemanticEvent, StyleCacheContext, StyleCacheNodeIdentity,
-    StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth, StyleEnvironment,
-    StyleEnvironmentGenerations, StyleLocalStateKey, StyleLocalVariantContext, StyleMotionEvidence,
+    PendingCommit, SemanticEvent, StyleCacheContext, StyleCapabilityEvidence, StyleCapabilityTier,
+    StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations, StyleMotionEvidence,
     StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, authority_snapshot,
     capability_observed_value, patches_observables, semantic_focusable_node, text_sizing_enabled,
 };
 use crate::messages::RESIDENT_LIMIT_REFUSAL;
-use sytui_engine::{FramePhase, FramePhaseTrace};
+use sytui_engine::{FramePhase, FramePhaseTrace, StyleStates};
 
 use super::geometry::{CommitGeometry, PreviousReceipt, commit_geometry};
 use super::output::{
@@ -424,32 +423,16 @@ pub(in crate::session) fn commit_frame_for(
 
 pub(in crate::session) fn committed_focus(
     engine: &Engine,
-    style_states: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
+    style_states: &StyleStates,
     previous: Option<HostHandle>,
 ) -> BindingResult<Option<HostHandle>> {
-    let mut explicit = None;
-    let mut previous_blurred = false;
-    for (identity, state) in style_states {
-        match state.state(StyleLocalStateKey::Focus) {
-            Some(true) => {
-                if explicit.replace(*identity).is_some() {
-                    return Err(BindingError::invalid_input(
-                        "commit focus evidence names multiple nodes",
-                    ));
-                }
-            }
-            Some(false) => {
-                previous_blurred |= previous.is_some_and(|focused| {
-                    focused.node().get() == identity.id
-                        && focused.generation().get() == identity.generation
-                });
-            }
-            None => {}
-        }
+    let mut focused = style_states.focused();
+    let explicit = focused.next();
+    if focused.next().is_some() {
+        return Err(BindingError::invalid_input("commit focus evidence names multiple nodes"));
     }
-
-    if let Some(identity) = explicit {
-        let Some(handle) = engine.scene_handle(identity.id, identity.generation) else {
+    if let Some((node, generation)) = explicit {
+        let Some(handle) = engine.scene_handle(node.get(), generation) else {
             // The host named a node removed since the frame it was last shown:
             // focus stays where it was, as for a node that cannot take it.
             return Ok(previous.filter(|focused| semantic_focusable_node(engine, *focused)));
@@ -462,7 +445,10 @@ pub(in crate::session) fn committed_focus(
     }
 
     let Some(previous) = previous else { return Ok(None) };
-    if previous_blurred {
+    let blurred = style_states.get(previous.node()).is_some_and(|(generation, state)| {
+        generation == previous.generation().get() && state.focus == Some(false)
+    });
+    if blurred {
         return Ok(None);
     }
     Ok(semantic_focusable_node(engine, previous).then_some(previous))

@@ -4,11 +4,11 @@
 //! [`TokenClass`]; a request names a line window, so a huge input costs only the window plus
 //! the parse from the nearest remembered checkpoint.
 
-use std::sync::{LazyLock, Mutex, Once, PoisonError};
+use std::sync::{LazyLock, Mutex, MutexGuard, Once, PoisonError};
 
 use syntect::parsing::{ParseState, Scope, ScopeStack, SyntaxReference, SyntaxSet};
 
-use crate::checkpoints::{CACHE_MIN_LINES, CheckpointCache, INTERVAL};
+use crate::checkpoints::{CACHE_MIN_LINES, Checkpoint, CheckpointCache, INTERVAL, Passed};
 
 /// Lines at least this long are not parsed: a minified bundle would stall a frame.
 const MAX_PARSED_LINE_BYTES: usize = 4096;
@@ -345,6 +345,10 @@ fn parse_line(parser: &mut (ParseState, ScopeStack), line: &str, emit: Option<&m
 
 static CACHE: Mutex<CheckpointCache> = Mutex::new(CheckpointCache::new());
 
+fn cache() -> MutexGuard<'static, CheckpointCache> {
+    CACHE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Which lines to highlight and how much parsing one call may spend reaching them.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Window {
@@ -379,44 +383,45 @@ pub fn highlight(language: &str, code: &str, window: Window) -> Highlight {
     let large = total_lines >= CACHE_MIN_LINES;
     // A window past the first line of a small input is the open end of code that grows.
     let remembering = large || range.start > 0;
-    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
-    let from = if remembering { cache.resume(&syntax.name, code, range.start) } else { None };
+    // Held only to look up and to record: another thread may be compiling a grammar meanwhile.
+    let from = if remembering { cache().resume(&syntax.name, code, range.start) } else { None };
     let (mut line_index, mut byte, mut parser) = from.map_or_else(
         || (0, 0, (ParseState::new(syntax), ScopeStack::new())),
         |point| (point.line, point.byte, point.parser),
     );
     let start_line = line_index;
+    let mut passed = Passed::default();
+    let mut complete = true;
     let mut lines = Vec::with_capacity(range.len());
     for line in code[byte..].split_inclusive('\n') {
         if line_index >= range.end {
             break;
         }
         if large && line_index > start_line && line_index % INTERVAL == 0 {
-            cache.remember(line_index, byte, &parser);
+            passed.points.push(Checkpoint::new(line_index, byte, &parser));
         }
         if remembering && line_index + 1 == total_lines {
-            cache.remember_tail(line_index, byte, &parser);
+            passed.tail = Some(Checkpoint::new(line_index, byte, &parser));
         }
         if range.contains(&line_index) {
             let mut tokens = Vec::new();
             parse_line(&mut parser, line, Some(&mut tokens));
             lines.push(tokens);
         } else if large && line_index - start_line >= window.parse_budget {
-            cache.remember(line_index, byte, &parser);
-            let name = syntax.name.clone();
-            return Highlight {
-                language: name,
-                total_lines,
-                complete: false,
-                lines: plain_lines(code, &range),
-            };
+            passed.points.push(Checkpoint::new(line_index, byte, &parser));
+            lines = plain_lines(code, &range);
+            complete = false;
+            break;
         } else {
             parse_line(&mut parser, line, None);
         }
         byte += line.len();
         line_index += 1;
     }
-    Highlight { language: syntax.name.clone(), total_lines, complete: true, lines }
+    if remembering {
+        cache().record(&syntax.name, code, passed);
+    }
+    Highlight { language: syntax.name.clone(), total_lines, complete, lines }
 }
 
 fn plain_lines(code: &str, range: &std::ops::Range<usize>) -> Vec<Vec<Token>> {
@@ -425,4 +430,24 @@ fn plain_lines(code: &str, range: &std::ops::Range<usize>) -> Vec<Vec<Token>> {
         .take(range.len())
         .map(|line| plain_line(without_terminator(line)))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::mpsc, time::Duration};
+
+    use super::*;
+
+    #[test]
+    fn a_short_block_never_waits_for_another_highlight() {
+        let held = cache();
+        let (done, highlighted) = mpsc::channel();
+        std::thread::spawn(move || {
+            let window = Window { first_line: 0, line_limit: 8, parse_budget: 8 };
+            done.send(highlight("json", "[1]\n", window)).expect("the test still listens");
+        });
+        let result = highlighted.recv_timeout(Duration::from_secs(30)).expect("it did not wait");
+        drop(held);
+        assert_eq!((result.language.as_str(), result.complete), ("JSON", true));
+    }
 }

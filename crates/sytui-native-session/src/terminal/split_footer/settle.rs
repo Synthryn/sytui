@@ -217,7 +217,12 @@ impl SplitFooter {
         let height = self.height(rows);
         if self.overlay.is_some() && !self.stands(size) {
             self.resized(size);
-            self.paint_overlay(out, size);
+            if self.reflow == Reflow::Tmux {
+                self.paint_overlay(out, size);
+            } else {
+                // The main screen had each size, and the footer there is found again after each.
+                self.settle_under_overlay(out, size);
+            }
             return false;
         }
         match self.placed {

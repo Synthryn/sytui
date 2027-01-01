@@ -359,6 +359,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Printed text takes the page's background, a filled footer row no longer colours the rows above it, the caret stays in its field while lines are printed, and C1 controls in captured output are treated as their escape forms.
 - Making a window smaller and back again at once no longer leaves a second footer in the scrollback.
 - With mouse capture on, a click, wheel step or pointer above a split footer no longer ends the app, and presses nothing in the footer. A drag that leaves the footer upwards keeps its selection or slider.
+- A menu that closes, also a small one opened with a key or a click, leaves no blank rows above the prompt in WezTerm, in Ghostty and in tmux before 3.7. Lines printed while it is open no longer clear it, and keys are reported the same way meanwhile.
 - An invalid exit code in `<Scrollback mark>` no longer stops later items, and Kitty no longer erases messages marked as prompts on resize.
 
 #### tmux, Rex, Windows, SSH and other terminals
@@ -471,6 +472,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - Typing, hovering and focus moves in large apps do work only for what changed, keys are handled before the next frame, long code and diffs are highlighted once, large pictures are not decoded every frame, scrolling sends far fewer bytes, and program output without line breaks no longer grows memory.
 - A long text typed or pasted without bracketed paste onto a list, tab list or select no longer blocks the app for seconds.
 - Typing in a field stays fast on long pages that hold a button or a growing field, and a scrolled line no longer lays out the whole page again.
+- Scrolling a long document is faster: in 5,000 lines of Markdown, a line scrolled with the wheel showed after 109 ms and now shows after 83. An arrow key that scrolls took 103 ms and takes 79.
+- A Markdown document with code blocks shows its first picture sooner: a code block no longer waits until the grammars of other languages are ready. For 200 lines it took 1.34 seconds and takes 1.15.
 - Everything that turns or moves on its own (`Spinner`, an indeterminate `ProgressBar`) steps in one frame, and such a frame no longer checks the whole page again: a page with several spinners takes about a quarter of the processor time it took.
 - Key presses and pointer moves no longer leave a little memory behind each for as long as the app runs.
 

@@ -320,8 +320,9 @@ impl KittyFrameEnvelope {
             return false;
         }
         // Do not nest or close a mode owned by an outer lifecycle operation.
-        // The raw envelope path intentionally leaves that ownership untouched.
-        if session.restore_intent().synchronized_output {
+        // The raw envelope path intentionally leaves that ownership untouched. An update that an
+        // earlier write left open is this frame's: it ends with the pictures, not with the cells.
+        if session.owns_synchronized_output() {
             return false;
         }
         let Some(capability) = capability else { return false };
@@ -539,6 +540,33 @@ mod tests {
         .concat();
         assert_eq!(session.io().output(), expected.as_slice());
         assert_eq!(session.io().write_calls(), 1);
+    }
+
+    #[test]
+    fn an_update_left_open_by_an_earlier_write_ends_after_the_pictures() {
+        let transfer = transfer();
+        let cells = [SYNCHRONIZED_OUTPUT_START, b"cell", SYNCHRONIZED_OUTPUT_END].concat();
+        let frame = KittyFrameEnvelope::new(cells).with_transfer(&transfer);
+        let mut session = TerminalSession::open_headless(
+            FakeTerminalIo::default(),
+            FakeTerminalPlatform::default(),
+        )
+        .expect("session");
+        let left_open = [SYNCHRONIZED_OUTPUT_START, b"lines"].concat();
+        session.write_frame(&left_open).expect("lines");
+
+        frame.write_to(&mut session, Some(proven_capability())).expect("frame");
+
+        let drawn = [
+            left_open.as_slice(),
+            SYNCHRONIZED_OUTPUT_START,
+            b"cell",
+            transfer.as_bytes(),
+            SYNCHRONIZED_OUTPUT_END,
+        ]
+        .concat();
+        assert_eq!(session.io().output(), drawn.as_slice());
+        assert!(!session.restore_intent().synchronized_output);
     }
 
     #[test]

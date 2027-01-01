@@ -1,10 +1,10 @@
 //! Hit-test index: ordered regions with scroll, clip and pointer-event policy, resolved per point.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::HostHandle;
 
-use crate::{EngineError, EngineResult};
+use crate::{EngineError, EngineResult, VisitStage, count_visits};
 
 mod geometry;
 mod store;
@@ -565,7 +565,8 @@ impl HitTestIndex {
     }
 
     /// Removes regions, modal scope and captures owned by any listed node ID.
-    pub fn remove_nodes(&mut self, node_ids: &[sytui_protocol::NodeId]) {
+    pub fn remove_nodes(&mut self, node_ids: &BTreeSet<sytui_protocol::NodeId>) {
+        count_visits(VisitStage::HitRegions, self.regions.len());
         self.regions.retain(|region| {
             !node_ids.contains(&region.target.node())
                 && !node_ids.contains(&region.owner.node())

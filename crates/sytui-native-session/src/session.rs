@@ -72,11 +72,10 @@ use sytui_engine::{
     HitTestIndex, HitTestResult, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,
     MAX_STYLE_DATA_STATE_ENTRIES, PaintRect, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
     PixelGeometryGeneration, PixelGeometryWitness, PointerEvents, ScreenPoint, ScreenSelection,
-    ScrollOffset, StyleCacheContext, StyleCacheNodeIdentity, StyleCapabilityEvidence,
-    StyleCapabilityTier, StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations,
-    StyleLocalStateKey, StyleLocalVariantContext, StyleMotionEvidence, StyleMotionPreference,
-    StyleRouteEvidence, StyleRouteKind, UnicodeProfile, VisualLayer, default_unicode_profile,
-    unicode_profile,
+    ScrollOffset, StyleCacheContext, StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth,
+    StyleEnvironment, StyleEnvironmentGenerations, StyleLocalStateKey, StyleLocalVariantContext,
+    StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, UnicodeProfile,
+    VisualLayer, default_unicode_profile, unicode_profile,
 };
 #[cfg(feature = "napi")]
 use sytui_engine::{CustomSurfaceRenderInput, CustomSurfaceRenderOutput, render_custom_surface};

@@ -71,6 +71,7 @@ struct Main {
     lines: Vec<Line>,
     row: usize,
     column: usize,
+    pictures: BTreeMap<(u32, u32), isize>,
 }
 
 #[derive(Clone)]
@@ -138,19 +139,30 @@ impl Screen {
                 lines: std::mem::replace(&mut self.lines, lines),
                 row: self.row,
                 column: self.column,
+                pictures: std::mem::take(&mut self.pictures),
             });
         }
     }
 
-    /// As tmux does: the main screen comes back at its old size and is resized then.
+    /// The main screen comes back. In tmux it has its old size and is resized then.
     fn leave_alternate(&mut self) {
         let Some(main) = self.main.take() else { return };
         let size = [self.columns, self.lines.len()].map(|side| u16::try_from(side).expect("size"));
         (self.columns, self.lines) = (main.columns, main.lines);
         (self.row, self.column) = (main.row, main.column);
+        self.pictures = main.pictures;
         if (usize::from(size[0]), usize::from(size[1])) != (self.columns, self.lines.len()) {
             self.resize(size[0], size[1]);
         }
+    }
+
+    /// Trade the lines shown and their cursor for those of the other screen.
+    const fn swap(&mut self, other: &mut Main) {
+        std::mem::swap(&mut self.columns, &mut other.columns);
+        std::mem::swap(&mut self.lines, &mut other.lines);
+        std::mem::swap(&mut self.row, &mut other.row);
+        std::mem::swap(&mut self.column, &mut other.column);
+        std::mem::swap(&mut self.pictures, &mut other.pictures);
     }
 
     /// Rows that have scrolled off the screen.
@@ -516,8 +528,15 @@ impl Screen {
 
     /// Fit the lines to the new size as [`Emulated`] says.
     pub(crate) fn resize(&mut self, columns: u16, rows: u16) {
+        let size = (columns, rows);
         let (columns, rows) = (usize::from(columns), usize::from(rows));
-        if self.main.is_some() {
+        if let Some(mut main) = self.main.take() {
+            if self.terminal != Emulated::Tmux {
+                self.swap(&mut main);
+                self.resize(size.0, size.1);
+                self.swap(&mut main);
+            }
+            self.main = Some(main);
             self.lines.resize(rows, Line::default());
             self.lines.iter_mut().for_each(|line| line.cells.truncate(columns));
             self.columns = columns;

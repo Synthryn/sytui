@@ -3,7 +3,7 @@
 use std::sync::{Arc, atomic::AtomicBool};
 
 use sytui_terminal::{
-    KittyFrameEnvelope, KittyFrameGeometry, KittyFramePlacement, KittyFramePlan,
+    KittyFrameBridge, KittyFrameEnvelope, KittyFrameGeometry, KittyFramePlacement, KittyFramePlan,
     KittyFrameResource, WriteReceipt,
 };
 
@@ -441,6 +441,39 @@ impl NativeTerminal {
         })();
         self.release_graphics_upload();
         result
+    }
+
+    /// The deletes of every Kitty placement, for a write that takes the screen away from under them, and
+    /// what there is after that.
+    pub(super) fn images_to_take_along(
+        &mut self,
+    ) -> BindingResult<Option<(KittyFrameBridge, KittyFrameEnvelope)>> {
+        if !self.has_graphics_state() {
+            return Ok(None);
+        }
+        let generation = self.probe_generation();
+        let (bare, mut envelope) = self
+            .graphics
+            .prepare_cleanup_for_generation(&[], self.maximum_output()?, &generation)
+            .map_err(|error| {
+                BindingError::invalid_input(format!("native graphics cleanup failed: {error}"))
+            })?;
+        if let Some(cleanup) = &self.graphics_cleanup {
+            envelope.prepend_graphics(cleanup.envelope.as_bytes());
+        }
+        Ok(Some((bare, envelope)))
+    }
+
+    /// The deletes in `envelope` were written, and `bare` is what is left.
+    pub(super) fn took_images_along(
+        &mut self,
+        bare: KittyFrameBridge,
+        envelope: &KittyFrameEnvelope,
+    ) -> BindingResult<()> {
+        self.pictures_pending = false;
+        self.graphics_cleanup = None;
+        let source = std::mem::replace(&mut self.graphics, bare);
+        self.retain_runtime_kitty_frame(envelope, source, self.graphics.clone())
     }
 
     /// Write the frame's cells and retire every Kitty placement.

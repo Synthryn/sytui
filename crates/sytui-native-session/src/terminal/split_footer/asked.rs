@@ -567,7 +567,7 @@ impl NativeTerminal {
 
     /// The terminal's size now, which can be ahead of the size the app has laid out for, and in tmux
     /// ahead of the size it was told.
-    pub(super) fn live_dimensions(&self) -> Size {
+    pub(in crate::terminal) fn live_dimensions(&self) -> Size {
         let told = self.told_dimensions();
         let pane = self.split_footer.as_ref().and_then(|footer| footer.check.pane);
         pane.filter(|(_, then)| *then == told).map_or(told, |(pane, _)| pane)
