@@ -42,6 +42,7 @@ pub use core::{
     NativeStyleVariantSource, NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation,
     NativeTextSelection, NativeTextSelectionPoint,
 };
+#[cfg(feature = "markup")]
 pub use core::{
     NativeDiffRequest, NativeHighlightLine, NativeHighlightOutput, NativeHighlightRequest,
     NativeHighlightToken, NativeMarkdownNode, NativeMarkdownRequest,
@@ -132,6 +133,7 @@ pub fn restore_console() -> napi::Result<()> {
 /// # Errors
 ///
 /// Returns a binding error when the source is over budget.
+#[cfg(feature = "markup")]
 #[napi(catch_unwind)]
 pub fn markdown_parse(request: NativeMarkdownRequest) -> napi::Result<Vec<NativeMarkdownNode>> {
     core::native_markdown_parse(request).map_err(Into::into)
@@ -142,6 +144,7 @@ pub fn markdown_parse(request: NativeMarkdownRequest) -> napi::Result<Vec<Native
 /// # Errors
 ///
 /// Returns a binding error when either text is over budget.
+#[cfg(feature = "markup")]
 #[napi(catch_unwind)]
 pub fn diff_text(request: NativeDiffRequest) -> napi::Result<String> {
     core::native_diff_text(request).map_err(Into::into)
@@ -173,6 +176,7 @@ pub fn image_error(data: Buffer) -> Option<String> {
 /// # Errors
 ///
 /// Returns a binding error when the request is malformed or over budget.
+#[cfg(feature = "markup")]
 #[napi(catch_unwind)]
 pub fn highlight_code(request: NativeHighlightRequest) -> napi::Result<NativeHighlightOutput> {
     core::native_highlight_code(request).map_err(Into::into)

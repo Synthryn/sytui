@@ -11,13 +11,15 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = []
+default = ["markup"]
+# Markdown parsing, syntax highlighting and text diffs. Off only to measure what they cost.
+markup = ["sytui-native-session/markup"]
 
 [dependencies]
 # 3.17 at least: the `&mut self` classes rely on its run-time receiver borrow tracking.
 napi = { version = "3.17", default-features = false, features = ["napi4"] }
 napi-derive = { version = "3", default-features = false, features = ["strict"] }
-sytui-native-session = { path = "../sytui-native-session", version = "0.1.0-alpha.1", features = ["napi"] }
+sytui-native-session = { path = "../sytui-native-session", version = "0.1.0-alpha.1", default-features = false, features = ["napi"] }
 
 [build-dependencies]
 napi-build = "2"

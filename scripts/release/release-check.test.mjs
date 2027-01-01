@@ -231,10 +231,7 @@ void test("derives effective Rust members from Cargo metadata", () => {
       const memberSource = readFileSync(memberPath, "utf8");
       writeFileSync(
         memberPath,
-        memberSource.replace(
-          /sytui-native-session = \{ path = "\.\.\/sytui-native-session", version = "[^"]+", features = \["napi"\] \}/u,
-          "$&\nsytui-implicit = { workspace = true }",
-        ),
+        memberSource.replace("[dependencies]\n", "$&sytui-implicit = { workspace = true }\n"),
       );
       addLockedPathCrate(fixture, "sytui-implicit", "sytui-napi");
       assert.throws(
@@ -287,8 +284,8 @@ void test("rejects an unlicensed workspace-excluded local path dependency", () =
     writeFileSync(
       memberPath,
       memberSource.replace(
-        /sytui-native-session = \{ path = "\.\.\/sytui-native-session", version = "[^"]+", features = \["napi"\] \}/u,
-        '$&\nsytui-excluded = { path = "../sytui-excluded" }',
+        "[dependencies]\n",
+        '$&sytui-excluded = { path = "../sytui-excluded" }\n',
       ),
     );
     addLockedPathCrate(fixture, "sytui-excluded", "sytui-napi");
