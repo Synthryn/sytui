@@ -25,6 +25,7 @@ import {
   type Control,
   type ControlSize,
 } from "../shared/control.ts";
+import { knownName } from "../shared/known-name.ts";
 import { HIT_SLOP } from "../shared/sizing.ts";
 import { variants } from "../shared/variants.ts";
 import { useHover } from "../shared/hover.ts";
@@ -84,7 +85,7 @@ type ButtonVariant = "primary" | "secondary" | "destructive" | "quiet";
  * With pixels a ring in a colour near a filled button's would read as a larger button, so a gap
  * parts them. On cells the ring keeps its own colour: it stands on what is around the button.
  */
-function filledRing({ drawing }: Control, variant: ButtonVariant | undefined): string {
+function filledRing({ drawing }: Control, variant: ButtonVariant): string {
   if (variant === "secondary" || variant === "quiet") return "";
   return drawing === "cells"
     ? ""
@@ -150,20 +151,20 @@ const STATES =
   "data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
 
 /** The look of a button by variant (theme tokens only); height and padding come from `useControl`. */
+const LOOKS: Readonly<Record<ButtonVariant, string>> = {
+  primary:
+    "bg-primary text-primary-foreground data-[hovered]:bg-primary/80 data-[hovered]:text-primary-foreground data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:brightness-75",
+  secondary:
+    "bg-secondary text-secondary-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-secondary/60 data-[pressed]:text-secondary-foreground",
+  destructive:
+    "bg-destructive text-destructive-foreground forced-colors:underline data-[hovered]:bg-destructive/87 data-[hovered]:text-destructive-foreground data-[pressed]:bg-destructive data-[pressed]:text-destructive-foreground data-[pressed]:brightness-75",
+  quiet:
+    "text-foreground data-[pending]:bg-transparent data-[disabled]:bg-transparent data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
+};
+
 const buttonVariants = variants({
   base: `${CENTRED} relative w-fit gap-2 ${STATES}`,
-  variants: {
-    variant: {
-      primary:
-        "bg-primary text-primary-foreground data-[hovered]:bg-primary/80 data-[hovered]:text-primary-foreground data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:brightness-75",
-      secondary:
-        "bg-secondary text-secondary-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-secondary/60 data-[pressed]:text-secondary-foreground",
-      destructive:
-        "bg-destructive text-destructive-foreground forced-colors:underline data-[hovered]:bg-destructive/87 data-[hovered]:text-destructive-foreground data-[pressed]:bg-destructive data-[pressed]:text-destructive-foreground data-[pressed]:brightness-75",
-      quiet:
-        "text-foreground data-[pending]:bg-transparent data-[disabled]:bg-transparent data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
-    },
-  },
+  variants: { variant: LOOKS },
   defaults: { variant: "primary" },
 });
 
@@ -268,7 +269,7 @@ export function Button(props: ButtonProps): ReactElement {
   // A small button on cells has one column of padding: a pending one gives it to the spinner, not the cap.
   const narrow = control.size === "small" && control.drawing === "cells";
   const pending = isPending ? ` relative${narrow ? " rounded-none" : ""}` : "";
-  const variant = merged.variant ?? "primary";
+  const variant = knownName("variant", merged.variant ?? "primary", LOOKS, "primary");
   const filled = isFilledRow(control, variant === "primary" || variant === "destructive");
   const lost = lostFill(useLostFills(), variant, isDisabled || isPending);
   const look = typeof merged.look === "function" ? merged.look(control) : merged.look;
@@ -280,9 +281,9 @@ export function Button(props: ButtonProps): ReactElement {
     defaultClassName:
       look ??
       cn(
-        `${buttonVariants({ variant: merged.variant })} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${sized.classes}${pending}${lost.classes}`,
+        `${buttonVariants({ variant })} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${sized.classes}${pending}${lost.classes}`,
         // Joined through `cn` so that it wins over the ring colour of `focusRing`.
-        filledRing(control, merged.variant),
+        filledRing(control, variant),
       ),
   });
   const { children, ...rest } = resolved;

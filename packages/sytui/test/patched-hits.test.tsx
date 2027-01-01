@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { Button, Input } from "../src/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
 const COLUMNS = 30;
@@ -46,11 +47,7 @@ function changed(page: Page, below: (limit: number) => number, id: number): Page
   return { ...page, covered: !page.covered };
 }
 
-/**
- * Every box tells `seen` when the pointer moves over it. The list mounts at row `mountedAt`. Plain
- * elements: a component that shows the pointer over it makes the host build all regions again, which
- * hides a wrong one from every later question.
- */
+/** Every box tells `seen` when the pointer moves over it. The list mounts at row `mountedAt`. */
 function view(page: Page, seen: (name: string) => void, mountedAt = 0): ReactElement {
   const offset = { offsetRow: mountedAt };
   const on = (name: string) => ({ onPointerMove: () => seen(name) });
@@ -65,10 +62,10 @@ function view(page: Page, seen: (name: string) => void, mountedAt = 0): ReactEle
         {page.rows.map((row) => (
           <div key={row.id} className="flex flex-none flex-row" {...on(`row ${row.id}`)}>
             <div {...on(`field ${row.id}`)}>
-              <input aria-label={`field ${row.id}`} className="h-3 w-12 border" value={row.typed} />
+              <Input aria-label={`field ${row.id}`} value={row.typed} />
             </div>
             <div {...on(`button ${row.id}`)}>
-              <button hitSlop={48}>{row.label}</button>
+              <Button size="small">{row.label}</Button>
             </div>
           </div>
         ))}

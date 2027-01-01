@@ -287,6 +287,33 @@ export function cloneNativeSnapshotWithSize(value: unknown): NativeRecoverySnaps
   return { value: snapshot, graphBytes: budget.graphBytes };
 }
 
+/**
+ * `cloneNativeSnapshot` of `base` with the entries at `changed` replaced. The other entries are
+ * shared without a look at them when `base` and the new ones are such snapshots already.
+ */
+export function replaceInNativeSnapshot<Entry extends object>(
+  base: readonly Entry[],
+  changed: ReadonlyMap<number, Entry>,
+): readonly Entry[] {
+  const list = [...base];
+  let graphBytes = FROZEN_SNAPSHOT_ROOTS.get(base);
+  for (const [position, entry] of changed) {
+    const old = list[position];
+    const gone = old === undefined ? undefined : FROZEN_SNAPSHOT_ROOTS.get(old);
+    const added = FROZEN_SNAPSHOT_ROOTS.get(entry);
+    list[position] = entry;
+    graphBytes =
+      graphBytes === undefined || gone === undefined || added === undefined
+        ? undefined
+        : graphBytes - gone + added;
+  }
+  if (graphBytes === undefined || graphBytes > MAX_NATIVE_RECOVERY_GRAPH_BYTES) {
+    return cloneNativeSnapshot(list);
+  }
+  FROZEN_SNAPSHOT_ROOTS.set(list, graphBytes);
+  return Object.freeze(list);
+}
+
 function readNativeRecoverySubmission(value: unknown): NativeRecoverySubmissionParts | null {
   if (isIntrinsicUint8Array(value)) {
     return { rawBytes: true, bytes: value, context: undefined };

@@ -55,13 +55,57 @@ export function isDisabled(instance: DirectInstance): boolean {
   return instance.props.isDisabled === true;
 }
 
-export function isPressable(instance: DirectInstance): boolean {
+function hasPressProp(instance: DirectInstance): boolean {
   return (
-    !isDisabled(instance) &&
-    (propFunction(instance, "onPress") !== null ||
-      propFunction(instance, "onPressStart") !== null ||
-      propFunction(instance, "onPressEnd") !== null)
+    propFunction(instance, "onPress") !== null ||
+    propFunction(instance, "onPressStart") !== null ||
+    propFunction(instance, "onPressEnd") !== null
   );
+}
+
+export function isPressable(instance: DirectInstance): boolean {
+  return !isDisabled(instance) && hasPressProp(instance);
+}
+
+/** The tags a browser disables, and `a`, which a disabled `Link` is. */
+const CONTROL_TAGS: ReadonlySet<string> = new Set([
+  "a",
+  "button",
+  "input",
+  "select",
+  "summary",
+  "textarea",
+]);
+
+/**
+ * A disabled element that is there to be clicked: a form control or link, an element with the
+ * role of a control, or one with a press callback. A disabled box that only holds things is none.
+ */
+export function isDisabledControl(instance: DirectInstance): boolean {
+  if (!isDisabled(instance)) return false;
+  const { role } = instance.props;
+  return (
+    instance.kind === "input" ||
+    CONTROL_TAGS.has(instance.tag) ||
+    CONTROL_ROLES.has(role) ||
+    role === "link" ||
+    hasPressProp(instance)
+  );
+}
+
+/**
+ * The nearest element at or above `hit` that `takes` a click. A disabled control on the way keeps
+ * the click: nobody gets it. Pointer events do not go this way.
+ */
+export function clickReceiver(
+  hit: DirectInstance | undefined,
+  takes: (instance: DirectInstance) => boolean,
+): DirectInstance | null {
+  for (let at = hit ?? null; at !== null; at = at.parent) {
+    if (isDisabledControl(at)) return null;
+    if (takes(at)) return at;
+  }
+  return null;
 }
 
 /** Roles of an element that is there to be pressed: its text is a label, not something to read and copy. */

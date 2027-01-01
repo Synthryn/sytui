@@ -257,7 +257,7 @@ fn batches_that_change_observables_are_not_patchable() {
         value: PropertyValue::Integer(1),
     };
     for name in
-        ["offsetRow", "value", "semanticValue", "inputCursor", "inputSelectionEnd", "inputFocused"]
+        ["offsetRow", "value", "semanticValue", "inputCursor", "inputFocused", "data-hovered"]
     {
         assert!(patches(property(name)), "{name}");
     }
@@ -267,7 +267,7 @@ fn batches_that_change_observables_are_not_patchable() {
     }));
     assert!(patches(Mutation::RetirePrograms { program_ids: vec![1] }));
     // Any other property may be a role, a name, a route, a hit state or the cell fallback mark.
-    for name in ["semanticRole", "disabled", "hitSlop", "cellFallback"] {
+    for name in ["semanticRole", "disabled", "hitSlop", "cellFallback", "data-exiting"] {
         assert!(!patches(property(name)), "{name}");
     }
     assert!(!patches(Mutation::SetStyleClasses { handle: handle(3), source: bounded_text("p-1") }));

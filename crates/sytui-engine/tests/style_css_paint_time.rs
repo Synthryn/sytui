@@ -49,3 +49,18 @@ fn a_colour_fading_in_keeps_its_hue_and_an_overshoot_stays_a_colour() {
     assert!(transition_sample(black, grey, 1.1).r > 99, "follows the curve past its end");
     assert_close(transition_sample(grey, black, 1.1), [0, 0, 0, 255], 1);
 }
+
+#[test]
+fn a_repeating_pattern_of_many_stops_is_drawn_on_any_line() -> TestResult {
+    let stops: Vec<_> = (0..90)
+        .map(|at| format!("{} {}px", if at % 2 == 0 { "red" } else { "blue" }, at * 2))
+        .collect();
+    let set =
+        lower(&[("background-image", &format!("repeating-linear-gradient({})", stops.join(",")))]);
+    let lengths = grad(&set)?.lengths.clone().ok_or("no lengths")?;
+    for line in [10.0, 178.0, 400.0, 20_000.0] {
+        let stops = stops_on_line(&lengths, line).ok_or_else(|| format!("none on {line}"))?;
+        assert_eq!(stops.last().map(|stop| stop.position), Some(100.0), "{line}");
+    }
+    Ok(())
+}

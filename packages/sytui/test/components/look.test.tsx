@@ -1,8 +1,12 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createElement as h, type ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { ErrorBoundary } from "../../src/components/error-boundary/index.ts";
 import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
+import { Notice } from "../../src/components/notice/index.ts";
 import { Popover } from "../../src/components/popover/index.ts";
 import { Select, SelectValue } from "../../src/components/select/index.ts";
 import { Sheet } from "../../src/components/sheet/index.ts";
@@ -41,6 +45,42 @@ describe("the shared look", () => {
       { columns: 30, rows: 6 },
     );
     expect(rect("old").height).toBe(rect("new").height);
+  });
+
+  it("draws an unknown variant or tone as the default one and says so once", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "sytui-look-"));
+    const log = join(directory, "events.jsonl");
+    vi.stubEnv("SYTUI_LOG", `warn,file=${log}`);
+    try {
+      const button = {};
+      Reflect.set(button, "variant", "default");
+      const notice = {};
+      Reflect.set(notice, "tone", "danger");
+      const view = await mount(
+        h(
+          "div",
+          { className: "flex flex-col" },
+          h(Button, button, "Save"),
+          h(Button, button, "Again"),
+          h(Notice, notice, "Heads up"),
+        ),
+        { columns: 30, rows: 12 },
+      );
+      expect(view.frame()).toContain("Save");
+      expect(view.frame()).toContain("Heads up");
+      const unknown = readFileSync(log, "utf8")
+        .split("\n")
+        .filter((line) => line.includes("sytui.control.unknown"));
+      expect(unknown).toHaveLength(2);
+      expect(unknown[0]).toContain("sytui.control.unknown-variant");
+      expect(unknown[0]).toContain("primary, secondary, destructive, quiet");
+      expect(unknown[0]).toContain("the default variant is called primary");
+      expect(unknown[1]).toContain("sytui.control.unknown-tone");
+      expect(unknown[1]).toContain("neutral, info, success, warning, destructive");
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it("insets the empty state of a list like its items", async () => {
