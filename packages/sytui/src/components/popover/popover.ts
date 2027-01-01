@@ -158,11 +158,15 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
   const root = useRef<DirectHandle | null>(null);
   const ref = useMergedRefProp<DirectHandle>(root, props);
   const manager = useFocusManagerRef(root);
+  // The overlay's content only exists natively once the host placed it, so focus moves in on the
+  // first placement, unless something inside (a calendar's date) already took it.
+  const focused = useRef(isNonModal);
   const { overlayProps } = useOverlay({
     ref: root,
     onClose: () => state.close(),
     isDismissable: !isNonModal && !isExiting,
     isKeyboardDismissDisabled: props.isKeyboardDismissDisabled,
+    awaitsFocus: () => !focused.current && !isExiting,
   });
   const scopeProps = useFocusScope(root, { contain: !isNonModal, restoreFocus: true });
   const tabDismiss = useContext(TabDismissContext);
@@ -179,9 +183,6 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
       step(undefined, { wrap: true, accept: tabStop });
     });
   };
-  // The overlay's content only exists natively once the host placed it, so focus moves in on the
-  // first placement, unless something inside (a calendar's date) already took it.
-  const focused = useRef(isNonModal);
   // A popover with nothing to focus holds focus itself, so Escape and Tab still reach it.
   const [holdsFocus, setHoldsFocus] = useState(false);
   useEffect(() => {
@@ -189,7 +190,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
   }, [holdsFocus]);
   const onLayoutChange = useEvent((event: LayoutEvent): void => {
     position.onLayoutChange(event);
-    if (!focused.current) {
+    if (!focused.current && !isExiting) {
       focused.current = true;
       if (!isWithin(getFocused(), root.current)) {
         if (manager.focusFirst({ accept: tabStop }) === null && manager.focusFirst() === null) {
