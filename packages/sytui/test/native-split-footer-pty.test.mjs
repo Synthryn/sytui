@@ -374,6 +374,8 @@ void test(
       rows: ROWS,
       scrollback: 0,
       allowProposedApi: true,
+      // Kitty tells its size in cells when asked.
+      windowOptions: { getWinSizeChars: true },
     });
     kitty.parser.registerCsiHandler({ prefix: ">", final: "q" }, () => {
       app.write("\u001bP>|kitty(0.51.1)\u001b\\");

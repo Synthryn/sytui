@@ -428,7 +428,9 @@ impl Run {
         }
         let Some(top) = terminal.top_row() else { return };
         let drawn = screen.cursor().0.checked_sub(usize::from(footer.cursor.row));
-        assert_eq!(drawn, Some(usize::from(top)), "{:#?}\n{:#?}", self.steps, screen.visible());
+        let foot = footer.at_bottom;
+        let case = format!("foot {foot}, {:#?}\n{:#?}", self.steps, screen.visible());
+        assert_eq!(drawn, Some(usize::from(top)), "{case}");
     }
 }
 
@@ -500,6 +502,22 @@ fn a_tmux_that_does_not_tell_where_its_cursor_is_keeps_every_line() {
             finish(run);
         }
     }
+}
+
+/// The terminal took a write only up to its way back over a wrapped row. The rest needs the same mode again.
+#[test]
+fn a_write_cut_on_its_way_up_goes_on_there() {
+    for (terminal, seed) in
+        [(Emulated::WezTerm, 3951), (Emulated::WezTerm, 7905), (Emulated::Ghostty, 5856)]
+    {
+        whole_run(terminal, seed);
+    }
+}
+
+/// A blank row counted above a footer that starts at the top of the screen takes no line.
+#[test]
+fn a_print_under_the_top_of_a_taller_kitty_moves_the_row_of_its_footer() {
+    whole_run(Emulated::Kitty, 1390);
 }
 
 /// The sizes of a dragged window and the writes between them follow each other within a moment.

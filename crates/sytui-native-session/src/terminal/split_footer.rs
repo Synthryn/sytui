@@ -215,7 +215,7 @@ impl SplitFooter {
             let grown = after - before;
             let taken = grown.min(self.spare);
             self.spare -= taken;
-            self.top_row.shift(-i32::from(taken), size.1 - after);
+            self.top_row.shift(-i32::from(taken), taken, size.1 - after);
             csi(&mut out, u32::from(before - 1), 'B');
             out.extend(std::iter::repeat_n(b'\n', usize::from(grown - taken)));
             csi(&mut out, u32::from(after - 1), 'A');
@@ -280,7 +280,8 @@ impl SplitFooter {
         }
         let inserted = heights.iter().sum::<usize>();
         let rows = u16::try_from(inserted).unwrap_or(u16::MAX);
-        self.top_row.shift(i32::from(rows.saturating_sub(self.spare)), size.1 - height);
+        let taken = rows.min(self.spare);
+        self.top_row.shift(i32::from(rows - taken), taken, size.1 - height);
         let text = self.print_over_text(&mut out, size, (lines, inserted));
         let together = if text { None } else { self.frame_below_lines(size) };
         let tight = room == 0 || heights.iter().any(|&taken| taken > room);

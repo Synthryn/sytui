@@ -16,7 +16,18 @@ use super::{NativeTerminal, SplitFooter};
 #[derive(Clone, Copy, Debug)]
 struct Moves {
     down: i32,
+    /// The blank rows above it that this took. There were no more than the rows above the footer.
+    blank: u16,
     lowest: u16,
+}
+
+impl Moves {
+    /// Where the footer is now that started at `row`.
+    fn from(self, row: u16) -> u16 {
+        let missing = self.blank.saturating_sub(row);
+        let row = i32::from(row) + self.down + i32::from(missing);
+        u16::try_from(row.max(0)).unwrap_or(u16::MAX).min(self.lowest)
+    }
 }
 
 /// A question for the cursor's row.
@@ -31,6 +42,8 @@ struct Question {
 #[derive(Clone, Debug, Default)]
 pub(super) struct TopRow {
     known: Option<u16>,
+    /// The footer has moved since the last question, as far as its rows were counted right.
+    moved: bool,
     /// The one the pictures on the screen were placed for.
     pictures: Option<u16>,
     /// Those without an answer so far, in order.
@@ -51,12 +64,15 @@ impl TopRow {
         self.pictures = Some(row);
     }
 
-    /// The footer moves down by `rows`, or up, to the row `lowest` at most.
-    pub(super) fn shift(&mut self, rows: i32, lowest: u16) {
-        let by = |row: u16| u16::try_from((i32::from(row) + rows).max(0)).unwrap_or(u16::MAX);
-        self.known = self.known.map(|row| by(row).min(lowest));
+    /// The footer moves down by `rows`, or up, to the row `lowest` at most, and takes `blank` rows above it.
+    pub(super) fn shift(&mut self, rows: i32, blank: u16, lowest: u16) {
+        self.moved = true;
+        self.known = self.known.map(|row| Moves { down: rows, blank, lowest }.from(row));
         for moves in self.open.iter_mut().filter_map(|question| question.moves.as_mut()) {
-            *moves = Moves { down: moves.down + rows, lowest: by(moves.lowest).min(lowest) };
+            let down = moves.down + rows;
+            let by = i32::from(moves.lowest) + rows;
+            let reached = u16::try_from(by.max(0)).unwrap_or(u16::MAX).min(lowest);
+            *moves = Moves { down, blank: moves.blank.saturating_add(blank), lowest: reached };
         }
     }
 
@@ -68,15 +84,15 @@ impl TopRow {
     fn ask(&mut self, now_ms: u64, moves: Option<Moves>) {
         // Those that old have no answer, and the next one is for another question.
         self.open.retain(|question| now_ms.saturating_sub(question.at_ms) < ANSWER_WAIT_MS);
+        self.moved &= moves.is_none();
         self.open.push_back(Question { at_ms: now_ms, moves });
     }
 
     /// An answer: the cursor was on `row`. Returns whether it was asked for.
     fn answered(&mut self, row: u16) -> bool {
         let Some(question) = self.open.pop_front() else { return false };
-        if let Some(Moves { down, lowest }) = question.moves {
-            let row = u16::try_from((i32::from(row) + down).max(0)).unwrap_or(u16::MAX);
-            self.known = Some(row.min(lowest));
+        if let Some(moves) = question.moves {
+            self.known = Some(moves.from(row));
         }
         true
     }
@@ -134,12 +150,13 @@ impl SplitFooter {
         }
     }
 
-    /// Ask again at the end of a frame where no answer has come. The terminal took only a part of that write.
+    /// Ask again at the end of a frame: lines were printed since, or no answer has come because the terminal took
+    /// only a part of that write.
     pub(super) fn ask_top_again(&mut self, frame: &mut Vec<u8>, size: (u16, u16)) {
         let now_ms = self.check.now_ms();
         if frame.is_empty()
             || !self.stands(size)
-            || self.top_row.known.is_some()
+            || (self.top_row.known.is_some() && !self.top_row.moved)
             || self.top_row.waits(now_ms)
             || !self.may_ask_top()
         {
@@ -163,7 +180,7 @@ impl SplitFooter {
     /// The question goes out with the cursor on the footer's `row`.
     fn note_top_question(&mut self, row: u16) {
         let Some((_, rows)) = self.placed else { return };
-        let moves = Moves { down: -i32::from(row), lowest: rows - self.height(rows) };
+        let moves = Moves { down: -i32::from(row), blank: 0, lowest: rows - self.height(rows) };
         self.top_row.ask(self.check.now_ms(), Some(moves));
     }
 }
@@ -189,11 +206,17 @@ impl NativeTerminal {
     /// so one that comes while older ones are still owed is as old as they are.
     pub(super) fn take_footer_row(&mut self, row: u16) -> bool {
         let Some(footer) = self.footer_mut() else { return false };
+        let before = footer.top_row.known;
         let asked = footer.top_row.answered(row);
-        if !footer.reflow.tells_its_size() {
-            return asked;
+        let corrected = before.is_some() && before != footer.top_row.known;
+        let sized = footer.reflow.tells_its_size();
+        if sized {
+            footer.check.note_row(row);
         }
-        footer.check.note_row(row);
-        true
+        if corrected {
+            // The pictures are on the rows counted before.
+            self.ask_for_repaint();
+        }
+        asked || sized
     }
 }
