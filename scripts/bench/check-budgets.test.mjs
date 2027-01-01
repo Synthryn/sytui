@@ -80,6 +80,18 @@ void test("evaluate passes at the limit, fails above it and fails unmeasured met
   assert.match(renderTable(evaluate(medians, budgets)), /FAIL +p95 +50.1 +<= 50/);
 });
 
+const taken = (ms) => new Map([["keyToScreen.p50", ms]]);
+
+void test("a budget over another scenario judges the difference and fails without that scenario", () => {
+  const budgets = [
+    { scenario: "app", metric: "keyToScreen.p50", over: "echo", max: 16, label: "x" },
+  ];
+  const judge = (medians) => evaluate(medians, budgets)[0];
+  assert.equal(judge({ app: taken(20), echo: taken(4) }).ok, true);
+  assert.equal(judge({ app: taken(21), echo: taken(4) }).ok, false);
+  assert.equal(judge({ app: taken(5) }).value, null);
+});
+
 const row = (medianUs, bytesP95) => ({
   name: "s",
   medianUs,

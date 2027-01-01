@@ -17,15 +17,33 @@
     "showcase-idle": { "keys": 5, "idle": 5 },
     "showcase-tab": { "keys": 30 },
     "counter": { "keys": 5, "idle": 5 },
+    "echo": { "route": "cell", "keys": 30 },
+    "counter-cell": { "fixture": "counter", "route": "cell", "keys": 30 },
     "animation-transition": { "keys": 1 },
     "animation-transition-slow-link": { "keys": 1 },
     "select-spam": { "keys": 9 },
     "colorarea-drag": { "keys": 8, "profile": true },
     "shared-element-swap": { "keys": 8, "profile": true },
-    "counter-tab": { "keys": 5 },
+    "counter-tab": { "keys": 30 },
     "ssh-page": { "keys": 10 }
   },
   "budgets": [
+    {
+      "scenario": "counter-cell",
+      "metric": "keyToScreen.p50",
+      "over": "echo",
+      "max": 16,
+      "unit": "ms",
+      "label": "key to screen p50 over a bare echo (Counter, text cells)"
+    },
+    {
+      "scenario": "counter-tab",
+      "metric": "keyToScreen.p50",
+      "over": "echo",
+      "max": 40,
+      "unit": "ms",
+      "label": "key to screen p50 over a bare echo (Counter, text as a picture)"
+    },
     {
       "scenario": "counter-tab",
       "metric": "rssMb.max",

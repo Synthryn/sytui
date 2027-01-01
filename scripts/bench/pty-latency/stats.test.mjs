@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createProbeResponder } from "../../../packages/sytui/src/testing-kitty-responder.ts";
+import { answerStands } from "./screen.mjs";
 import { checkBudget, inputFrameTotals, measureBursts, parseBudget, summarize } from "./stats.mjs";
 
 void test("summarize reports n, p50, p95 and max over unsorted input", () => {
@@ -39,6 +40,23 @@ void test("checkBudget flags exceeded and unmeasured limits only", () => {
     "firstByte.p95: 51 ms > 50 ms",
     "burstEnd.max: no samples",
   ]);
+});
+
+void test("an answer stands once its text is on screen and nothing it belongs to is still open", () => {
+  const lines = ["", "count: 2"];
+  assert.equal(answerStands("count: 2", lines, "x"), true);
+  assert.equal(answerStands("count: 3", lines, "x"), false);
+  assert.equal(answerStands("count: 2", lines, "\x1b[?2026hx"), false);
+  assert.equal(answerStands("count: 2", lines, "\x1b[?2026hx\x1b[?2026l"), true);
+});
+
+void test("a picture stands once its last piece has arrived", () => {
+  const picture = /_G[^;]*a=[Tp]/u;
+  const first = "\x1b_Ga=T,i=4,m=1;AAAA\x1b\\";
+  assert.equal(answerStands(picture, [], "count"), false);
+  assert.equal(answerStands(picture, [], first), false);
+  assert.equal(answerStands(picture, [], `${first}\x1b_Gm=0;AA`), false);
+  assert.equal(answerStands(picture, [], `${first}\x1b_Gm=0;AA\x1b\\`), true);
 });
 
 void test("the probe responder answers DA1, size, DECRQM, CPR and Kitty queries in stream order", () => {

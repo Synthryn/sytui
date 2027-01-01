@@ -14,6 +14,8 @@ scenarios. Some of them:
 | Streaming append to 5,000 windowed lines, p95 | 16 ms frame     |
 | Cold start of a counter app to first frame    | 300 ms          |
 | CPU time of that start                        | 300 ms          |
+| Key to screen beyond a bare echo, text cells  | 16 ms           |
+| Key to screen beyond a bare echo, pictures    | 40 ms           |
 | Idle CPU of a counter app                     | at most 1 %     |
 | Peak memory of a counter app                  | at most 150 MB  |
 
@@ -27,6 +29,8 @@ What is checked where:
 - Counts (frames, operations, nodes, encoded bytes, renders, keys answered) do not depend on the
   machine's speed. `pnpm run check:counts` compares them with `scripts/bench/counts.json`; the
   medium check tier fails on a difference; `pnpm run check:counts --write` accepts new values.
+- Key to screen ends when the whole answer stands on the terminal's screen. A raw-mode program that
+  only echoes is measured in the same run and subtracted, so what is left is SyTUI's own share.
 - Times are judged only on the machine named in `budgets.json`, at a load average of at most 1.0.
 - Memory is judged on the highest of five starts, idle CPU on the median, on every machine.
 

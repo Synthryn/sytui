@@ -77,6 +77,8 @@ export function parseBudgets(text) {
     if (!(entry.scenario in config.scenarios)) throw new Error(`${where} names unknown scenario`);
     if (typeof entry.metric !== "string" || entry.metric === "")
       throw new Error(`${where} needs a metric`);
+    if (entry.over !== undefined && !(entry.over in config.scenarios))
+      throw new Error(`${where} is measured over an unknown scenario`);
     if (!isPositive(entry.max)) throw new Error(`${where} needs a positive max`);
   }
   const frame = config.frameBench;
@@ -148,11 +150,15 @@ export function hostMismatch(host, machine) {
 
 /**
  * One row per budget: `{label, scenario, metric, value, max, unit, ok, gated}`; unmeasured fails.
+ * A budget with `over` judges what its scenario takes beyond that one.
  * A timing row on a non-baseline host (`gateTiming` false) is measured but `gated` is false.
  */
 export function evaluate(medians, budgets, gateTiming = true) {
   return budgets.map((budget) => {
-    const value = medians[budget.scenario]?.get(budget.metric) ?? null;
+    const measured = medians[budget.scenario]?.get(budget.metric) ?? null;
+    const floor =
+      budget.over === undefined ? 0 : (medians[budget.over]?.get(budget.metric) ?? null);
+    const value = measured === null || floor === null ? null : measured - floor;
     const gated = gateTiming || HOST_INDEPENDENT_UNITS.has(budget.unit);
     return { ...budget, value, ok: value !== null && value <= budget.max, gated };
   });
@@ -177,6 +183,9 @@ export const QUICK_SCENARIOS = Object.freeze([
   "leaf-2000-direct",
   "leaf-2000-direct-frame",
   "counter",
+  "echo",
+  "counter-cell",
+  "counter-tab",
   "select-spam",
   "colorarea-drag",
   "shared-element-swap",
@@ -255,7 +264,7 @@ async function measureScenario(name, options, runs, measure, warm, failures) {
     process.stderr.write(`perf: ${name} ${index + 1}/${runs}\n`);
     const report = await measure({
       scenarioName: options.fixture ?? name,
-      route: "kitty",
+      route: options.route ?? "kitty",
       keys: options.keys,
       cols: 150,
       rows: 45,
@@ -328,9 +337,12 @@ async function main() {
 
   const { measure } = await import("./pty-latency/run.mjs");
   const medians = {};
+  const floors = new Set(
+    config.budgets.filter((budget) => budget.scenario === values.only).map((budget) => budget.over),
+  );
   const selected = Object.entries(config.scenarios).filter(
     ([name]) =>
-      (values.only === undefined || name === values.only) &&
+      (values.only === undefined || name === values.only || floors.has(name)) &&
       (!values.quick || QUICK_SCENARIOS.includes(name)),
   );
   // Read before measuring: the runs themselves raise the load.
@@ -347,8 +359,9 @@ async function main() {
     const reports = await measureScenario(name, options, count, measure, values.warm, failures);
     medians[name] = medianReport(reports);
     const flat = reports.map((report) => flatten(report));
-    for (const { metric, max } of limits) {
-      const over = flat.filter((entry) => entry.get(metric) > max).length;
+    for (const { metric, max, over: floor } of limits) {
+      const limit = max + (medians[floor]?.get(metric) ?? 0);
+      const over = flat.filter((entry) => entry.get(metric) > limit).length;
       overRuns.set(`${name} ${metric}`, `${over}/${count}`);
     }
   }

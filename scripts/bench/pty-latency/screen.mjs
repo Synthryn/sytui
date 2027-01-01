@@ -54,6 +54,18 @@ function apcStart(data, lastEscape) {
   return closed < 0 ? open : lastEscape;
 }
 
+/**
+ * Whether the answer to a key stands on the terminal: its text is among the screen's `lines`, or its
+ * picture is in the `output` since the key, and no synchronized update or picture upload is open.
+ */
+export function answerStands(shows, lines, output) {
+  if (output.lastIndexOf("\x1b[?2026h") > output.lastIndexOf("\x1b[?2026l")) return false;
+  if (typeof shows === "string") return lines.some((line) => line.includes(shows));
+  if (!shows.test(output)) return false;
+  const last = output.slice(output.lastIndexOf("\x1b_G"));
+  return last.includes("\x1b\\") && !/^\x1b_G[^;\x1b]*\bm=1/u.test(last);
+}
+
 /** The environment of the shell, minus what would make the app think it runs inside something else. */
 export function appEnv(extra) {
   return {

@@ -52,7 +52,7 @@ export function inputFrameTotals(jsonl) {
   return totals;
 }
 
-const METRICS = new Set(["firstByte", "burstEnd", "frame", "frameInterval"]);
+const METRICS = new Set(["firstByte", "burstEnd", "frame", "frameInterval", "keyToScreen"]);
 const LIMITS = new Set(["p50", "p95", "max"]);
 
 // A bare `p50=33` limits first-byte latency; `frame.p95=16` names another metric.

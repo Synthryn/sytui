@@ -9,7 +9,8 @@
  *
  * NAME is a key of `SCENARIOS`. The route is chosen by the terminal, not by env: `kitty` answers the
  * capability probes, `cell` never does. `frame` (with `--profile`) runs from state change to the
- * applied native commit, unlike `firstByte`, which stops at the first output byte.
+ * applied native commit, unlike `firstByte`, which stops at the first output byte. `keyToScreen` runs
+ * from the key to the whole answer standing on the terminal's screen, for scenarios with `shows`.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -19,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { loadNodePty } from "../../../packages/sytui/test/pty/node-pty-test-helper.mjs";
 import { createProbeResponder } from "../../../packages/sytui/src/testing-kitty-responder.ts";
-import { appEnv, createScreen } from "./screen.mjs";
+import { answerStands, appEnv, createScreen } from "./screen.mjs";
 import { checkBudget, inputFrameTotals, measureBursts, parseBudget, summarize } from "./stats.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -48,6 +49,8 @@ const BURST_PAGES = [
 
 // The command-graphics transmissions and placements that put a picture on screen (not the probe queries).
 const PICTURE = new RegExp(`${ESC}_G[^;${ESC}]*a=[Tp]`, "u");
+// The same, or new pixels for a part of a picture that already stands.
+const PICTURE_CHANGE = new RegExp(`${ESC}_G[^;${ESC}]*a=[Tpf]`, "u");
 
 // `at(text, fixed)` is the 1-based cell where `text` stands on screen. On the Kitty route words are
 // pictures, so a target named by a word also gives its cell at 150x45; a glyph is a cell on both routes.
@@ -130,15 +133,24 @@ const SCENARIOS = {
     ready: SHOWCASE_READY,
     key: (index) => (index === 0 ? "\t\t" : index % 12 < 6 ? "\x1b[B" : "\x1b[A"),
   },
+  // `shows` is the text that answers a key, or `PICTURE_CHANGE` where it is drawn.
+  echo: {
+    command: ["scripts/bench/pty-latency/fixtures/echo.mjs"],
+    ready: "count: ",
+    key: () => "j",
+    shows: (index) => `count: ${index + 1}`,
+  },
   counter: {
     command: ["scripts/bench/pty-latency/fixtures/counter.mjs"],
     ready: "count: ",
     key: () => "j",
+    shows: (index) => `count: ${index + 1}`,
   },
   "counter-tab": {
     command: ["scripts/bench/pty-latency/fixtures/counter-tab.mjs"],
-    ready: "count",
+    ready: `count|${PICTURE.source}`,
     key: () => "j",
+    shows: () => PICTURE_CHANGE,
   },
   // Page clicks over SSH: a 4 Mbit/s link, 25 ms each way. Output is read no faster than the link
   // carries it, so an app that writes more than that waits, and the next answer is late.
@@ -339,6 +351,7 @@ function buildSteps(scenario, keys, idleSeconds) {
           quiet: KEY_QUIET_S,
           wait: 3,
           send: (at) => scenario.key(index, at),
+          shows: scenario.shows?.(index),
         }))
       : scenario.pages.map((_, index) => ({
           at: index === 0 ? 0.05 : 1 / scenario.pages.length,
@@ -358,6 +371,28 @@ function notePages(screen, cols, pages, drawn) {
   const text = screen.lines(0, cols).join("\n");
   for (const [, tag] of pages) if (text.includes(tag)) drawn.add(tag);
 }
+
+/** Times from a key to the moment its answer stands on the screen that `lines` reads. */
+function watchAnswers(lines) {
+  const shown = [];
+  let awaited = null;
+  return {
+    shown,
+    expect: (shows, sentMs) => {
+      awaited = shows === undefined ? null : { shows, sentMs, output: "" };
+    },
+    feed: (data, ms) => {
+      if (awaited === null) return;
+      awaited.output += data;
+      if (!answerStands(awaited.shows, lines(), awaited.output)) return;
+      shown.push(ms - awaited.sentMs);
+      awaited = null;
+    },
+  };
+}
+
+const screenFigures = (scenario, shown) =>
+  scenario.shows === undefined ? {} : { keyToScreen: round(summarize(shown)) };
 
 /** Resolve once `done` holds, or after `timeoutMs`. */
 function waitFor(done, timeoutMs) {
@@ -423,6 +458,7 @@ async function runSteps({
   let early = null;
   let pictured = false;
   let readyChunk = -1;
+  const answers = watchAnswers(() => screen.lines(0, geometry.cols));
   const readyPattern = new RegExp(readyMarker, "u");
   terminal.onData((data) => {
     if (link !== undefined) carry(terminal, data, link);
@@ -433,6 +469,7 @@ async function runSteps({
     nodePtyChunks.push({ ms: lastOutput, bytes: Buffer.byteLength(data) });
     seen = (seen + data).slice(-4096);
     if (readyChunk < 0 && readyPattern.test(seen)) readyChunk = nodePtyChunks.length - 1;
+    answers.feed(data, lastOutput);
     if (!silent) {
       const reply = responder.feed(data);
       // A reply crosses the link both ways.
@@ -444,12 +481,7 @@ async function runSteps({
     exit = status;
   });
   const sends = [];
-  const processSamples = {
-    startup: null,
-    end: null,
-    max: 0,
-    idleCpuPercent: null,
-  };
+  const processSamples = { startup: null, end: null, max: 0, idleCpuPercent: null };
   const record = (sample) => {
     if (sample !== null) processSamples.max = Math.max(processSamples.max, sample.rssMb);
     return sample;
@@ -500,6 +532,7 @@ async function runSteps({
       signalledAt = lastStep;
       terminal.kill(step.signal);
     } else if (step.send !== undefined) {
+      answers.expect(step.shows, lastStep);
       sends.push(lastStep);
       send(terminal, step.send(at), link);
     }
@@ -519,6 +552,7 @@ async function runSteps({
     processSamples,
     hold: holdStart === null ? null : { start: holdStart, end: holdEnd },
     drawn,
+    shown: answers.shown,
     signalledAt,
   };
 }
@@ -638,6 +672,7 @@ export async function measure({
     frameInterval:
       hold === null ? null : round(summarize(frameIntervals(chunks, hold.start, hold.end))),
     firstByte: round(summarize(column("firstMs"))),
+    ...screenFigures(scenario, measured.shown),
     burstEnd: round(summarize(column("burstEndMs"))),
     bytes: chunks.reduce((total, chunk) => total + chunk.bytes, 0),
     keysSent: sends.length,
@@ -674,6 +709,8 @@ export function runFailures(report, { expected, early, ready }) {
     failures.push(`asked for the ${report.requestedRoute} route, the app drew ${report.route}`);
   if (report.keysAnswered < 0.9 * expected)
     failures.push(`${report.keysAnswered} of ${expected} keys were answered`);
+  if (report.keyToScreen !== undefined && (report.keyToScreen?.n ?? 0) < 0.9 * expected)
+    failures.push(`${report.keyToScreen?.n ?? 0} of ${expected} answers stood on the screen`);
   return failures;
 }
 
