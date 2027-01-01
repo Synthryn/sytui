@@ -519,9 +519,11 @@ export class NativeFacadeOperations<State> {
     if (session === null) return null;
     const stalled = new StallTimer(STALLED_DISPOSAL_MS, () => {
       runtime.output.abandon();
-      disposeNativeFacadeSession(session, (error) => runtime.recordError(error));
-      runtime.orchestrator?.settleDisposedSession();
-      onCancelled?.();
+      void disposeNativeFacadeSession(session, (error) => runtime.recordError(error)).then(() => {
+        runtime.orchestrator?.settleDisposedSession();
+        onCancelled?.();
+        return undefined;
+      });
     });
     runtime.output.watch(() => stalled.moved());
     return stalled;

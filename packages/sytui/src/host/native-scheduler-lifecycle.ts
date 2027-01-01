@@ -1,4 +1,7 @@
-import { disposeNativeSessionWithRetry } from "./native-session-dispose.ts";
+import {
+  disposeNativeSessionWithRetry,
+  disposeNativeSessionWithRetryAsync,
+} from "./native-session-dispose.ts";
 import type { NativeSliceDrainReport } from "./native-scheduler-validation.ts";
 import type { NativeSessionHandle } from "./native.ts";
 import { isNativeError, nativeFailure } from "../runtime/native-safe.ts";
@@ -6,7 +9,7 @@ import type { NativeSliceSchedulerState } from "./native-scheduler-state.ts";
 
 export interface NativeSliceDisposalContext {
   readonly beforeSessionDispose: (() => void | Promise<void>) | undefined;
-  readonly disposeSession: () => unknown[];
+  readonly disposeSession: () => Promise<unknown[]>;
   readonly lateFailures: unknown[];
   readonly recordLateFailure: (error: unknown) => void;
   readonly getDisposeOperation: () => Promise<void> | null;
@@ -17,62 +20,68 @@ export interface NativeSliceDisposalContext {
   readonly resolveIdleIfReady: (disposed?: boolean) => void;
 }
 
-function disposeNativeSliceSession(
-  session: NativeSessionHandle,
-  sessionDisposed: boolean,
-  markSessionDisposed: () => void,
-  recordLateFailure: (error: unknown) => void,
+interface SliceSessionDisposal {
+  readonly session: NativeSessionHandle;
+  readonly markDisposed: () => void;
+  readonly recordLateFailure: (error: unknown) => void;
+}
+
+function sliceSessionAlreadyDisposed({ session, markDisposed }: SliceSessionDisposal): boolean {
+  try {
+    if (!session.isDisposed()) return false;
+  } catch {
+    // The disposal attempt remains the source of truth when a native binding cannot report its
+    // current state.
+    return false;
+  }
+  markDisposed();
+  return true;
+}
+
+/** The failures of a finished disposal; `thrown` holds what it threw. */
+function sliceSessionFailures(
+  { session, markDisposed, recordLateFailure }: SliceSessionDisposal,
+  thrown: readonly unknown[],
 ): unknown[] {
   const failures: unknown[] = [];
-  if (sessionDisposed) return failures;
+  const record = (error: unknown, message: string): void => {
+    const failure = nativeFailure(error, message);
+    failures.push(failure);
+    recordLateFailure(failure);
+  };
+  for (const error of thrown) record(error, "native scheduler session disposal failed");
   try {
-    if (session.isDisposed()) {
-      markSessionDisposed();
-      return failures;
-    }
-  } catch {
-    // The disposal attempt below remains the source of truth when a native
-    // binding cannot report its current state.
-  }
-  try {
-    disposeNativeSessionWithRetry(session);
-    let disposed: boolean | null = null;
-    try {
-      disposed = session.isDisposed();
-    } catch (stateError: unknown) {
-      const stateFailure = nativeFailure(
-        stateError,
-        "native scheduler session state inspection failed after disposal",
-      );
-      failures.push(stateFailure);
-      recordLateFailure(stateFailure);
-    }
-    if (disposed === false) {
-      const failure = nativeFailure(
+    if (session.isDisposed()) markDisposed();
+    else if (thrown.length === 0) {
+      record(
         new Error("native scheduler session remained active after disposal"),
         "native scheduler session disposal did not complete",
       );
-      failures.push(failure);
-      recordLateFailure(failure);
-    } else if (disposed === true) {
-      markSessionDisposed();
     }
   } catch (error: unknown) {
-    const failure = nativeFailure(error, "native scheduler session disposal failed");
-    failures.push(failure);
-    recordLateFailure(failure);
-    try {
-      if (session.isDisposed()) markSessionDisposed();
-    } catch (stateError: unknown) {
-      const stateFailure = nativeFailure(
-        stateError,
-        "native scheduler session state inspection failed after disposal",
-      );
-      failures.push(stateFailure);
-      recordLateFailure(stateFailure);
-    }
+    record(error, "native scheduler session state inspection failed after disposal");
   }
   return failures;
+}
+
+function disposeSliceSession(disposal: SliceSessionDisposal): unknown[] {
+  if (sliceSessionAlreadyDisposed(disposal)) return [];
+  try {
+    disposeNativeSessionWithRetry(disposal.session);
+  } catch (error: unknown) {
+    return sliceSessionFailures(disposal, [error]);
+  }
+  return sliceSessionFailures(disposal, []);
+}
+
+async function disposeSliceSessionAsync(disposal: SliceSessionDisposal): Promise<unknown[]> {
+  if (sliceSessionAlreadyDisposed(disposal)) return [];
+  try {
+    await disposeNativeSessionWithRetryAsync(disposal.session);
+  } catch (error: unknown) {
+    return sliceSessionFailures(disposal, [error]);
+  }
+  return sliceSessionFailures(disposal, []);
 }
 
 async function finishNativeSliceDispose(
@@ -105,7 +114,8 @@ async function finishNativeSliceDispose(
     allFailures.push(failure);
     context.recordLateFailure(failure);
   }
-  allFailures.push(...context.disposeSession(), ...context.lateFailures);
+  const sessionFailures = await context.disposeSession();
+  allFailures.push(...sessionFailures, ...context.lateFailures);
   const error = aggregateNativeSliceDisposeFailures(uniqueNativeSliceFailures(allFailures));
   context.lateFailures.length = 0;
   if (error !== null) {
@@ -226,7 +236,9 @@ export class NativeSliceSchedulerLifecycle {
   }
 
   private disposeNow(failures: unknown[], context: NativeSliceDisposalContext): void {
-    failures.push(...this.disposeSession(), ...this.#state.lateFailures);
+    const session = this.ownedSession();
+    if (session !== null) failures.push(...disposeSliceSession(session));
+    failures.push(...this.#state.lateFailures);
     const error = aggregateNativeSliceDisposeFailures(uniqueNativeSliceFailures(failures));
     this.#state.lateFailures.length = 0;
     if (error === null) {
@@ -297,19 +309,17 @@ export class NativeSliceSchedulerLifecycle {
     }
   }
 
-  private disposeSession(): unknown[] {
-    if (this.#state.sessionOwnership === "caller") {
-      this.#state.sessionDisposed = true;
-      return [];
-    }
-    return disposeNativeSliceSession(
-      this.#state.session,
-      this.#state.sessionDisposed,
-      () => {
+  /** The session still to dispose; null when the caller owns it or it is gone. */
+  private ownedSession(): SliceSessionDisposal | null {
+    if (this.#state.sessionOwnership === "caller") this.#state.sessionDisposed = true;
+    if (this.#state.sessionDisposed) return null;
+    return {
+      session: this.#state.session,
+      markDisposed: () => {
         this.#state.sessionDisposed = true;
       },
-      (error) => this.#state.recordLateFailure(error),
-    );
+      recordLateFailure: (error) => this.#state.recordLateFailure(error),
+    };
   }
 
   private clearWakeHandler(): unknown[] {
@@ -331,7 +341,10 @@ export class NativeSliceSchedulerLifecycle {
   private disposalContext(): NativeSliceDisposalContext {
     return {
       beforeSessionDispose: this.#state.beforeSessionDispose,
-      disposeSession: () => this.disposeSession(),
+      disposeSession: async () => {
+        const session = this.ownedSession();
+        return session === null ? [] : disposeSliceSessionAsync(session);
+      },
       lateFailures: this.#state.lateFailures,
       recordLateFailure: (error) => this.#state.recordLateFailure(error),
       getDisposeOperation: () => this.#state.disposeOperation,
