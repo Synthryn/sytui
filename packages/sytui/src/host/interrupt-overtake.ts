@@ -1,4 +1,3 @@
-import { leavesOpen } from "./input-silence.ts";
 import { isInputRemainderEmpty } from "./input-remainder.ts";
 import { isCtrlCInterruptKey, isLoneInterrupt } from "./interrupt-key.ts";
 import {
@@ -19,12 +18,16 @@ const OVERDUE_MS = 5_000;
 const PASTE_LOST_MS = 5_000;
 
 const INTERRUPT = 0x03;
-const ESCAPE = 0x1b;
-/** Ends a half control sequence in every state of the parser and is no key in any. */
-const STRING_TERMINATOR = 0x9c;
+/**
+ * Brings the parser to rest from every state but a paste, and is no key in any: two bytes that no
+ * sequence, mouse report or character goes on with, and the terminator of a string.
+ */
+const TO_REST = [0xff, 0xff, 0x9c];
 
 const ESC = "\u001b";
 const BEL = "\u0007";
+/** The one-byte terminator ends a string too. */
+const IN_STRING = String.raw`[^${BEL}${ESC}\u009c]*`;
 const PASTE_START = `${ESC}[200~`;
 const PASTE_END = `${ESC}[201~`;
 /** The byte, or a report of the C key in the Kitty protocol or xterm's. */
@@ -34,7 +37,7 @@ const INTERRUPT_KEY = new RegExp(
 );
 /** What the terminal says by itself: an answer, a control string, or that it gained or lost the focus. */
 const REPORT = new RegExp(
-  String.raw`${ESC}(?:[\]P_][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\)|\[[?>=]?[\d:;]*\$?[cnRtyIO]|\[\?[\d;]*u)`,
+  String.raw`${ESC}(?:\]${IN_STRING}(?:${BEL}|${ESC}\\)|[P_]${IN_STRING}${ESC}\\|\[[?>=]?[\d:;]*\$?[cnRtyIO]|\[\?[\d;]*u)`,
   "gu",
 );
 const BUTTON_RELEASE = new RegExp(String.raw`${ESC}\[<[\d;]*m`, "gu");
@@ -68,23 +71,16 @@ interface Passage {
 class InputPosition {
   #paste: "none" | "open" | "lost" = "none";
   #begun = "";
-  #inSequence = false;
   #atMs: number | undefined;
 
   get pasting(): boolean {
     return this.#paste !== "none";
   }
 
-  /** A control sequence has begun and not ended. */
-  get inSequence(): boolean {
-    return this.#inSequence;
-  }
-
   clone(): InputPosition {
     const copy = new InputPosition();
     copy.#paste = this.#paste;
     copy.#begun = this.#begun;
-    copy.#inSequence = this.#inSequence;
     copy.#atMs = this.#atMs;
     return copy;
   }
@@ -108,7 +104,6 @@ class InputPosition {
       this.#paste = this.pasting ? "none" : "open";
     }
     this.#begun = begunMarker(text, this.pasting ? PASTE_END : PASTE_START);
-    this.#inSequence = !this.pasting && this.#endsInSequence(input);
     return { typed, pasteEnd };
   }
 
@@ -123,13 +118,6 @@ class InputPosition {
     }
     if (this.#paste === "lost" && isLoneInterrupt(input)) this.#paste = "none";
     if (!this.pasting) this.#begun = "";
-  }
-
-  #endsInSequence(input: Uint8Array): boolean {
-    const last = input.at(-1);
-    // An Escape alone is a key, and the parser lets a Ctrl+C follow it.
-    if (last === undefined || last === ESCAPE || last >= 0x80) return false;
-    return leavesOpen(input, this.#inSequence && input[0] !== STRING_TERMINATOR);
   }
 }
 
@@ -199,6 +187,8 @@ interface Overtaking {
 export class InterruptOvertaking {
   /** Where the input stands that was handed out. */
   readonly #position = new InputPosition();
+  /** The parser is at rest: the last that was handed out brought it there. */
+  #atRest = false;
   /** The last input that was looked at and held no such key. */
   #searchedTo = 0n;
 
@@ -208,6 +198,7 @@ export class InterruptOvertaking {
 
   handedOut(input: Uint8Array): void {
     this.#position.pass(input);
+    this.#atRest = TO_REST.every((byte, index) => input.at(index - TO_REST.length) === byte);
   }
 
   overtake(queue: readonly QueuedRead[], nowMs: number): Overtaking | null {
@@ -240,12 +231,13 @@ export class InterruptOvertaking {
           if (until > start) typedBefore.push(sliceAdmittedInput(input, start, until));
         }
         if (key < 0) continue;
-        const kept = [...this.#sequenceEnd(input), ...pasted, ...reportsIn(typedBefore)];
+        const kept = [...pasted, ...reportsIn(typedBefore)];
         return {
           replaced: index + 1,
           reads: [
             ...passed,
             ...kept.map(wholeInput),
+            ...(this.#atRest && kept.length === 0 ? [] : [wholeInput(toRest(input))]),
             wholeInput(sliceAdmittedInput(input, key, input.byteLength)),
             ...parts.slice(part + 1),
           ],
@@ -273,16 +265,17 @@ export class InterruptOvertaking {
     this.#searchedTo = arrivalOf(queue[overdue - 1]) ?? this.#searchedTo;
     return 0;
   }
+}
 
-  /** What ends the sequence the parser is in, or it would take the key for a part of it. */
-  #sequenceEnd(key: Uint8Array): readonly Uint8Array[] {
-    const range = inputArrivalRanges(key)[0];
-    if (!this.#position.inSequence || range === undefined) return [];
-    const end = Uint8Array.of(STRING_TERMINATOR);
-    return [
-      withArrivalRanges(end, inputArrivalRange(1, range.sequenceStartArrival, range.arrivedAtMs)),
-    ];
-  }
+/** What goes before a key, or a parser in the middle of something would take the key for a part of it. */
+function toRest(key: Uint8Array): Uint8Array {
+  const range = inputArrivalRanges(key)[0];
+  return withArrivalRanges(
+    Uint8Array.from(TO_REST),
+    range === undefined
+      ? []
+      : inputArrivalRange(TO_REST.length, range.sequenceStartArrival, range.arrivedAtMs),
+  );
 }
 
 function arrivalOf(read: QueuedRead | undefined): bigint | undefined {

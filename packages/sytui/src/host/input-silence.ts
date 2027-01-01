@@ -13,7 +13,7 @@ const FINISHED =
   /^(?:\[[0-?]*[ -/]*[@-LN-~]|\[[0-?]+[ -/]*M|\[M[^]{3}|O[^]|[^[O\]P_^X])[ -~\r\n\t]*$/u;
 
 /** Whether the rest of a key may still follow `input`; text leaves open what was open before it. */
-export function leavesOpen(input: Uint8Array, wasOpen: boolean): boolean {
+function leavesOpen(input: Uint8Array, wasOpen: boolean): boolean {
   const from = input.lastIndexOf(ESCAPE);
   const last = input.at(-1);
   if (last !== undefined && last >= 0x80) return true;
