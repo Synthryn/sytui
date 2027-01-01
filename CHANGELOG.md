@@ -210,6 +210,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 ### Changed
 
+- On macOS the package is 2.7 MB smaller: its native module no longer carries symbols that nothing uses.
 #### Development and speed
 
 - `sytui dev` keeps state across saves with Fast Refresh, stays up after an error or a native crash, and keeps the running app when an edit has a syntax error. It limits V8's young generation to use less memory.
