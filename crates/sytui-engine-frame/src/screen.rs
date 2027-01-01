@@ -364,8 +364,8 @@ impl ScreenBuffer {
         let own = veils.iter().filter(|veil| veil.covers(row, column)).fold(own, |own, veil| {
             let foreground = veil.defaults.foreground;
             if veil.background {
-                crate::render::fade_compact_style(
-                    own, veil.color, veil.alpha, veil.depth, foreground, true,
+                crate::render::veil_filled_style(
+                    own, veil.color, veil.alpha, veil.depth, foreground,
                 )
             } else {
                 crate::render::veil_compact_style(

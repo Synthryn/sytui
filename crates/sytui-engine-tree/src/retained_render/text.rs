@@ -22,11 +22,11 @@ use crate::layout_mapping::{display_size, glyph_scale, paint_policy, proportiona
 use crate::retained_render::off_grid::OffGrid;
 use crate::retained_render::transform::inherited_scale;
 use crate::{
-    AnsiColor, AnsiStyle, AnsiStyleTable, CellSpan, EngineError, EngineState, FontFamily,
-    FontRequest, FontSystem, FramePipelineError, FramePipelineOptions, GlyphAtlas, InlineFragment,
-    LayoutPlacement, LayoutResult, NativeTextAnchor, PaintNode, PaintOrder, PaintOrderEntry,
-    PaintRect, PixelDimensions, RasterPromotionReason, ScreenSelection, SelectionColors,
-    ShapeError, ShapedText, TextFrame, pixels_draw, rasterize,
+    AnsiColor, AnsiColorDepth, AnsiStyle, AnsiStyleTable, CellSpan, EngineError, EngineState,
+    FontFamily, FontRequest, FontSystem, FramePipelineError, FramePipelineOptions, GlyphAtlas,
+    InlineFragment, LayoutPlacement, LayoutResult, NativeTextAnchor, PaintNode, PaintOrder,
+    PaintOrderEntry, PaintRect, PixelDimensions, RasterPromotionReason, ScreenSelection,
+    SelectionColors, ShapeError, ShapedText, TextFrame, pixels_draw, rasterize,
 };
 mod caret;
 mod cut;
@@ -323,6 +323,14 @@ impl<'a> TextRaster<'a> {
     /// The cell text layout built for this frame, for the cell backend to reuse.
     pub(crate) fn into_sidecar(self) -> Option<CellSidecar> {
         self.sidecar
+    }
+
+    /// Whether the cells round every color to a palette, which pixels do not.
+    pub(super) fn cells_have_few_colors(&self) -> bool {
+        matches!(
+            self.options.ansi.capabilities.color_depth,
+            AnsiColorDepth::Ansi16 | AnsiColorDepth::Ansi256
+        )
     }
 
     fn resolve(

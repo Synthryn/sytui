@@ -239,6 +239,24 @@ fn a_box_as_tall_as_paint_allows_keeps_its_shadow_and_outline() {
 }
 
 #[test]
+fn a_border_stands_on_the_gradient_of_its_box() {
+    let rgb = |red, blue| StylePaintColor::Rgba { red, green: 0, blue, alpha: 255 };
+    let card = handle(2);
+    let mut mutations = vec![
+        view(card, handle(1)),
+        style(card, "gradient", gradient(&[(0, rgb(0, 255)), (10_000, rgb(255, 0))])),
+        style(card, "borderWidth", int(1)),
+        style(card, "border", word("white")),
+    ];
+    mutations.extend(size(card, 8, 4));
+    let frame = screen(mutations, AnsiColorDepth::TrueColor);
+    assert_eq!(
+        [0, 1, 2, 3].map(|line| row(&frame, line)),
+        ["┌──────┐    ", "│▀▀▀▀▀▀│    ", "│▀▀▀▀▀▀│    ", "└──────┘    "]
+    );
+}
+
+#[test]
 fn selectable_text_under_an_absolute_box_is_kept_with_the_node_that_covers_it() {
     let selectable = |node| Mutation::SetProperty {
         handle: node,

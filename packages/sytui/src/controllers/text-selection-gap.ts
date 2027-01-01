@@ -118,8 +118,13 @@ export function anchorOfGap(
   area: TextSelectionBox,
   view: readonly KeptRow[],
 ): DragAnchor | null {
-  const { column } = gap.point;
-  const pressed = textRow(frame, gap.point);
+  const onRow = textRow(frame, gap.point);
+  const last = area.row + area.height - 1;
+  const pressed = Math.min(last, Math.max(area.row, onRow));
+  // The border above is before the first row and the one below after the last.
+  let { column } = gap.point;
+  if (onRow < pressed) column = Math.max(0, area.column - 1);
+  else if (onRow > pressed) column = Math.min(frame.columns - 1, area.column + area.width);
   const row = view[pressed - area.row];
   if (row === undefined) return null;
   const edge = (side: -1 | 1): DragAnchor["from"] => {
