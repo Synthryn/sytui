@@ -163,8 +163,7 @@ const OWN_STEPS = {
     ),
     step("rust-miri", ["bash", "scripts/check/miri.sh"]),
     step("node-memcheck", ["bash", "scripts/check/memcheck-node.sh"]),
-    // Reported only until figures recorded on the runner have proved stable.
-    step("instructions", ["node", "scripts/bench/check-instructions.mjs"], { advisory: true }),
+    step("instructions", ["node", "scripts/bench/check-instructions.mjs"]),
     step("memory", ["node", "scripts/bench/memory/run.mjs"]),
     step("docs-build", pnpm("docs:build")),
     step("audit-npm", pnpm("audit:npm")),
@@ -307,20 +306,18 @@ export function runTier(
     });
     const seconds = (now() - started) / 1000;
     const ok = result.error === undefined && result.status === 0;
-    const advisory = entry.advisory === true;
-    results.push({ id: entry.id, tier: entry.tier, ok, advisory, seconds });
+    results.push({ id: entry.id, tier: entry.tier, ok, seconds });
     if (ok) continue;
-    log(`check:${tier}: ${entry.id} failed${advisory ? " (not blocking)" : ""}`);
-    if (!advisory && !keepGoing) break;
+    log(`check:${tier}: ${entry.id} failed`);
+    if (!keepGoing) break;
   }
   const table = results.map(
-    ({ id, ok, advisory, seconds }) =>
-      `${ok ? "ok  " : advisory ? "warn" : "FAIL"} ${seconds.toFixed(1).padStart(7)}s  ${id}`,
+    ({ id, ok, seconds }) => `${ok ? "ok  " : "FAIL"} ${seconds.toFixed(1).padStart(7)}s  ${id}`,
   );
   log(`check:${tier}\n${table.join("\n")}`);
   const total = results.reduce((sum, { seconds }) => sum + seconds, 0);
   log(`check:${tier}: ${total.toFixed(1)}s total`);
-  const failed = results.some(({ ok, advisory }) => !ok && !advisory);
+  const failed = results.some(({ ok }) => !ok);
   return { status: failed ? 1 : 0, results };
 }
 
