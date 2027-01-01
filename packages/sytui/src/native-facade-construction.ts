@@ -2,6 +2,7 @@ import { observeRejection } from "./runtime/promise-observation.ts";
 import { NativeMotionWake } from "./native-motion-wake.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
 import { createNativeSession } from "./host/native.ts";
+import { retryWhileNativeBackpressured } from "./host/native-backpressure.ts";
 import type {
   InputInteractionHost,
   NativeCommitEvidence,
@@ -162,12 +163,18 @@ export class NativeFacadeRuntime<State> {
     async (resized) => {
       if (this.disposed || this.disposing) return;
       if (this.nativeOutputOwnership === "native") {
-        await this.session?.replayTerminalModes?.(resized);
+        // Input bound to a large frame can fill the queue for a moment.
+        await retryWhileNativeBackpressured(
+          () => this.session?.replayTerminalModes?.(resized),
+          () => !this.disposed && !this.disposing,
+        );
       }
       if (this.disposed || this.disposing) return;
       this.nativeReconciler?.forceNativeFullFrame();
     },
-    (error) => this.recordError(error),
+    (error) => {
+      if (!this.disposed && !this.disposing) this.recordError(error);
+    },
   );
 
   constructor(options: NativeFacadeBridgeOptions<State>) {

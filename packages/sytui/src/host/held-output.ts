@@ -4,6 +4,7 @@ import { writeSync } from "node:fs";
 import { logEvent } from "../core/logging.ts";
 import { loadNativeBinding } from "./native-loader.ts";
 import type { HeldStderr } from "./native-session-types.ts";
+import { isSizeReadFailure } from "./resize-source.ts";
 
 /**
  * Off: synchronized output, every mouse mode, focus and colour-scheme reports, alternate scroll,
@@ -115,7 +116,7 @@ export function holdStderr(alternateScreen: boolean): void {
   if (stderr !== null) return;
   restoreStreamWrites();
   // Node builds the stream from the descriptor's kind, which has to be the terminal.
-  void process.stderr;
+  process.stderr.off("error", ignoreSizeFailure).on("error", ignoreSizeFailure);
   try {
     const held = loadNativeBinding().heldStderr;
     const modes = shiftClickSetting() ? `\u001b[>0s${RESTORE_MODES}` : RESTORE_MODES;
@@ -128,6 +129,16 @@ export function holdStderr(alternateScreen: boolean): void {
   } catch (cause: unknown) {
     logEvent("warn", "terminal.stderr_not_held", { cause: String(cause) });
   }
+}
+
+/**
+ * Node reads the size of `process.stderr` at every resize. The stream can stand on descriptor 2
+ * itself, which is no terminal while it is held, and the failure would end the app. Any other error
+ * ends it as it would without this listener.
+ */
+function ignoreSizeFailure(cause: unknown): void {
+  if (isSizeReadFailure(cause)) return;
+  if (process.stderr.listenerCount("error") === 1) throw cause;
 }
 
 /**
@@ -225,6 +236,7 @@ export function lendStderr(): void {
 export function releaseStderr(): void {
   takeStderr();
   restoreStreamWrites();
+  process.stderr.off("error", ignoreSizeFailure);
   const bytes = keptStderr.take();
   if (bytes === null) return;
   logEvent("warn", "terminal.held_stderr", { text: Buffer.from(bytes).toString() });

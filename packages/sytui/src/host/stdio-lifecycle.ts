@@ -15,7 +15,7 @@ import type {
   NodeTerminalHandleOpenResult,
 } from "./host-node-contracts.ts";
 import type { PlatformOpenPlan, PlatformTeardownPlan } from "./platform-adapter.ts";
-import { readSizeAgain } from "./resize-source.ts";
+import { isSizeReadFailure, readSizeAgain } from "./resize-source.ts";
 import type { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
 import type { StalledInterruptWatch } from "./stalled-interrupt-watch.ts";
 import type { StdioInputFraming } from "./stdio-framing.ts";
@@ -143,7 +143,8 @@ export class StdioLifecycle {
     if (this.#state === "open" && !this.#framing.eof) this.#onEnd();
   };
 
-  readonly #onOutputError = (): void => {
+  readonly #onOutputError = (cause?: unknown): void => {
+    if (isSizeReadFailure(cause)) return;
     if (this.#state === "open") {
       this.#failAndClose("stdio output failed");
       return;

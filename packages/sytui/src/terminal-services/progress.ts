@@ -90,7 +90,7 @@ export function nativeTerminalProgress(
     if (progress === null && !shown) return SET;
     const before = shown;
     setShown(progress !== null);
-    const outcome = await writeSequence(bridge, bytes(sequence));
+    const outcome = await writeSequence(bridge, bytes(sequence), { kind: "progress", from: 0 });
     if (outcome.written) return SET;
     // A refused write changed nothing: progress never shown needs no removal, and shown progress
     // still has to be removed.

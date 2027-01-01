@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { logEvent } from "./core/logging.ts";
 import { SytuiAppError } from "./errors.ts";
 import { MAX_HELD_BYTES } from "./host/held-output.ts";
+import { retryWhileNativeBackpressured } from "./host/native-backpressure.ts";
 import { isNativePermanentRefusal } from "./host/native-messages.ts";
 import { settlesWithin } from "./runtime/settle-within.ts";
 import type { InlineScreen, RowsUnderway } from "./host/inline-screen.ts";
@@ -153,7 +154,9 @@ export class InlineBridge implements InlineScrollback {
     for (const source of this.#sources) source.reset();
     this.#painted.clear();
     this.#clears += 1;
-    return this.#enqueue(() => this.#screen(link).clearScrollback());
+    return this.#enqueue(async () => {
+      await retryWhileNativeBackpressured(() => this.#screen(link).clearScrollback());
+    });
   }
 
   /**
@@ -259,8 +262,12 @@ export class InlineBridge implements InlineScrollback {
   /** A split footer's writes are the host's; on a whole screen the native session takes them between frames. */
   async #report(link: InlineHostLink, sequence: string): Promise<void> {
     const screen = this.#options.screen ?? (this.#split ? link.screen : undefined);
-    if (screen !== undefined) return screen.report(sequence);
-    await link.session()?.writeTerminalSequence?.(new TextEncoder().encode(sequence));
+    const bytes = new TextEncoder().encode(sequence);
+    await retryWhileNativeBackpressured(() =>
+      screen === undefined
+        ? link.session()?.writeTerminalSequence?.(bytes)
+        : screen.report(sequence),
+    );
   }
 
   /** The start folder is reported unasked, so one that cannot be named is left out. */
