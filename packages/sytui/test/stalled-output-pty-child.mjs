@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { setImmediate } from "node:timers/promises";
@@ -9,7 +10,8 @@ import { until } from "./support/until.mjs";
 
 // Progress goes to a test-owned sidecar file because the terminal itself is
 // the stalled channel. `live` repaints every tick; `idle` paints once and fills
-// the terminal's output queue itself when the parent asks; `prefilled` fills it before the start;
+// the terminal's output queue itself when the parent asks; `prefilled` fills it before the start,
+// and `blocked` does so to the byte, so that no frame ever gets out;
 // `quit` fills it to the byte when asked, then closes the app when asked again.
 const sidecar = process.env.SYTUI_TEST_STALL_SIDECAR;
 const mode = process.env.SYTUI_TEST_STALL_MODE ?? "live";
@@ -21,6 +23,17 @@ const asked = (request) =>
   until(new AbortController().signal, () => existsSync(`${sidecar}.${request}`));
 
 const pixels = process.env.SYTUI_TEST_STALL_PIXELS === "1";
+if (process.env.SYTUI_TEST_STALL_REFUSES_SIGNALS === "1") {
+  // As the engine refuses every input while a failed frame has not been drawn again.
+  const load = process.dlopen.bind(process);
+  process.dlopen = (module, ...rest) => {
+    load(module, ...rest);
+    module.exports.NativeSession.prototype.signal = () => {
+      record("signal-refused");
+      throw new Error("SYTUI_NAPI_INVALID_STATE: no input now");
+    };
+  };
+}
 const ROWS = 18;
 let tick = 0;
 let publish = () => undefined;
@@ -43,6 +56,7 @@ function Screen() {
 // `prefilled` leaves the terminal's output queue full while the app starts, as a reader that
 // stalls under load does: the startup mode writes then meet a terminal that cannot take a byte.
 if (mode === "prefilled") record("filled", { bytes: fillTerminal() });
+if (mode === "blocked") record("filled", { bytes: fillTerminal(true) });
 const app = createHostedApp({
   element: h(Screen),
   // A hosted app owns no process signals, so the child hands them over as `run()` would.
@@ -59,11 +73,21 @@ const app = createHostedApp({
 });
 process.once("exit", () => record("exit"));
 const running = app.run();
+if (mode === "blocked") {
+  // From here on Ctrl+C is a key and no longer a signal of the terminal. The engine sets the mode
+  // itself, so only the terminal knows.
+  void until(new AbortController().signal, () =>
+    spawnSync("stty", ["-a"], {
+      stdio: ["inherit", "pipe", "ignore"],
+      encoding: "utf8",
+    }).stdout.includes("-icanon"),
+  ).then(() => record("raw"));
+}
 let working = true;
 const stopped = () => !working;
 
 const loop = (async () => {
-  if (mode === "prefilled") {
+  if (mode === "prefilled" || mode === "blocked") {
     await app.start();
     await app.whenIdle();
     record("ready");

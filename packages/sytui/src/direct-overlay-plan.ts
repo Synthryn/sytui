@@ -4,7 +4,7 @@ import type {
   NativeOverlayPlan,
   SliceHandle,
 } from "./jsx/index.ts";
-import type { DirectInstance } from "./react/index.ts";
+import { publicInstanceOf, type DirectInstance } from "./react/index.ts";
 import { isFocusable } from "./direct-interaction-props.ts";
 import { parsePlacement } from "./overlay-placement.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
@@ -41,9 +41,9 @@ export function planDirectOverlays(overlays: DirectOverlays): NativeOverlayPlan 
   const retained = new Set<string>();
   let nextId = FIRST_DIRECT_OVERLAY_ID;
   for (const root of roots) {
-    if (isWithoutAnchor(root, overlays)) continue;
+    const placement = rootPlacement(root, overlays);
+    if (placement === null) continue;
     const group = collectGroup(root);
-    const placement = rootPlacement(root, overlays.handles);
     const retainedRoot = root.handle.node.toString(10);
     for (const entry of group.entries) {
       const node = entry.handle.node.toString(10);
@@ -80,7 +80,6 @@ export function planDirectOverlays(overlays: DirectOverlays): NativeOverlayPlan 
       }
     }
   }
-  if (descriptors.length === 0) return null;
   return Object.freeze({
     overlays: Object.freeze(descriptors),
     bindings,
@@ -92,29 +91,33 @@ export function planDirectOverlays(overlays: DirectOverlays): NativeOverlayPlan 
 const anchoredBefore = new WeakSet<DirectInstance>();
 
 /**
- * Whether the element that `root`, or an overlay around it, was anchored to is gone. Such an
- * overlay is not painted, like one whose anchor is hidden, until the anchor is back or the app
- * closes it. An anchor that never was there is a mistake in the app and is reported.
+ * Whether the element `root` is anchored to is gone. An anchor that never was there is a mistake
+ * in the app and is reported instead.
  */
-function isWithoutAnchor(root: DirectInstance, overlays: DirectOverlays): boolean {
-  for (let at = root; at.type !== ROOT_TYPE; at = nativeParent(at)) {
-    if (at.kind !== "overlay" || !isPlacedByAnchor(at)) continue;
-    const { anchorId } = at.props;
-    if (typeof anchorId !== "string" || overlays.handles.has(anchorId)) continue;
-    if (anchoredBefore.has(at) || overlays.formerIds.has(anchorId)) return true;
-  }
-  return false;
+function hasLostAnchor(root: DirectInstance, overlays: DirectOverlays): boolean {
+  const { anchorId } = root.props;
+  return (
+    typeof anchorId === "string" &&
+    !overlays.handles.has(anchorId) &&
+    (anchoredBefore.has(root) || overlays.formerIds.has(anchorId))
+  );
 }
 
-/** Whether nothing that `rootPlacement` prefers to the anchor is set. */
-function isPlacedByAnchor({ props }: DirectInstance): boolean {
-  return (
-    props.arrow !== true &&
-    props.placementColumn === undefined &&
-    props.placementRow === undefined &&
-    props.placementRight === undefined &&
-    props.placementBottom === undefined
-  );
+/**
+ * Where an overlay goes whose anchor is gone: it stays where it was, or is put at its owner when
+ * it was nowhere yet. It may hold the focus, so it has to stay in sight until the app closes it.
+ */
+function keptPlacement(root: DirectInstance): NativeOverlayPlacement {
+  const rect = publicInstanceOf(root).getRect();
+  if (rect !== null)
+    return Object.freeze({
+      kind: "within",
+      left: Math.max(0, rect.column),
+      top: Math.max(0, rect.row),
+    });
+  const owner = nativeParent(root);
+  if (owner.type === ROOT_TYPE) return VIEWPORT_ORIGIN;
+  return Object.freeze({ kind: "within", node: owner.handle.node.toString(10) });
 }
 
 /** One overlay root and the native nodes that belong to it, in paint order (root, backdrop, content). */
@@ -256,13 +259,17 @@ function relativeCells(value: unknown): number | undefined {
   return offset;
 }
 
-/** Where a root's border box goes: owner-relative `placement*` offsets, else next to its anchor, else the viewport origin. */
+/**
+ * Where a root's border box goes: owner-relative `placement*` offsets, else next to its anchor, else
+ * the viewport origin. Null for an arrow with nothing left to point at.
+ */
 function rootPlacement(
   root: DirectInstance,
-  handles: DirectOverlays["handles"],
-): NativeOverlayPlacement {
+  overlays: DirectOverlays,
+): NativeOverlayPlacement | null {
+  const { handles } = overlays;
   const props = root.props;
-  if (props.arrow === true) return arrowPlacement(root, handles);
+  if (props.arrow === true) return arrowPlacement(root, overlays);
   const left = relativeCells(props.placementColumn);
   const top = relativeCells(props.placementRow);
   const right = relativeCells(props.placementRight);
@@ -290,6 +297,7 @@ function rootPlacement(
   }
   const anchorId = props.anchorId;
   if (anchorId === undefined) return VIEWPORT_ORIGIN;
+  if (hasLostAnchor(root, overlays)) return keptPlacement(root);
   const anchor = typeof anchorId === "string" ? handles.get(anchorId) : undefined;
   if (anchor === undefined) {
     throw new Error(
@@ -321,8 +329,8 @@ function rootPlacement(
  */
 function arrowPlacement(
   root: DirectInstance,
-  handles: DirectOverlays["handles"],
-): NativeOverlayPlacement {
+  overlays: DirectOverlays,
+): NativeOverlayPlacement | null {
   let host = nativeParent(root);
   while (host.kind !== "overlay") {
     if (host.type === ROOT_TYPE) {
@@ -330,8 +338,9 @@ function arrowPlacement(
     }
     host = nativeParent(host);
   }
+  if (hasLostAnchor(host, overlays)) return null;
   const anchorId = host.props.anchorId;
-  const anchor = typeof anchorId === "string" ? handles.get(anchorId) : undefined;
+  const anchor = typeof anchorId === "string" ? overlays.handles.get(anchorId) : undefined;
   if (anchor === undefined) {
     throw new Error("native overlay arrow must be inside an anchored overlay");
   }

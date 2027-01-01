@@ -1,5 +1,6 @@
 import { startTimer } from "./runtime/timers.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
+import type { NativeSessionHandle } from "./host/index.ts";
 import { nativeFailure } from "./runtime/native-safe.ts";
 
 export type NativeFacadeDisposalStatus = "idle" | "pending" | "complete" | "failed" | "uncertain";
@@ -382,6 +383,15 @@ export async function awaitNativeFacadeRoute(
     scheduler,
     onError,
   );
+}
+
+/** Ends the wait for the terminal's first answer. */
+export function releaseWaitingStart(session: Pick<NativeSessionHandle, "signal"> | null): void {
+  try {
+    session?.signal?.("terminate");
+  } catch {
+    // The wait then ends by its own limit. The close goes on: it has the terminal to restore.
+  }
 }
 
 export function disposeNativeFacadeSession(

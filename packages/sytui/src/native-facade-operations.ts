@@ -13,6 +13,7 @@ import {
   disposeNativeFacadeFinalResources,
   disposeNativeFacadeResources,
   disposeNativeFacadeSession,
+  releaseWaitingStart,
 } from "./native-facade-disposal.ts";
 import { detachNativeFacadeBridgeResources } from "./native-facade-detached.ts";
 import {
@@ -163,9 +164,7 @@ export class NativeFacadeOperations<State> {
   }
 
   forceNativeFullFrameAfterNextRoot(): void {
-    const runtime = this.#runtime;
-    if (runtime.disposed) return;
-    this.#forceFullFrameAfterRootEpoch = runtime.rootEpoch;
+    if (!this.#runtime.disposed) this.#forceFullFrameAfterRootEpoch = this.#runtime.rootEpoch;
   }
 
   repaint(): void {
@@ -244,7 +243,7 @@ export class NativeFacadeOperations<State> {
    * for the terminal's first answer.
    */
   async joinStart(started: Promise<void>): Promise<void> {
-    if (!this.#runtime.started) this.#runtime.session?.signal?.("terminate");
+    if (!this.#runtime.started) releaseWaitingStart(this.#runtime.session);
     const stalledFrame = this.cancelStalledFrame(() => {
       this.#startIsGivenUp = true;
       this.#startGivenUp.resolve();
