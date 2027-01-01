@@ -370,6 +370,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - On Windows, SyTUI starts only the `powershell.exe` and `rundll32.exe` of the Windows folder. Before, a program of that name in the folder an app was started in could be run instead.
 - Whether an app runs in tmux is decided by the terminal's name, not an inherited `TMUX`: pictures show again in windows opened from a tmux shell, copy on select works there, and `useEnvironment()` reports tmux only where it is (also over SSH).
 - In tmux, a split footer no longer loses a printed line, shows one twice or mixes its text into other rows when the pane changes size, and typing and printing go on while tmux answers slowly.
+- In tmux, a reply that streams while the pane changes size leaves far fewer old rows in the scrollback: in rare cases a few where only the height changes, and where the width changes those tmux has moved there itself.
 - In tmux: pictures no longer go missing or cut holes when sheets, palettes and dialogs open, a missing `tmux` program or failed copy no longer ends the app, and a selection is copied by default. A clipboard write also reaches `set-clipboard on` when `load-buffer` fails, and a write tmux would drop fails.
 - In tmux 3.4 as Ubuntu 24.04 builds it, the first pictures of a page no longer go missing: tmux read one of SyTUI's questions as a picture of its own and then dropped what followed.
 - In Rex: no coloured strip or old footer rows at the edge, a Kitty window opened from a pane is treated as Kitty, and older versions and VS Code keep synchronized frames.
