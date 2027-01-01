@@ -97,6 +97,8 @@ export interface NodeTerminalNativeInputIngress {
     bytes: Uint8Array,
     arrivalRanges?: readonly InputArrivalRange[],
   ) => void | Promise<NodeTerminalNativeInputResult | void>;
+  /** Whether a write waits for a terminal that has stopped reading. */
+  readonly outputStopped?: () => boolean;
   /** Rust-owned parser deadline generation used to fence timeout races. */
   readonly pendingDeadline?: () => NativeInputDeadline;
   /** Advance one still-current Rust parser deadline generation. */

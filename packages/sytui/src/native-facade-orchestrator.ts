@@ -21,6 +21,7 @@ interface NativeFacadeOrchestratorOptions {
   readonly onStyleDiagnostics?: NativeOrchestratorOptions["onStyleDiagnostics"];
   readonly onOutputPending: NonNullable<NativeOrchestratorOptions["onOutputPending"]>;
   readonly onNativeWake: NonNullable<NativeOrchestratorOptions["onNativeWake"]>;
+  readonly onOutputStopped: NonNullable<NativeOrchestratorOptions["onOutputStopped"]>;
   readonly onError: NativeOrchestratorOptions["onError"];
   readonly onInput: NativeOrchestratorOptions["onInput"];
   readonly onInputRecords: NativeSliceInputRecordHandler | undefined;
@@ -61,6 +62,7 @@ export function createNativeFacadeOrchestrator(
       : { onStyleDiagnostics: options.onStyleDiagnostics }),
     onOutputPending: options.onOutputPending,
     onNativeWake: options.onNativeWake,
+    onOutputStopped: options.onOutputStopped,
     ...(options.shouldAdmitCommit === undefined
       ? {}
       : { shouldAdmitCommit: options.shouldAdmitCommit }),

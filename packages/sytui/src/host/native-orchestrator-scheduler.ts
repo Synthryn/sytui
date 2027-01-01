@@ -23,6 +23,7 @@ export interface NativeOrchestratorSchedulerFactoryOptions {
   readonly routeInput: NonNullable<NativeOrchestratorOptions["onInput"]>;
   readonly routeInputRecords: NonNullable<NativeOrchestratorOptions["onInputRecords"]>;
   readonly beforeSessionDispose: () => void | Promise<void>;
+  readonly deliverInput: () => void;
 }
 
 interface NativeOrchestratorSchedulerFactoryResult {
@@ -94,6 +95,10 @@ export function createNativeOrchestratorSchedulers(
       onTerminalFailure: factory.scheduleFatalDisposal,
       onOutputPending: options.onOutputPending,
       onNativeWake: options.onNativeWake,
+      onOutputStopped: () => {
+        factory.deliverInput();
+        options.onOutputStopped?.();
+      },
       beforeSessionDispose: factory.beforeSessionDispose,
       onError: (error) => factory.recordError(error),
       onDrainError: (error) => factory.recordError(error),
