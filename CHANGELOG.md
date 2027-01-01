@@ -82,6 +82,7 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Running an app
 
 - An app ended by an error prints why and exits with status 1, also with `advanced.interrupts.enabled: false`. Check scripts that relied on ignored failures.
+- An app whose terminal can no longer be read prints why and exits with status 1. Before, it ended without a word and with status 0. `waitUntilExit()` still resolves, with the error in the receipt. A terminal that hangs up ends the app as before.
 - A second `run()` on a terminal that already has an app throws. Close the first app before starting another.
 - On the alternate screen, stdout writes are held and printed after the app leaves it. An app that writes its own escape codes needs `advanced.externalOutputMode: "passthrough"`, or `writeSequence` for OSC strings.
 - `screenMode: "main-screen"` is refused with a message before the terminal is touched. Use the alternate screen or `"split-footer"`.

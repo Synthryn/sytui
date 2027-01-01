@@ -421,7 +421,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       if (exitRequested) exit();
     })
       .then((receipt) => {
-        requirePrinted(receipt, output);
+        requireTerminal(receipt, output, exitRequested);
         return receipt;
       })
       .finally(() => {
@@ -529,12 +529,21 @@ export function createHostedApp(options: HostedAppOptions): SytuiApp<null> {
   }
 }
 
-/** Without a terminal the printed frame is the result: a run that lost it failed. */
-function requirePrinted(receipt: SytuiRunReceipt, output: object): void {
+/**
+ * Without a terminal the printed frame is the result: a run that lost it failed. With one, an app
+ * that ended because its terminal could not be read says so: `waitUntilExit` resolves, and a caller
+ * that does not look at the receipt would end in silence and with success. An app that was asked to
+ * end did, and its error is what the close could not do.
+ */
+function requireTerminal(receipt: SytuiRunReceipt, output: object, exitRequested: boolean): void {
   const [issue] = receipt.close.issues;
-  if (issue === undefined || isTerminal(output)) return;
-  const { error } = issue;
-  throw isErrorOptions(error) ? new SytuiAppError(error) : error;
+  if (issue !== undefined && !isTerminal(output)) throw publicError(issue.error);
+  if (receipt.error === null || receipt.signal !== null || exitRequested) return;
+  reportRunFailure(publicError(receipt.error));
+}
+
+function publicError(error: unknown): unknown {
+  return isErrorOptions(error) ? new SytuiAppError(error) : error;
 }
 
 function isErrorOptions(value: unknown): value is SytuiAppErrorOptions {

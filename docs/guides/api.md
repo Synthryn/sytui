@@ -56,7 +56,8 @@ observers and advanced host options), every `defineConfig` setting (see
 It installs the default interrupt handling, closes the app and restores
 terminal modes (including Kitty images) on a signal or fatal process failure,
 re-raises a terminating signal after cleanup, and `waitUntilExit()` resolves
-with the run receipt.
+with the run receipt. If the terminal can no longer be read, `run` prints why and sets
+exit status 1, and the receipt holds the `error`.
 
 The in-app exit is `useApp().exit()` from `@synthryn/sytui`; the handle's `exit()`
 does the same from outside the tree. Both are idempotent and settle
