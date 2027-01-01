@@ -96,6 +96,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Components and styling
 
+- `ansi16-red` and `ansi256-208` colour values send the terminal's own palette entry, in utilities, inline styles and themes.
 - `Chip`, `Notice`, `EmptyState`, `ResizablePanelGroup`, `Sidebar`, `TokenField`, `HoverCard` and `Pagination` components, and a `warning` theme colour.
 - `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`, `DialogDescription` and `DialogFooter`.
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and `advanced.interrupts.failures`.
@@ -297,8 +298,12 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Packaging and documentation
 
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native module, and the CJK font licence opens with its copyright line.
-- `pnpm media` makes every documentation picture from the repository alone; the animation needs `ffmpeg`.
+- `pnpm media` builds the packages and makes every documentation picture from the repository alone; `pnpm media <directory>` writes them there to look at first. The animation needs `ffmpeg`.
 - The documentation site has a description per page, a sitemap, a link preview picture and a picture on each component page.
+
+#### Components and styling
+
+- Accessible names follow the web: a list, form, status, group or list item is no longer named by what it holds, only by `aria-label`, `aria-labelledby`, a fieldset's `legend` or `title`. Tests that found one by such a name can read the found node's `text` instead.
 
 ### Fixed
 
@@ -409,7 +414,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Scrolled boxes keep their place after a frame that could not be written.
 - `scrollToIndex` puts the item where you asked, also near the first and last items a feed has mounted, and fast Page Downs no longer skip to its end.
 - `followEnd` takes effect from the frame after it is set.
-- The type error for `onClick` on list, menu and tab items names what to use instead.
+- The type error for `onClick` on list, menu and tab items, and on a `Breadcrumb`, names what to use instead.
 - `DiffView` keeps its lines inside the block with `layout: "pixels"`, and the grip of a horizontal resize handle is drawn flat.
 
 #### Layout, CSS and colours
@@ -431,6 +436,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Drawing with pictures
 
+- Text no longer disappears where a box moved by `translate` was laid out, such as code beside a sheet while it slides in or out.
 - Pictures stay in place when overlays open over them, only what changed is sent, large ones spread over frames, scrolled fields redraw, translucent ones keep their opacity, photos stand upright, a picture that cannot be decoded says why and calls `onError`, and resize, tmux reattach and late pictures are handled.
 - Text and controls keep their place: labels level with values, short text centred, carets exact between letters, fields level with buttons, rows not half a row off, filled children meet rounded borders, popover arrows point from outside, `ProgressBar` and `Meter` fill from the start, braille draws as dots, and the pointer reaches the whole of a control.
 - The margin takes the page's background, opaque boxes stay opaque on translucent terminals, a plain fill hides text under it, and a cell inside a coloured box is always painted.

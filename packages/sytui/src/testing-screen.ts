@@ -271,6 +271,12 @@ function queryAllText(
     );
 }
 
+function projected(app: SytuiApp<null>, id: string): string | undefined {
+  return app.interaction.artifacts?.accessibility.textualProjection.find(
+    (line) => line.nodeId === id,
+  )?.text;
+}
+
 function nodeHandle(
   app: SytuiApp<null>,
   node: SytuiAccessibilityNode,
@@ -285,7 +291,9 @@ function nodeHandle(
   // Search only inside the node's rectangle: another element may show the same words.
   const span = runs.find(
     (candidate) =>
-      candidate.text.trim() === node.name.trim() && (rect === undefined || within(rect, candidate)),
+      node.name !== "" &&
+      candidate.text.trim() === node.name.trim() &&
+      (rect === undefined || within(rect, candidate)),
   );
   // An `aria-label` that differs from the visible text matches no span, so the rectangle places it.
   const at =
@@ -303,7 +311,8 @@ function nodeHandle(
     nodeId: node.id,
     role: node.role,
     name: node.name,
-    text: node.name,
+    // An unnamed node, as a status or a list, is read by what it holds.
+    text: node.name === "" ? (projected(app, node.id) ?? "") : node.name,
     column: at?.column ?? null,
     row: at?.row ?? null,
     bounds:

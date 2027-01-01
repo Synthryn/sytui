@@ -555,7 +555,10 @@ fn parse_color(value: &str) -> Option<PaintColor> {
         return Some(palette_color(PaletteColor::Ansi256(index), index));
     }
     if let Some(name) = value.strip_prefix("ansi16:").or_else(|| value.strip_prefix("ansi16-")) {
-        return parse_color(name);
+        return match name.parse::<u8>() {
+            Ok(index) => (index < 16).then(|| palette_color(PaletteColor::Ansi16(index), index)),
+            Err(_) => parse_color(name),
+        };
     }
     let index = match value.as_str() {
         "default" => return Some(PaintColor::terminal_default()),

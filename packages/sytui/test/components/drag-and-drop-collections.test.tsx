@@ -45,12 +45,13 @@ function useReorder(order: readonly string[], setOrder: (order: string[]) => voi
   });
 }
 
-const live = (view: Mounted): string =>
-  view
-    .accessibility()
-    .nodes.filter((node) => node.role === "status")
-    .map((node) => node.name)
+const live = (view: Mounted): string => {
+  const { nodes, textualProjection } = view.accessibility();
+  return textualProjection
+    .filter((line) => nodes.some((node) => node.id === line.nodeId && node.role === "status"))
+    .map((line) => line.text)
     .join(" ");
+};
 const labels = (view: Mounted): string[] => view.accessibility().nodes.map((node) => node.name);
 
 function TreeDemo(props: { log: Log }): ReactElement {

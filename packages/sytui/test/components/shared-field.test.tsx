@@ -108,7 +108,7 @@ describe("useField", () => {
     const input = nodes.find((node) => node.role === "textbox");
     expect(input?.description).toBe("We never share it Too short");
     const status = nodes.find((node) => node.role === "status");
-    expect(status?.name).toBe("Too short");
+    expect(view.getByRole("status").text).toBe("Too short");
     expect(input?.relationships).toContain(status?.id);
     expect(view.accessibility().liveUpdates.some((update) => update.politeness === "polite")).toBe(
       true,

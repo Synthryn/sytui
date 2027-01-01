@@ -90,8 +90,7 @@ describe("Form", () => {
       .accessibility()
       .nodes.filter((node) => node.role === "form")
       .map((node) => node.name);
-    // The role stands in for the missing name.
-    expect(names).toEqual(["form"]);
+    expect(names).toEqual([""]);
   });
 
   it("submits the named values when Enter is pressed in a TextField", async () => {
@@ -167,8 +166,10 @@ describe("Form", () => {
         ],
       },
     ]);
-    view.getByRole("status", { name: "Please fill out this field." });
-    view.getByRole("status", { name: "Nope" });
+    expect(view.getAllByRole("status").map((status) => status.text)).toEqual([
+      "Please fill out this field.",
+      "Nope",
+    ]);
     expect(getFocused()?.kind).toBe("input");
     expect(inputProps(1)["aria-invalid"]).toBe(true);
     await view.user.type("filled");
@@ -201,7 +202,7 @@ describe("Form", () => {
       ),
     );
     await view.user.type("a");
-    view.getByRole("status", { name: "Needs an @" });
+    expect(view.getByRole("status").text).toBe("Needs an @");
     await view.user.keyboard("{Enter}");
     expect(submitted).toEqual([{ mail: "a" }]);
   });
@@ -225,7 +226,7 @@ describe("Form", () => {
         labelled("User", { defaultValue: "kitty" }),
       ),
     );
-    view.getByRole("status", { name: "Name taken" });
+    expect(view.getByRole("status").text).toBe("Name taken");
     await view.user.keyboard("{Tab}");
     await view.user.type("2");
     await view.user.keyboard("{Enter}");
@@ -260,7 +261,7 @@ describe("Form", () => {
       ),
     );
     await view.user.press(view.getByText("Submit"));
-    view.getByRole("status", { name: "Please fill out this field." });
+    expect(view.getByRole("status").text).toBe("Please fill out this field.");
     await view.user.type("ab");
     // Keyboard: the error line disappears on blur, which would move a pointer target mid-click.
     await tabTo(view, "do-reset");

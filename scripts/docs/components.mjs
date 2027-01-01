@@ -85,7 +85,7 @@ function sections(doc, level) {
 export function renderPage(doc) {
   const parts = doc.parts ?? [];
   let out = `# ${doc.name}\n\n<!-- Generated from ${doc.slug}.doc.tsx by scripts/docs/components.mjs. Do not edit by hand. -->\n\n`;
-  out += `Group: ${doc.group}. To see it live, run \`pnpm run showcase\` and open **${doc.name}**.\n\n`;
+  out += `Group: ${doc.group}. To see it live, run \`npx @synthryn/sytui-showcase\` and open **${doc.name}**.\n\n`;
   out += sections(doc, 2);
   if (parts.length > 0) {
     out += `## Anatomy\n\n${parts.map((p) => `- ${code(p.name)}: ${p.description}`).join("\n")}\n\n`;

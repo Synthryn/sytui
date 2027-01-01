@@ -5,8 +5,28 @@ import type { DirectInstance } from "./react/index.ts";
 const MAX_NAME = 512;
 /** Longest text one announcement carries: the accessibility schema's bound for a live update. */
 const MAX_LIVE_TEXT = 16_384;
-/** Landmarks whose content is not their name. */
-const UNNAMED_BY_CONTENT: ReadonlySet<SemanticRole> = new Set(["form", "navigation"]);
+/** Roles that take their name from what they hold; the web gives every other role only a given one. */
+const NAMED_BY_CONTENT: ReadonlySet<SemanticRole> = new Set([
+  "button",
+  "cell",
+  "checkbox",
+  "columnheader",
+  "gridcell",
+  "heading",
+  "link",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "option",
+  "radio",
+  "row",
+  "switch",
+  "tab",
+  "tooltip",
+  "treeitem",
+]);
+/** Landmarks that are published although they hold no text. */
+const LANDMARKS: ReadonlySet<SemanticRole> = new Set(["form", "navigation"]);
 /** C0, DEL and C1 controls, except the white space a name or value may hold. */
 const HIDDEN_CONTROLS = /(?![\t\n\r])\p{Cc}/gu;
 const PRESS_COMMAND = /^sytui\/(\d+)\/press$/u;
@@ -413,8 +433,9 @@ function livePoliteness(value: unknown): "polite" | "assertive" | "off" | null {
 
 /**
  * The accessibility record of one element, or null when it has no role or no
- * name to publish. `role`/`aria-*` follow the web names; `isDisabled` wins.
- * The name is `aria-labelledby`, else `aria-label`, else the element's text;
+ * text or name to publish. `role`/`aria-*` follow the web names; `isDisabled` wins.
+ * The name is `aria-labelledby`, else `aria-label`, else a fieldset's `legend`, else,
+ * for the roles that allow it, the element's text, else `title`, else empty;
  * `aria-describedby` is the description; both name the elements they resolve
  * in `relationships` (the caller keeps the ones it publishes).
  */
@@ -441,14 +462,11 @@ export function accessibilitySource(
           : null);
   if (role === null) return null;
   const input = instance.kind === "input";
-  const content = UNNAMED_BY_CONTENT.has(role) ? role : null;
-  const name = recordText(
-    (labelledBy.text.length > 0
-      ? labelledBy.text
-      : (label ?? content ?? textOf(instance, { left: MAX_NAME }))
-    ).slice(0, MAX_NAME),
-  ).trim();
-  if (name.length === 0 && !input) return null;
+  const given = labelledBy.text.length > 0 ? labelledBy.text : (label ?? givenName(instance, role));
+  const name = recordText(given.slice(0, MAX_NAME)).trim();
+  // What the element holds, which an unnamed one is still read by.
+  const held = name.length === 0 && !input ? ownText(instance, MAX_NAME) : "";
+  if (name.length === 0 && !input && held.length === 0 && !LANDMARKS.has(role)) return null;
   const placeholder = typeof props.placeholder === "string" ? recordText(props.placeholder) : "";
   const focusable = isFocusable(instance);
   const live = livePoliteness(props["aria-live"]);
@@ -456,24 +474,58 @@ export function accessibilitySource(
   const announced =
     (live ?? semanticRoleSemantics(role).defaultLive) === "off"
       ? ""
-      : recordText(textOf(instance, { left: MAX_LIVE_TEXT }).slice(0, MAX_LIVE_TEXT)).trim();
+      : ownText(instance, MAX_LIVE_TEXT);
   return {
     id: instance.handle.node,
     parentId,
     role,
-    name: name.length === 0 ? (placeholder.trim().length > 0 ? placeholder : role) : name,
+    name: name.length === 0 && input ? placeholder.trim() : name,
     description: describedBy.text.length > 0 ? recordText(describedBy.text) : null,
-    ...recordedValue(instance),
+    ...readContent(instance, role, held, announced, describedBy.text),
     state: accessibilityState(instance, role, lookup),
     relationships: Object.freeze([...labelledBy.nodes, ...describedBy.nodes]),
     ...(live === null ? {} : { live }),
-    ...(announced === "" ? {} : { text: announced }),
     actions: Object.freeze([
       ...(pressable ? (["activate"] as const) : []),
       ...(focusable ? (["focus"] as const) : []),
       ...(input ? (["set-value"] as const) : []),
     ]),
   };
+}
+
+function ownText(instance: DirectInstance, limit: number): string {
+  return recordText(textOf(instance, { left: limit }).slice(0, limit)).trim();
+}
+
+/** The value an element publishes, and the text it is read by where its name does not say it. */
+function readContent(
+  instance: DirectInstance,
+  role: SemanticRole,
+  held: string,
+  announced: string,
+  description: string,
+): Pick<AccessibilitySourceNode, "value" | "sensitive" | "text"> {
+  const recorded = recordedValue(instance);
+  // A combobox shows its value as its content, as a `<select>` does.
+  const value = recorded.value ?? (role === "combobox" && held !== "" ? held : null);
+  const unnamed = [held, value === held ? "" : (value ?? ""), description]
+    .filter((part) => part !== "")
+    .join(": ");
+  const text = announced !== "" ? announced : held !== "" ? recordText(unnamed) : "";
+  return { ...recorded, value, ...(text === "" ? {} : { text }) };
+}
+
+/** The name a fieldset's `legend`, the element's own text or its `title` gives, in that order. */
+function givenName(instance: DirectInstance, role: SemanticRole): string {
+  const legend =
+    instance.tag === "fieldset"
+      ? instance.children.find((child) => child.tag === "legend" && !child.hidden)
+      : undefined;
+  if (legend !== undefined) return textOf(legend, { left: MAX_NAME });
+  const content = NAMED_BY_CONTENT.has(role) ? textOf(instance, { left: MAX_NAME }) : "";
+  if (content.trim().length > 0) return content;
+  const { title } = instance.props;
+  return typeof title === "string" ? title : "";
 }
 
 export function testIdOf(instance: DirectInstance | undefined): string | undefined {

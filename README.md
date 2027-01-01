@@ -87,7 +87,7 @@ A terminal cannot do everything a browser can (blur, blending, some utilities). 
 [limitations](docs/limitations.md) and [the CSS you can write](docs/guides/css.md). Coming from
 [Ink](docs/guides/from-ink.md) or [the web](docs/guides/from-web.md)? Read what differs.
 
-`pnpm run showcase` runs the component demo from a checkout.
+`npx @synthryn/sytui-showcase` runs the component demo, without a checkout.
 
 ## License
 
