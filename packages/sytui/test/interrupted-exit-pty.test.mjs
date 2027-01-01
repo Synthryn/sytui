@@ -320,7 +320,7 @@ for (const app of ["start", "idle", "frame", "queue", "queue-footer"]) {
     async (t) => {
       const run = await startStopped(t, app, undefined, true);
       const before = run.output().length;
-      for (const [index, key] of [...TYPED].entries()) {
+      for (const [index, key] of TYPED.split("").entries()) {
         if (index === RESIZED_AT) run.terminal.resize(COLUMNS, ROWS);
         run.terminal.write(key);
         await until(
