@@ -132,10 +132,15 @@ To throw the default styles away and write your own, pass a function:
 ```tsx
 import { Button } from "@synthryn/sytui";
 
-export const plain = <Button className={() => "flex text-muted-foreground"}>Skip</Button>;
+export const plain = (
+  <Button className={() => "flex text-muted-foreground data-[focus-visible]:underline"}>
+    Skip
+  </Button>
+);
 ```
 
-The function also receives the state and `defaultClassName`.
+Nothing of the old look is left, so show keyboard focus yourself, as the underline does here. The
+function also receives the state and `defaultClassName`.
 
 ## Words
 
