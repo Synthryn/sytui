@@ -632,12 +632,13 @@ impl<'a> Projector<'a> {
         // Cells draw one border colour, the first side's, with differing sides reported.
         // Pixels draw each side in its own.
         if let Some((_, _, first)) = self.border_colors.iter().flatten().next().cloned() {
+            let mut reported = None;
             for (program_id, key, color) in self.border_colors.iter().flatten() {
-                if *color != first {
-                    out.unretained.push((*program_id, key, color.clone()));
+                if *color != first && reported.replace(*program_id) != Some(*program_id) {
+                    out.limits.push((*program_id, key, &limits::BORDER_COLOR));
                 }
             }
-            if self.border_colors.iter().flatten().any(|(_, _, color)| *color != first) {
+            if reported.is_some() {
                 for (side, color) in SIDES.into_iter().zip(&self.border_colors) {
                     if let Some((_, _, color)) = color {
                         let key = format!("border-{side}-color");

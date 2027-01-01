@@ -275,6 +275,24 @@ fn units_of_one_axis_keep_their_length_on_the_other() {
 }
 
 #[test]
+fn a_grid_track_takes_a_share_of_the_smaller_or_the_larger_side_of_the_screen() {
+    // The screen is 960 by 704 pixels: 25vmin is 176 of them and 10vmax is 96.
+    let tracks = |property| {
+        let children: [(Css<'_>, &str); 2] = [(&[], ""), (&[], "")];
+        inside(&[GRID, (property, "25vmin 10vmax")], &children)
+    };
+    let columns = tracks("grid-template-columns");
+    assert_eq!((columns[0].2, columns[1].0, columns[1].2), (22, 22, 12));
+    let rows = tracks("grid-template-rows");
+    assert_eq!((rows[0].3, rows[1].1, rows[1].3), (11, 11, 6));
+    let repeated = inside(
+        &[GRID, ("grid-template-columns", "repeat(auto-fill, 10vmax)")],
+        &[(&[ROW], ""), (&[ROW], ""), (&[ROW], ""), (&[ROW], "")],
+    );
+    assert_eq!(repeated.iter().map(|cells| cells.0).collect::<Vec<_>>(), [0, 12, 24, 0]);
+}
+
+#[test]
 fn a_percentage_height_refers_to_the_solved_line_and_row() {
     let nodes = [
         Node(0, &[FLEX, ("flex-direction", "column"), ("align-items", "flex-start")], ""),

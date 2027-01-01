@@ -14,7 +14,7 @@
 //! across every descendant. A retained style names the emphasis that is on, so a descendant
 //! adds to what it inherits; `not-italic` and a light weight switch their part off.
 use super::{BTreeMap, DirtyFlags, EngineState, NodeGeneration, NodeId, PropertyValue};
-use crate::node::ResolvedType;
+use crate::node::{Backdrop, ResolvedType};
 use crate::style_css::{MAX_FILTER_FUNCTIONS, chain_text, parse_chain};
 use crate::{LayoutTextPolicy, NodeKind};
 
@@ -226,6 +226,19 @@ impl EngineState {
         false
     }
 
+    /// Recompute what translucent text mixes with after the reported background changed. Cached
+    /// frames are the caller's to drop; no layout depends on it.
+    pub(super) fn refresh_backdrops(&mut self) {
+        let mut reached = BTreeMap::new();
+        for root in &self.roots {
+            if let Some(node) = self.nodes.get(root) {
+                let key = (node.handle.node(), node.handle.generation());
+                reached.insert(key, DirtyFlags::NONE);
+            }
+        }
+        self.refresh_resolved_inheritance(&mut reached);
+    }
+
     /// Recompute the resolved foreground, filter chain and emphasis of every node in `pending_dirty` and
     /// of the descendants a change reaches.
     pub(super) fn refresh_resolved_inheritance(
@@ -245,9 +258,11 @@ impl EngineState {
             let caret_shape = own_caret_shape(&node.styles).unwrap_or_else(|| {
                 parent.map_or(crate::CursorShape::Bar, |parent| parent.resolved_caret_shape)
             });
-            let backdrop = crate::node_compact::compact_background_color_for_node(node)
-                .filter(|color| *color != crate::CompactColor::Default)
-                .or_else(|| parent.and_then(|parent| parent.resolved_backdrop));
+            let behind = match parent {
+                Some(parent) => parent.resolved_backdrop,
+                None => self.default_colors[1].map(Backdrop::Terminal),
+            };
+            let backdrop = crate::node_compact::backdrop_for_node(node, behind);
             let filter = compose_filter(
                 own_filter(&node.styles),
                 parent.and_then(|parent| parent.resolved_filter.as_deref()),

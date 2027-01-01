@@ -697,6 +697,17 @@ fn transition_shorthand_gives_each_property_its_own_timing() {
         ]
     );
     assert_eq!(
+        fields(("transition", "color 100ms -50ms")),
+        [
+            ("transition-property", text("color")),
+            ("transition-duration", LoweredValue::Integer(100)),
+            ("transition-delay", LoweredValue::Integer(-50)),
+            ("transition-timing-function", text("ease")),
+        ]
+    );
+    assert_eq!(fields(("transition-delay", "-.1s, 50ms")), [("transition-delay", text("-100,50"))]);
+    assert!(fields(("transition-duration", "-100ms")).is_empty(), "no duration is negative");
+    assert_eq!(
         fields(("transition-duration", "100ms, .4s")),
         [("transition-duration", text("100,400"))]
     );

@@ -12,8 +12,8 @@ use super::model::{
 };
 use super::parsing::InputParser;
 use super::{
-    csi_key, csi_modifiers, keypad_key, kitty_key, kitty_text_only, modify_other_keys, parse_csi,
-    parse_sgr_mouse, safe_payload, tilde_key,
+    csi_key, functional_modifiers, keypad_key, kitty_key, kitty_text_only, modify_other_keys,
+    parse_csi, parse_sgr_mouse, safe_payload, tilde_key,
 };
 use crate::records::{MouseAction, MouseButton};
 
@@ -147,7 +147,7 @@ impl InputParser {
         if let Some(key) = csi_key(final_byte)
             && parsed.subparameters.first().is_none_or(|field| field.len() == 1)
             && parsed.subparameters.len() <= 2
-            && let Some((modifiers, phase)) = csi_modifiers(parsed, true)
+            && let Some((modifiers, phase)) = functional_modifiers(parsed, self.keys_disambiguated)
         {
             // `CSI Z` is Shift+Tab whether or not it says so.
             let modifiers = if final_byte == 'Z' {
@@ -177,7 +177,7 @@ impl InputParser {
             && parsed.private_marker.is_none()
             && parsed.parameters.len() == 2
             && parsed.parameters[0] == Some(1)
-            && let Some((modifiers, phase)) = csi_modifiers(parsed, true)
+            && let Some((modifiers, phase)) = functional_modifiers(parsed, self.keys_disambiguated)
             && modifiers.bits() != 0
         {
             let mut key = KeyEvent::plain(Key::Function(3));
@@ -280,7 +280,8 @@ impl InputParser {
             }
             if let Some(number) = parsed.parameters.first().copied().flatten()
                 && let Some(key) = tilde_key(number)
-                && let Some((modifiers, phase)) = csi_modifiers(parsed, true)
+                && let Some((modifiers, phase)) =
+                    functional_modifiers(parsed, self.keys_disambiguated)
             {
                 self.emit_key(
                     events,

@@ -348,7 +348,7 @@ impl EngineState {
         Ok(())
     }
 
-    pub(super) fn effective_scope(&self, node: NodeId) -> ThemeScopeId {
+    pub(in super::super) fn effective_scope(&self, node: NodeId) -> ThemeScopeId {
         let mut current = Some(node);
         while let Some(id) = current {
             let scope = self.programs.scope_of(id);

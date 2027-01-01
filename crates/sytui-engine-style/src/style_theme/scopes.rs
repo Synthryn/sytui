@@ -502,6 +502,14 @@ impl ThemeScopes {
         self.scopes.values().any(|scope| scope.variables.contains_key(name))
     }
 
+    /// Whether any scope below the root sets one of `names` itself.
+    #[must_use]
+    pub fn declares_below_root(&self, names: &[&str]) -> bool {
+        self.scopes.iter().any(|(id, scope)| {
+            *id != ROOT_THEME_SCOPE && names.iter().any(|name| scope.variables.contains_key(*name))
+        })
+    }
+
     /// Resolve every `var()` in `text` as seen from `scope`.
     ///
     /// # Errors

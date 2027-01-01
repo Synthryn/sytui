@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use super::super::model::{
-    LayoutAlign, LayoutAxis, LayoutInsets, LayoutLength, LayoutNode, LayoutOverflow,
+    LayoutAlign, LayoutAxis, LayoutInset, LayoutInsets, LayoutLength, LayoutNode, LayoutOverflow,
     LayoutPosition, LayoutRect,
 };
 use super::super::style::{
@@ -729,5 +729,25 @@ fn a_box_on_a_line_lets_the_block_around_it_shrink_to_its_longest_word() {
         assert_eq!(rect(&result, 60).x, 7, "{display:?}");
         // "gamma", "beta", "lazy" and "dog".
         assert_eq!(rect(&result, 3).height, 4, "{display:?}");
+    }
+}
+
+#[test]
+fn a_relative_box_on_a_line_moves_by_a_share_of_its_block() {
+    let moved = |mut node: LayoutNode, height: Option<u32>| {
+        node.position = LayoutPosition::Relative;
+        node.inset.left = LayoutInset::percent(5_000);
+        node.inset.top = LayoutInset::percent(2_500);
+        let mut block = block(vec![text(2, "a"), node]);
+        if let Some(rows) = height {
+            block.height = LayoutLength::fixed(rows);
+        }
+        let result = solve(block, 20);
+        (rect(&result, 3).x, rect(&result, 3).y)
+    };
+    for node in [span(3, vec![text(4, "b")]), text(3, "b"), picture(3, 1, 1)] {
+        assert_eq!(moved(node.clone(), Some(8)), (11, 2));
+        // A share of a height that follows the content moves nothing.
+        assert_eq!(moved(node, None), (11, 0));
     }
 }

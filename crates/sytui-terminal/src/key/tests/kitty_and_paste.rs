@@ -204,6 +204,43 @@ fn kitty_keyboard_query_reply_keeps_flags_typed_and_strips_private_marker() {
 }
 
 #[test]
+fn a_terminal_known_to_speak_kitty_gives_super_and_hyper_with_functional_keys() {
+    let (arrow, f3) = (Key::Up, Key::Function(3));
+    for (input, key, modifiers, phase) in [
+        ("\x1b[1;9A", arrow.clone(), Modifiers::SUPER, KeyPhase::Press),
+        ("\x1b[1;17A", arrow.clone(), Modifiers::HYPER, KeyPhase::Press),
+        ("\x1b[1;10:3A", arrow.clone(), Modifiers::SUPER | Modifiers::SHIFT, KeyPhase::Release),
+        // With Caps Lock and Num Lock on.
+        ("\x1b[1;201A", arrow, Modifiers::SUPER, KeyPhase::Press),
+        ("\x1b[1;9H", Key::Home, Modifiers::SUPER, KeyPhase::Press),
+        ("\x1b[3;9~", Key::Delete, Modifiers::SUPER, KeyPhase::Press),
+        ("\x1b[15;17~", Key::Function(5), Modifiers::HYPER, KeyPhase::Press),
+        ("\x1b[1;9P", Key::Function(1), Modifiers::SUPER, KeyPhase::Press),
+        ("\x1b[1;9R", f3, Modifiers::SUPER, KeyPhase::Press),
+    ] {
+        let mut whole = InputParser::new();
+        whole.set_keys_disambiguated(true);
+        let events = whole.feed(input.as_bytes(), 1).events;
+        let [TerminalInputEvent { event: InputEvent::Key(event), .. }] = events.as_slice() else {
+            panic!("one key from {input:?}: {events:?}")
+        };
+        assert_eq!(
+            (&event.key, event.modifiers.bits(), event.phase),
+            (&key, modifiers, phase),
+            "{input:?}"
+        );
+
+        let mut split = InputParser::new();
+        split.set_keys_disambiguated(true);
+        let mut parts = Vec::new();
+        for (at, byte) in (1..).zip(input.as_bytes()) {
+            parts.extend(split.feed(std::slice::from_ref(byte), at).events);
+        }
+        assert_eq!(parts, events, "{input:?}");
+    }
+}
+
+#[test]
 fn unsupported_modifier_bits_become_typed_controls() {
     let mut parser = InputParser::new();
     let result = parser.feed(b"\x1b[1;17A", 1);

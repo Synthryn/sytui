@@ -168,13 +168,12 @@ fn bounce_hops_one_row_for_the_first_and_last_quarter() {
 
 #[test]
 fn a_linear_spin_wakes_only_at_each_quarter_turn() {
-    let mut timing = Timed::new(1000, 0, Curve::LINEAR);
+    let mut timing = Timed::new(1000, Curve::LINEAR);
     timing.timing = timing.timing.with_repeat(MotionRepeat::Infinite);
     let mut state = NodeMotion {
         declared: Declared {
             transitions: Vec::new(),
             animation: Some((Keyframes::Spin, timing.clone())),
-            advance_ms: 0,
         },
         authored: BTreeMap::new(),
         tracks: BTreeMap::new(),
@@ -303,6 +302,39 @@ fn at(motion: &mut ProgramMotion, micros: u64, key: &str) -> Option<PropertyValu
 
 fn text_value(value: &str) -> PropertyValue {
     PropertyValue::Text(sytui_protocol::BoundedText::try_from_str(value, 64).expect("text"))
+}
+
+#[test]
+fn a_negative_delay_starts_a_transition_part_way() {
+    let fade = |delay: i64| {
+        let mut declared = transition("opacity", 100, "linear");
+        declared.push(("transition-delay", LoweredValue::Integer(delay)));
+        started(&declared, "opacity", PropertyValue::Integer(0))
+    };
+    let alpha = |value| Some(PropertyValue::Integer(value));
+    let mut motion = fade(-50);
+    motion.frame_drawn(0);
+    assert_eq!(at(&mut motion, 0, "opacity"), alpha(128), "half way at once");
+    assert_eq!(at(&mut motion, 25_000, "opacity"), alpha(64));
+    assert_eq!(at(&mut motion, 50_000, "opacity"), alpha(0), "over after the other half");
+    assert!(!motion.transitioning(node()));
+    assert!(!fade(-100).transitioning(node()), "nothing is left to play");
+}
+
+#[test]
+fn a_turned_transition_shortens_its_negative_delay_too() {
+    let mut declared = transition("opacity", 1000, "linear");
+    declared.push(("transition-delay", LoweredValue::Integer(-200)));
+    let mut motion = started(&declared, "opacity", PropertyValue::Integer(0));
+    // 300 ms and the skipped 200 ms are half the way, so the way back takes 500 ms, less 100 ms.
+    motion.now_micros = 300_000;
+    let mut styles = BTreeMap::new();
+    let painted = styled("opacity", PropertyValue::Integer(127));
+    motion.restyle(node(), &declared, false, &mut styles, &painted);
+    assert_ne!(at(&mut motion, 690_000, "opacity"), None, "still on its way");
+    assert!(motion.transitioning(node()));
+    at(&mut motion, 702_000, "opacity");
+    assert!(!motion.transitioning(node()));
 }
 
 #[test]

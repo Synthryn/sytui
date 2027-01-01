@@ -726,8 +726,8 @@ outlines and the borders of focused three-row fields stay `ring`. A `Sidebar` fi
 which a theme that names `focus` and not `sidebar-ring` gets from `focus`.
 
 Text the user selects is painted with `selection` and `selection-foreground` as `tailwind.theme` or
-the `theme` option of `run` sets them. There is one pair for the whole screen: a `ThemeProvider`'s are
-not read.
+the `theme` option of `run` sets them, or as a `ThemeProvider` around the text does. One selection has
+one pair, that of the theme it starts in, also where it goes on into text of another theme.
 
 Styles come from class names. A rule in `tailwind.theme` whose selector has none is logged at
 start as `sytui.tailwind.rule-never-applies`, with its selector and line.
