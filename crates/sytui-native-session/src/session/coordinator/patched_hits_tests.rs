@@ -107,11 +107,14 @@ impl Page {
         self.rows.push(row);
         let height = 1 + i64::try_from(self.random.below(2)).expect("small number");
         let slop = [16, 24, 48, 64][self.random.below(4)];
+        // A row that scrolls by itself is anchored to what it shows, as long as it is in view.
+        let overflow = ["visible", "scroll"][self.random.below(2)];
         vec![
             Mutation::CreateView { handle: handle(row), parent: handle(LIST) },
             style(row, "direction", PropertyValue::Text(text("row"))),
             style(row, "height", PropertyValue::Integer(height)),
             style(row, "flex-shrink", PropertyValue::Integer(0)),
+            style(row, "overflow", PropertyValue::Text(text(overflow))),
             Mutation::CreateText {
                 handle: handle(field(row)),
                 parent: handle(row),

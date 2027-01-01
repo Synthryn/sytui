@@ -288,6 +288,24 @@ fn typing_beside_a_small_button_visits_the_same_nodes_at_any_tree_size() {
 }
 
 #[test]
+fn a_scrolled_line_visits_the_same_nodes_at_any_tree_size() {
+    assert_independent_of_size(|presented, rows, round| {
+        if round == 0 {
+            let scrolls = |node| style(node, "overflow", PropertyValue::Text(text("scroll")));
+            let mut setup = vec![scrolls(1)];
+            // Rows that scroll by themselves come into view and leave it.
+            setup.extend((0..rows).map(|row| scrolls(ROW + 2 * row)));
+            presented.commit(context(rows, None), setup);
+        }
+        let offset = i64::try_from(round).expect("round") + 1;
+        presented.commit(
+            context(rows, None),
+            vec![property(1, "offsetRow", PropertyValue::Integer(offset))],
+        )
+    });
+}
+
+#[test]
 fn a_colour_class_visits_the_same_nodes_at_any_tree_size() {
     assert_independent_of_size(|presented, rows, round| {
         let programs: &[u32] = if round == 0 { &[HOVER_BG_RED, BG_RED] } else { &[HOVER_BG_RED] };
