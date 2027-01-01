@@ -149,6 +149,8 @@ function pointerCommandTargetIds(
       if (target === undefined) {
         return success(true);
       }
+      // A disabled control keeps the click from everything around it.
+      if (target.disabled) return success(true);
       if (
         pointerTargetEnabled(target) &&
         isTargetAllowed(targetId ?? current, current) &&

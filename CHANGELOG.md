@@ -251,6 +251,7 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Behaviour of components
 
 - A click goes to the topmost element under the pointer, as in a browser, and from there to its handlers. An opaque layer over a button used to press the covered button; now the button gets nothing. Give a layer of your own that only decorates (an icon, a badge or a ring over a control) `pointer-events-none`. A hairline thinner than half a cell still leaves its cell to a terminal that reports the mouse in cells.
+- A disabled control keeps a click wherever it is hit, as in a browser: a press, `onClick`, a double click and a context menu on its label, however deeply nested, no longer reach the card around it, and `pressReceiver` answers the same. A disabled box that is no control lets them through, and `onPointerDown` still reaches the elements around either one.
 - A closed `Select` steps through its options with Left and Right, and Space opens it after a typed letter unless it continues an option's name.
 - An empty required date or colour field is judged only after an edit.
 - Lists scroll to their focused row only when the keys or the program move focus; hovering scrolls nothing.
