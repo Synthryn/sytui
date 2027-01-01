@@ -128,6 +128,8 @@ pub(crate) struct SplitFooter {
     /// had for them (see `note_joined_lines`).
     joined: Option<(u16, u16)>,
     reflow: Reflow,
+    /// Whether this is a Kitty in which a backspace leads from the first column to the row before.
+    steps_back: bool,
     above: Above,
     drawing: FooterDrawing,
     overlays: Overlays,
@@ -422,9 +424,11 @@ impl NativeTerminal {
             && !self.identity.is_rex()
             && (reflow == Reflow::Ghostty || !self.renders_kitty_graphics());
         let keys = Keys::of(self.keys_disambiguated());
+        let steps_back = self.identity.kitty_minor_version() >= Some((0, 43));
         let footer = self.split_footer.as_mut()?;
         footer.keys = keys;
         footer.reflow = reflow;
+        footer.steps_back = steps_back && reflow == Reflow::Kitty;
         footer.overlays.follow(overlays);
         Some(footer)
     }

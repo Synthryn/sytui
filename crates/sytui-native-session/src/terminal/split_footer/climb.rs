@@ -122,7 +122,7 @@ impl SplitFooter {
     pub(super) fn clear_moved(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(b"\x1b[0m");
         self.clear_below(out);
-        if self.reflow == Reflow::Kitty && !self.since.same_width() {
+        if self.steps_back && !self.since.same_width() {
             bytes::show_row_above(out);
             out.extend_from_slice(bytes::END_WRAP);
             out.extend_from_slice(b"\x1b[S\x1b[A");
@@ -135,7 +135,7 @@ impl SplitFooter {
     /// one, which ends before they are printed. On a screen that is shorter or narrower than told the lines can
     /// start at its top, with the other row in the scrollback.
     pub(super) fn print_lines(&self, out: &mut Vec<u8>, size: (u16, u16), lines: &[String]) {
-        if self.reflow != Reflow::Kitty {
+        if !self.steps_back {
             bytes::print_lines(out, lines, &self.background, false);
             return;
         }
@@ -156,7 +156,7 @@ impl SplitFooter {
     /// The terminal can have another width than `columns` by the time it reads this, and rows counted for
     /// that one would lead into the printed lines. Going back by the cells of each row leads to its start at
     /// any width: Ghostty goes on at the end of the row before where that is wrapped into this one, and
-    /// `WezTerm` and Kitty always. From the first cell of the screen `WezTerm` goes on at its foot, so in a footer that
+    /// `WezTerm` and Kitty from 0.43 on always. From the first cell of the screen `WezTerm` goes on at its foot, so in a footer that
     /// is taller than the screen the way ends there: `room` is how many rows are above the cursor.
     pub(super) fn climb_by_cells(
         &self,
@@ -182,7 +182,7 @@ impl SplitFooter {
             }
             room -= 1;
             let cells = within(self.cells_after_first(above), room);
-            bytes::up_by_cells(out, cells, kitty);
+            bytes::up_by_cells(out, cells, kitty, self.steps_back);
             room -= cells / columns;
         }
         out.push(b'\r');
@@ -199,7 +199,8 @@ impl SplitFooter {
         }
         for line in lines.iter().rev() {
             let cells = bytes::line_cells(line, kitty).saturating_sub(1);
-            bytes::up_by_cells(out, u16::try_from(cells).unwrap_or(u16::MAX), kitty);
+            let cells = u16::try_from(cells).unwrap_or(u16::MAX);
+            bytes::up_by_cells(out, cells, kitty, self.steps_back);
         }
         out.push(b'\r');
         if !kitty {

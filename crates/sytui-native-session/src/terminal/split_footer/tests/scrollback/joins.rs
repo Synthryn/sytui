@@ -176,6 +176,25 @@ fn a_kitty_that_changes_while_it_reads_pictures_joins_no_line_to_its_old_footer(
     }
 }
 
+/// A Kitty before 0.43 keeps a backspace in the first column, and the way up and the end of a wrap would leave
+/// the cursor in a wrong row.
+#[test]
+fn a_kitty_that_keeps_a_backspace_in_its_row_gets_none_that_leaves_it() {
+    for (version, leaves) in
+        [("kitty(0.42.2)", false), ("kitty(0.43.0)", true), ("kitty(1.0.0)", true)]
+    {
+        let mut inline = Inline::unnamed(false, Emulated::Kitty);
+        answer(&mut inline.terminal, version);
+        inline.place(3);
+        inline.paint(3, None);
+        inline.terminal.write_above(&["item".to_owned()], &AtomicBool::new(false)).expect("print");
+        let output = inline.terminal.take_output(usize::MAX).expect("output");
+        let holds = |part: &[u8]| output.windows(part.len()).any(|bytes| bytes == part);
+        assert_eq!(holds(bytes::END_WRAP), leaves, "{version}");
+        assert_eq!(holds(b"\r\x08"), leaves, "{version}");
+    }
+}
+
 /// Only Kitty joins the letter that finds a wrapped row to the cell before it.
 #[test]
 fn no_other_terminal_gets_what_ends_a_wrap_in_kitty() {

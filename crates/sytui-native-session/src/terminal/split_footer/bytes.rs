@@ -99,7 +99,7 @@ pub(super) fn erase_but_for_a_mark(out: &mut Vec<u8>, rows: u16, background: &[u
     csi(out, u32::from(rows.saturating_sub(1)), 'A');
 }
 
-/// Ends the wrap of the row above into the cursor's in Kitty, from the first cell of that, which is blank
+/// Ends the wrap of the row above into the cursor's in Kitty from 0.43 on, from the first cell of that, which is blank
 /// and stays so.
 ///
 /// The wrap is kept in the last cell of the row above, and nothing done to this row ends it. U+FF9E joins the
@@ -138,7 +138,7 @@ pub(super) fn print_lines(out: &mut Vec<u8>, lines: &[String], background: &[u8]
     }
 }
 
-/// As [`print_lines`] in Kitty, from a blank row on. A line ends in one step: if Kitty got narrower between two,
+/// As [`print_lines`] in Kitty from 0.43 on, from a blank row on. A line ends in one step: if Kitty got narrower between two,
 /// a long one would have other rows, and the next would start on the last of them.
 pub(super) fn print_lines_in_kitty(out: &mut Vec<u8>, lines: &[String], background: &[u8]) {
     if !lines.is_empty() {
@@ -178,16 +178,16 @@ pub(super) fn back_by_cells(out: &mut Vec<u8>, cells: u16, backspaces: bool) {
 }
 
 /// Go up from the first screen row of a line to the line before and back over `cells` cells of that, as in
-/// [`back_by_cells`].
-pub(super) fn up_by_cells(out: &mut Vec<u8>, cells: u16, backspaces: bool) {
-    if backspaces {
+/// [`back_by_cells`]. With `steps_back` a backspace leads there from the first column.
+pub(super) fn up_by_cells(out: &mut Vec<u8>, cells: u16, backspaces: bool, steps_back: bool) {
+    if steps_back {
         // Up and to the last column in one step: a Kitty that gets narrower between two would wrap the line there,
         // and the way back from the end of its first part would lead into the line before.
         out.push(b'\r');
         out.extend(std::iter::repeat_n(b'\x08', usize::from(cells) + 1));
     } else {
         out.extend_from_slice(b"\x1b[A");
-        back_by_cells(out, cells, false);
+        back_by_cells(out, cells, backspaces);
     }
 }
 
