@@ -304,3 +304,29 @@ fn selectable_text_under_an_absolute_box_is_kept_with_the_node_that_covers_it() 
     let under = |column, text| (0, column, text, Some(2), Some(3));
     assert_eq!(kept, [under(0, "u"), under(1, "n"), under(2, "d")]);
 }
+
+#[test]
+fn a_gradient_stop_at_a_length_falls_on_that_column() {
+    // Eight cells are 64 pixels: 16 pixels are two of them, and a stripe of 16 repeats in four.
+    let blue = AnsiColor::TrueColor { red: 0, green: 0, blue: 255 };
+    for (lengths, blue_columns) in [
+        ("once srgb shorter ff0000ff:0:16 0000ffff:0:16", vec![2, 3, 4, 5, 6, 7]),
+        ("once srgb shorter ff0000ff:100:-16 0000ffff:100:-16", vec![6, 7]),
+        (
+            "repeat srgb shorter ff0000ff:0:0 ff0000ff:0:16 0000ffff:0:16 0000ffff:0:32",
+            vec![2, 3, 6, 7],
+        ),
+    ] {
+        let color = StylePaintColor::Rgba { red: 255, green: 0, blue: 0, alpha: 255 };
+        let mut mutations = vec![
+            view(handle(2), handle(1)),
+            style(handle(2), "gradient", gradient(&[(0, color), (10_000, color)])),
+            style(handle(2), "gradientLengths", word(lengths)),
+            style(handle(2), "gradientDirection", word("90deg")),
+        ];
+        mutations.extend(size(handle(2), 8, 2));
+        let frame = screen(mutations, AnsiColorDepth::TrueColor);
+        let found: Vec<_> = (0..8).filter(|&at| colors(&frame, 0, at).1 == blue).collect();
+        assert_eq!(found, blue_columns, "{lengths}");
+    }
+}

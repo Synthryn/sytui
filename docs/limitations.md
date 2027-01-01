@@ -134,7 +134,8 @@ or 11 columns. Without a reported size a column is 8.
   Behind tmux it is off until `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty` says the outer
   terminal shows graphics (see [Environment variables](reference/environment.md)). Over SSH,
   inside screen or Zellij, and with `TERM=dumb` the route is chosen from the environment
-  evidence listed there.
+  evidence listed there. Over SSH a new page full of pictures shows in cells first and its pictures
+  follow over some frames, so that its words can be read at once and keys do not wait.
 - **Tailwind.** Official Tailwind v4 compiles the classes; the engine accepts what the table
   marks `works` or `partial`. Utilities the table marks `no effect` or `rejected`
   are not guaranteed.
@@ -259,6 +260,17 @@ Behaviour the components and engine guarantee, or do not.
   `justify-start` (or any other `justify-content`) packs the column at its content width.
 - The root view's percentages (`w-[50%]`, `w-[calc(100%-4ch)]`, `h-[50%]`) resolve against the
   viewport, the CSS initial containing block, even when the root's height comes from its content.
+
+### Gradients, alignment and transitions
+
+- A box has one background picture: of two gradients in one `bg-[...]` none is drawn, and the class
+  is refused. Put the second gradient on a box inside or under the first.
+- A gradient stop may stand at a percentage or a length (`from-[20px]`, `bg-[repeating-linear-gradient(...)]`).
+  A gradient holds 256 stops; a repeating one in `px` that needs more is drawn with wider stripes.
+- `items-baseline-last` and `self-baseline-last` are refused: only the first line of a box has a
+  baseline. Use `items-end`.
+- A change of colour under `transition-*` is mixed in Oklab, as a browser mixes Tailwind's palette.
+  A browser mixes two colours written as hex or `rgb()` in sRGB; here they are mixed in Oklab too.
 
 ### Media and environment variants
 

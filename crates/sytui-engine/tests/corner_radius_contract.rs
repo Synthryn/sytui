@@ -278,3 +278,20 @@ fn a_radial_extent_ends_the_stops_at_the_sides_or_corners() {
         assert_eq!(pixel(&surface, 31, 15), corner, "{size}");
     }
 }
+
+#[test]
+fn a_gradient_stop_at_a_length_falls_on_that_pixel() {
+    let red = StylePaintColor::Rgba { red: 255, green: 0, blue: 0, alpha: 255 };
+    let stops = [0, 10_000].map(|at| StyleGradientStop::new(at, red).expect("stop")).to_vec();
+    let gradient = PropertyValue::Gradient(Some(StyleGradientValue::new(stops).expect("gradient")));
+    let surface = render_box(
+        ROWS,
+        &[
+            ("gradient", gradient),
+            ("gradientLengths", text("once srgb shorter ff0000ff:0:10 0000ffff:0:10")),
+            ("gradientDirection", text("90deg")),
+        ],
+    );
+    assert_eq!(pixel(&surface, 8, 16), [255, 0, 0, 255]);
+    assert_eq!(pixel(&surface, 11, 16), [0, 0, 255, 255]);
+}

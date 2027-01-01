@@ -6,7 +6,7 @@ use style_css_common::{
 };
 use sytui_engine::style_css::{
     Color, Gradient, GradientKind, InterpolationSpace, Length, LinearDirection, LoweredDeclaration,
-    LoweredValue, RadialRadius, RadialShape, Reason, Rgba, lower_programs,
+    LoweredValue, RadialRadius, RadialShape, Reason, Rgba, lower_programs, stops_on_line,
 };
 
 #[test]
@@ -545,7 +545,8 @@ fn gradient_rejections() {
         ("repeating-linear-gradient(red 0%, blue 0.1%)", Reason::LimitExceeded),
         ("url(\"a.png\")", Reason::RouteLimited),
         ("linear-gradient(red)", Reason::InvalidValue),
-        ("linear-gradient(red, blue 10px)", Reason::UnsupportedValue),
+        ("linear-gradient(red, blue 10vw)", Reason::UnsupportedValue),
+        ("conic-gradient(red, blue 10px)", Reason::InvalidValue),
         ("linear-gradient(red, 30%, blue)", Reason::UnsupportedValue),
         ("linear-gradient(to middle, red, blue)", Reason::InvalidValue),
         ("linear-gradient(to top top, red, blue)", Reason::InvalidValue),
@@ -766,6 +767,30 @@ fn a_repeating_gradient_tiles_its_period_over_the_line() -> Result<(), String> {
             );
         }
     }
+    Ok(())
+}
+
+#[test]
+fn stop_lengths_are_placed_once_the_line_is_known() -> TestResult {
+    let on = |css: &str, line: f64| -> Result<Vec<f64>, String> {
+        let set = lower(&[("background-image", css)]);
+        let text = grad(&set)?.lengths.clone().ok_or_else(|| format!("{css} has no lengths"))?;
+        let stops = stops_on_line(&text, line).ok_or_else(|| format!("unread: {text}"))?;
+        Ok(stops.iter().map(|stop| stop.position).collect())
+    };
+    let inset = "linear-gradient(red 20px, blue calc(100% - 20px))";
+    assert_eq!(on(inset, 200.0)?, [10.0, 90.0]);
+    assert_eq!(on(inset, 80.0)?, [25.0, 75.0]);
+    // No stop stands before the one it follows.
+    assert_eq!(on("linear-gradient(red 2rem, blue 50%)", 40.0)?[0], 80.0);
+    let stripes = "repeating-linear-gradient(red 0 10px, blue 10px 20px)";
+    assert_eq!(on(stripes, 40.0)?, [0.0, 25.0, 25.0, 50.0, 50.0, 75.0, 75.0, 100.0]);
+    // More stripes than one gradient holds are wider, and reach the end of the line.
+    let long = on(stripes, 20_000.0)?;
+    assert!(long.len() <= 256 && long.last() == Some(&100.0), "{long:?}");
+    assert!(
+        grad(&lower(&[("background-image", "linear-gradient(red 5%, blue)")]))?.lengths.is_none()
+    );
     Ok(())
 }
 

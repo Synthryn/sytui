@@ -17,9 +17,11 @@ mod tokens;
 mod transform;
 mod value;
 
+pub use color::transition_sample;
 pub use filter::{FilterFn, FilterList};
 pub use filter::{MAX_FILTER_FUNCTIONS, apply_chain, chain_text, parse_chain};
 pub use lower::{declared_custom_properties, lower_programs};
+pub use paint::stops_on_line;
 pub use supports::supports_query;
 /// The sRGB colour a CSS value such as `#3b4f9c`, `oklch(...)` or a colour keyword names;
 /// `None` where it is not one concrete colour.

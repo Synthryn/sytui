@@ -553,6 +553,7 @@ impl LayoutMapper {
                 | "gradientDirection"
                 | "gradientShape"
                 | "gradientRadius"
+                | "gradientLengths"
                 | "shadowInset"
                 | "background-clip"
                 | "filter"

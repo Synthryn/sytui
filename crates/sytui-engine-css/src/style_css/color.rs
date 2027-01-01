@@ -548,6 +548,20 @@ fn hsl_to_srgb([h, s, l]: [f64; 3]) -> [f64; 3] {
     })
 }
 
+fn from_rgba(c: Rgba) -> Col {
+    let [r, g, b, a] = [c.r, c.g, c.b, c.a].map(|v| f64::from(v) / 255.0);
+    srgb(r, g, b, a)
+}
+
+/// The colour a transition from `a` to `b` shows at `t`, mixed premultiplied in Oklab. An easing
+/// curve may take `t` past the ends, which two opaque colours follow.
+#[must_use]
+pub fn transition_sample(a: Rgba, b: Rgba, t: f64) -> Rgba {
+    let opaque = a.a == u8::MAX && b.a == u8::MAX;
+    let t = if opaque { t } else { t.clamp(1e-6, 1.0 - 1e-6) };
+    finish(mix(from_rgba(a), from_rgba(b), 1.0 - t, t, 1.0, Space::Oklab, "shorter"))
+}
+
 /// The colour at `t` between two gradient stops, mixed premultiplied in the gradient's space. `t`
 /// stays just inside the ends, so a fully transparent end takes the hue of the visible one.
 pub(super) fn gradient_sample(
@@ -557,11 +571,7 @@ pub(super) fn gradient_sample(
     space: InterpolationSpace,
     hue_method: &str,
 ) -> Rgba {
-    let col = |c: Rgba| {
-        let f = |v: u8| f64::from(v) / 255.0;
-        srgb(f(c.r), f(c.g), f(c.b), f(c.a))
-    };
-    let (a, b) = (col(a), col(b));
+    let (a, b) = (from_rgba(a), from_rgba(b));
     let t = t.clamp(1e-6, 1.0 - 1e-6);
     let space = match space {
         InterpolationSpace::Srgb => Space::Srgb,
