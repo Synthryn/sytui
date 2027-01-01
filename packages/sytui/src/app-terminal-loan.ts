@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { SytuiAppError } from "./errors.ts";
-import type { TerminalLender, TerminalLoan } from "./host/terminal-loan.ts";
+import type { InterruptDecision, TerminalLender, TerminalLoan } from "./host/terminal-loan.ts";
 
 /** What a loan needs from the app whose terminal it gives away. */
 export interface LoanableApp {
@@ -10,6 +10,7 @@ export interface LoanableApp {
   releaseFrames(): void;
   /** Draw a complete frame. */
   repaintInFull(): void;
+  readonly interrupt: InterruptDecision;
 }
 
 /**
@@ -90,7 +91,11 @@ export class AppTerminalLoan {
     try {
       await this.#app.holdFrames();
       this.#assertOpen();
-      const loan = await lend(lender);
+      const loan = await lend(lender, () => {
+        // The close takes its turns: nothing may start in the terminal meanwhile.
+        this.#closed ||= this.#app.interrupt();
+        return this.#closed;
+      });
       return await this.#runOn(loan, work);
     } finally {
       this.#returned = null;
@@ -175,9 +180,9 @@ export class AppTerminalLoan {
   }
 }
 
-async function lend(lender: TerminalLender): Promise<TerminalLoan> {
+async function lend(lender: TerminalLender, interrupt: InterruptDecision): Promise<TerminalLoan> {
   try {
-    return await lender.lend();
+    return await lender.lend(interrupt);
   } catch (cause: unknown) {
     throw new SytuiAppError(
       "SYTUI_APP_TERMINAL_UNAVAILABLE",

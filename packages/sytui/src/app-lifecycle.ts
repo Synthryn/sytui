@@ -36,6 +36,7 @@ import { UNAVAILABLE_TERMINAL_COLORS } from "./terminal-services/terminal-colors
 import { UNAVAILABLE_TERMINAL_TITLE } from "./terminal-services/title.ts";
 import { UNAVAILABLE_WRITE_SEQUENCE } from "./terminal-services/write-sequence.ts";
 import { AppTerminalLoan, registerAppTerminalLoan } from "./app-terminal-loan.ts";
+import type { InterruptDecision } from "./host/terminal-loan.ts";
 import { bindInputBindingLifecycle } from "./input-binding-lifecycle.ts";
 import { isTerminatingRunSignal } from "./run-signal-boundary.ts";
 import {
@@ -560,6 +561,7 @@ export function bindAssembledPublicApp<State>(
   nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource,
   suspend: () => void,
   repaint: () => void,
+  interrupt: InterruptDecision,
   ownsTextSelection: boolean,
   /** Who writes the terminal; `preview` is a test's text frames of the pixel route. */
   output: "native" | "host" | "preview",
@@ -572,6 +574,7 @@ export function bindAssembledPublicApp<State>(
     holdFrames: () => host.app.holdFrames(),
     releaseFrames: () => host.app.releaseFrames(),
     repaintInFull: () => host.repaintInFull(),
+    interrupt,
   });
   const app = bindInputBindingLifecycle(
     exposeLifecycle<State>(

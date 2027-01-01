@@ -39,7 +39,7 @@ import type {
 } from "./stdio.ts";
 import type { StdioProcessSignal } from "./stdio-signals.ts";
 import type { StdioTerminalMode } from "./stdio-mode.ts";
-import type { TerminalLoan } from "./terminal-loan.ts";
+import type { InterruptDecision, TerminalLoan } from "./terminal-loan.ts";
 import type { ScreenMode } from "./screen.ts";
 
 export type StdioHandleState = "closed" | "closing" | "new" | "open";
@@ -74,6 +74,8 @@ export interface StdioLoanHooks {
   readonly resume: () => void;
   /** Stop the process for the shell; nothing is restored again. */
   readonly stop: () => void;
+  /** Asked for a Ctrl+C that was typed while the terminal was being given away. */
+  readonly interrupt: InterruptDecision;
 }
 
 interface ActiveLoan {
@@ -266,11 +268,7 @@ export class StdioLifecycle {
     }
     // A paused stdin stops reading one turn later.
     await new Promise<void>((resolve) => void startImmediate(resolve));
-    if (interrupted) {
-      this.#onData(Uint8Array.of(0x03));
-      // An app that it ends starts nothing in its terminal any more.
-      await this.#framing.handled();
-    }
+    const keepsInterrupt = interrupted && !hooks.interrupt();
     let returned: boolean | undefined;
     return Object.freeze({
       run: async <Result>(work: () => Promise<Result> | Result): Promise<Result> =>
@@ -279,6 +277,7 @@ export class StdioLifecycle {
         if (returned !== undefined) return returned;
         returned = false;
         returned = this.#endLoan(loan);
+        if (returned && keepsInterrupt) this.#onData(Uint8Array.of(0x03));
         return returned;
       },
     });
