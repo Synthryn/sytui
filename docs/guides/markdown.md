@@ -118,7 +118,8 @@ window far into a huge input shows plain text for the render that cannot reach i
 ### Highlighted languages
 
 These names work in `language`, in a Markdown fence and as a file extension of a `DiffView` file
-name. Other grammars of the set are found by their own names. PowerShell has none and draws plain.
+name; `CODE_LANGUAGES` holds them as a list. Other grammars of the set are found by their own names.
+PowerShell has none and draws plain.
 
 | Language         | Names                                    |
 | ---------------- | ---------------------------------------- |
