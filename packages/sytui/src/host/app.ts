@@ -628,7 +628,9 @@ export class TerminalApp {
   private async renderDeferredInput(): Promise<void> {
     if (this.#deferredInputRender.pending === undefined) return;
     await this.renderWhileReading(() =>
-      this.#deferredInputRender.draw(() => this.renderFrame("refresh", [])),
+      this.#deferredInputRender.draw(() =>
+        retryAfterNativeAbort(() => this.renderFrame("refresh", [])),
+      ),
     );
   }
 
