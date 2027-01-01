@@ -118,6 +118,11 @@ const REFUSES_EVENT: Readonly<Record<InteractionErrorCode, boolean>> = {
   "interaction-target-invalid": true,
 };
 
+/** A command that needs arguments and is bound to a key shares a code with a key nobody knows. */
+function refusesEvent(error: InteractionError): boolean {
+  return REFUSES_EVENT[error.code] && error.operation !== "interaction.command.arguments";
+}
+
 /**
  * An unroutable event is not fatal; record why in the SYTUI_LOG file, never on the TTY. A terminal
  * reply or resize that arrives before the first frame has nothing to route to and is what every
@@ -130,7 +135,7 @@ export function tolerateNativeRouteRejection(
   input: string,
   release = false,
 ): void {
-  if (!REFUSES_EVENT[error.code]) throw interactionFailureOf(error);
+  if (!refusesEvent(error)) throw interactionFailureOf(error);
   if (input === "reply" || input === "resize") return;
   const level = release && error.received[0] === "none" ? "debug" : "warn";
   logEvent(level, "sytui.native.route-rejected", {
