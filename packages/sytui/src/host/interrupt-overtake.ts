@@ -1,5 +1,11 @@
 import { isInputRemainderEmpty } from "./input-remainder.ts";
-import { isCtrlCInterruptKey, isLoneInterrupt } from "./interrupt-key.ts";
+import {
+  characters,
+  InputPosition,
+  LONGEST_KEY,
+  mayHoldInterrupt,
+  pressedInterrupt,
+} from "./interrupt-search.ts";
 import {
   admittedInput,
   inputArrivalRange,
@@ -10,14 +16,9 @@ import {
   type QueuedInput,
   type QueuedRead,
 } from "./stdio-utils.ts";
-import { TerminalInputDecoder } from "./terminal-input-decoder.ts";
 
 /** A Ctrl+C unread for this long is no longer kept behind what was typed before it. */
 const OVERDUE_MS = 5_000;
-/** The parser gives up a paste after this silence, and what follows it until the next one. */
-const PASTE_LOST_MS = 5_000;
-
-const INTERRUPT = 0x03;
 /**
  * Brings the parser to rest from every state but a paste, and is no key in any: two bytes that no
  * sequence, mouse report or character goes on with, and the terminator of a string.
@@ -28,113 +29,12 @@ const ESC = "\u001b";
 const BEL = "\u0007";
 /** The one-byte terminator ends a string too. */
 const IN_STRING = String.raw`[^${BEL}${ESC}\u009c]*`;
-const PASTE_START = `${ESC}[200~`;
-const PASTE_END = `${ESC}[201~`;
-/** The byte, or a report of the C key in the Kitty protocol or xterm's. */
-const INTERRUPT_KEY = new RegExp(
-  String.raw`\u0003|${ESC}\[[\d:]*99[\d:]*;[\d:;]*u|${ESC}\[27;\d+;99~`,
-  "gu",
-);
 /** What the terminal says by itself: an answer, a control string, or that it gained or lost the focus. */
 const REPORT = new RegExp(
   String.raw`${ESC}(?:\]${IN_STRING}(?:${BEL}|${ESC}\\)|[P_]${IN_STRING}${ESC}\\|\[[?>=]?[\d:;]*\$?[cnRtyIO]|\[\?[\d;]*u)`,
   "gu",
 );
 const BUTTON_RELEASE = new RegExp(String.raw`${ESC}\[<[\d;]*m`, "gu");
-
-/** One character per byte, so that an index is an offset. */
-function characters(input: Uint8Array): string {
-  return Buffer.from(input.buffer, input.byteOffset, input.byteLength).toString("latin1");
-}
-
-/** The longest end of `text` that begins `marker` without completing it. */
-function begunMarker(text: string, marker: string): string {
-  const from = text.lastIndexOf(ESC);
-  if (from < 0) return "";
-  const begun = text.slice(from);
-  return begun.length < marker.length && marker.startsWith(begun) ? begun : "";
-}
-
-interface TypedPart {
-  readonly start: number;
-  readonly end: number;
-}
-
-interface Passage {
-  /** The parts that no marked paste holds. */
-  readonly typed: readonly TypedPart[];
-  /** Where the paste ended that was open before this input. */
-  readonly pasteEnd: number | null;
-}
-
-/** Where the input stands at the end of a chunk, as far as that decides how the next one is read. */
-class InputPosition {
-  #paste: "none" | "open" | "lost" = "none";
-  #begun = "";
-  #atMs: number | undefined;
-
-  get pasting(): boolean {
-    return this.#paste !== "none";
-  }
-
-  clone(): InputPosition {
-    const copy = new InputPosition();
-    copy.#paste = this.#paste;
-    copy.#begun = this.#begun;
-    copy.#atMs = this.#atMs;
-    return copy;
-  }
-
-  pass(input: Uint8Array): Passage {
-    this.#loseSilentPaste(input);
-    const text = this.#begun + characters(input);
-    const carried = this.#begun.length;
-    const typed: TypedPart[] = [];
-    let pasteEnd: number | null = null;
-    for (let from = 0; ;) {
-      const marker = this.pasting ? PASTE_END : PASTE_START;
-      const at = text.indexOf(marker, from);
-      const end = at < 0 ? text.length : at;
-      if (!this.pasting) {
-        typed.push({ start: Math.max(0, from - carried), end: Math.max(0, end - carried) });
-      }
-      if (at < 0) break;
-      from = at + marker.length;
-      if (this.pasting && typed.length === 0) pasteEnd = from - carried;
-      this.#paste = this.pasting ? "none" : "open";
-    }
-    this.#begun = begunMarker(text, this.pasting ? PASTE_END : PASTE_START);
-    return { typed, pasteEnd };
-  }
-
-  #loseSilentPaste(input: Uint8Array): void {
-    const ranges = inputArrivalRanges(input);
-    const since = this.#atMs;
-    const atMs = ranges[0]?.arrivedAtMs;
-    this.#atMs = ranges.at(-1)?.arrivedAtMs;
-    if (!this.pasting) return;
-    if (since !== undefined && atMs !== undefined && atMs - since >= PASTE_LOST_MS) {
-      this.#paste = this.#paste === "open" ? "lost" : "none";
-    }
-    if (this.#paste === "lost" && isLoneInterrupt(input)) this.#paste = "none";
-    if (!this.pasting) this.#begun = "";
-  }
-}
-
-/** The offset of the first Ctrl+C pressed in the typed parts of `input`, or -1. */
-function pressedInterrupt(input: Uint8Array, typed: readonly TypedPart[]): number {
-  let decoder: TerminalInputDecoder | undefined;
-  for (const { start, end } of typed) {
-    for (const match of characters(input.subarray(start, end)).matchAll(INTERRUPT_KEY)) {
-      const offset = start + match.index;
-      if (input[offset] === INTERRUPT) return offset;
-      decoder ??= new TerminalInputDecoder();
-      const events = decoder.feed(match[0], { atMs: 0 });
-      if (events.some((event) => event.type === "key" && isCtrlCInterruptKey(event))) return offset;
-    }
-  }
-  return -1;
-}
 
 /** `queued` as inputs that hide nothing in a remainder. */
 function unfolded(queued: QueuedInput): readonly QueuedInput[] {
@@ -206,7 +106,7 @@ export class InterruptOvertaking {
     if (overdue === 0) return null;
     const position = this.#position.clone();
     const passed: QueuedRead[] = [];
-    const typedBefore: Uint8Array[] = [];
+    let typedBefore: Uint8Array[] = [];
     // The app has the beginning of this paste already, so it gets the rest.
     let pasted: Uint8Array[] = [];
     let inFirstPaste = position.pasting;
@@ -217,7 +117,8 @@ export class InterruptOvertaking {
       }
       const parts = unfolded(read);
       for (const [part, { input }] of parts.entries()) {
-        const { typed, pasteEnd } = position.pass(input);
+        const passage = position.pass(input);
+        const { typed, pasteEnd } = passage;
         if (inFirstPaste) {
           if (pasteEnd !== null) pasted.push(sliceAdmittedInput(input, 0, pasteEnd));
           else if (typed.length === 0) pasted.push(input);
@@ -225,12 +126,21 @@ export class InterruptOvertaking {
           else pasted = [];
           inFirstPaste = typed.length === 0;
         }
-        const key = pressedInterrupt(input, typed);
+        const key = pressedInterrupt(input, passage);
         for (const { start, end } of typed) {
-          const until = key < 0 ? end : Math.min(end, key);
+          const until = key === null ? end : Math.min(end, key);
           if (until > start) typedBefore.push(sliceAdmittedInput(input, start, until));
         }
-        if (key < 0) continue;
+        if (key === null) continue;
+        const pressed = [sliceAdmittedInput(input, Math.max(0, key), input.byteLength)];
+        if (key < 0) {
+          const before = mergeAdmittedInputs(typedBefore);
+          const start = before.byteLength + key;
+          // The app has the beginning of the key already, so nothing stands before the rest.
+          if (start < 0) return null;
+          typedBefore = [sliceAdmittedInput(before, 0, start)];
+          pressed.unshift(sliceAdmittedInput(before, start, before.byteLength));
+        }
         const kept = [...pasted, ...reportsIn(typedBefore)];
         return {
           replaced: index + 1,
@@ -238,7 +148,7 @@ export class InterruptOvertaking {
             ...passed,
             ...kept.map(wholeInput),
             ...(this.#atRest && kept.length === 0 ? [] : [wholeInput(toRest(input))]),
-            wholeInput(sliceAdmittedInput(input, key, input.byteLength)),
+            wholeInput(mergeAdmittedInputs(pressed)),
             ...parts.slice(part + 1),
           ],
         };
@@ -252,14 +162,18 @@ export class InterruptOvertaking {
   #overdue(queue: readonly QueuedRead[], nowMs: number): number {
     let overdue = 0;
     let mayHoldKey = false;
+    let before = "";
     for (const [index, read] of queue.entries()) {
       if (read.outcome !== "input") continue;
       const range = inputArrivalRanges(read.input)[0];
       if (range?.arrivedAtMs === undefined || nowMs - range.arrivedAtMs < OVERDUE_MS) break;
       overdue = index + 1;
-      mayHoldKey ||=
-        range.sequenceStartArrival > this.#searchedTo &&
-        unfolded(read).some(({ input }) => characters(input).search(INTERRUPT_KEY) >= 0);
+      if (mayHoldKey) continue;
+      const isNew = range.sequenceStartArrival > this.#searchedTo;
+      for (const { input } of unfolded(read)) {
+        mayHoldKey ||= isNew && mayHoldInterrupt(before + characters(input));
+        before = (before + characters(input.subarray(-LONGEST_KEY))).slice(-LONGEST_KEY);
+      }
     }
     if (mayHoldKey) return overdue;
     this.#searchedTo = arrivalOf(queue[overdue - 1]) ?? this.#searchedTo;
