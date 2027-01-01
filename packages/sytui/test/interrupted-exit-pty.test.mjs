@@ -5,6 +5,8 @@ import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import xterm from "@xterm/headless";
+
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import {
   createOwnedDirectory,
@@ -75,7 +77,7 @@ const flags = (output) => [...output.matchAll(KEYBOARD_FLAGS)].map(([, value]) =
  * Linux takes more output once a full terminal turns to raw mode. The terminal of `start` is in
  * that mode from the outset, so that it takes nothing at all; one that answers must have been asked.
  */
-async function start(t, app, answersAfter) {
+async function start(t, app, answersAfter, ownEnding = false) {
   assert.ok(nodePty, "node-pty is required");
   const directory = createOwnedDirectory("sytui-interrupted-exit-");
   const sidecar = join(directory, "events");
@@ -101,6 +103,7 @@ async function start(t, app, answersAfter) {
       COLORTERM: "truecolor",
       APP: app,
       SIDECAR: sidecar,
+      OWN_ENDING: ownEnding ? "1" : "",
     },
     name: "xterm-256color",
   });
@@ -213,8 +216,8 @@ test(
 );
 
 /** The app has filled its terminal, which reads nothing, and may have more to write to it. */
-async function startStopped(t, app, answersAfter) {
-  const run = await start(t, app, answersAfter);
+async function startStopped(t, app, answersAfter, ownEnding) {
+  const run = await start(t, app, answersAfter, ownEnding);
   run.terminal.pause();
   run.fill();
   const missing =
@@ -258,6 +261,110 @@ for (const app of ["start", "idle", "frame", "mouse", "queue", "queue-footer"]) 
       },
     );
   }
+}
+
+/** The size the terminal changes to while it is stopped, and after how many keys. */
+const [COLUMNS, ROWS] = [50, 10];
+const RESIZED_AT = 4;
+/**
+ * What a user does before giving up, each on its own, and what the app is told of it. Before the
+ * first frame a click is on nothing.
+ */
+const INPUTS = [
+  ["a", "key:a"],
+  ["b", "key:b"],
+  ["\u001b", "key:Escape"],
+  ["\u001b[200~pasted\u001b[201~", "paste:pasted"],
+  ["\u001b[<0;2;1M\u001b[<0;2;1m", "mouse"],
+  ["c", "key:c"],
+];
+
+for (const app of ["start", "idle", "frame", "queue", "queue-footer"]) {
+  test(
+    `an app (${app}) that handles Ctrl+C itself gets all input in order while its terminal is stopped`,
+    { skip },
+    async (t) => {
+      const run = await startStopped(t, app, undefined, true);
+      const inputs = INPUTS.filter(([, told]) => app !== "start" || told !== "mouse");
+      const got = () => run.events().filter((event) => INPUTS.some(([, told]) => told === event));
+      for (const [bytes, told] of INPUTS) {
+        run.terminal.write(bytes);
+        if (!inputs.some(([, expected]) => expected === told)) continue;
+        await until(
+          AbortSignal.timeout(LIMIT_MS),
+          () => got().includes(told),
+          () => `the app was not told of ${told}: ${run.events().join()}`,
+        );
+      }
+      run.terminal.write(CTRL_C);
+      await until(
+        AbortSignal.timeout(LIMIT_MS),
+        () => !run.alive(),
+        () => `the app did not end: ${run.events().join()}`,
+      );
+      assert.deepEqual(
+        got(),
+        inputs.map(([, told]) => told),
+      );
+      assert.ok(run.events().includes("own Ctrl+C"));
+      run.terminal.resume();
+      await run.until(() => run.output().includes("left:"), "the shell never went on");
+      assert.ok(run.output().includes("status:0."), run.output().slice(-300));
+      assert.match(run.output(), /line mode:same/u);
+    },
+  );
+
+  test(
+    `an app (${app}) draws all it was told while its terminal was stopped and resized, in one go`,
+    { skip },
+    async (t) => {
+      const run = await startStopped(t, app, undefined, true);
+      const before = run.output().length;
+      for (const [index, key] of [...TYPED].entries()) {
+        if (index === RESIZED_AT) run.terminal.resize(COLUMNS, ROWS);
+        run.terminal.write(key);
+        await until(
+          AbortSignal.timeout(LIMIT_MS),
+          () => run.keys().length > index,
+          () => `the app was not told of ${key}: ${run.events().join()}`,
+        );
+      }
+      assert.equal(run.keys(), TYPED);
+      run.terminal.resume();
+      // What the last keys changed is one piece: none of them had a frame of its own.
+      await run.until(() => run.output().includes(`${TYPED.slice(-5)}.`), "the keys never showed");
+      const screen = new xterm.Terminal({ cols: COLUMNS, rows: ROWS, allowProposedApi: true });
+      t.after(() => screen.dispose());
+      await new Promise((resolve) => screen.write(run.output().slice(before), resolve));
+      const shown = Array.from({ length: screen.buffer.active.length }, (_row, row) =>
+        screen.buffer.active.getLine(row).translateToString(true),
+      ).join("");
+      const text = `keys:${app === "start" || app === "idle" ? "" : "x".repeat(40)}${TYPED}.`;
+      assert.ok(shown.includes(text), shown.slice(-600));
+      assert.equal(run.keys(), TYPED);
+      run.end("Ctrl+C");
+      await run.until(() => run.output().includes("left:"), "the shell never went on");
+      assert.ok(run.output().includes("status:0."), run.output().slice(-300));
+    },
+  );
+
+  test(
+    `an app (${app}) that ends itself on SIGTERM does so while its terminal is stopped`,
+    { skip },
+    async (t) => {
+      const run = await startStopped(t, app, undefined, true);
+      run.end("SIGTERM");
+      await until(
+        AbortSignal.timeout(LIMIT_MS),
+        () => !run.alive(),
+        () => `the app did not end: ${run.events().join()}`,
+      );
+      run.terminal.resume();
+      await run.until(() => run.output().includes("left:"), "the shell never went on");
+      assert.ok(run.output().includes("status:0."), run.output().slice(-300));
+      assert.match(run.output(), /line mode:same/u);
+    },
+  );
 }
 
 for (const app of ["start", "idle"]) {
