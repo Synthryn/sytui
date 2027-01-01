@@ -127,8 +127,6 @@ class Events implements DirectInputHooks {
   #keyboardFocus = false;
   /** A press has shown the user where the focus is. */
   #pointerPressed = false;
-  /** Elements that have had the focus while keyboard focus showed. */
-  readonly #revealed = new WeakSet<DirectInstance>();
   #unannounced: bigint | null = null;
   readonly #scrollTo: (instance: DirectInstance, to: DirectScrollPosition, smooth: boolean) => void;
   /** `scrollIntoView` calls for elements no accepted commit had placed yet, by native node. */
@@ -320,7 +318,7 @@ class Events implements DirectInputHooks {
   revealByText(): void {
     this.#commitPending();
     const target = this.#focusTarget();
-    if (target !== undefined) this.#revealed.add(target);
+    if (target !== undefined) this.#graph.showFocus(target);
   }
 
   postRouteKey(event: InputKeyEvent, receipt: InputInteractionReceipt | null): void {
@@ -411,7 +409,7 @@ class Events implements DirectInputHooks {
     this.#keyboardFocus = value;
     this.#onStyleNodes?.();
     const target = value ? this.#focusTarget() : undefined;
-    if (target !== undefined) this.#revealed.add(target);
+    if (target !== undefined) this.#graph.showFocus(target);
     this.#unannounced = typing ? null : (target?.handle.node ?? null);
   }
 
@@ -459,7 +457,7 @@ class Events implements DirectInputHooks {
     const focusing = now === null ? undefined : this.#graph.resolve(now);
     const leaving = blurred?.handle.node === before ? blurred : undefined;
     const entering = focusing?.handle.node === now ? focusing : undefined;
-    if (this.#keyboardFocus && entering !== undefined) this.#revealed.add(entering);
+    if (this.#keyboardFocus && entering !== undefined) this.#graph.showFocus(entering, false);
     // One commit for the whole move: blur and focus handlers each setting state must not render twice.
     this.#batch(() => {
       if (leaving !== undefined) this.#fire(leaving, "onBlur", "blur");
@@ -735,7 +733,7 @@ class Events implements DirectInputHooks {
     const target = this.#focusTarget();
     // A text field shows its caret from the start, so Tab moves on from it at once.
     if (target === undefined || target.kind === "input") return false;
-    return target.handle.node === node && !this.#revealed.has(target);
+    return target.handle.node === node && !this.#graph.focusShown(target);
   }
 
   /** Tab and Shift+Tab, when elements kept out of the tab order mean native focus movement would land on them. */

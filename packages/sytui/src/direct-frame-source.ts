@@ -58,6 +58,7 @@ export interface DirectFrameSourceOptions {
   readonly defaultFocusTarget: () => bigint | null;
   /** The node a refused `ref.focus()` waits to focus once publication creates it. */
   readonly pendingFocus: () => bigint | null;
+  readonly holdOffset: (node: bigint) => void;
   readonly focusTarget: (target: bigint | string) => boolean;
   readonly testIdOf: (node: bigint) => string | undefined;
   readonly sourceTextOf: TextSelectionSourceLookup;
@@ -132,10 +133,12 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
     ) {
       return;
     }
-    const predicted = predictedFocus(artifacts, options.defaultFocusTarget());
+    const preferred = options.defaultFocusTarget();
+    const predicted = predictedFocus(artifacts, preferred);
     if (predicted === null) return;
     refused = artifacts;
     const outstanding = signals.wake;
+    if (predicted !== preferred) options.holdOffset(predicted);
     // `onFocus` state (focus rings, `isFocused` render props) renders into this frame too.
     events.focusAhead(predicted);
     flushPasses();
