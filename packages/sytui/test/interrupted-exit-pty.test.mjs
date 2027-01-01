@@ -48,10 +48,9 @@ const ENDINGS = [
   ["SIGTERM", 143],
 ];
 /** An app that waits for its terminal at its start must not be left behind by a closed window. */
-const ENDINGS_OF = {
-  start: [...ENDINGS, ["SIGHUP", 129]],
-  queue: [...ENDINGS, ["exit()", 0]],
-};
+const WITH_HANGUP = [...ENDINGS, ["SIGHUP", 129]];
+const EVERY_ENDING = [...WITH_HANGUP, ["exit()", 0]];
+const ENDINGS_OF = { start: WITH_HANGUP, queue: EVERY_ENDING, "queue-footer": EVERY_ENDING };
 /**
  * How long an app may take to end on a terminal that reads nothing. It takes itself for stuck,
  * waits for the terminal once more and drops what is left, which is some four seconds in all.
@@ -158,8 +157,7 @@ async function start(t, app, answersAfter) {
         .join(""),
     end: (how) => {
       if (how === "Ctrl+C") terminal.write(CTRL_C);
-      else if (how === "exit()") writeFileSync(`${sidecar}.exit`, "");
-      else process.kill(pid(), how);
+      else process.kill(pid(), how === "exit()" ? "SIGUSR2" : how);
     },
     fill: () => writeFileSync(`${sidecar}.fill`, ""),
     output: () => output,
@@ -192,7 +190,7 @@ async function assertGivenBack(run, status, app) {
   );
   // An app that was ended before its terminal took anything has nothing to give back.
   if (app === "start" && !output.includes("\u001b")) return;
-  assert.ok(output.includes(`\u001b[?${ALTERNATE}h`), shown);
+  assert.equal(output.includes(`\u001b[?${ALTERNATE}h`), app !== "queue-footer", shown);
   for (const mode of MODES) {
     const on = output.lastIndexOf(`\u001b[?${mode}h`);
     assert.ok(on === -1 || output.lastIndexOf(`\u001b[?${mode}l`) > on, `mode ${mode}: ${shown}`);
@@ -231,7 +229,7 @@ async function startStopped(t, app, answersAfter) {
   return run;
 }
 
-for (const app of ["start", "idle", "frame", "mouse", "queue"]) {
+for (const app of ["start", "idle", "frame", "mouse", "queue", "queue-footer"]) {
   for (const [signal, status] of ENDINGS_OF[app] ?? ENDINGS) {
     test(`${signal} ends an app (${app}) whose terminal stopped reading`, { skip }, async (t) => {
       const run = await startStopped(t, app);

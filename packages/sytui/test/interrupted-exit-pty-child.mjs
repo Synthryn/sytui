@@ -10,8 +10,9 @@ import { until } from "./support/until.mjs";
 // while; the terminal of the others takes no further byte once they are asked to fill it, `idle`
 // has nothing to write then, `frame` a frame and `mouse` the mouse modes. The terminal of `start`
 // takes nothing before the app even starts. `queue` goes on until the engine's queue is full as well
-// and refuses a frame. `late` is too busy to close in the time a signal gives.
+// and refuses a frame, `queue-footer` does so in a split footer. `late` is too busy to close in the time a signal gives.
 const { APP, SIDECAR } = process.env;
+const fillsQueue = APP.startsWith("queue");
 const KEY_MS = 100;
 const LATE_MS = 4_000;
 const work = (milliseconds) => {
@@ -22,7 +23,7 @@ const record = (event) => appendFileSync(SIDECAR, `${event}\n`);
 /** More than the engine's queue takes. */
 const SEQUENCES = 5_000;
 
-if (APP === "queue") {
+if (fillsQueue) {
   const load = process.dlopen.bind(process);
   process.dlopen = (module, ...rest) => {
     load(module, ...rest);
@@ -81,22 +82,25 @@ if (APP === "start") {
   await askedToFill();
   fillTerminal(true);
 }
-const handle = run(h(Screen));
+const handle = run(
+  h(Screen),
+  APP === "queue-footer" ? { advanced: { screenMode: "split-footer" } } : undefined,
+);
 if (APP === "start") {
   await until(forever, readsKeys);
   record("full");
 } else if (APP !== "slow") {
   await askedToFill();
   fillTerminal(true);
-  if (APP === "queue") {
+  if (fillsQueue) {
+    // Asked for by a signal: waiting for a file would keep a process that has ended its app.
+    process.once("SIGUSR2", () => app.exit());
     for (let count = 0; count < SEQUENCES; count += 1) {
       app.writeSequence(`\u001b]9;${count}\u0007`).catch(() => undefined);
     }
   }
-  if (APP === "frame" || APP === "queue") type("x".repeat(40));
+  if (APP === "frame" || fillsQueue) type("x".repeat(40));
   if (APP === "mouse") app.setMouseReporting(false);
-  if (APP === "queue") {
-    void until(forever, () => existsSync(`${SIDECAR}.exit`)).then(() => app.exit());
-  } else record("full");
+  if (!fillsQueue) record("full");
 }
 await handle.waitUntilExit();
