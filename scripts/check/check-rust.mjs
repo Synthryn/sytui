@@ -39,6 +39,11 @@ const CHECKS = Object.freeze([
       "warnings",
     ],
   }),
+  // The lint above turns every feature on; the shipped addon builds without some of them.
+  Object.freeze({
+    scope: "static",
+    args: ["clippy", "-p", "sytui-napi", "--locked", "--", "-D", "warnings"],
+  }),
   Object.freeze({
     scope: "tests",
     also: "build",
