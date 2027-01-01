@@ -1,5 +1,5 @@
 import { StringDecoder } from "node:string_decoder";
-import { LONGEST_READ, REDACTED } from "./log-text.ts";
+import { LONGEST_READ, REDACTED, plainText, withoutMasked } from "./log-text.ts";
 import { CONSOLE_LIMITS } from "./schema.ts";
 
 const KEY_MARK = /-----(BEGIN|END) [A-Z ]*PRIVATE KEY-----/gu;
@@ -31,7 +31,7 @@ export class WrittenLines {
   #tail = "";
   /** How many more lines are taken for a part of a key; 0 outside one. */
   #keyLines = 0;
-  /** The line began inside a key. */
+  /** Nothing of the line is told, as of one that began inside a key. */
   #secret = false;
 
   constructor(skipped: () => void) {
@@ -61,6 +61,29 @@ export class WrittenLines {
   end(): string[] {
     this.#partial += this.#decoder.end();
     return this.#partial === "" ? [] : [this.#finish()];
+  }
+
+  /**
+   * Takes what masked fields hold out of the line that nothing ended yet: it can wait longer than
+   * they hold it. `masked` is asked only where there is such a line, and null hides all of it.
+   */
+  hide(masked: () => readonly string[] | null): void {
+    if (this.#partial === "" || this.#secret) return;
+    const values = masked();
+    if (values?.length === 0) return;
+    if (values !== null) {
+      const kept = withoutMasked(this.#partial, values);
+      const plain = plainText(kept);
+      // A full line must not become shorter: what was cut off after it would no longer count.
+      const fits = kept === this.#partial || this.#partial.length <= LONGEST_READ;
+      // Control codes can stand inside a value.
+      if (fits && withoutMasked(plain, values) === plain) {
+        this.#partial = kept;
+        return;
+      }
+    }
+    this.#partial = REDACTED;
+    this.#secret = true;
   }
 
   /** Where the lines begin that the log has room for: one write can hold millions. */

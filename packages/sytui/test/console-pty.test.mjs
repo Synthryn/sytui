@@ -214,6 +214,38 @@ test(
   },
 );
 
+for (const { when, signals } of [
+  { when: "stops", signals: ["SIGTSTP", "SIGCONT", "SIGUSR2"] },
+  { when: "ends", signals: ["SIGUSR2"] },
+]) {
+  test(
+    `an app that ${when} tells no password it printed while a field held it`,
+    { skip },
+    async (t) => {
+      const { app, appPid, on, root, view } = scene(t);
+      const log = join(root, "log.jsonl");
+      const running = app("clears", { ...on, SYTUI_LOG: `warn,file=${log}` });
+      await running.said("cleared");
+      const pid = appPid();
+      const viewer = view(["console", "--follow", "--json"], {});
+      await until(t.signal, () => viewer.output().includes("tried <redacted>"), viewer.shown);
+
+      for (const signal of signals) {
+        process.kill(pid, signal);
+        if (signal === "SIGTSTP") await running.said("suspended");
+      }
+      await running.ended();
+      await viewer.ended();
+
+      const printed = viewer.output().replaceAll("\r\n", "");
+      assert.doesNotMatch(printed, /swordfish/u);
+      assert.match(printed, /terminal\.held_stderr bytes=\d+"/u);
+      assert.equal(printed.split("asking <redacted>").length, 3, printed);
+      assert.match(readFileSync(log, "utf8"), /held_stderr.*child tried swordfish77/u);
+    },
+  );
+}
+
 test("an app gets the keys typed while its console is being opened", { skip }, async (t) => {
   const { app, found, on } = scene(t);
   const running = app("keys", on);

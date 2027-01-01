@@ -121,6 +121,7 @@ async function open(name: string | undefined, parts: ConsoleParts): Promise<AppC
       guarded(() => page.committed(commit));
       guarded(() => timing.committed(commit));
       // After the page, which then knows what the fields of this frame hold.
+      guarded(() => capture.committed());
       guarded(() => log.committed());
     },
     resized: (columns, rows) => guarded(() => timing.resized(columns, rows)),

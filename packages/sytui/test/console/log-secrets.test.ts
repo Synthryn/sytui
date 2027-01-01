@@ -42,6 +42,47 @@ describe("a secret", () => {
     expect(messages()).toEqual(Array.from({ length: 6 }, () => "typed <redacted>"));
   });
 
+  it("is taken out of a line that ends after its field was cleared", () => {
+    let shown = ["swordfish"];
+    const { stdout, capture, log, messages } = setup(() => shown);
+    const frame = (values: string[]): void => {
+      shown = values;
+      capture.committed();
+      log.committed();
+    };
+
+    stdout("asking swordfish ");
+    frame([]);
+    stdout("again\n");
+    stdout("before its field: marlin");
+    frame(["marlin"]);
+    frame(["sturgeon"]);
+    stdout(`\nstur${ESC}[1mgeon`);
+    frame(["mackerel"]);
+    stdout(`\n${"x".repeat(10_300)} mackerel`);
+    stdout("mackerel");
+    frame([]);
+    stdout(" and more\nplain\n");
+
+    const [again, before, split, long, plain] = messages();
+    expect([again, before]).toEqual(["asking <redacted> again", "before its field: <redacted>"]);
+    expect([split, plain]).toEqual(["<redacted>", "plain"]);
+    expect(long).toMatch(/^x+$/u);
+  });
+
+  it("is taken out after its field is gone, and until the next frame", () => {
+    let shown = ["swordfish"];
+    const { target, log, messages } = setup(() => shown);
+
+    log.committed();
+    shown = [];
+    target.log("refused swordfish");
+    log.committed();
+    target.log("a swordfish is a fish");
+
+    expect(messages()).toEqual(["refused <redacted>", "a swordfish is a fish"]);
+  });
+
   it("is taken out when only its first half is looked at", () => {
     const { target, messages } = setup(() => ["swordfish"]);
 

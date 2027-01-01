@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import process from "node:process";
@@ -66,6 +67,35 @@ function Prints() {
   return createElement("div", null, "prints");
 }
 
+/** Prints what its password field holds, also through a child and without a line end; then clears it. */
+function Clears() {
+  const [password, setPassword] = useState("swordfish77");
+  useEffect(() => {
+    if (password === "") return;
+    process.stderr.write(`tried ${password}\n`);
+    spawnSync("sh", ["-c", 'echo "child tried $0" >&2', password], { stdio: "inherit" });
+    process.stdout.write(`asking ${password}`);
+    process.stderr.write(`asking ${password}`);
+    setPassword("");
+  }, [password]);
+  return createElement("input", { type: "password", "aria-label": "Password", value: password });
+}
+
+if (MODE === "clears") {
+  const handle = run(createElement(Clears), {
+    advanced: {
+      interrupts: {
+        jobControl: true,
+        // Stands in for stopping the process.
+        jobControlStop: () => finish("suspended"),
+      },
+    },
+  });
+  await handle.whenIdle();
+  // The one signal stops the app and the other ends it.
+  process.once("SIGUSR2", () => handle.exit());
+  finish("cleared");
+}
 if (MODE === "report") run(createElement(Report));
 if (MODE === "keys") run(createElement(Keys));
 if (MODE === "quit") {

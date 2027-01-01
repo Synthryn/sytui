@@ -242,7 +242,9 @@ export function releaseStderr(): void {
   process.stderr.off("error", ignoreSizeFailure);
   const bytes = keptStderr.take();
   if (bytes === null) return;
-  logEvent("warn", "terminal.held_stderr", { text: Buffer.from(bytes).toString() });
+  const text = Buffer.from(bytes).toString();
+  // A password field that held a part of this may be empty by now, so nothing could take it out.
+  logEvent("warn", "terminal.held_stderr", { text }, { bytes: bytes.byteLength });
   writeAll(2, bytes);
 }
 

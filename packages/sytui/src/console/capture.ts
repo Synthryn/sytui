@@ -78,8 +78,19 @@ export class ConsoleCapture implements ConsoleOutput {
   written(source: "stdout" | "stderr", call: readonly unknown[]): void {
     this.#quietly(() => {
       const lines = this.#lines[source];
-      if (this.#call === null) this.#log.addLines(LEVELS[source], source, lines.write(call));
-      else this.#call.text += lines.decode(call);
+      if (this.#call !== null) {
+        this.#call.text += lines.decode(call);
+        return;
+      }
+      this.#log.addLines(LEVELS[source], source, lines.write(call));
+      lines.hide(() => this.#log.masked());
+    });
+  }
+
+  /** A frame was drawn; called before the log hears of it. */
+  committed(): void {
+    this.#quietly(() => {
+      for (const lines of Object.values(this.#lines)) lines.hide(() => this.#log.masked());
     });
   }
 

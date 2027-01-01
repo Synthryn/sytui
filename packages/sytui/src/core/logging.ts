@@ -24,13 +24,17 @@ const LEVELS: Readonly<Record<LogLevel, number>> = {
   trace: 4,
 };
 
-/** SYTUI_LOG=<level>[,file=<path>]; diagnostic I/O failures never interrupt a session. */
+/**
+ * SYTUI_LOG=<level>[,file=<path>]; diagnostic I/O failures never interrupt a session. A console
+ * gets `told` in place of `fields`.
+ */
 export function logEvent(
   level: LogLevel,
   event: string,
   fields: Readonly<Record<string, LogValue>> = {},
+  told = fields,
 ): Error | null {
-  consoleOutput.current?.logged(level, event, fields);
+  consoleOutput.current?.logged(level, event, told);
   const setting = logSetting();
   if (setting === undefined || setting === "" || setting === "off") return null;
   try {

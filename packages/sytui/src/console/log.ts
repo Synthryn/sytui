@@ -55,6 +55,8 @@ export class ConsoleLog {
   readonly #waiting: { readonly seq: number; readonly ready: () => void }[] = [];
   readonly #held: Held[] = [];
   readonly #kept: ConsoleRecord[] = [];
+  /** What masked fields held at the last frame. */
+  #framed: readonly string[] = [];
   #keptBytes = 0;
   #heldLength = 0;
   #asking = false;
@@ -77,7 +79,7 @@ export class ConsoleLog {
 
   /** The text of a part of a message, ready to be written inside quotes. */
   clean(text: string): string {
-    return cleanText(text, this.#masked());
+    return cleanText(text, this.masked());
   }
 
   /** Records went missing before they were read. */
@@ -87,7 +89,10 @@ export class ConsoleLog {
 
   /** A frame was drawn: masked fields may hold what was printed on the way to it. */
   committed(): void {
-    if (this.#held.length > 0) this.#takeOut(this.#held);
+    this.#framed = [];
+    const masked = this.masked();
+    if (this.#held.length > 0) this.#takeOut(this.#held, masked);
+    this.#framed = masked ?? [];
   }
 
   read(query: Pick<ConsoleQuery, "level" | "source" | "since" | "limit">): ConsoleRecord[] {
@@ -115,13 +120,17 @@ export class ConsoleLog {
     this.#timer?.cancel();
     this.#timer = null;
     this.#settle(this.#held.length);
+    this.#framed = [];
   }
 
-  /** What masked fields hold now; null where it is not known. Asked for each time, never kept. */
-  #masked(): readonly string[] | null {
+  /**
+   * What masked fields hold now and what they held at the last frame: an error that took a field
+   * away is told after the field is gone. Null where it is not known. Kept for one frame only.
+   */
+  masked(): readonly string[] | null {
     this.#asking = true;
     try {
-      return this.#maskedValues();
+      return [...new Set([...this.#framed, ...this.#maskedValues()])];
     } catch {
       return null;
     } finally {
@@ -137,7 +146,7 @@ export class ConsoleLog {
   ): void {
     // A warning about the masked fields would ask for them again, without end.
     if (this.#asking) return;
-    const masked = this.#masked();
+    const masked = this.masked();
     const time = this.#clock.now().toISOString();
     for (const text of messages) {
       const message = cleanText(text, masked);
@@ -171,8 +180,7 @@ export class ConsoleLog {
     });
   }
 
-  #takeOut(records: readonly Held[]): void {
-    const masked = this.#masked();
+  #takeOut(records: readonly Held[], masked: readonly string[] | null): void {
     for (const record of records) {
       if (masked === null) {
         record.message = cleanText(record.message, null);
@@ -187,7 +195,7 @@ export class ConsoleLog {
   /** Makes the oldest `count` held records readable. */
   #settle(count: number): void {
     const settled = this.#held.splice(0, count);
-    if (settled.length > 0) this.#takeOut(settled);
+    if (settled.length > 0) this.#takeOut(settled, this.masked());
     for (const held of settled) {
       this.#heldLength -= held.length;
       const record = finished(held);
