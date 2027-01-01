@@ -358,9 +358,13 @@ describe("lending the terminal", () => {
   });
 
   it.each([
-    ["hands a Ctrl+C typed while it was given away to an app that keeps the key", false],
-    ["hands no Ctrl+C on that has ended the app", true],
-  ])("%s, and waits for nothing", async (_, ends) => {
+    [
+      "hands a Ctrl+C typed while it was given away to an app that keeps the key",
+      false,
+      { outcome: "input", input: Uint8Array.of(0x03) },
+    ],
+    ["hands no Ctrl+C on that has ended the app", true, { outcome: "eof" }],
+  ])("%s, and waits for nothing", async (_, ends, read) => {
     const { hooks, terminal } = setup();
     hooks.interrupt.mockReturnValue(ends);
     typed.interrupt = true;
@@ -369,7 +373,6 @@ describe("lending the terminal", () => {
     expect(hooks.interrupt).toHaveBeenCalledOnce();
     expect(loan.end()).toBe(true);
     terminal.handle.enqueue({ outcome: "eof" });
-    const read = ends ? { outcome: "eof" } : { outcome: "input", input: Uint8Array.of(0x03) };
     await expect(terminal.handle.read()).resolves.toMatchObject(read);
     await terminal.handle.close(CLOSE_PLAN);
   });

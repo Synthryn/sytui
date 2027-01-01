@@ -117,16 +117,16 @@ describe("withTerminal", () => {
     });
   });
 
-  it.each([
-    ["starts nothing once a Ctrl+C typed meanwhile ends the app", true],
-    ["goes on when the app keeps that Ctrl+C", false],
-  ])("%s", async (_, ends) => {
-    const { loan } = setup(undefined, ends);
-    const work = vi.fn<() => string>(() => "ran");
-    const lent = loan.withTerminal(work);
-    if (ends) await expect(lent).rejects.toMatchObject({ code: "SYTUI_APP_CLOSED" });
-    else await expect(lent).resolves.toBe("ran");
-    expect(work).toHaveBeenCalledTimes(ends ? 0 : 1);
+  it("starts nothing once a Ctrl+C typed meanwhile ends the app", async () => {
+    const { loan } = setup(undefined, true);
+    const work = vi.fn<() => void>();
+    await expect(loan.withTerminal(work)).rejects.toMatchObject({ code: "SYTUI_APP_CLOSED" });
+    expect(work).not.toHaveBeenCalled();
+  });
+
+  it("goes on when the app keeps that Ctrl+C", async () => {
+    const { loan } = setup(undefined, false);
+    await expect(loan.withTerminal(() => "ran")).resolves.toBe("ran");
   });
 
   it("does not repaint an app that closed meanwhile", async () => {

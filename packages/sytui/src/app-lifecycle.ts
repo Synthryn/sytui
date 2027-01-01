@@ -554,14 +554,16 @@ export function bindAssembledPublicApp<State>(
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
   interaction: SytuiInteraction,
   keymap: PublicKeymapControl,
-  runSignal: () => SytuiRunSignal | null,
+  interrupts: {
+    readonly interrupt: InterruptDecision;
+    readonly lifecycle: { readonly signal: () => SytuiRunSignal | null };
+  },
   interactionOptions: object | undefined,
   interactionLifecycle: SytuiInteractionLifecycle,
   textSelection: TextSelectionController,
   nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource,
   suspend: () => void,
   repaint: () => void,
-  interrupt: InterruptDecision,
   ownsTextSelection: boolean,
   /** Who writes the terminal; `preview` is a test's text frames of the pixel route. */
   output: "native" | "host" | "preview",
@@ -574,7 +576,7 @@ export function bindAssembledPublicApp<State>(
     holdFrames: () => host.app.holdFrames(),
     releaseFrames: () => host.app.releaseFrames(),
     repaintInFull: () => host.repaintInFull(),
-    interrupt,
+    interrupt: interrupts.interrupt,
   });
   const app = bindInputBindingLifecycle(
     exposeLifecycle<State>(
@@ -602,7 +604,7 @@ export function bindAssembledPublicApp<State>(
           return output === "preview" ? "pixels" : nativeVectorGraphicsEvidence.drawn();
         },
       ),
-      runSignal,
+      interrupts.lifecycle.signal,
       interactionLifecycle,
       textSelection,
       suspend,
