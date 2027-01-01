@@ -17,12 +17,20 @@ pub(crate) struct PendingCommit {
     pub(crate) rich_resident_bytes: usize,
 }
 
-/// A request to paint one detached subtree on the worker, which owns the engine.
+/// A read of the engine, which the worker owns, that a blocked caller waits for.
 #[derive(Debug)]
-pub(crate) struct DetachedPaint {
-    pub(crate) handle: sytui_protocol::HostHandle,
-    pub(crate) columns: u16,
-    pub(crate) reply: std::sync::mpsc::SyncSender<BindingResult<Vec<String>>>,
+pub(crate) enum EngineRead {
+    /// Paint one detached subtree.
+    DetachedPaint {
+        handle: sytui_protocol::HostHandle,
+        columns: u16,
+        reply: std::sync::mpsc::SyncSender<BindingResult<Vec<String>>>,
+    },
+    /// Read the computed style values of one node.
+    ComputedStyle {
+        handle: sytui_protocol::HostHandle,
+        reply: std::sync::mpsc::SyncSender<BindingResult<Vec<crate::NativeComputedStyleProperty>>>,
+    },
 }
 
 #[derive(Debug, Clone)]

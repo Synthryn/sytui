@@ -23,6 +23,20 @@ describe("opening a link address", () => {
     );
   });
 
+  it("starts the opener of Windows, never one in the folder the app was started in", () => {
+    vi.stubEnv("SystemRoot", String.raw`C:\Windows`);
+    expect(openAddress("https://example.test/", "win32")).toBe(true);
+    expect(spawn).toHaveBeenCalledWith(
+      String.raw`C:\Windows\System32\rundll32.exe`,
+      ["url.dll,FileProtocolHandler", "https://example.test/"],
+      expect.anything(),
+    );
+    spawn.mockClear();
+    vi.stubEnv("SystemRoot", "");
+    expect(openAddress("https://example.test/", "win32")).toBe(false);
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
   it("starts nothing for a program nobody watches, such as a test run", () => {
     process.stdout.isTTY = false;
     expect(openAddress("https://example.test/", "linux")).toBe(false);

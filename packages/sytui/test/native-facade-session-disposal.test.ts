@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { disposeNativeFacadeSession } from "../src/native-facade-disposal.ts";
 
 describe("native facade session disposal", () => {
-  it("reports a repeated failure as the same error, so it is logged once", () => {
+  it("reports a repeated failure as the same error, so it is logged once", async () => {
     const session = {
       isDisposed: () => false,
       dispose: () => {
@@ -11,8 +11,8 @@ describe("native facade session disposal", () => {
     };
     const reported: unknown[] = [];
     const report = (error: unknown) => void reported.push(error);
-    disposeNativeFacadeSession(session, report);
-    disposeNativeFacadeSession(session, report);
+    await disposeNativeFacadeSession(session, report);
+    await disposeNativeFacadeSession(session, report);
     expect(reported).toHaveLength(2);
     expect(reported[1]).toBe(reported[0]);
   });

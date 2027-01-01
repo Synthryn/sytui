@@ -50,7 +50,7 @@ See [who can read it](guides/debugging.md#who-can-read-it).
 - `tmux`, inside tmux, to ask about the terminal and to fill the paste buffer. Where images pass through tmux, the app
   also adds a hook to the tmux server while it runs, so that an attaching client gets a redraw.
 - `/usr/bin/tput`, to read terminal capabilities.
-- `defaults` on macOS and `gsettings` on Linux, to read accessibility preferences.
+- `defaults` on macOS, `gsettings` on Linux and the PowerShell of the Windows folder, to read accessibility preferences.
 - `/bin/sh`, to print held error output if the app dies, and to kill a `TerminalSurface` child that ignores a hangup.
 - `cmd.exe` on Windows, from the system folder, when the `command` of a `TerminalSurface` is a batch file. Arguments it
   could run as commands are refused.
@@ -59,6 +59,7 @@ See [who can read it](guides/debugging.md#who-can-read-it).
 - PowerShell on Windows, from the system folder, to check who may use the folder of apps with a console: each such app
   starts it once, again at each restart by `sytui dev`, and so do `sytui apps`, `console`, `inspect`, `screen` and
   `frames` when they find the file of an app.
+- `open`, `xdg-open` or the `rundll32` of the Windows folder, when a person presses a web or mail link the app does not handle.
 - `sytui dev` and `sytui test` build and run your project's code, with your project's `esbuild`.
 
 A `TerminalSurface` child **inherits your app's whole environment**, including any keys or tokens in it. Only the
@@ -74,7 +75,7 @@ clipboard.
   file is created for you alone, and a symbolic link at the path is refused. On Windows neither holds: the file has
   the access rights of its folder, and links are followed. A log can contain what your app printed to stderr and the
   messages of its errors, so read it before you share it.
-- **A style cache**, readable by you alone and ignored if another user could have written it.
+- **A style cache**, readable by you alone and ignored if another user could have written it. On Windows only its place is checked: it must lie in your `AppData\Local`.
 - **Stored unmasked:** held error output, as it was written; profile records, with component names
   and timings; and in the log, besides metadata, any text written to stderr during a run, messages of errors, and the
   file paths of their stacks.

@@ -12,7 +12,7 @@ use std::sync::{Arc, atomic::AtomicBool};
 
 use sytui_terminal::InputEvent;
 
-use super::bytes::{self, Cell, PaintedRow, csi};
+use super::bytes::{self, Cell, PaintedRow};
 use super::place::Reflow;
 use super::{
     AUTOWRAP, BEGIN_SYNCHRONIZED, CLEAR_SCREEN, END_SYNCHRONIZED, NO_AUTOWRAP, SplitFooter,
@@ -22,17 +22,37 @@ use crate::terminal::NativeTerminal;
 /// How long a frame waits for lines at most. They follow it within a millisecond or two.
 const LINES_WAIT_MS: u64 = 8;
 
+/// What the footer is drawn with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Looks {
+    #[default]
+    Cells,
+    /// Cells, in a terminal that has been asked for its name and may still give it.
+    Unnamed,
+    /// Pictures too, which its frame alone does not draw.
+    Pictures,
+}
+
 /// What lines and frames need to go out in one write.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Together {
-    /// The last complete frame of a tall footer in tmux, which stands as it was drawn unless it has to
-    /// be drawn again.
+    /// The last complete frame of a footer that lines go out with, which stands as it was drawn unless it
+    /// has to be drawn again.
     pub(super) shown: Option<Arc<[u8]>>,
+    /// When lines were printed last.
+    pub(super) printed_ms: Option<u64>,
+    pub(super) looks: Looks,
     pub(super) waiting: Option<Waiting>,
     /// Something was typed since the last frame.
     typed: bool,
     /// The operation being laid out has left the cursor where it rests.
     parked: bool,
+}
+
+impl Together {
+    pub(super) const fn note_parked(&mut self) {
+        self.parked = true;
+    }
 }
 
 /// A complete frame that waits for the lines printed with it.
@@ -50,7 +70,7 @@ impl Waiting {
 }
 
 /// What a complete frame draws after its clear.
-fn after_clear(frame: &[u8]) -> Option<&[u8]> {
+pub(super) fn after_clear(frame: &[u8]) -> Option<&[u8]> {
     frame.strip_prefix(BEGIN_SYNCHRONIZED).unwrap_or(frame).strip_prefix(CLEAR_SCREEN)
 }
 
@@ -68,32 +88,48 @@ impl SplitFooter {
         }
         let mut out = Vec::with_capacity(frame.len() + 64);
         self.settle(&mut out, size);
+        if complete.is_some() && self.draw_text(&mut out, size, frame) {
+            return out;
+        }
+        let before = self.text_extent();
         let height = self.height(size.1);
         let feeds = self.feeds_down(size.1);
-        if complete.is_some() && feeds {
-            // The frame itself brings back rows the screen has dropped.
-            bytes::to_top(&mut out, self.cursor.row);
-            self.cursor = Cell::default();
+        let wraps = complete.is_some() && self.reflow == Reflow::Tmux;
+        if wraps {
+            if !feeds {
+                // With line feeds the frame itself brings back rows the screen has dropped.
+                self.bring_back_rows(&mut out, size.1);
+            }
+            self.climb_untold(&mut out, size);
         } else {
             self.home(&mut out, size.1);
         }
+        self.painted.resize_with(usize::from(height), PaintedRow::default);
         let body = match complete {
             Some(rest) => {
                 if frame.starts_with(BEGIN_SYNCHRONIZED) {
                     out.extend_from_slice(BEGIN_SYNCHRONIZED);
                 }
-                self.erase(&mut out, height);
+                if wraps {
+                    // Its rows were more than `height` on a pane that has wrapped them.
+                    bytes::delete_below(&mut out);
+                }
+                self.erase_for_frame(&mut out, height);
                 rest
             }
             None => frame,
         };
         self.draw(&mut out, size, frame, body, feeds);
-        let kept = self.reflow == Reflow::Tmux && self.is_tall(size.1);
+        if complete.is_none() {
+            self.check.note_changes(self.text_is_as_before(before));
+        }
+        let kept = self.keeps_frame(size.1);
         self.together.shown = complete.filter(|_| kept).map(|_| Arc::from(frame));
         out
     }
 
     /// Draw `body`, which is `frame` without what clears the rows, from the footer's first cell on.
+    /// `painted` has what those rows hold by now.
     fn draw(
         &mut self,
         out: &mut Vec<u8>,
@@ -106,10 +142,8 @@ impl SplitFooter {
         let complete = after_clear(frame).is_some();
         if complete {
             self.check.note_new_rows();
-            self.painted.iter_mut().for_each(PaintedRow::clear);
             self.inserted = 0;
         }
-        self.painted.resize_with(usize::from(height), PaintedRow::default);
         out.extend_from_slice(NO_AUTOWRAP);
         let drawn = bytes::relative(out, body, &mut self.painted, feeds);
         self.cursor = drawn.cursor;
@@ -131,11 +165,12 @@ impl SplitFooter {
                 // too short once more.
                 let mut mark = Vec::new();
                 if self.last_row_is_blank() {
-                    self.mark_last_row(&mut mark, height);
+                    self.mark_row(&mut mark, height - 1);
                 }
                 drawn.pass_foot(out, height - 1, &mark);
             }
             self.hold_last_row(out, size.1);
+            self.hold_cursor_row(out);
             if !feeds {
                 self.hold_foot(out, size.1);
             }
@@ -163,9 +198,22 @@ impl SplitFooter {
             && !self.check.is_asked()
     }
 
+    /// Whether the last frame is drawn again below each print in Ghostty. Lines inserted above a tall footer
+    /// would push its rows into the scrollback on a screen that has become too short for it.
+    fn goes_below_lines(&self, size: (u16, u16)) -> bool {
+        self.keeps_frame(size.1) && self.overlay.is_none() && self.stands(size)
+    }
+
+    /// Whether the last frame is kept for the lines printed after it.
+    fn keeps_frame(&self, rows: u16) -> bool {
+        // Here a single line on a screen of a third of the rows is enough to push the footer's first row out.
+        let pushed = self.reflow == Reflow::Ghostty && self.height(rows) >= rows / 3;
+        pushed || (self.reflow == Reflow::Tmux && self.is_tall(rows))
+    }
+
     /// The frame to draw below lines printed now, if they go out together.
     pub(super) fn frame_below_lines(&mut self, size: (u16, u16)) -> Option<Arc<[u8]>> {
-        if !self.goes_with_lines(size) {
+        if !self.goes_with_lines(size) && !self.goes_below_lines(size) {
             return None;
         }
         match self.together.waiting.take() {
@@ -189,12 +237,8 @@ impl SplitFooter {
         let body = after_clear(&frame).unwrap_or_default();
         let body = body.strip_suffix(END_SYNCHRONIZED).unwrap_or(body);
         self.background = bytes::canvas(body).to_vec();
-        bytes::to_top(out, self.cursor.row);
-        csi(out, u32::from(self.spare), 'A');
-        out.extend_from_slice(b"\x1b[0m");
-        out.extend_from_slice(&self.background);
-        bytes::delete_below(out);
-        bytes::print_lines(out, lines, &self.background);
+        self.clear_footer(out, size, self.spare);
+        bytes::print_lines(out, lines, &self.background, false);
         let left = usize::from(self.spare).saturating_sub(count);
         out.extend(std::iter::repeat_n(b'\n', left));
         let body = on_page(body, &self.background);
@@ -206,6 +250,8 @@ impl SplitFooter {
         }
         self.cursor = Cell::default();
         self.check.pay_frame();
+        self.painted.iter_mut().for_each(PaintedRow::clear);
+        self.painted.resize_with(usize::from(self.height(size.1)), PaintedRow::default);
         self.draw(out, size, &frame, &body, true);
         self.together.parked = true;
         self.together.shown = Some(frame);

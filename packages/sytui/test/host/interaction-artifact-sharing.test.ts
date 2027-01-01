@@ -291,3 +291,20 @@ describe("artifact publication sharing", () => {
     expect(frozen.accessibility.nodes[0]?.name).toBe("a");
   });
 });
+
+describe("a publication that differs from its base in what is out of view", () => {
+  it("is the same array every frame while nothing in it changes", () => {
+    const kept = vouched(target(10n));
+    const producer = vouched([kept, vouched(target(20n))]);
+    const shown = { ...artifacts(), targets: producer };
+    const hidden = { ...target(20n), visible: false };
+    const base = freezeArtifactSnapshot({ ...shown, targets: [target(10n), hidden] });
+    const frame = () => freezeArtifactSnapshot({ ...shown, targets: [...producer] }, base).targets;
+    const first = frame();
+    expect(first).not.toBe(base.targets);
+    expect(frame()).toBe(first);
+    const moved = [kept, vouched({ ...target(20n), disabled: true })] as const;
+    const changed = freezeArtifactSnapshot({ ...shown, targets: moved }, base).targets;
+    expect(changed).toEqual(moved);
+  });
+});

@@ -20,6 +20,7 @@ mod style;
 mod text_flow;
 mod types;
 mod units;
+mod used;
 mod work;
 
 pub use adapter::LayoutAdapter;
@@ -61,6 +62,7 @@ pub use style::{
 };
 pub use text_flow::paint_text;
 pub use units::LayoutUnits;
+pub use used::{LayoutUsedBox, LayoutUsedLength};
 pub use work::MappingBase;
 pub use work::{LayoutCache, LayoutShift, LayoutWorkStats};
 

@@ -14,7 +14,7 @@ use graphics_transform_common::*;
 use std::collections::BTreeMap;
 
 use sytui_engine::{
-    CommittedFrame, Engine, FocusDirection, FocusGeometry, FocusQuery, FocusTarget,
+    CommittedFrame, ComputedValue, Engine, FocusDirection, FocusGeometry, FocusQuery, FocusTarget,
     FramePipelineOptions, HitRegion, InteractionRect, LayoutRect, LayoutResult, LayoutViewport,
     NoGraphicsDeferral, PixelDimensions, ScreenPoint, ScreenSelection,
 };
@@ -100,6 +100,31 @@ fn squares_stand_at_the_pixels_a_browser_puts_them_at() {
         .map(|(start, end): (i32, i32)| (start, 22, start.abs_diff(end), 22))
         .collect();
     assert_eq!(boxes(&frame), squares);
+}
+
+#[test]
+fn computed_lengths_are_told_in_cells_and_css_pixels() {
+    let told = |engine: &Engine, node: u64, property: &str| {
+        let values = engine.computed_values(handle(node)).expect("values");
+        let value = values.into_iter().find(|(name, _)| name == property).expect("property").1;
+        let Some(ComputedValue::Length(length)) = value else { panic!("no length: {value:?}") };
+        (length.cells, length.pixels)
+    };
+    let mut engine = engine(squares(), true);
+    let names = |engine: &Engine| {
+        let values = engine.computed_values(handle(2)).expect("values");
+        let mut names: Vec<_> = values.into_iter().map(|(name, _)| name).collect();
+        names.sort_unstable();
+        names
+    };
+    let before = names(&engine);
+    engine.layout(viewport()).expect("layout");
+    assert_eq!(before, names(&engine), "a node without a layout names the same properties");
+    // 16 CSS pixels are 22 of the device's, in a cell of 10 by 22.
+    assert_eq!(told(&engine, 2, "width"), (Some(2.2), 16.0));
+    assert_eq!(told(&engine, 2, "height"), (Some(1.0), 16.0));
+    assert_eq!(told(&engine, 1, "padding-left"), (Some(2.2), 16.0));
+    assert_eq!(told(&engine, 1, "column-gap"), (Some(0.28), 2.0));
 }
 
 #[test]

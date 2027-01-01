@@ -42,6 +42,23 @@ describe("ContextMenuTrigger", () => {
     expect(view.queryByText("Rename")).toBeNull();
     expect(focusedText()).toBe("file.ts");
   });
+
+  it("leaves the cell its anchor stands on to the control beneath", async () => {
+    const onPress = vi.fn<() => void>();
+    const view = await render(
+      h(
+        ContextMenuTrigger,
+        null,
+        h(Button, { onPress }, "file.ts"),
+        h(Popover, null, h(Menu, { "aria-label": "File" }, h(MenuItem, { id: "a" }, "A"))),
+      ),
+      { columns: 40, rows: 12 },
+    );
+    await view.user.pointer({ column: 0, row: 0, action: "down" });
+    await view.user.pointer({ column: 0, row: 0, action: "up" });
+    expect(onPress).toHaveBeenCalledTimes(1);
+    await view.unmount();
+  });
 });
 
 describe("Menu", () => {

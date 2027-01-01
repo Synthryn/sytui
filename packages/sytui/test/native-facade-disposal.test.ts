@@ -197,9 +197,9 @@ describe("native facade disposal", () => {
     callback.resolve();
   });
 
-  it("continues session disposal when state inspection reporting throws", () => {
+  it("continues session disposal when state inspection reporting throws", async () => {
     let disposeCalls = 0;
-    disposeNativeFacadeSession(
+    await disposeNativeFacadeSession(
       {
         isDisposed: () => {
           throw new Error("state inspection failed");
@@ -328,10 +328,9 @@ describe("native facade disposal", () => {
         },
         disposeSource: (): void => undefined,
         disposeReconciler: (): void => undefined,
-        disposeSession: (): void => {
-          expect(disposeNativeFacadeSession(session, (error: unknown) => errors.push(error))).toBe(
-            false,
-          );
+        disposeSession: async (): Promise<void> => {
+          const disposed = disposeNativeFacadeSession(session, (error) => errors.push(error));
+          await expect(disposed).resolves.toBe(false);
         },
         onError: (error: unknown): void => {
           errors.push(error);

@@ -2,7 +2,7 @@ use std::sync::{Arc, Condvar, Mutex, TryLockError};
 
 use super::super::CompactNativeEvent;
 use super::super::types::{
-    CompletedCommit, DetachedPaint, PreparedPresentation, SessionState, WorkerOperationKind,
+    CompletedCommit, EngineRead, PreparedPresentation, SessionState, WorkerOperationKind,
 };
 use super::dispatch::WakeNotifier;
 use super::outcome::{finish_in_flight, mark_in_flight_published};
@@ -67,23 +67,23 @@ pub(super) fn presentation_abandoned(state: &Mutex<SessionState>) -> Option<bool
 
 /// Wait for the host's decision. `None` when a suspend or resume is queued: its caller blocks
 /// until the control has run and so cannot decide, and the frame is written ahead of it.
-/// A detached paint blocks its caller the same way, so `paint` serves those meanwhile.
+/// An engine read blocks its caller the same way, so `read` serves those meanwhile.
 pub(super) fn await_presentation_decision(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
     pending_bytes: usize,
     applied_bytes: usize,
-    mut paint: impl FnMut(&DetachedPaint),
+    mut read: impl FnMut(&EngineRead),
 ) -> Result<Option<PresentationDecision>, ()> {
     let mut guard = state.lock().map_err(|_| ())?;
     loop {
         if guard.disposed {
             return Err(());
         }
-        if !guard.detached_paints.is_empty() {
-            let requests = std::mem::take(&mut guard.detached_paints);
+        if !guard.engine_reads.is_empty() {
+            let requests = std::mem::take(&mut guard.engine_reads);
             drop(guard);
-            requests.iter().for_each(&mut paint);
+            requests.iter().for_each(&mut read);
             guard = state.lock().map_err(|_| ())?;
             continue;
         }

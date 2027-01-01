@@ -4,14 +4,15 @@ use crate::scroll::ScrollShift;
 
 use super::{
     AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder, AnsiFrame, AnsiFrameSpan,
-    AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, DiffOperation, END_LINK, END_SYNCHRONIZED_OUTPUT,
-    FrameDiff, RESET_STYLE, SpanPatch, SpanReplacement, StyleSpanReplacement, ansi_patch_style,
-    color_code, push_clear, push_underline_style, readable_pair, sgr, style_sequence, text_scale,
+    AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, ClusterWidths, DiffOperation, END_LINK,
+    END_SYNCHRONIZED_OUTPUT, FrameDiff, RESET_STYLE, SpanPatch, SpanReplacement,
+    StyleSpanReplacement, ansi_patch_style, color_code, push_clear, push_underline_style,
+    readable_pair, sgr, style_sequence, text_scale,
 };
 use super::{
     compact::is_hidden_word,
     cursor::{cursor_position, park_cursor, write_cursor},
-    sizing::{push_hidden_word, push_sized_text},
+    sizing::{WORD_CODEPOINTS, push_hidden_word, push_sized_text},
 };
 
 /// Encode a frame diff with default ANSI capabilities.
@@ -284,7 +285,7 @@ fn encode_replacement(
         }
         write_link(context.output.output, &mut carry.link, patch_link(options, patch, style));
         let byte_start = context.output.output.len();
-        push_patch_text(context.output.output, patch, style);
+        push_patch_text(context.output.output, patch, style, options.cluster_widths);
         let byte_end = context.output.output.len();
         if byte_start < byte_end {
             context.output.spans.push(AnsiFrameSpan {
@@ -411,7 +412,7 @@ fn encode_non_positioned_replacement(
             patch_link(options, patch, patch_style),
         );
         let byte_start = context.output.len();
-        push_patch_text(context.output, patch, patch_style);
+        push_patch_text(context.output, patch, patch_style, options.cluster_widths);
         let byte_end = context.output.len();
         if byte_start < byte_end {
             context.spans.push(AnsiFrameSpan {
@@ -599,7 +600,12 @@ fn close_link(output: &mut String, open: &mut u32) {
 // shortcut: a patch keeps the leading characters that fit its cells and blanks the rest. Text
 // drawn as cells is laid out at terminal widths upstream, so only a proportional layout reaches
 // the truncation.
-fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
+fn push_patch_text(
+    output: &mut String,
+    patch: &SpanPatch,
+    style: AnsiStyle,
+    widths: ClusterWidths,
+) {
     if is_hidden_word(patch.style) {
         push_hidden_word(output, &patch.text, patch.width);
     } else if text_scale(patch.style) > 1 && !style.conceal && !draws_nothing(&patch.text) {
@@ -615,12 +621,13 @@ fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
     } else if patch.text.is_ascii() || cursor_is_predictable(&patch.text, patch.width) {
         output.push_str(&patch.text);
     } else {
-        push_fitting_clusters(output, &patch.text, patch.width);
+        push_fitting_clusters(output, &patch.text, patch.width, widths);
     }
 }
 
 /// Write the leading clusters of `text` that fit in `width` columns, then blanks up to `width`.
-fn push_fitting_clusters(output: &mut String, text: &str, width: usize) {
+/// Stated widths make clusters of several characters take their columns in every terminal.
+fn push_fitting_clusters(output: &mut String, text: &str, width: usize, widths: ClusterWidths) {
     let profile = sytui_engine_text::default_unicode_profile();
     let mut used = 0;
     for cluster in sytui_engine_text::segment_utf8(text.as_bytes(), profile).clusters() {
@@ -628,7 +635,14 @@ fn push_fitting_clusters(output: &mut String, text: &str, width: usize) {
         if next > width {
             break;
         }
-        output.push_str(&cluster.text);
+        if widths == ClusterWidths::Stated
+            && cluster.width > 1
+            && (2..=WORD_CODEPOINTS).contains(&cluster.text.chars().count())
+        {
+            push_hidden_word(output, &cluster.text, cluster.width);
+        } else {
+            output.push_str(&cluster.text);
+        }
         used = next;
     }
     push_blanks(output, width - used);

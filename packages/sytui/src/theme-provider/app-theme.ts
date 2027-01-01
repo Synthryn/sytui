@@ -102,7 +102,7 @@ function hex(channel: number): string {
 function cssColor(value: string): string | undefined {
   const parsed = parseTerminalColor(value);
   if (parsed === null || parsed.kind === "default") return undefined;
-  if (parsed.kind === "ansi16") return `ansi16:${parsed.name}`;
-  if (parsed.kind === "ansi256") return `ansi256:${String(parsed.index)}`;
+  if (parsed.kind === "ansi16") return `ansi16-${parsed.name}`;
+  if (parsed.kind === "ansi256") return `ansi256-${String(parsed.index)}`;
   return `#${hex(parsed.red)}${hex(parsed.green)}${hex(parsed.blue)}`;
 }

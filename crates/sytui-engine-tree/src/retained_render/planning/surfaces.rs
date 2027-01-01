@@ -23,11 +23,12 @@ use super::{
 };
 use crate::{
     EngineError, FramePipelineError, GraphicsBudget, GraphicsFramePlacement, GraphicsFramePlan,
-    PaintOrder, PaintRect, PixelGeometry,
+    PaintNode, PaintOrder, PaintOrderEntry, PaintRect, PixelGeometry,
 };
 
 /// The direct raster groups. Splitting trades pixels for placements; a frame the split would
-/// push past its budget keeps whole groups.
+/// push past its budget keeps whole groups, and so does a palette of few colors: its cells would
+/// not match the corners.
 pub(super) fn direct_groups_within_budget<'a>(
     order: &PaintOrder<'a>,
     promotion: &crate::RasterPromotionPlan,
@@ -35,10 +36,15 @@ pub(super) fn direct_groups_within_budget<'a>(
     text: &TextRaster<'_>,
     (grid, budget): (SurfaceGrid<'_>, GraphicsBudget),
 ) -> Result<DirectGroups<'a>, FramePipelineError> {
+    let whole =
+        || direct_raster_groups(order, promotion, promoted_source_orders, text, (grid, false));
+    if text.cells_have_few_colors() {
+        return whole();
+    }
     let split = direct_raster_groups(order, promotion, promoted_source_orders, text, (grid, true))?;
     let count = promotion.promotions().len().saturating_add(split.0.len());
     if count > budget.max_placements.min(budget.max_resources).min(budget.max_surfaces) {
-        direct_raster_groups(order, promotion, promoted_source_orders, text, (grid, false))
+        whole()
     } else {
         Ok(split)
     }
@@ -174,7 +180,7 @@ fn whole_context(
     let mut whole = Some(shown);
     for entry in context_entries(context, order) {
         let own = match entry.node {
-            crate::PaintNode::NativeTextAnchor(anchor) => Some(anchor.bounds),
+            PaintNode::NativeTextAnchor(anchor) => Some(anchor.bounds),
             node => graphics_node_bounds(node)?,
         };
         let Some(mut own) = own else { continue };
@@ -266,6 +272,34 @@ pub(super) fn raster_candidates<'p, 'o>(
     Ok(candidates)
 }
 
+const fn is_outer_shadow(node: &PaintNode) -> bool {
+    matches!(node, PaintNode::Shadow(shadow) if !shadow.inset)
+}
+
+/// The placement orders of which a picture draws more than the shadow around the box.
+fn boxes_in_pictures(
+    candidates: &[Candidate<'_, '_>],
+    outputs: &[RasterOutput],
+    order: &PaintOrder<'_>,
+) -> BTreeSet<u64> {
+    let mut boxes = BTreeSet::new();
+    let mut add = |entry: &PaintOrderEntry<'_>| {
+        if !is_outer_shadow(entry.node) {
+            boxes.insert(entry.node.stacking().order);
+        }
+    };
+    for (candidate, output) in candidates.iter().zip(outputs) {
+        if !matches!(output, RasterOutput::Surface { .. }) {
+            continue;
+        }
+        match candidate.source {
+            Source::Context(context) => context_entries(context, order).for_each(&mut add),
+            Source::Group(group) => group.entries.iter().for_each(&mut add),
+        }
+    }
+    boxes
+}
+
 /// The surfaces that rasterized to pixels, in the painter order of the nodes they own.
 pub(super) fn rasterized_contexts(
     candidates: &[Candidate<'_, '_>],
@@ -276,6 +310,16 @@ pub(super) fn rasterized_contexts(
 ) -> Result<Vec<RasterizedContext>, FramePipelineError> {
     let device = paint_rect(geometry.device_bounds());
     let mut raster_items = Vec::new();
+    let boxes = boxes_in_pictures(candidates, &outputs, order);
+    // A box is in the picture of itself: while the one of its shadow is on its way, cells would
+    // draw the border of the box a second time.
+    let owned = |entries: &mut dyn Iterator<Item = &PaintOrderEntry<'_>>| -> Vec<u64> {
+        entries
+            .map(|entry| (entry, entry.node.stacking().order))
+            .filter(|(entry, order)| !is_outer_shadow(entry.node) || !boxes.contains(order))
+            .map(|(_, order)| order)
+            .collect()
+    };
     for (candidate, output) in candidates.iter().zip(outputs) {
         let RasterOutput::Surface { resource, .. } = output else { continue };
         let visible =
@@ -291,9 +335,7 @@ pub(super) fn rasterized_contexts(
                 visible,
                 opacity_orders: opacity_orders_covered_by_context(order, context.context()),
                 text_orders: drawn_text_orders(context, order, text),
-                placement_orders: context_entries(context, order)
-                    .map(|entry| entry.node.stacking().order)
-                    .collect(),
+                placement_orders: owned(&mut context_entries(context, order)),
                 bounds,
                 resource,
                 inside: [Vec::new(), Vec::new(), Vec::new()],
@@ -307,11 +349,7 @@ pub(super) fn rasterized_contexts(
                 visible,
                 opacity_orders: direct_group_opacity_coverage(group, promotion, order),
                 text_orders: Vec::new(),
-                placement_orders: group
-                    .entries
-                    .iter()
-                    .map(|entry| entry.node.stacking().order)
-                    .collect(),
+                placement_orders: owned(&mut group.entries.iter()),
                 bounds,
                 resource,
                 inside: inside_orders(group, order, text),
@@ -337,8 +375,7 @@ pub(super) fn unseen_texts(
     let mut unseen = BTreeSet::new();
     // A text outside its clip is in no surface.
     for entry in order.entries() {
-        let (Some(drawn), crate::PaintNode::NativeTextAnchor(anchor)) =
-            (text.drawn(entry), entry.node)
+        let (Some(drawn), PaintNode::NativeTextAnchor(anchor)) = (text.drawn(entry), entry.node)
         else {
             continue;
         };
@@ -358,7 +395,7 @@ pub(super) fn unseen_texts(
             continue;
         };
         for entry in context_entries(context, order) {
-            if let crate::PaintNode::NativeTextAnchor(anchor) = entry.node
+            if let PaintNode::NativeTextAnchor(anchor) = entry.node
                 && text.drawn(entry).is_some()
                 && !unseen.contains(&anchor.stacking.order)
                 && text.has_ink(anchor)?

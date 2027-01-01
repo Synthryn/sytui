@@ -225,7 +225,7 @@ mod style_rich;
 mod traversal;
 mod validation;
 
-pub use snapshot::FrameBaseline;
+pub use snapshot::{ComputedLength, ComputedValue, FrameBaseline};
 #[cfg(feature = "unsent-mutations")]
 pub use style_capture::StyleClassProducer;
 pub use style_capture::{StyleClassCapture, StyleMergeProducer};

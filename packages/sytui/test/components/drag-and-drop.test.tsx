@@ -87,12 +87,13 @@ function Headed(): ReactElement {
   );
 }
 
-const spoken = (view: Mounted): string =>
-  view
-    .accessibility()
-    .nodes.filter((node) => node.role === "status")
-    .map((node) => node.name)
+const spoken = (view: Mounted): string => {
+  const { nodes, textualProjection } = view.accessibility();
+  return textualProjection
+    .filter((line) => nodes.some((node) => node.id === line.nodeId && node.role === "status"))
+    .map((line) => line.text)
     .join(" ");
+};
 
 const FOCUS_FIRST = "{Tab}";
 

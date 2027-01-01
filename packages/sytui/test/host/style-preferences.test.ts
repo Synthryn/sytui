@@ -69,6 +69,8 @@ describe("preference switches", () => {
 });
 
 describe("desktop preferences", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it("reads macOS and GNOME answers", async () => {
     expect(await querySystemPreferences("darwin", () => Promise.resolve("1"))).toEqual({
       reducedMotion: true,
@@ -80,11 +82,25 @@ describe("desktop preferences", () => {
   });
 
   it("reads the Windows switches", async () => {
+    vi.stubEnv("SystemRoot", String.raw`C:\Windows`);
     expect(await querySystemPreferences("win32", () => Promise.resolve("False True"))).toEqual({
       reducedMotion: true,
       contrast: "more",
     });
     expect(await querySystemPreferences("win32", () => Promise.resolve("True False"))).toEqual({});
+  });
+
+  it("asks the PowerShell of Windows, never one in the folder the app was started in", async () => {
+    const asked: string[] = [];
+    const run = (command: string): Promise<string> => {
+      asked.push(command);
+      return Promise.resolve("False True");
+    };
+    vi.stubEnv("SystemRoot", String.raw`C:\Windows`);
+    await querySystemPreferences("win32", run);
+    vi.stubEnv("SystemRoot", "Windows");
+    expect(await querySystemPreferences("win32", run)).toEqual({});
+    expect(asked).toEqual([String.raw`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`]);
   });
 
   it("says nothing where the system has no answer", async () => {

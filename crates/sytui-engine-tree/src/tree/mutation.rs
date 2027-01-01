@@ -249,11 +249,11 @@ impl EngineState {
     /// Drop caches an applied operation made stale.
     fn note_changed_operation(&mut self, operation: &Mutation) {
         match operation {
-            Mutation::SetText { handle, .. } | Mutation::InsertText { handle, .. } => {
+            Mutation::SetText { handle, .. } => {
                 self.native_text_sources.forget(handle.node());
             }
             #[cfg(feature = "unsent-mutations")]
-            Mutation::DeleteText { handle, .. } => {
+            Mutation::InsertText { handle, .. } | Mutation::DeleteText { handle, .. } => {
                 self.native_text_sources.forget(handle.node());
             }
             Mutation::SetProperty { handle, name, .. }
@@ -369,7 +369,6 @@ impl EngineState {
                 self.intrinsic_measurements.invalidate_identity(handle.node().get());
             }
             Mutation::SetText { .. }
-            | Mutation::InsertText { .. }
             | Mutation::Append { .. }
             | Mutation::Remove { .. }
             | Mutation::InsertBefore { .. }
@@ -384,6 +383,7 @@ impl EngineState {
             | Mutation::Commit { .. } => {}
             #[cfg(feature = "unsent-mutations")]
             Mutation::DeleteText { .. }
+            | Mutation::InsertText { .. }
             | Mutation::RemoveStyle { .. }
             | Mutation::SetStyleParameter { .. }
             | Mutation::SetStyleClasses { .. }
@@ -420,12 +420,13 @@ fn sets_style_parameter(operation: &Mutation) -> bool {
 fn leaves_invariants_untouched(operation: &Mutation) -> bool {
     match operation {
         Mutation::SetText { .. }
-        | Mutation::InsertText { .. }
         | Mutation::RegisterPrograms { .. }
         | Mutation::AttachPrograms { .. }
         | Mutation::RetirePrograms { .. } => true,
         #[cfg(feature = "unsent-mutations")]
-        Mutation::DeleteText { .. } | Mutation::CallbackToken { .. } => true,
+        Mutation::InsertText { .. }
+        | Mutation::DeleteText { .. }
+        | Mutation::CallbackToken { .. } => true,
         Mutation::SetProperty { name, value, .. } => {
             !matches!(value, PropertyValue::Bytes(_))
                 && !matches!(name.as_str(), crate::rich_media::CELL_FALLBACK | "overlay")
@@ -464,9 +465,9 @@ pub(super) fn dirty_flags(operation: &Mutation) -> DirtyFlags {
         | Mutation::Delete { .. }
         | Mutation::InsertBefore { .. } => STRUCTURAL_IMPACT,
         Mutation::CreateText { .. } => TEXT_IMPACT | DirtyFlags::STRUCTURAL,
-        Mutation::SetText { .. } | Mutation::InsertText { .. } => TEXT_IMPACT,
+        Mutation::SetText { .. } => TEXT_IMPACT,
         #[cfg(feature = "unsent-mutations")]
-        Mutation::DeleteText { .. } => TEXT_IMPACT,
+        Mutation::InsertText { .. } | Mutation::DeleteText { .. } => TEXT_IMPACT,
         #[cfg(feature = "unsent-mutations")]
         Mutation::CallbackToken { .. } => DirtyFlags::SEMANTICS | DirtyFlags::HIT_TEST,
         Mutation::SetProperty { name, .. } | Mutation::RemoveProperty { name, .. } => {

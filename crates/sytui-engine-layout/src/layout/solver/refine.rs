@@ -124,7 +124,7 @@ fn is_row(style: &Style) -> bool {
 }
 
 /// `length` in cells of `basis`, unrounded.
-fn share(length: &LayoutCalcLength, basis: f32) -> f32 {
+pub(crate) fn share(length: &LayoutCalcLength, basis: f32) -> f32 {
     match length {
         #[expect(clippy::cast_precision_loss, reason = "bounded cells and basis points")]
         LayoutCalcLength::Sum { basis_points, offset } => {

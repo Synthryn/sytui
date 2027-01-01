@@ -1255,6 +1255,7 @@ export declare const Breadcrumb: ((_props: BreadcrumbProps) => ReactElement | nu
 ### BreadcrumbProps
 export interface BreadcrumbProps extends RenderProps<BreadcrumbRenderProps> {
     id?: Key;
+    onClick?: "SyTUI has no onClick: use onAction on Breadcrumbs";
 }
 
 ### BreadcrumbRenderProps
@@ -1983,6 +1984,7 @@ export interface ChildScreen {
     readonly mouse: 0 | 1000 | 1002 | 1003;
     readonly mouseSgr: boolean;
     readonly historyRows: number;
+    readonly scrolledOff: number;
     readonly scrolledRows: number;
     readonly styles: readonly ChildScreenStyle[];
     readonly lines: readonly (readonly ChildScreenRun[])[];

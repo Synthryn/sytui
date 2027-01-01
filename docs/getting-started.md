@@ -230,7 +230,13 @@ port than 8097.
 ## Run the showcase
 
 The showcase is a SyTUI app that documents every component with live demos and
-copyable source. From a checkout:
+copyable source. One command starts it:
+
+```sh
+npx @synthryn/sytui-showcase
+```
+
+From a checkout of the repository:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -245,7 +251,7 @@ rebuilds everything first.
 To open a page directly, name it, with a theme and a route if you like:
 
 ```sh
-pnpm run showcase DatePicker --light --cell
+npx @synthryn/sytui-showcase date-picker --light --cell
 ```
 
 ## Run in production

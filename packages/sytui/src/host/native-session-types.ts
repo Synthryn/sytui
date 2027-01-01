@@ -146,6 +146,7 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly hitTest?: (...args: readonly unknown[]) => unknown;
   readonly inputCaretAt?: (...args: readonly unknown[]) => unknown;
   readonly paintDetached?: (...args: readonly unknown[]) => unknown;
+  readonly readComputedStyle?: (...args: readonly unknown[]) => unknown;
   readonly selectStyleInspection?: (...args: readonly unknown[]) => unknown;
   readonly readStyleInspection?: (...args: readonly unknown[]) => unknown;
   readonly enableFrameInspection?: (...args: readonly unknown[]) => unknown;

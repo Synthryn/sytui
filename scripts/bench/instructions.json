@@ -1,0 +1,15 @@
+{
+  "arch": "linux-x64",
+  "instructions": {
+    "leaf-same-width": 13466385,
+    "leaf-width-change": 21051648,
+    "stream": 71169223,
+    "append-5000": 233575120,
+    "typing-while-streaming": 35864871,
+    "dashboard-idle": 23861306,
+    "dashboard-hover": 94018991,
+    "dashboard-metrics": 94185243,
+    "dashboard-scroll": 147046505,
+    "resize-storm": 558878753
+  }
+}

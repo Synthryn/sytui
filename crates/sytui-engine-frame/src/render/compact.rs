@@ -209,6 +209,35 @@ pub(crate) fn fade_compact_style(
     })
 }
 
+/// What still shows through a veil, of 255, when it reads as a dimmed page: with less the page is
+/// meant to be black, with more white is at least a dark grey by itself.
+const DIMMED: std::ops::Range<u8> = 32..64;
+
+/// [`fade_compact_style`] under a veil that fills the cells. In sixteen colors a page dimmed by a
+/// dark veil rounds to black, which hides its black text and looks like an empty screen: what was
+/// not black is dark grey then.
+pub(crate) fn veil_filled_style(
+    style: TextStyle,
+    backdrop: (u8, u8, u8),
+    alpha: u8,
+    depth: AnsiColorDepth,
+    foreground: Option<(u8, u8, u8)>,
+) -> TextStyle {
+    blend_compact_style(style, backdrop, alpha, depth, foreground, |color| {
+        let blended = blend_color(color, backdrop, alpha, depth);
+        let was_black = super::ansi_rgb(color).is_none_or(|rgb| nearest_ansi16(rgb) == 0);
+        if depth == AnsiColorDepth::Ansi16
+            && DIMMED.contains(&alpha)
+            && blended == CompactColor::Ansi16(0)
+            && !was_black
+        {
+            CompactColor::Ansi16(8)
+        } else {
+            blended
+        }
+    })
+}
+
 /// Blend only a compact style's foreground toward `backdrop`, as a translucent veil drawn
 /// over the glyph composites it. The background stays: the veil's image above the cell
 /// already covers it.
@@ -385,10 +414,11 @@ pub fn ansi_text_color(value: &str) -> Option<AnsiColor> {
 /// Parse a CSS color string into a compact color, or `None` when unrecognised.
 pub fn compact_color(value: &str) -> Option<CompactColor> {
     let normalized = value.to_ascii_lowercase();
-    let named = normalized
-        .strip_prefix("ansi16:")
-        .or_else(|| normalized.strip_prefix("ansi16-"))
-        .unwrap_or(&normalized);
+    let sixteen = normalized.strip_prefix("ansi16:").or_else(|| normalized.strip_prefix("ansi16-"));
+    if let Some(index) = sixteen.and_then(|index| index.parse::<u8>().ok()) {
+        return (index < 16).then_some(CompactColor::Ansi16(index));
+    }
+    let named = sixteen.unwrap_or(&normalized);
     let code = match named {
         "default" | "inherit" => CompactColor::Default,
         "black" => CompactColor::Ansi16(0),

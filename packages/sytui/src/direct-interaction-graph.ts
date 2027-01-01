@@ -66,8 +66,20 @@ export interface DirectInteractionGraph
   /** Every element on the page. */
   mounted(): Iterable<DirectInstance>;
   focusedNode(): bigint | null;
-  /** The node `ref.focus({ preventScroll: true })` last moved focus to: that move scrolls nothing. */
+  /** The node `ref.focus({ preventScroll: true })` or `holdOffset` last moved focus to: that move scrolls nothing. */
   preventedScroll(): bigint | null;
+  /**
+   * `node` gets the focus at start only because something has to hold it: the row or column its
+   * author mounted a container around it at wins over scrolling it into view.
+   */
+  holdOffset(node: bigint): void;
+  /**
+   * The user is shown that `instance` has the focus. One `holdOffset` kept out of view scrolls into
+   * it, unless focus is only just moving there (`reveal` false).
+   */
+  showFocus(instance: DirectInstance, reveal?: boolean): void;
+  /** Whether `instance` has had the focus while that showed. */
+  focusShown(instance: DirectInstance): boolean;
   /** Focus left `node`: coming back to it scrolls it into view again. */
   focusLeft(node: bigint | null): void;
   /** Where `ref.getRect()` reads an element's placement; the geometry of accepted commits. Without it every rect is null. */
@@ -132,8 +144,10 @@ class Graph implements DirectInteractionGraph {
   /** The previous build: untouched subtrees are copied from it, unchanged records reused by identity. */
   #memo: SnapshotMemo | undefined;
   #preventedScroll: bigint | null = null;
+  #heldOffset: bigint | null = null;
   #pendingFocus: bigint | null = null;
   readonly #asked = new WeakSet<DirectInstance>();
+  readonly #shown = new WeakSet<DirectInstance>();
   #focusFlushes = 0;
   /** The focused node when the pending request was refused. */
   #pendingFrom: bigint | null = null;
@@ -178,7 +192,27 @@ class Graph implements DirectInteractionGraph {
   }
 
   preventedScroll(): bigint | null {
-    return this.#preventedScroll;
+    return this.#preventedScroll ?? this.#heldOffset;
+  }
+
+  holdOffset(node: bigint): void {
+    if (node === this.pendingFocusTarget()) return;
+    let at = this.resolve(node)?.parent;
+    while (at && !at.props.offsetRow && !at.props.offsetColumn) {
+      at = at.parent;
+    }
+    if (at) this.#heldOffset = node;
+  }
+
+  showFocus(instance: DirectInstance, reveal = true): void {
+    this.#shown.add(instance);
+    if (!reveal || this.#heldOffset !== instance.handle.node) return;
+    this.#heldOffset = null;
+    this.#scrollIntoView(instance, { block: "nearest" });
+  }
+
+  focusShown(instance: DirectInstance): boolean {
+    return this.#shown.has(instance);
   }
 
   askedFocus(instance: DirectInstance): boolean {
@@ -187,6 +221,7 @@ class Graph implements DirectInteractionGraph {
 
   focusLeft(node: bigint | null): void {
     if (node === this.#preventedScroll) this.#preventedScroll = null;
+    if (node === this.#heldOffset) this.#heldOffset = null;
   }
 
   pendingFocusTarget(): bigint | null {

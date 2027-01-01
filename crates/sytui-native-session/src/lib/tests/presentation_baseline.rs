@@ -117,7 +117,7 @@ fn only_a_frame_the_host_can_refuse_waits_for_its_decision() {
 }
 
 #[test]
-fn a_detached_paint_does_not_wait_for_a_frame_the_host_has_yet_to_decide() {
+fn an_engine_read_does_not_wait_for_a_frame_the_host_has_yet_to_decide() {
     let session = NativeSession::with_event_limit(4);
     session.defer_presentation_handle().assert_value("defer");
     prepared(&session, &root_batch(1), 1, false);
@@ -127,6 +127,7 @@ fn a_detached_paint_does_not_wait_for_a_frame_the_host_has_yet_to_decide() {
         node: String::from("1"),
         generation: String::from("1"),
     };
-    // A worker that stands still does not answer within the paint's deadline.
+    // A worker that stands still does not answer within the read's deadline.
     session.paint_detached_handle(&target, 20).assert_value("paint");
+    session.read_computed_style_handle(&target).assert_value("read");
 }

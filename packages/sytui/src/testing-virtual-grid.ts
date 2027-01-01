@@ -64,6 +64,13 @@ function styled(style: CellStyle, parameters: readonly number[]): CellStyle {
   return next;
 }
 
+interface Region {
+  readonly top: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
+}
+
 /** The cells, cursor and pen of a terminal screen. */
 export class VirtualGrid {
   readonly cells: VirtualCell[][];
@@ -73,10 +80,14 @@ export class VirtualGrid {
   readonly #columns: number;
   readonly #rows: number;
   #style = DEFAULT_STYLE;
+  /** What a scroll moves: the rows and, with side margins, the columns; each end is exclusive. */
+  #scrolled: Region;
+  #sideMargins = false;
 
   constructor(columns: number, rows: number) {
     this.#columns = columns;
     this.#rows = rows;
+    this.#scrolled = { top: 0, bottom: rows, left: 0, right: columns };
     this.cells = Array.from({ length: rows }, () =>
       Array.from({ length: columns }, () => this.#blank()),
     );
@@ -110,10 +121,74 @@ export class VirtualGrid {
       this.row = clamp((parameters[0] ?? 1) - 1, 0, this.#rows - 1);
       this.column = clamp((parameters[1] ?? 1) - 1, 0, this.#columns - 1);
     } else if (privateMode) {
-      if (parameters[0] === 25 && (final === "h" || final === "l")) this.visible = final === "h";
+      if (final === "h" || final === "l") this.#switch(parameters[0], final === "h");
+    } else if (final === "r" || (final === "s" && this.#sideMargins)) {
+      this.#setMargins(final === "r", parameters);
     } else if (final === "m") {
       this.#style = styled(this.#style, parameters.length === 0 ? [0] : parameters);
-    } else this.#move(final, parameters[0] || 1);
+    } else if (!this.#edit(final, parameters[0] || 1)) this.#move(final, parameters[0] || 1);
+  }
+
+  #switch(mode: number | undefined, on: boolean): void {
+    if (mode === 25) this.visible = on;
+    else if (mode === 69) {
+      this.#sideMargins = on;
+      this.#scrolled = { ...this.#scrolled, left: 0, right: this.#columns };
+    }
+  }
+
+  #setMargins(vertical: boolean, parameters: readonly number[]): void {
+    const size = vertical ? this.#rows : this.#columns;
+    const first = (parameters[0] || 1) - 1;
+    const end = Math.min(parameters[1] || size, size);
+    if (end - first < 2) return;
+    this.#scrolled = {
+      ...this.#scrolled,
+      ...(vertical ? { top: first, bottom: end } : { left: first, right: end }),
+    };
+    this.row = 0;
+    this.column = 0;
+  }
+
+  /** Inserts, deletes, erases or scrolls `count` cells or rows; false for another final byte. */
+  #edit(final: string, count: number): boolean {
+    const { top, bottom, left, right } = this.#scrolled;
+    const within =
+      this.column >= left && this.column < right && this.row >= top && this.row < bottom;
+    if (final === "S") this.#scroll(top, count);
+    else if (final === "T") this.#scroll(top, -count);
+    else if (final === "M" || final === "L") {
+      if (!within) return true;
+      this.#scroll(this.row, final === "M" ? count : -count);
+      this.column = left;
+    } else if (final === "X") {
+      at(this.cells, this.row).fill(this.#blank(), this.column, this.column + count);
+    } else if (final === "P" || final === "@") {
+      if (!within) return true;
+      const line = at(this.cells, this.row);
+      const blanks = this.#blanks(Math.min(count, right - this.column));
+      const kept = line.slice(this.column, right);
+      const moved =
+        final === "P"
+          ? [...kept.slice(blanks.length), ...blanks]
+          : [...blanks, ...kept.slice(0, kept.length - blanks.length)];
+      line.splice(this.column, moved.length, ...moved);
+    } else return false;
+    return true;
+  }
+
+  /** Moves the rows from `top` to the lower margin up by `count`, down when it is negative. */
+  #scroll(top: number, count: number): void {
+    const { bottom, left, right } = this.#scrolled;
+    const before = this.cells.slice(top, bottom).map((line) => line.slice(left, right));
+    for (let row = top; row < bottom; row += 1) {
+      const moved = before[row - top + count] ?? this.#blanks(right - left);
+      at(this.cells, row).splice(left, right - left, ...moved);
+    }
+  }
+
+  #blanks(count: number): VirtualCell[] {
+    return Array.from({ length: count }, () => this.#blank());
   }
 
   #blank(): VirtualCell {

@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 
 use super::model::{
-    MUTATION_TAG_APPEND, MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE,
+    MUTATION_TAG_APPEND, MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_REMOVE,
     MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE, Mutation,
     MutationBatch,
 };
@@ -37,6 +37,7 @@ pub(super) fn validate_operations(operations: &[Mutation]) -> Result<(), Protoco
     }
     let mut commit_index = None;
     for (index, operation) in operations.iter().enumerate() {
+        #[cfg(feature = "unsent-mutations")]
         if let Mutation::SetProperty {
             value: crate::PropertyValue::Gradient(_) | crate::PropertyValue::Shadow(_),
             ..
@@ -76,7 +77,6 @@ fn validate_operation(operation: &Mutation) -> Result<(), ProtocolError> {
             invalid(MUTATION_TAG_REMOVE_PROPERTY)
         }
         Mutation::SetStyle { name, .. } if name.is_empty() => invalid(MUTATION_TAG_SET_STYLE),
-        Mutation::InsertText { text, .. } if text.is_empty() => invalid(MUTATION_TAG_INSERT_TEXT),
         Mutation::RegisterPrograms { .. }
         | Mutation::AttachPrograms { .. }
         | Mutation::RetirePrograms { .. }
@@ -84,6 +84,7 @@ fn validate_operation(operation: &Mutation) -> Result<(), ProtocolError> {
         | Mutation::RemoveThemeScope { .. } => super::programs::validate(operation),
         #[cfg(feature = "unsent-mutations")]
         Mutation::RemoveStyle { .. }
+        | Mutation::InsertText { .. }
         | Mutation::DeleteText { .. }
         | Mutation::SetStyleParameter { .. }
         | Mutation::SetStyleAuthoring { .. }

@@ -112,11 +112,17 @@ function adoptFrozenJson<Value>(value: Value, seen: WeakMap<object, object>): Va
 const EMPTY: readonly unknown[] = Object.freeze([]);
 DEEP_FROZEN.add(EMPTY);
 
-/** Reuses the previous array's items that equal these, matched by `key`, else by position. */
+/**
+ * Reuses the previous array's items that equal these, matched by `key`, else by position. Where the
+ * projection hid some of the previous items, every frame differs from it in the same ones: it then
+ * gives the same array again, so what was checked for that array holds.
+ */
 function keyedArray(
   key: string | null,
   copy: (value: unknown, seen: WeakMap<object, object>) => unknown = deepCloneAndFreeze,
 ): SharedField {
+  // One array, not one per base: a map from base to result would chain every result to the first base.
+  let last: readonly unknown[] = [];
   return (value, previous, seen) => {
     if (!Array.isArray(value) || !isUnknownArray(previous) || DEEP_FROZEN.has(value)) {
       return copy(value, seen);
@@ -146,8 +152,12 @@ function keyedArray(
       shared.push(chosen);
     }
     if (shared === null) return previous;
+    if (shared.length === last.length && shared.every((item, index) => item === last[index])) {
+      return last;
+    }
     DEEP_FROZEN.add(shared);
-    return Object.freeze(shared);
+    last = Object.freeze(shared);
+    return last;
   };
 }
 

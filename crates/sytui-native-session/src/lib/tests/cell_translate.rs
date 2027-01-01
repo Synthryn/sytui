@@ -161,3 +161,30 @@ fn a_moved_line_shows_past_the_edge_of_the_box_it_is_in() {
     assert_eq!(shown(&applied, 4), Some((0, 0, 4, 1)));
     session.dispose_handle().assert_value("dispose");
 }
+
+#[test]
+fn a_box_moves_and_comes_back_as_its_translate_is_set_and_removed() {
+    let session = NativeSession::with_event_limit(4);
+    let mut step = {
+        let mut packet = 1;
+        let session = &session;
+        move |operations: Vec<Mutation>| {
+            packet += 1;
+            let applied = commit(session, &wire(packet, operations), context(None, None));
+            [2, 3].map(|node| shown(&applied, node))
+        }
+    };
+    let untranslate =
+        |node: u64| Mutation::RemoveStyle { handle: handle(node), name: text("translate") };
+    let (first, second) = (Some((0, 0, 4, 1)), Some((0, 1, 4, 1)));
+    let boxes = scene(&[(2, 1, 4, 1), (3, 1, 4, 1)], Vec::new());
+    let applied = commit(&session, &boxes, context(None, None));
+    assert_eq!([2, 3].map(|node| shown(&applied, node)), [first, second]);
+
+    let moved = [Some((3, 0, 4, 1)), second];
+    assert_eq!(step(vec![translate(2, "0 0 3 0 0 0")]), moved);
+    assert_eq!(step(vec![translate(3, "0 0 2 0 0 0")]), [moved[0], Some((2, 1, 4, 1))]);
+    assert_eq!(step(vec![untranslate(3)]), moved);
+    assert_eq!(step(vec![untranslate(2)]), [first, second]);
+    session.dispose_handle().assert_value("dispose");
+}

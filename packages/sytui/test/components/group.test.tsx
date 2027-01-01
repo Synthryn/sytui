@@ -27,9 +27,9 @@ describe("Group", () => {
     expect(view.getByRole("group", { name: "Formatting" })).toMatchObject({ name: "Formatting" });
   });
 
-  it("is named by aria-label, else by its text, and an empty unnamed group publishes nothing", async () => {
+  it("takes no name from its text, and an empty unnamed group publishes nothing", async () => {
     const byText = await mount(h(Group, null, h("text", null, "Members")));
-    byText.getByRole("group", { name: "Members" });
+    expect(byText.getByRole("group")).toMatchObject({ name: "", text: "Members" });
     const empty = await mount(h(Group));
     expect(empty.queryByRole("group")).toBeNull();
   });

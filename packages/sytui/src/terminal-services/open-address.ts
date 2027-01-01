@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { isSafeHyperlinkUri } from "../core/link-policy.ts";
 import { environmentValue } from "../env/env.ts";
+import { windowsProgram } from "../env/windows-program.ts";
 
 /** Web and mail only: opening a local file can run it. Over SSH the opener is on the wrong machine. */
 const OPENABLE = /^(?:https?|mailto):/iu;
@@ -27,8 +28,9 @@ export function openAddress(
     platform === "darwin"
       ? ["open", address]
       : platform === "win32"
-        ? ["rundll32", "url.dll,FileProtocolHandler", address]
+        ? [windowsProgram("rundll32.exe"), "url.dll,FileProtocolHandler", address]
         : ["xdg-open", address];
+  if (command === null || command === undefined) return false;
   const child = spawn(command, args, { stdio: "ignore", detached: true });
   child.on("error", () => undefined);
   child.unref();

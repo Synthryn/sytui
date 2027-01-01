@@ -409,8 +409,9 @@ export interface SytuiAdvancedAppOptions {
   /**
    * What a split footer does with the scrollback it already wrote when the terminal width changes.
    * `"preserve"` (default) leaves the rows as the terminal reflowed them. `"rebuild"` clears the
-   * screen and scrollback and writes the most recent `<Scrollback>` items again at the new width;
-   * a height-only change never rebuilds.
+   * screen and scrollback at each width change, with what stood there before the app started, and
+   * writes the most recent `<Scrollback>` items again at the new width; a height-only change never
+   * rebuilds.
    */
   readonly resizeScrollback?: "preserve" | "rebuild";
   /** Items a `"rebuild"` keeps and replays; older ones stay cleared. Default: 500. */

@@ -1,7 +1,7 @@
 //! Generation-fenced admission of input, resize and control work onto the session queues.
 
 use super::super::types::{
-    DetachedPaint, MAX_CAPABILITY_FIELD_BYTES, PendingWork, SplitFooterOp,
+    EngineRead, MAX_CAPABILITY_FIELD_BYTES, PendingWork, SplitFooterOp,
     ensure_native_mouse_mode_platform_supported, parse_binding_id,
 };
 use super::super::{
@@ -13,12 +13,13 @@ use super::super::{
 use crate::messages::QUEUE_FULL_REFUSAL;
 use crate::session::types::lock_state;
 use std::sync::Arc;
+use std::sync::mpsc::SyncSender;
 use std::time::Duration;
 use sytui_protocol::HostHandle;
 use sytui_terminal::{InputParser, ProbeGeneration};
 
-/// Longest the host waits for the worker to paint one detached subtree.
-const DETACHED_PAINT_TIMEOUT: Duration = Duration::from_secs(5);
+/// Longest the host waits for the worker to answer one read of the engine.
+const ENGINE_READ_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Largest control sequence one terminal write accepts: a 1 MiB clipboard text as base64, plus its envelope.
 const MAX_TERMINAL_SEQUENCE_BYTES: usize = 2 * 1024 * 1024;
@@ -344,36 +345,47 @@ impl NativeSession {
             .ok()
             .filter(|columns| *columns > 0)
             .ok_or_else(|| BindingError::invalid_input("detached paint columns are invalid"))?;
-        let parse = |value: &str, label: &str| parse_binding_id(value, label, false);
-        let session =
-            SessionId::new(parse(&target.session, "detached paint session")?).map_err(|cause| {
-                BindingError::invalid_input("detached paint session is invalid").with_source(&cause)
-            })?;
-        let node = NodeId::new(parse(&target.node, "detached paint node")?).map_err(|cause| {
-            BindingError::invalid_input("detached paint node is invalid").with_source(&cause)
-        })?;
-        let generation = NodeGeneration::new(parse(
-            &target.generation,
-            "detached paint generation",
-        )?)
-        .map_err(|cause| {
-            BindingError::invalid_input("detached paint generation is invalid").with_source(&cause)
-        })?;
+        let handle = engine_read_handle(target, "detached paint")?;
+        self.read_engine("detached paint", |reply| EngineRead::DetachedPaint {
+            handle,
+            columns,
+            reply,
+        })
+    }
+
+    /// Read the computed style values of one node as the last frame left them: inheritance,
+    /// theme, state variants and running transitions included, lengths as layout used them. A
+    /// value the engine does not know on the node is absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the session is disposed, no frame was committed yet, the node is
+    /// unknown, or the worker does not answer.
+    pub fn read_computed_style_handle(
+        &self,
+        target: &crate::NativeInputTarget,
+    ) -> BindingResult<Vec<crate::NativeComputedStyleProperty>> {
+        let handle = engine_read_handle(target, "style read")?;
+        self.read_engine("style read", |reply| EngineRead::ComputedStyle { handle, reply })
+    }
+
+    /// Queue a read for the worker and wait for its answer.
+    fn read_engine<T>(
+        &self,
+        label: &str,
+        request: impl FnOnce(SyncSender<BindingResult<T>>) -> EngineRead,
+    ) -> BindingResult<T> {
         let (reply, receiver) = std::sync::mpsc::sync_channel(1);
         {
             let mut state = crate::lock::lock(&self.state);
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is disposed"));
             }
-            state.detached_paints.push_back(DetachedPaint {
-                handle: HostHandle::new(session, node, generation),
-                columns,
-                reply,
-            });
+            state.engine_reads.push_back(request(reply));
         }
         self.worker.notify();
-        receiver.recv_timeout(DETACHED_PAINT_TIMEOUT).map_err(|cause| {
-            BindingError::internal("native detached paint did not complete").with_source(&cause)
+        receiver.recv_timeout(ENGINE_READ_TIMEOUT).map_err(|cause| {
+            BindingError::internal(format!("native {label} did not complete")).with_source(&cause)
         })?
     }
 
@@ -574,4 +586,18 @@ pub(in crate::session) fn assemble_input(
         }
     }
     Ok(events)
+}
+
+/// The engine handle a read names; `label` is what its errors call the read.
+fn engine_read_handle(target: &crate::NativeInputTarget, label: &str) -> BindingResult<HostHandle> {
+    let invalid = |part: &str| BindingError::invalid_input(format!("{label} {part} is invalid"));
+    let parse =
+        |value: &str, part: &str| parse_binding_id(value, &format!("{label} {part}"), false);
+    let session = SessionId::new(parse(&target.session, "session")?)
+        .map_err(|cause| invalid("session").with_source(&cause))?;
+    let node = NodeId::new(parse(&target.node, "node")?)
+        .map_err(|cause| invalid("node").with_source(&cause))?;
+    let generation = NodeGeneration::new(parse(&target.generation, "generation")?)
+        .map_err(|cause| invalid("generation").with_source(&cause))?;
+    Ok(HostHandle::new(session, node, generation))
 }

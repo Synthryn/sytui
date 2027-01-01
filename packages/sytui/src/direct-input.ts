@@ -89,6 +89,8 @@ export interface DirectInput extends LinearFieldSource {
   singleLine(): boolean;
   /** Scrolls a multiline input under the wheel; false when `node` is none or it is at that end already. */
   wheel(node: bigint, rows: number): boolean;
+  /** The input a primary press on `node` places the caret in; null for none. */
+  fieldAt(node: bigint): DirectInstance | null;
   /** Places the caret at a primary press, extends the selection as it drags; true when it moved either. */
   pointer(input: NativePointer, clicks: number): boolean;
   /** Ends a drag whose release will not come. */
@@ -273,15 +275,16 @@ class Input implements DirectInput {
     );
   }
 
+  fieldAt(node: bigint): DirectInstance | null {
+    return this.#editable(node) ?? this.#boxed(node);
+  }
+
   pointer(input: NativePointer, clicks: number): boolean {
     const cell = `${String(input.column)},${String(input.row)}`;
     if (input.pointer === this.#dragging?.pointer) this.#repeat?.cancel();
     if (input.phase === "press") {
       const pressed = input.button === "primary" && input.target !== null;
-      const target =
-        pressed && input.target !== null
-          ? (this.#editable(input.target) ?? this.#boxed(input.target))
-          : null;
+      const target = pressed && input.target !== null ? this.fieldAt(input.target) : null;
       if (target === null) return false;
       this.#dragging = { instance: target, pointer: input.pointer, cell };
     }

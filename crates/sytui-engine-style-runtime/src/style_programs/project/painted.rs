@@ -62,7 +62,7 @@ fn gradient(gradient: &Gradient) -> Option<(StyleGradientValue, &'static str, Op
 fn retained_shadow(shadow: &Shadow) -> Option<(StyleShadowValue, bool)> {
     let color = match shadow.color {
         Color::CurrentColor { alpha: u8::MAX } => StylePaintColor::TerminalDefault,
-        color @ (Color::Rgba(_) | Color::CurrentColor { .. }) => paint_color(color)?,
+        color => paint_color(color)?,
     };
     #[expect(
         clippy::cast_possible_truncation,

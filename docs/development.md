@@ -148,8 +148,9 @@ it (`error-codes.md`, `errors/`); a new environment
 variable needs a description in `docs/reference/environment-notes.json`. Navigation is in
 `scripts/docs/nav.mjs`.
 
-`pnpm run build && pnpm media` makes every picture in `docs/public/media`: the README and guide
-pictures, the link preview of the site and one picture per component page. `docs/media-src` runs
+`pnpm media` builds and then makes every picture in `docs/public/media`: the README and guide
+pictures, the link preview of the site and one picture per component page. `pnpm media <directory>`
+writes them there instead, to look at them first. `docs/media-src` runs
 each with `@synthryn/sytui/testing/pixels`, so no terminal or screen is needed; macOS or Linux only.
 The animation also needs `ffmpeg`; without it the still pictures are made and the command fails
 naming it. Run it after a change of the look and commit the result.

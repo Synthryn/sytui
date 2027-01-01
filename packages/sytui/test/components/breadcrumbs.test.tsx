@@ -71,11 +71,8 @@ describe("Breadcrumbs", () => {
     view.getByRole("link", { name: "Tabs", current: "page" });
     expect(view.queryByRole("link", { name: "Docs", current: true })).toBeNull();
     const nodes = view.accessibility().nodes;
-    expect(nodes.filter((node) => node.role === "listitem").map((node) => node.name)).toEqual([
-      "Home",
-      "Docs",
-      "Tabs",
-    ]);
+    // A list item takes no name from its content; the link in it does.
+    expect(nodes.filter((node) => node.role === "listitem")).toHaveLength(3);
     const published = nodes.filter((node) => node.role === "link");
     expect(published.map((node) => node.name)).toEqual(["Home", "Docs", "Tabs"]);
   });

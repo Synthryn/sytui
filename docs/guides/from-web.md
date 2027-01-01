@@ -10,6 +10,7 @@ You write React and Tailwind, and there is no DOM, no browser layout and no CSS 
 | Nothing has focus at load        | The first control has focus without a ring; the first Tab shows it             |
 | White space collapses            | Kept, except where text shares a line with inline elements                     |
 | `<a href>` opens the page        | Without `onClick`, a press opens it, also in others' text; `openLinks: false`  |
+| A click hits the topmost box     | The same; a hairline under half a cell yields to what fills the cell           |
 | `<input type="checkbox">`        | `Checkbox`                                                                     |
 | `<select>`                       | `Select`                                                                       |
 | `<dialog>`                       | `Dialog` in `Modal`                                                            |

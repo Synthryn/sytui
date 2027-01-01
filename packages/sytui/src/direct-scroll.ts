@@ -3,7 +3,7 @@ import type {
   NativeScrollCommand,
   NativeScrollInput,
 } from "./host/index.ts";
-import { patchedPositions } from "./runtime/array-patch.ts";
+import { rewrittenPositions } from "./runtime/array-patch.ts";
 import type {
   DirectInstance,
   DirectRect,
@@ -135,8 +135,8 @@ class Scroll implements DirectScroll {
   readonly #now: () => number;
   readonly #gestureClock: (() => number) | undefined;
   #placements: readonly NativeGeometryPlacement[] = [];
-  /** Built on the first read of a commit: reads are rare next to commits. */
-  #index: ReadonlyMap<string, NativeGeometryPlacement> | null = null;
+  /** Where each node stands in `#placements`: built on the first read, kept while the nodes stay the same. */
+  #positions: ReadonlyMap<string, number> | null = null;
   #commands: NativeScrollCommand[] = [];
   /** When wheel reports were last handed to a commit, and how long the event loop had idled then. */
   #wheeled: { readonly at: number; readonly idle: number } | undefined;
@@ -147,12 +147,14 @@ class Scroll implements DirectScroll {
   #scrolled: readonly string[] = [];
 
   readonly selectionScroller: TextSelectionScroller = {
-    // The smallest scrollable content box under the cell is the innermost one.
+    // The smallest scrollable box under the cell is the innermost one; its border and bar are of it.
     at: ({ column, row }) =>
       this.#placements
-        .filter(({ contentRect: box, ...placement }) => {
+        .filter((placement) => {
+          const box = placement.clippedRect;
           return (
-            maxRow({ ...placement, contentRect: box }) > 0 &&
+            box !== null &&
+            maxRow(placement) > 0 &&
             column >= box.column &&
             column < box.column + box.width &&
             row >= box.row &&
@@ -163,11 +165,11 @@ class Scroll implements DirectScroll {
         .toSorted((left, right) => left.width * left.height - right.width * right.height)[0] ??
       null,
     area: (node) => {
-      const placement = this.#lookup().get(node);
+      const placement = this.#placed(node);
       return placement === undefined ? null : scrollArea(placement);
     },
     scrollBy: (node, rows) => {
-      const placement = this.#lookup().get(node);
+      const placement = this.#placed(node);
       if (placement === undefined) return;
       // A box that only scripts scroll takes no line steps; nothing moves its content either.
       if (placement.scrollLocked?.rows === true)
@@ -186,9 +188,10 @@ class Scroll implements DirectScroll {
 
   accept(commit: ScrollGeometry | null): void {
     const placements = commit?.geometry?.placements ?? [];
-    this.#scrolled = scrolledNodes(this.#placements, placements);
+    const { scrolled, sameNodes } = scrolledNodes(this.#placements, placements);
+    this.#scrolled = scrolled;
     this.#placements = placements;
-    this.#index = null;
+    if (!sameNodes) this.#positions = null;
   }
 
   scrolled(): readonly string[] {
@@ -255,7 +258,7 @@ class Scroll implements DirectScroll {
   }
 
   rect(node: bigint): DirectRect | null {
-    const placement = this.#lookup().get(String(node));
+    const placement = this.#placed(String(node));
     if (placement === undefined) return null;
     const { column, row, width, height } = placement.rect;
     return { column, row, width, height };
@@ -263,13 +266,11 @@ class Scroll implements DirectScroll {
 
   /** The part of each element's box that its scroll areas leave visible, for those that have one. */
   shownRects(instances: readonly DirectInstance[]): readonly DirectRect[] {
-    return instances.flatMap(
-      ({ handle }) => this.#lookup().get(String(handle.node))?.clippedRect ?? [],
-    );
+    return instances.flatMap(({ handle }) => this.#placed(String(handle.node))?.clippedRect ?? []);
   }
 
   place(node: bigint, point: PointerPoint): PointerPlace | null {
-    const placement = this.#lookup().get(String(node));
+    const placement = this.#placed(String(node));
     if (placement === undefined) return null;
     const { rect, pixelBox } = placement;
     const { column, row, columnFraction, rowFraction } = point;
@@ -287,13 +288,13 @@ class Scroll implements DirectScroll {
   }
 
   contentSize(node: bigint): { readonly width: number; readonly height: number } | null {
-    const placement = this.#lookup().get(String(node));
+    const placement = this.#placed(String(node));
     if (placement === undefined) return null;
     return { width: placement.contentRect.width, height: placement.contentRect.height };
   }
 
   scrollInfo(node: bigint): DirectScrollInfo | null {
-    const placement = this.#lookup().get(String(node));
+    const placement = this.#placed(String(node));
     if (placement === undefined) return null;
     const { rows, columns } = placement.scrollOffset;
     const { width, height } = placement.scrollExtent;
@@ -301,7 +302,7 @@ class Scroll implements DirectScroll {
   }
 
   contentRect(node: bigint): DirectRect | null {
-    const placement = this.#lookup().get(String(node));
+    const placement = this.#placed(String(node));
     if (placement === undefined) return null;
     const { column, row, width, height } = placement.contentRect;
     return { column, row, width, height };
@@ -352,12 +353,11 @@ class Scroll implements DirectScroll {
 
   /** Whether `node` is `around` or stands inside it. */
   #isWithin(node: string, around: string): boolean {
-    const index = this.#lookup();
     const seen = new Set<string>();
     for (
-      let at = index.get(node);
+      let at = this.#placed(node);
       at !== undefined && !seen.has(at.nativeNode);
-      at = at.nativeOwner === null ? undefined : index.get(at.nativeOwner)
+      at = at.nativeOwner === null ? undefined : this.#placed(at.nativeOwner)
     ) {
       if (at.nativeNode === around) return true;
       seen.add(at.nativeNode);
@@ -366,7 +366,7 @@ class Scroll implements DirectScroll {
   }
 
   scrollContainer(node: bigint, offset: number, smooth: boolean, axis?: "x"): boolean {
-    const placement = this.#lookup().get(String(node));
+    const placement = this.#placed(String(node));
     if (placement === undefined || reach(placement, axis) === 0) return false;
     this.#queue({
       kind: "to",
@@ -379,17 +379,16 @@ class Scroll implements DirectScroll {
   }
 
   reveal(node: bigint, options: DirectScrollIntoViewOptions): readonly RevealMove[] | "unplaced" {
-    const index = this.#lookup();
-    const target = index.get(String(node));
+    const target = this.#placed(String(node));
     if (target === undefined) return "unplaced";
     const seen = new Set<string>([target.nativeNode]);
     const moves: RevealMove[] = [];
     // Where the target will stand once the inner containers have moved.
     let { row, column } = target.rect;
     for (
-      let port = target.nativeOwner === null ? undefined : index.get(target.nativeOwner);
+      let port = target.nativeOwner === null ? undefined : this.#placed(target.nativeOwner);
       port !== undefined && !seen.has(port.nativeNode);
-      port = port.nativeOwner === null ? undefined : index.get(port.nativeOwner)
+      port = port.nativeOwner === null ? undefined : this.#placed(port.nativeOwner)
     ) {
       seen.add(port.nativeNode);
       // The edge of the overlay the target is in: its owner is what opened it, which stays where it is.
@@ -410,13 +409,12 @@ class Scroll implements DirectScroll {
 
   /** Whether a container at or above `node`, inside the open modal, has room to move toward `heading`. */
   #canMove(node: string, heading: number, axis: "x" | undefined): boolean {
-    const index = this.#lookup();
     const modal = this.#graph.topModal()?.handle.node;
     const seen = new Set<string>();
     for (
-      let at = index.get(node);
+      let at = this.#placed(node);
       at !== undefined && !seen.has(at.nativeNode);
-      at = at.nativeOwner === null ? undefined : index.get(at.nativeOwner)
+      at = at.nativeOwner === null ? undefined : this.#placed(at.nativeOwner)
     ) {
       seen.add(at.nativeNode);
       const locked = axis === "x" ? at.scrollLocked?.columns : at.scrollLocked?.rows;
@@ -465,32 +463,38 @@ class Scroll implements DirectScroll {
     return this.#readAt;
   }
 
-  #lookup(): ReadonlyMap<string, NativeGeometryPlacement> {
-    this.#index ??= new Map(this.#placements.map((placement) => [placement.nativeNode, placement]));
-    return this.#index;
+  #placed(node: string): NativeGeometryPlacement | undefined {
+    this.#positions ??= new Map(
+      this.#placements.map((placement, position) => [placement.nativeNode, position]),
+    );
+    const position = this.#positions.get(node);
+    return position === undefined ? undefined : this.#placements[position];
   }
 }
 
 /**
- * The nodes of placements present in both commits whose scroll offset changed. A commit that replaced a
- * few placements of the last one is compared at those positions alone.
+ * The nodes of placements present in both commits whose scroll offset changed, and whether both
+ * commits place the same nodes in the same order. A commit that replaced a few placements of the
+ * last one is compared at those positions alone; one that moved whole keeps its node and offset.
  */
 function scrolledNodes(
   before: readonly NativeGeometryPlacement[],
   after: readonly NativeGeometryPlacement[],
-): readonly string[] {
-  const moved: string[] = [];
+): { readonly scrolled: readonly string[]; readonly sameNodes: boolean } {
+  const scrolled: string[] = [];
   const compare = (known: NativeGeometryPlacement | undefined, next: NativeGeometryPlacement) => {
     if (
       known !== undefined &&
       (known.scrollOffset.rows !== next.scrollOffset.rows ||
         known.scrollOffset.columns !== next.scrollOffset.columns)
     ) {
-      moved.push(next.nativeNode);
+      scrolled.push(next.nativeNode);
     }
   };
-  const changed = patchedPositions(after, before);
-  if (changed?.every((at) => before[at]?.nativeNode === after[at]?.nativeNode) === true) {
+  const changed = rewrittenPositions(after, before);
+  const sameNodes =
+    changed?.every((at) => before[at]?.nativeNode === after[at]?.nativeNode) === true;
+  if (changed !== undefined && sameNodes) {
     for (const at of changed) {
       const next = after[at];
       if (next !== undefined) compare(before[at], next);
@@ -499,7 +503,7 @@ function scrolledNodes(
     const earlier = new Map(before.map((placement) => [placement.nativeNode, placement]));
     for (const placement of after) compare(earlier.get(placement.nativeNode), placement);
   }
-  return moved;
+  return { scrolled, sameNodes };
 }
 
 /** One axis of a reveal: the element's span on screen inside a container's content box. */

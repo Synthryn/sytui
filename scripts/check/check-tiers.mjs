@@ -94,7 +94,14 @@ const OWN_STEPS = {
       "controllers",
       "test/controllers/unicode-grapheme-contract.test.ts",
     ]),
-    // Last, so that a count that rose never keeps the terminal tests from running.
+    // Last, so that a slower key or a count that rose never keeps the terminal tests from running.
+    step("key-to-screen", [
+      "node",
+      "scripts/bench/check-budgets.mjs",
+      "--only",
+      "counter-cell,counter-tab",
+      "--skip-frame-bench",
+    ]),
     step("counts", pnpm("check:counts")),
   ],
   heavy: [
@@ -156,8 +163,8 @@ const OWN_STEPS = {
     ),
     step("rust-miri", ["bash", "scripts/check/miri.sh"]),
     step("node-memcheck", ["bash", "scripts/check/memcheck-node.sh"]),
-    // Reported only until figures recorded on the runner have proved stable.
-    step("instructions", ["node", "scripts/bench/check-instructions.mjs"], { advisory: true }),
+    step("instructions", ["node", "scripts/bench/check-instructions.mjs"]),
+    step("memory", ["node", "scripts/bench/memory/run.mjs"]),
     step("docs-build", pnpm("docs:build")),
     step("audit-npm", pnpm("audit:npm")),
     step("audit-cargo", pnpm("audit:cargo"), cargoTool("cargo-audit", "0.23.0")),
@@ -200,7 +207,7 @@ export const SHARDS = Object.freeze({
   rust: { steps: ["rust-tests"] },
   targets: { steps: ["cross-targets"] },
   unit: { needs: ["build"], steps: ["unit-slow", "unit-tests"] },
-  pty: { steps: ["build", "pack", "pty", "unicode-contract", "counts"] },
+  pty: { steps: ["build", "pack", "pty", "unicode-contract", "key-to-screen", "counts"] },
   "asan-integration-a-l": asanShard(...ASAN_WORKSPACE, "--test", "[a-l]*"),
   "asan-integration-m-z": asanShard(...ASAN_WORKSPACE, "--test", "[!a-l]*"),
   "asan-engine-units": asanShard(
@@ -225,7 +232,10 @@ export const SHARDS = Object.freeze({
   "asan-doc-tests": asanShard(...ASAN_WORKSPACE, "--doc"),
   tsan: { steps: ["rust-tsan"] },
   miri: { steps: ["rust-miri"] },
-  memcheck: { needs: ["build"], steps: ["node-memcheck", "instructions"] },
+  memcheck: {
+    needs: ["build", "showcase-build"],
+    steps: ["node-memcheck", "memory", "instructions"],
+  },
   artifact: {
     steps: [
       "native-artifact",
@@ -296,20 +306,18 @@ export function runTier(
     });
     const seconds = (now() - started) / 1000;
     const ok = result.error === undefined && result.status === 0;
-    const advisory = entry.advisory === true;
-    results.push({ id: entry.id, tier: entry.tier, ok, advisory, seconds });
+    results.push({ id: entry.id, tier: entry.tier, ok, seconds });
     if (ok) continue;
-    log(`check:${tier}: ${entry.id} failed${advisory ? " (not blocking)" : ""}`);
-    if (!advisory && !keepGoing) break;
+    log(`check:${tier}: ${entry.id} failed`);
+    if (!keepGoing) break;
   }
   const table = results.map(
-    ({ id, ok, advisory, seconds }) =>
-      `${ok ? "ok  " : advisory ? "warn" : "FAIL"} ${seconds.toFixed(1).padStart(7)}s  ${id}`,
+    ({ id, ok, seconds }) => `${ok ? "ok  " : "FAIL"} ${seconds.toFixed(1).padStart(7)}s  ${id}`,
   );
   log(`check:${tier}\n${table.join("\n")}`);
   const total = results.reduce((sum, { seconds }) => sum + seconds, 0);
   log(`check:${tier}: ${total.toFixed(1)}s total`);
-  const failed = results.some(({ ok, advisory }) => !ok && !advisory);
+  const failed = results.some(({ ok }) => !ok);
   return { status: failed ? 1 : 0, results };
 }
 

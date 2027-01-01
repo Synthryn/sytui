@@ -96,6 +96,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Components and styling
 
+- `ansi16-red` and `ansi256-208` colour values send the terminal's own palette entry, in utilities, inline styles and themes.
 - `Chip`, `Notice`, `EmptyState`, `ResizablePanelGroup`, `Sidebar`, `TokenField`, `HoverCard` and `Pagination` components, and a `warning` theme colour.
 - `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`, `DialogDescription` and `DialogFooter`.
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and `advanced.interrupts.failures`.
@@ -147,6 +148,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Input
 
+- `DirectInputHooks.pressReceiver(column, row)` tells which element a primary press at a cell would go to, without moving focus or running a handler.
 - `useFocusRequest` moves focus by element `id`, and `isFocusVisible` turns on when the user switches to the keys.
 - Pointer events report held `buttons` and a `clickCount`; `onDoubleClick`, `onContextMenu` and `onAuxClick` are new; press and key events have `shiftKey`, `ctrlKey`, `altKey` and `metaKey`, and hover events `pointerType`.
 - Where the terminal reports the mouse in pixels (mode 1016), sliders, colour areas and small targets follow the pointer within a cell, and pointer events carry `columnFraction` and `rowFraction`.
@@ -248,6 +250,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Behaviour of components
 
+- A click goes to the topmost element under the pointer, as in a browser, and from there to its handlers. An opaque layer over a button used to press the covered button; now the button gets nothing. Give a layer of your own that only decorates (an icon, a badge or a ring over a control) `pointer-events-none`. A hairline thinner than half a cell still leaves its cell to a terminal that reports the mouse in cells.
 - A closed `Select` steps through its options with Left and Right, and Space opens it after a typed letter unless it continues an option's name.
 - An empty required date or colour field is judged only after an edit.
 - Lists scroll to their focused row only when the keys or the program move focus; hovering scrolls nothing.
@@ -297,8 +300,12 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Packaging and documentation
 
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native module, and the CJK font licence opens with its copyright line.
-- `pnpm media` makes every documentation picture from the repository alone; the animation needs `ffmpeg`.
+- `pnpm media` builds the packages and makes every documentation picture from the repository alone; `pnpm media <directory>` writes them there to look at first. The animation needs `ffmpeg`.
 - The documentation site has a description per page, a sitemap, a link preview picture and a picture on each component page.
+
+#### Components and styling
+
+- Accessible names follow the web: a list, form, status, group or list item is no longer named by what it holds, only by `aria-label`, `aria-labelledby`, a fieldset's `legend` or `title`. Tests that found one by such a name can read the found node's `text` instead.
 
 ### Fixed
 
@@ -351,9 +358,11 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### tmux, Rex, Windows, SSH and other terminals
 
+- On Windows, SyTUI starts only the `powershell.exe` and `rundll32.exe` of the Windows folder. Before, a program of that name in the folder an app was started in could be run instead.
 - Whether an app runs in tmux is decided by the terminal's name, not an inherited `TMUX`: pictures show again in windows opened from a tmux shell, copy on select works there, and `useEnvironment()` reports tmux only where it is (also over SSH).
 - In tmux, a split footer no longer loses a printed line, shows one twice or mixes its text into other rows when the pane changes size, and typing and printing go on while tmux answers slowly.
 - In tmux: pictures no longer go missing or cut holes when sheets, palettes and dialogs open, a missing `tmux` program or failed copy no longer ends the app, and a selection is copied by default. A clipboard write also reaches `set-clipboard on` when `load-buffer` fails, and a write tmux would drop fails.
+- In tmux 3.4 as Ubuntu 24.04 builds it, the first pictures of a page no longer go missing: tmux read one of SyTUI's questions as a picture of its own and then dropped what followed.
 - In Rex: no coloured strip or old footer rows at the edge, a Kitty window opened from a pane is treated as Kitty, and older versions and VS Code keep synchronized frames.
 - Windows: console modes and code page come back after a closed window or a blocked write; closing the window runs the shutdown; a failed start no longer mentions terminfo; logs go under `%LOCALAPPDATA%`; old picture files are removed; stderr no longer writes over the page.
 - Under GNU screen, titles and notifications are ASCII and arrive whole, and `FORCE_COLOR=3` gives 24-bit colour. Apple Terminal over SSH no longer prints picture questions. Kitty before 0.40 shows headings at normal size.
@@ -378,6 +387,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `useApp().chordPending` and the `onKeyDownCapture` and `onKeyUpCapture` element props are in the types.
 - Page Up, Page Down, Home and End scroll the page before any focus shows, and an `onKeyDownCapture` handler counts every press of a held arrow key.
 - Copying rendered Markdown keeps the address of a link it refuses to open.
+- A selection drag that starts on the border or bar of a scroll area scrolls it and copies what it passed.
 
 #### Terminal panes
 
@@ -411,7 +421,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Scrolled boxes keep their place after a frame that could not be written.
 - `scrollToIndex` puts the item where you asked, also near the first and last items a feed has mounted, and fast Page Downs no longer skip to its end.
 - `followEnd` takes effect from the frame after it is set.
-- The type error for `onClick` on list, menu and tab items names what to use instead.
+- The type error for `onClick` on list, menu and tab items, and on a `Breadcrumb`, names what to use instead.
 - `DiffView` keeps its lines inside the block with `layout: "pixels"`, and the grip of a horizontal resize handle is drawn flat.
 
 #### Layout, CSS and colours
@@ -422,27 +432,37 @@ Read this first when updating from 0.1.0-alpha.1:
 - Colours: `assessStyleContrast` reads hex, `rgb()`, `oklch()` and `color-mix()` and translucent text; a missing `var()` keeps the default; text stays readable on 16 colours, strong colours keep their hue, borders of different sides draw, gradients mix as in a browser, translucent borders and large radii paint evenly, and text opacity applies.
 - A CSS rule nested under a selector list, such as `.a, .b { &:hover { } }`, applies.
 - With a `colorDepth` of `"monochrome"` or `styleEnvironment.noColor`, the app is drawn in cells as under `NO_COLOR`, so fields keep their edge.
+- In 16 colours the scrim of a dialog dims a light page to grey, not to black, and in 16 and 256 colours the corners of a rounded box match the rest of it.
+- In cells a box with a gradient keeps its border.
 
 #### Text and languages
 
 - Lines break where a browser breaks them (also Thai, Lao, Khmer and Burmese), long words and unspaced text no longer freeze or cut, wrapped code and diffs break between words.
 - Arabic, Hebrew and Hindi keep their letters and order (in xterm and Alacritty too, and with pictures), direction marks take no cell, narrow emoji leave no remnants, Sinhala and Indic words stay whole in titles, and bold CJK and Arabic are bold.
+- With pictures, scripts such as Hebrew, Hindi, Khmer, Burmese and Korean are drawn in the font the system uses for them, not in a monospaced one or, on macOS, as boxes with a question mark. Long texts in them no longer stop the app for seconds, and joined emoji no longer take 190 MB of memory on macOS.
+- In cells, joined letters of Khmer, Burmese, Balinese and Javanese and Thai words such as น้ำ have room for all their letters, and Kitty draws them, and those of Hindi and Bengali, across two cells instead of cutting them to one.
 - Copying keeps spaces between styled words and Tab-containing text reads without errors.
 
 #### Drawing with pictures
 
+- Text no longer disappears where a box moved by `translate` was laid out, such as code beside a sheet while it slides in or out.
 - Pictures stay in place when overlays open over them, only what changed is sent, large ones spread over frames, scrolled fields redraw, translucent ones keep their opacity, photos stand upright, a picture that cannot be decoded says why and calls `onError`, and resize, tmux reattach and late pictures are handled.
 - Text and controls keep their place: labels level with values, short text centred, carets exact between letters, fields level with buttons, rows not half a row off, filled children meet rounded borders, popover arrows point from outside, `ProgressBar` and `Meter` fill from the start, braille draws as dots, and the pointer reaches the whole of a control.
 - The margin takes the page's background, opaque boxes stay opaque on translucent terminals, a plain fill hides text under it, and a cell inside a coloured box is always painted.
 - With `text: "terminal"` in Kitty, `pixel:` classes apply to the pixel surfaces and `cell:` classes do not.
+- A card with a shadow shows one border from its first frame, not two.
 
 #### Speed
 
 - Typing, hovering and focus moves in large apps do work only for what changed, keys are handled before the next frame, long code and diffs are highlighted once, large pictures are not decoded every frame, scrolling sends far fewer bytes, and program output without line breaks no longer grows memory.
 - A long text typed or pasted without bracketed paste onto a list, tab list or select no longer blocks the app for seconds.
+- Typing in a field stays fast on long pages that hold a button or a growing field, and a scrolled line no longer lays out the whole page again.
+- Everything that turns or moves on its own (`Spinner`, an indeterminate `ProgressBar`) steps in one frame, and such a frame no longer checks the whole page again: a page with several spinners takes about a quarter of the processor time it took.
+- Key presses and pointer moves no longer leave a little memory behind each for as long as the app runs.
 
 #### Testing and tools
 
+- The screen of `sytui test` follows a list that scrolls: it runs the sequences that move, insert and delete lines and cells, and no longer shows stale rows.
 - `user.press` presses an element that spans lines, `user.keyboard` sends Ctrl with Shift, signs and digits as named, and a local bundle works with npm 10.
 - `@synthryn/sytui/lint` type-checks in a TypeScript ESLint config.
 

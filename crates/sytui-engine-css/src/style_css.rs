@@ -29,7 +29,7 @@ pub fn css_color(text: &str) -> Option<Rgba> {
     tokens::fold_case(&mut tokens, "color");
     match color::parse_color(&tokens).ok()? {
         Color::Rgba(color) => Some(color),
-        Color::CurrentColor { .. } => None,
+        Color::CurrentColor { .. } | Color::Ansi16(_) | Color::Ansi256(_) => None,
     }
 }
 

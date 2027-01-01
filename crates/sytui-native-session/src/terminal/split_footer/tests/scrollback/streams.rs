@@ -20,13 +20,15 @@ struct Stream {
     answers: VecDeque<(usize, String)>,
     frame: usize,
     steps: Vec<String>,
-    /// The row of the footer the caret is on.
-    caret: Option<u16>,
+    /// The row and the column of the text cursor, from one, if the app shows one.
+    caret: Option<(u16, u16)>,
+    /// Cells of a rule in each row, before what changes.
+    rule: usize,
 }
 
 impl Stream {
-    fn new(height: u16, lag: Option<usize>, caret: Option<u16>) -> Self {
-        let mut inline = Inline::new(false, 30, Emulated::Tmux);
+    fn new(terminal: Emulated, height: u16, lag: Option<usize>, caret: Option<(u16, u16)>) -> Self {
+        let mut inline = Inline::new(false, 30, terminal);
         inline.write(6);
         inline.set_rows(height);
         let mut stream = Self {
@@ -39,6 +41,7 @@ impl Stream {
             frame: 0,
             steps: vec![format!("{height} rows, answers after {lag:?} frames, caret {caret:?}")],
             caret,
+            rule: 0,
         };
         for _ in 0..8 {
             stream.next();
@@ -84,8 +87,14 @@ impl Stream {
 
     /// Draws the rows as the engine does: all where their place may have changed, else the cells that differ.
     fn draw(&mut self) {
-        let rows: Vec<String> =
-            (0..self.height).map(|row| format!("{FOOTER}reply {row} at {}", self.frame)).collect();
+        let rule = "-".repeat(self.rule);
+        let rows: Vec<String> = (0..self.height)
+            .map(|row| {
+                let mut text = format!("{FOOTER}reply {row} {rule}at {}", self.frame);
+                text.truncate(usize::from(self.inline.width));
+                text
+            })
+            .collect();
         let terminal = &self.inline.terminal;
         let whole = self.shown.len() != rows.len()
             || terminal.split_footer_needs_repaint()
@@ -100,7 +109,9 @@ impl Stream {
             }
         }
         match self.caret {
-            Some(row) => write!(frame, "\x1b[{};3H\x1b[?25h", row + 1).expect("text"),
+            Some((row, column)) => {
+                write!(frame, "\x1b[{row};{column}H\x1b[?25h").expect("text");
+            }
             None => frame.push_str("\x1b[?25l"),
         }
         self.drawn.extend(rows.iter().cloned());
@@ -120,13 +131,30 @@ impl Stream {
         self.read(b"");
     }
 
+    /// Whether `row` is one the app has drawn. `WezTerm` wraps those: a piece of one is as good there.
+    fn is_drawn(&self, row: &str) -> bool {
+        self.drawn.contains(row)
+            || (self.inline.screen.terminal == Emulated::WezTerm
+                && self.drawn.iter().any(|drawn| drawn.contains(row)))
+    }
+
+    /// The window is `columns` wide, and the app hears of it a frame later.
+    fn change_width(&mut self, columns: u16) {
+        self.steps.push(format!("{columns} columns at frame {}", self.frame));
+        self.inline.screen.resize(columns, ROWS);
+        self.next();
+        self.inline.terminal.resize(columns, ROWS).expect("resize");
+        self.inline.width = columns;
+        self.read(b"");
+    }
+
     /// Every line is there, and every other row is one the app has drawn, whole.
     fn check(&self) {
         let text = self.inline.screen.text();
         let mixed: Vec<&String> = text
             .iter()
             .filter(|row| !row.is_empty())
-            .filter(|row| !self.drawn.contains(*row) && !self.inline.written.contains(row))
+            .filter(|row| !self.is_drawn(row) && !self.inline.written.contains(row))
             .collect();
         assert!(mixed.is_empty(), "{:#?}: {mixed:#?} in {text:#?}", self.steps);
         assert_eq!(names(&self.inline.screen), self.inline.written, "{:#?}", self.steps);
@@ -140,10 +168,30 @@ fn a_pane_of_another_height_than_told_shows_no_mixed_row() {
         for seed in 0..60 {
             let mut numbers = Numbers(seed);
             let height = numbers.between(2, 11);
-            let caret = Some(numbers.between(0, height)).filter(|&row| row < height);
-            let mut stream = Stream::new(height, lag, caret);
+            let row = Some(numbers.between(0, height)).filter(|&row| row < height);
+            let caret = row.map(|row| (row + 1, 3));
+            let mut stream = Stream::new(Emulated::Tmux, height, lag, caret);
             for _ in 0..4 {
                 stream.change_height(numbers.between(4, 20));
+                for _ in 0..numbers.between(0, 6) {
+                    stream.next();
+                }
+            }
+        }
+    }
+}
+
+/// `WezTerm` moves a text cursor in an empty field up a row at each new width, and the app draws on until
+/// it hears of that.
+#[test]
+fn a_wezterm_of_another_width_than_told_shows_no_mixed_row() {
+    for lag in [Some(0), Some(3), None] {
+        for seed in 0..60 {
+            let mut numbers = Numbers(seed);
+            let mut stream = Stream::new(Emulated::WezTerm, 3, lag, Some((3, 1)));
+            stream.rule = 20;
+            for _ in 0..4 {
+                stream.change_width(numbers.between(20, 60));
                 for _ in 0..numbers.between(0, 6) {
                     stream.next();
                 }
@@ -158,8 +206,8 @@ fn a_pane_of_another_height_than_told_shows_no_mixed_row() {
 fn a_reply_that_streams_while_the_pane_is_too_short_leaves_its_rows_once_for_each_frame() {
     for height in [6, 9, 11] {
         for rows in [3, 5] {
-            for caret in [None, Some(0), Some(2)] {
-                let mut stream = Stream::new(height, None, caret);
+            for caret in [None, Some((1, 3)), Some((3, 3))] {
+                let mut stream = Stream::new(Emulated::Tmux, height, None, caret);
                 stream.change_height(rows);
                 let text = stream.inline.screen.text();
                 let last = text.iter().rposition(|row| row.starts_with("item")).expect("a line");

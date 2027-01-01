@@ -4,7 +4,7 @@ Application code imports from `@synthryn/sytui` and test code `render` from `@sy
 The [API guide](api.md) documents the facade. These examples assume the JSX settings from the
 [package README](../../packages/sytui/README.md).
 
-The showcase (`pnpm run showcase` from a checkout) is the per-component
+The showcase (`npx @synthryn/sytui-showcase`) is the per-component
 reference: every component has a page with live demos, props, keyboard map and
 accessibility notes.
 
@@ -399,8 +399,11 @@ the app and calls `onEscape`. A terminal without the Kitty keyboard protocol
 sends `ctrl+\` as the control byte 0x1c, which SyTUI also reports as that key. Ctrl+C goes to the
 child, so to quit the app from a focused surface press `ctrl+\` first, then Ctrl+C.
 The box size is `columns` by `rows` (default 80 by 24); changing them resizes
-the child's PTY. A narrower box cuts the lines and the history at its width;
-widening it again does not bring the cut text back. `onExit` reports the exit code or signal once.
+the child's PTY. The lines on the screen and in the history then wrap at the new
+width, so a narrower box does not cut their text. A program on the alternate
+screen (an editor, a pager) draws its screen again itself. The history keeps up
+to 1,024 rows, and the oldest go first: in a narrower box the same lines take
+more rows, so a full history loses some. `onExit` reports the exit code or signal once.
 
 Unmounting the surface ends the child's whole process group: SIGHUP, then
 SIGKILL after 250 ms to whatever ignored it. When the child exits by itself the

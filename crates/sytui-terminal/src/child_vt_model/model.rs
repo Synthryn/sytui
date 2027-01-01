@@ -243,6 +243,8 @@ pub struct ChildVtScreen {
     pub(super) rows: usize,
     pub(super) cells: Cells,
     pub(super) scrollback: Arc<VecDeque<Vec<ChildVtCell>>>,
+    /// Rows that went from the screen into the history so far, with those the history has dropped.
+    pub(super) scrolled_off: u64,
     pub(super) cursor_row: usize,
     pub(super) cursor_column: usize,
     pub(super) saved_cursor: Option<SavedCursor>,
@@ -260,6 +262,7 @@ impl ChildVtScreen {
             rows,
             cells: Cells::new(vec![ChildVtCell::empty(); columns * rows]),
             scrollback: Arc::new(VecDeque::new()),
+            scrolled_off: 0,
             cursor_row: 0,
             cursor_column: 0,
             saved_cursor: None,

@@ -1,5 +1,6 @@
 //! Every line written to the scrollback stays there once, in order, whatever the footer does.
 
+use crate::terminal::split_footer::asked::NOTICE_MS;
 use std::fmt::Write as _;
 use std::sync::atomic::AtomicBool;
 
@@ -15,10 +16,12 @@ mod leaving;
 mod overlay;
 mod probes;
 mod random;
+mod rebuilt;
 mod refusals;
 mod resizes;
 mod streams;
 mod together;
+mod untold;
 
 const COLUMNS: u16 = 40;
 const ROWS: u16 = 12;
@@ -57,6 +60,15 @@ struct Inline {
 impl Inline {
     /// A shell that printed `shell` lines, and then a footer of three rows.
     fn new(anchor_cursor: bool, shell: u16, terminal: Emulated) -> Self {
+        let mut inline = Self::unnamed(anchor_cursor, terminal);
+        answer(&mut inline.terminal, terminal.version());
+        inline.shell("shell", shell);
+        inline.place(3);
+        inline
+    }
+
+    /// Before the terminal has given its name.
+    fn unnamed(anchor_cursor: bool, terminal: Emulated) -> Self {
         let settings = SplitFooterSettings { rows: 3, anchor_cursor, ..Default::default() };
         let mut inline = Self {
             terminal: footer_of(COLUMNS, ROWS, settings),
@@ -72,17 +84,6 @@ impl Inline {
             tells: Tells::Everything,
         };
         inline.screen.terminal = terminal;
-        let version = match terminal {
-            Emulated::Ghostty => "ghostty 1.2.3",
-            Emulated::Kitty => "kitty(0.51.1)",
-            Emulated::WezTerm => "WezTerm 20240203-110809-5046fc22",
-            Emulated::Tmux => "tmux 3.8a",
-            Emulated::XtermJs => "xterm.js(5.6.0)",
-            Emulated::Xterm => "XTerm(390)",
-        };
-        answer(&mut inline.terminal, version);
-        inline.shell("shell", shell);
-        inline.place(3);
         inline
     }
 
@@ -145,6 +146,14 @@ impl Inline {
         }
     }
 
+    /// What the session does before it writes on the footer.
+    fn ask_first(&mut self) {
+        if self.terminal.wants_footer_size() {
+            self.terminal.ask_footer_size_first();
+            self.drain();
+        }
+    }
+
     fn pass(&mut self, ms: u64) {
         self.terminal.pass_time_for_test(ms);
         self.drain();
@@ -152,12 +161,14 @@ impl Inline {
 
     fn write(&mut self, count: u16) {
         let lines: Vec<String> = (0..count).map(|_| self.line("item")).collect();
+        self.ask_first();
         self.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
         self.drain();
     }
 
     /// Lay `lines` out again over themselves, clearing the scrollback when they left the screen.
     fn rewrite(&mut self, lines: &[String]) {
+        self.ask_first();
         self.terminal.rewrite_above(lines, lines, 0, &AtomicBool::new(false)).expect("rewrite");
         let output = self.terminal.take_output(usize::MAX).expect("output");
         self.read(&output);
@@ -175,6 +186,7 @@ impl Inline {
     /// A complete frame of `rows` rows, with the caret on `caret` or hidden.
     fn paint(&mut self, rows: u16, caret: Option<u16>) {
         self.look_again();
+        self.ask_first();
         let bytes = self.frame(rows, caret);
         self.read(&bytes);
     }
@@ -215,6 +227,7 @@ impl Inline {
             format!("\x1b[2J\x1b[H\x1b[{};{}H\x1b[?25h", row + 1, self.caret_column)
         });
         self.look_again();
+        self.ask_first();
         let bytes = self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
         self.read(&bytes);
     }
@@ -222,11 +235,13 @@ impl Inline {
     /// A frame of what changed, which says nothing about the caret.
     fn paint_changes(&mut self, frame: &str) {
         self.look_again();
+        self.ask_first();
         let bytes = self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
         self.read(&bytes);
     }
 
     fn set_rows(&mut self, rows: u16) {
+        self.ask_first();
         self.terminal.set_footer_rows(rows, &AtomicBool::new(false)).expect("footer rows");
         self.drain();
     }
@@ -245,14 +260,29 @@ impl Inline {
 
     /// The terminal changes size; the app has not heard of it yet.
     fn reshape(&mut self, columns: u16, rows: u16) {
+        self.rest();
+        self.tell_device(columns, rows);
+        self.screen.resize(columns, rows);
+    }
+
+    /// The app's terminal device has the size; the session has not heard of it yet.
+    fn tell_device(&mut self, columns: u16, rows: u16) {
         let NativeTerminalBackend::Injected { platform, .. } = &self.terminal.backend else {
             panic!("an injected terminal");
         };
         platform.set_size(TerminalSize::new(columns, rows)).expect("size");
-        self.screen.resize(columns, rows);
+    }
+
+    /// Time goes by after the last write, if the app has heard of the size the screen has.
+    fn rest(&mut self) {
+        if self.screen.size() == self.terminal.told_dimensions() {
+            self.terminal.pass_time_for_test(NOTICE_MS);
+            self.drain();
+        }
     }
 
     fn resize(&mut self, columns: u16, rows: u16) {
+        self.rest();
         self.terminal.resize(columns, rows).expect("resize");
         self.screen.resize(columns, rows);
         self.width = columns;
@@ -561,10 +591,12 @@ fn resizing_a_tall_footer_keeps_every_line() {
             let overflowed_back = 8 * columns.div_ceil(COLUMNS) > ROWS;
             each(|inline| {
                 // How many rows below a caret tmux dropped is not known, so the blank ones may be
-                // more than are taken up again. Kitty adds blank ones where it gets taller.
+                // more than are taken up again. Kitty adds blank ones where it gets taller, and Ghostty
+                // too with the caret above its last row.
                 inline.gaps = match inline.screen.terminal {
                     Emulated::Tmux => caret.is_some(),
                     Emulated::Kitty => rows != ROWS,
+                    Emulated::Ghostty => caret.is_some() && rows != ROWS,
                     _ => false,
                 };
                 inline.write(6);
@@ -666,14 +698,17 @@ fn a_rewrite_after_the_frame_at_a_new_width_leaves_every_line_once() {
 fn a_frame_on_its_way_while_the_terminal_narrows_scrolls_nothing() {
     each(|inline| {
         inline.write(2);
-        inline.size(8);
-        let frame = inline.frame(8, None);
+        // One of text is wrapped like one drawn before, and has to fit the screen with that.
+        let text = matches!(inline.screen.terminal, Emulated::Kitty | Emulated::WezTerm);
+        let height = if text { 5 } else { 8 };
+        inline.size(height);
+        let frame = inline.frame(height, None);
         inline.reshape(30, ROWS);
         let scrolled = inline.screen.scrolled();
         inline.screen.apply(&frame);
         assert_eq!(inline.screen.scrolled(), scrolled, "{:#?}", inline.screen.visible());
         inline.resize(30, ROWS);
-        inline.paint(8, None);
+        inline.paint(height, None);
         inline.check();
     });
 }

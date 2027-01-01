@@ -38,6 +38,8 @@ struct ValidatedDirtyIds {
     ids: BTreeSet<u64>,
     node_count: usize,
     stable_topology: bool,
+    /// No scrolled node sits in a subtree the previous solve placed unchanged.
+    scrolled_in_walk: bool,
     scroll_intents: ScrollIntents,
 }
 
@@ -222,6 +224,7 @@ impl LayoutAdapter {
             ids: mut dirty_ids,
             node_count: validated_nodes,
             stable_topology,
+            scrolled_in_walk,
             scroll_intents: active_scroll_intents,
         } = self.admit_request(
             &request,
@@ -261,7 +264,7 @@ impl LayoutAdapter {
                 dirty_ids: &dirty_ids,
                 scroll_intents: &active_scroll_intents,
                 allow_reuse,
-                skipping: stable_topology && requested_scroll_intents.is_empty(),
+                skipping: stable_topology && scrolled_in_walk,
             },
         )?;
         let node_paths = reusable_metadata.map_or_else(
@@ -317,11 +320,9 @@ impl LayoutAdapter {
         previous: Option<&LayoutSnapshot>,
         admitted_ids: &mut IdSet<u64>,
     ) -> Result<ValidatedDirtyIds, LayoutError> {
-        // Subtrees the previous solve admitted unchanged are not walked again; a dirty id
-        // that was not met in the walked part sends the request through a full admission.
-        let skipping = previous
-            .filter(|snapshot| snapshot.request.viewport == request.viewport)
-            .filter(|_| requested_scroll_intents.is_empty());
+        // Subtrees the previous solve admitted unchanged are not walked again; a dirty id or a
+        // scrolled node not met in the walked part sends the request through a full admission.
+        let skipping = previous.filter(|snapshot| snapshot.request.viewport == request.viewport);
         let mut admitted = self.validate_dirty_ids(
             request,
             dirty_ids,
@@ -476,10 +477,14 @@ impl LayoutAdapter {
         let Some(ids) = self.check_dirty_ids(dirty_ids, admitted_ids, skipping.is_some())? else {
             return Ok(None);
         };
+        if skipping.is_some() && active_scroll_intents.len() != requested_scroll_intents.len() {
+            return Ok(None);
+        }
         Ok(Some(ValidatedDirtyIds {
             ids,
             node_count: admitted_nodes,
             stable_topology: same_topology,
+            scrolled_in_walk: skipping.is_some() || active_scroll_intents.is_empty(),
             scroll_intents: active_scroll_intents,
         }))
     }

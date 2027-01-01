@@ -303,6 +303,29 @@ fn a_new_size_shows_no_line_twice() {
     close(child);
 }
 
+/// Lines longer than the pane wrap at every width, whether the console sends them again or not.
+#[test]
+fn a_new_size_keeps_the_text_of_long_lines() {
+    let mut child = node(
+        "for (let i = 1; i <= 4; i++) console.log(`<${i}` + String(i).repeat(130) + '>'); \
+         process.stdout.write('END'); setInterval(() => {}, 1000);",
+    );
+    wait_for_text(&mut child, "END");
+    let mut expected: String =
+        (1..=4).map(|line| format!("<{line}{}>", line.to_string().repeat(130))).collect();
+    expected.push_str("END");
+    for columns in [100, 60, 140, 90] {
+        child.resize(TerminalSize::new(columns, 12)).expect("resize");
+        for _ in 0..50 {
+            child.poll().expect("poll");
+            thread::park_timeout(TICK);
+        }
+        let shown = rows(&child);
+        assert_eq!(shown.concat(), expected, "{columns} columns: {shown:#?}");
+    }
+    close(child);
+}
+
 #[test]
 fn a_question_is_answered_once() {
     let mut child = node(

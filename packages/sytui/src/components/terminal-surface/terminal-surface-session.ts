@@ -88,10 +88,12 @@ export class ChildSession {
 
   /** The rows in view; output that arrives while scrolled back does not move them. */
   #view(child: ChildProcessHandle): ChildScreen {
-    const before = this.#snapshot.screen?.historyRows ?? 0;
+    const before = this.#snapshot.screen?.scrolledOff ?? 0;
     let screen = child.screen(this.#scrolled);
-    const grown = screen.historyRows - before;
-    if (this.#scrolled > 0 && grown > 0) screen = child.screen(this.#scrolled + grown);
+    const grown = screen.scrolledOff - before;
+    if (this.#scrolled > 0 && grown !== 0) {
+      screen = child.screen(Math.max(0, this.#scrolled + grown));
+    }
     this.#scrolled = screen.scrolledRows;
     return screen;
   }

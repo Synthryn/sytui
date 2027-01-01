@@ -122,6 +122,12 @@ let lastEvidenceCore: EvidenceCore | undefined;
 const fixedScope = (scope: InputInteractionArtifactSnapshot["focusScopes"][number]): boolean =>
   Object.isFrozen(scope) && (scope.directional === undefined || Object.isFrozen(scope.directional));
 
+// A scene without semantic hit regions publishes a new empty array each time.
+const sameHitRegionSource = (
+  known: InputInteractionArtifactSnapshot["hitRegions"],
+  next: InputInteractionArtifactSnapshot["hitRegions"],
+): boolean => known === next || (known.length === 0 && next.length === 0);
+
 function evidenceCoreMatches(
   core: EvidenceCore | undefined,
   artifacts: InputInteractionArtifactSnapshot,
@@ -133,8 +139,7 @@ function evidenceCoreMatches(
     core !== undefined &&
     core.session === session &&
     sameRecords(core.targets, artifacts.targets, Object.isFrozen) &&
-    (core.hitRegionSource === artifacts.hitRegions ||
-      (core.hitRegionSource.length === 0 && artifacts.hitRegions.length === 0)) &&
+    sameHitRegionSource(core.hitRegionSource, artifacts.hitRegions) &&
     sameRecords(core.focusScopes, artifacts.focusScopes, fixedScope) &&
     core.placements === geometry?.placements &&
     core.geometryHitRegions === geometry?.hitRegions &&
@@ -302,7 +307,7 @@ function patchEvidenceCore(
     core.boundPlacements === undefined ||
     core.session !== session ||
     !sameRecords(core.targets, artifacts.targets, Object.isFrozen) ||
-    core.hitRegionSource !== artifacts.hitRegions ||
+    !sameHitRegionSource(core.hitRegionSource, artifacts.hitRegions) ||
     !sameRecords(core.focusScopes, artifacts.focusScopes, fixedScope) ||
     !sameRecords(core.bindings, bindings, Object.isFrozen)
   ) {

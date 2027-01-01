@@ -83,6 +83,7 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
       return taken(events.preRouteRecord(record, run));
     },
     capturesInterrupt: () => events.capturesInterrupt(),
+    pressReceiver: (column, row) => events.pressReceiver(column, row),
     preRouteKey: (event) => {
       if (inspector?.preRouteKey(event) === true) return true;
       handling("key", null);

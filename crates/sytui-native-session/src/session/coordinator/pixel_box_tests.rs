@@ -349,3 +349,57 @@ fn a_box_centred_on_half_a_row_is_hit_where_it_is_drawn() {
     let on_cells = [4, 4, 3, 3, 3, 3].map(|node| Some(handle(node)));
     assert_eq!([0, 21, 22, 33, 54, 65].map(|y| node_at(&grown, 45, y)), on_cells);
 }
+
+/// A pressable bar two rows high with a hairline `below` pixels under its top.
+fn hairline(below: u32, thickness: (&str, PropertyValue)) -> Vec<Mutation> {
+    vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        style(2, "height", px(44)),
+        style(2, "width", px(100)),
+        property(2, "actionable", PropertyValue::Bool(true)),
+        Mutation::CreateView { handle: handle(3), parent: handle(1) },
+        style(3, "position", PropertyValue::Text(text("absolute"))),
+        style(3, "left", px(0)),
+        style(3, "top", px(below)),
+        style(3, "width", px(100)),
+        style(3, thickness.0, thickness.1),
+        style(3, "border-style", PropertyValue::Text(text("solid"))),
+    ]
+}
+
+fn cell_hit(engine: &Engine, row: i64) -> Option<HostHandle> {
+    let hit = engine.hit_test_snapshot().hit_test(2, row).expect("hit test");
+    hit.map(|hit| hit.target())
+}
+
+#[test]
+fn a_hairline_leaves_its_cells_to_the_bar_and_is_hit_on_its_own_pixels() {
+    for thickness in [("height", px(1)), ("border-top-width", px(1))] {
+        let mut engine = Engine::new();
+        first_commit(&mut engine, &terminal(), hairline(43, thickness));
+        // 43 CSS pixels are device pixel 59, the last but one pixel of the bar in its third row.
+        assert_eq!(cell_hit(&engine, 2), Some(handle(2)));
+        assert_eq!(node_at(&engine, 20, 58), Some(handle(2)));
+        assert_eq!(node_at(&engine, 20, 59), Some(handle(3)));
+    }
+}
+
+#[test]
+fn a_hairline_is_a_whole_row_of_a_cell_layout_and_a_layer_without_height_is_nothing() {
+    let mut engine = Engine::new();
+    first_commit(&mut engine, &terminal_with(false), hairline(22, ("height", px(1))));
+    assert_eq!(
+        (cell_hit(&engine, 1), node_at(&engine, 20, 25)),
+        (Some(handle(3)), Some(handle(3)))
+    );
+
+    for pixel_layout in [false, true] {
+        let mut engine = Engine::new();
+        first_commit(&mut engine, &terminal_with(pixel_layout), hairline(22, ("height", px(0))));
+        assert_eq!(
+            (cell_hit(&engine, 1), node_at(&engine, 20, 22)),
+            (Some(handle(2)), Some(handle(2)))
+        );
+    }
+}

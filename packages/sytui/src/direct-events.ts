@@ -19,7 +19,6 @@ import {
   resetTerminalFocus,
 } from "./runtime/terminal-focus.ts";
 import {
-  pointOf,
   publicInstanceOf,
   type DirectInstance,
   type DirectRect,
@@ -72,6 +71,7 @@ import { Hover } from "./direct-hover.ts";
 import { ClickCount, HeldButtons, underPointer } from "./direct-pointer-buttons.ts";
 import { LinkOpening } from "./direct-links.ts";
 import { NO_MODIFIERS, PointerPresses } from "./direct-press.ts";
+import { observePointer } from "./direct-pointer-observers.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
 import { LayoutWatch } from "./direct-layout-watch.ts";
 import type { TextSelectionScroller } from "./controllers/text-selection-scroll.ts";
@@ -127,8 +127,6 @@ class Events implements DirectInputHooks {
   #keyboardFocus = false;
   /** A press has shown the user where the focus is. */
   #pointerPressed = false;
-  /** Elements that have had the focus while keyboard focus showed. */
-  readonly #revealed = new WeakSet<DirectInstance>();
   #unannounced: bigint | null = null;
   readonly #scrollTo: (instance: DirectInstance, to: DirectScrollPosition, smooth: boolean) => void;
   /** `scrollIntoView` calls for elements no accepted commit had placed yet, by native node. */
@@ -191,6 +189,9 @@ class Events implements DirectInputHooks {
     );
     this.#presses = new PointerPresses({
       graph: options.graph,
+      nodeAt: options.nodeAt,
+      field: (node) => this.#input.fieldAt(node),
+      link: (hit) => this.#links.at(hit)?.link ?? null,
       place: (node, point) => this.#scroll.place(node, point),
       fire: (instance, name, type, modifiers) =>
         this.#fire(instance, name, type, "mouse", instance, modifiers),
@@ -272,6 +273,10 @@ class Events implements DirectInputHooks {
     return this.#scroll.selectionScroller;
   }
 
+  pressReceiver(column: number, row: number): bigint | null {
+    return this.#presses.receiver(column, row);
+  }
+
   pressKeepsText(node: bigint): boolean {
     return pressKeepsText(this.#graph.resolve(node));
   }
@@ -320,7 +325,7 @@ class Events implements DirectInputHooks {
   revealByText(): void {
     this.#commitPending();
     const target = this.#focusTarget();
-    if (target !== undefined) this.#revealed.add(target);
+    if (target !== undefined) this.#graph.showFocus(target);
   }
 
   postRouteKey(event: InputKeyEvent, receipt: InputInteractionReceipt | null): void {
@@ -411,7 +416,7 @@ class Events implements DirectInputHooks {
     this.#keyboardFocus = value;
     this.#onStyleNodes?.();
     const target = value ? this.#focusTarget() : undefined;
-    if (target !== undefined) this.#revealed.add(target);
+    if (target !== undefined) this.#graph.showFocus(target);
     this.#unannounced = typing ? null : (target?.handle.node ?? null);
   }
 
@@ -459,7 +464,7 @@ class Events implements DirectInputHooks {
     const focusing = now === null ? undefined : this.#graph.resolve(now);
     const leaving = blurred?.handle.node === before ? blurred : undefined;
     const entering = focusing?.handle.node === now ? focusing : undefined;
-    if (this.#keyboardFocus && entering !== undefined) this.#revealed.add(entering);
+    if (this.#keyboardFocus && entering !== undefined) this.#graph.showFocus(entering, false);
     // One commit for the whole move: blur and focus handlers each setting state must not render twice.
     this.#batch(() => {
       if (leaving !== undefined) this.#fire(leaving, "onBlur", "blur");
@@ -735,7 +740,7 @@ class Events implements DirectInputHooks {
     const target = this.#focusTarget();
     // A text field shows its caret from the start, so Tab moves on from it at once.
     if (target === undefined || target.kind === "input") return false;
-    return target.handle.node === node && !this.#revealed.has(target);
+    return target.handle.node === node && !this.#graph.focusShown(target);
   }
 
   /** Tab and Shift+Tab, when elements kept out of the tab order mean native focus movement would land on them. */
@@ -802,34 +807,6 @@ class Events implements DirectInputHooks {
     return nearestWithHandler(node === null ? undefined : this.#graph.resolve(node), names);
   }
 
-  /** Tells the global pointer observers; true when one consumed a press, or this is the release of one that did. */
-  #observe(input: NativePointer): boolean {
-    let consumed = false;
-    const at = input.target === null ? undefined : this.#graph.resolve(input.target);
-    // The host hit an element the app already unmounted (its next frame has not landed): a press on
-    // something, not on nothing, so it must not dismiss the overlay beneath that element.
-    if (input.target !== null && at === undefined) return false;
-    this.#batch(() =>
-      this.#graph.observePointer({
-        phase: input.phase,
-        ...pointOf(input),
-        button: input.button,
-        target: at === undefined ? null : publicInstanceOf(at),
-        consume: () => {
-          consumed = true;
-        },
-      }),
-    );
-    if (input.phase === "press") {
-      if (consumed) this.#consumed.add(input.pointer);
-      return consumed;
-    }
-    return (
-      (input.phase === "release" || input.phase === "cancel") &&
-      this.#consumed.delete(input.pointer)
-    );
-  }
-
   #postPointer(input: NativePointer | null, receipt: InputInteractionReceipt | null): void {
     this.syncFocus();
     const selects = this.#selecting;
@@ -844,7 +821,7 @@ class Events implements DirectInputHooks {
     }
     // A move that names no held button after a press: the terminal lost the release.
     if (input.phase === "move" && input.button === "none") this.#cancelPointer(input.pointer);
-    const swallowed = this.#observe(input);
+    const swallowed = observePointer(this.#graph, this.#batch, this.#consumed, input);
     this.#hover.track(input, receipt);
     // A release or cancel the route refused names no target: it says nothing about hover.
     if (receipt !== null) this.#follow.pointerAt = input;

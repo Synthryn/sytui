@@ -57,7 +57,7 @@ pub(super) const STYLE_TEXT_POLICY: &str = "textPolicy";
 /// Whether CSS `visibility` resolves to `hidden` for the node: the property inherits, so the
 /// nearest ancestor-or-self that authors it decides. A hidden box keeps its layout but paints
 /// nothing; a descendant may reveal itself with `visibility: visible`.
-pub(super) fn is_hidden(nodes: &crate::tree::NodeMap, node: &crate::node::RetainedNode) -> bool {
+pub(crate) fn is_hidden(nodes: &crate::tree::NodeMap, node: &crate::node::RetainedNode) -> bool {
     let mut current = node;
     // The chain cannot be longer than the tree; the bound only stops a corrupt cycle.
     for _ in 0..=nodes.len() {
@@ -555,7 +555,10 @@ fn parse_color(value: &str) -> Option<PaintColor> {
         return Some(palette_color(PaletteColor::Ansi256(index), index));
     }
     if let Some(name) = value.strip_prefix("ansi16:").or_else(|| value.strip_prefix("ansi16-")) {
-        return parse_color(name);
+        return match name.parse::<u8>() {
+            Ok(index) => (index < 16).then(|| palette_color(PaletteColor::Ansi16(index), index)),
+            Err(_) => parse_color(name),
+        };
     }
     let index = match value.as_str() {
         "default" => return Some(PaintColor::terminal_default()),

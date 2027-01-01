@@ -363,6 +363,78 @@ fn stacked_columns_solve_like_columns_without_stacks() {
     assert!(runs > steps / 4, "{runs} runs copied whole in {steps} steps");
 }
 
+/// Scrolls the root and the column of `scene` to random rows.
+fn scroll(scene: &mut Scene, rng: &mut Rng) -> [LayoutScrollIntent; 2] {
+    scene.request.root.scroll.rows = rng.below(30);
+    scene.column().scroll.rows = rng.below(30);
+    [1, COLUMN].map(|id| LayoutScrollIntent::new(id, 1, crate::ScrollAxis::Rows))
+}
+
+#[test]
+fn scrolled_columns_solve_like_fresh_ones() {
+    let adapter = LayoutAdapter::new();
+    let mut steps = 0_usize;
+    let mut reused = 0_usize;
+    for seed in 1..=300_u64 {
+        let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let mut scene = build(&mut rng);
+        // A reversed column begins at its end, which only a column nobody scrolled does.
+        scene.column().reverse = false;
+        let mut cache = LayoutCache::new();
+        for step in 0..16 {
+            let mut dirty = Vec::new();
+            if step > 0 && rng.chance(50) {
+                dirty = edit(&mut scene, &mut rng);
+            }
+            let scrolled = scroll(&mut scene, &mut rng);
+            let solved = adapter.solve_incremental_with_scroll_intents(
+                &scene.request,
+                &mut cache,
+                &dirty,
+                &scrolled,
+            );
+            let fresh = adapter.solve(&scene.request);
+            let label = format!("seed {seed} step {step}");
+            assert_eq!(solved.is_ok(), fresh.is_ok(), "{label}");
+            let (Ok(solved), Ok(fresh)) = (solved, fresh) else { break };
+            assert_same(&solved, &fresh, &label);
+            assert_eq!(solved.geometry_hash(), fresh.geometry_hash(), "{label}");
+            steps += 1;
+        }
+        reused += cache.stats().reused_nodes;
+    }
+    assert!(reused > steps * 10, "{reused} nodes reused in {steps} steps");
+}
+
+#[test]
+fn a_scrolled_list_moves_its_rows_in_one_run() {
+    let mut list = LayoutNode::new(COLUMN);
+    list.height = LayoutLength::fixed(10);
+    list.overflow_y = Some(LayoutOverflow::Scroll);
+    for id in 10..50 {
+        let mut row = LayoutNode::new(id);
+        row.height = LayoutLength::fixed(2);
+        row.intrinsic = Some(LayoutSize { width: 4, height: 2 });
+        list.push_child(row);
+    }
+    let mut root = LayoutNode::new(1);
+    root.push_child(list);
+    let mut request = LayoutRequest::new(LayoutViewport { columns: 20, rows: 10 }, root);
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    adapter.solve_incremental(&request, &mut cache, &[]).expect("first layout");
+
+    Rc::make_mut(&mut request.root.children[0]).scroll.rows = 7;
+    let scrolled = [LayoutScrollIntent::new(COLUMN, 1, crate::ScrollAxis::Rows)];
+    let before = RUNS_REUSED.with(std::cell::Cell::get);
+    let solved = adapter
+        .solve_incremental_with_scroll_intents(&request, &mut cache, &[COLUMN], &scrolled)
+        .expect("scrolled layout");
+
+    assert_eq!(solved, adapter.solve(&request).expect("fresh layout"));
+    assert_eq!(RUNS_REUSED.with(std::cell::Cell::get) - before, 1);
+}
+
 #[test]
 fn a_long_scrolling_list_stays_a_stack_until_a_row_of_it_can_shrink() {
     // `content` rows of content in rows of a fixed height of two, in a box too short for them.

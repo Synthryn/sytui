@@ -2,9 +2,9 @@
 
 use super::{CompactColor, compact_style_from_parts};
 use crate::{
-    AnsiColorDepth, AnsiEncodeOptions, CompositeFrame, FrameDiagnostics, FramePaintSnapshot,
-    FramePipelineOptions, PaintIR, PaintSurface, ScrollGrid, TextStyle, UnderlineSupport,
-    VisualLayer, compose, default_unicode_profile, finish_frame,
+    AnsiColorDepth, AnsiEncodeOptions, ClusterWidths, CompositeFrame, FrameDiagnostics,
+    FramePaintSnapshot, FramePipelineOptions, PaintIR, PaintSurface, ScrollGrid, TextStyle,
+    UnderlineSupport, VisualLayer, compose, default_unicode_profile, finish_frame,
 };
 use sytui_engine_text::{CursorShape, TextCursor, TextLayoutOptions, TextRun, TextRunBuffer};
 
@@ -364,6 +364,20 @@ fn a_wide_cluster_a_terminal_may_draw_narrow_is_written_over_its_background() {
     assert!(!ideograph.contains("  "), "{ideograph:?}");
 }
 
+#[test]
+fn joined_letters_are_sent_with_their_width_to_a_terminal_that_takes_it() {
+    let encode = |cluster_widths: ClusterWidths, text: &str| {
+        let options = AnsiEncodeOptions { cluster_widths, ..AnsiEncodeOptions::default() };
+        wire(None, screen(&[text.to_owned()], 6, TextStyle::default()), options)
+    };
+    let conjunct = "\u{1781}\u{17d2}\u{1798}\u{17c2}";
+    let sent = format!("\x1b]66;w=2;{conjunct}\x1b\\");
+    assert!(encode(ClusterWidths::Stated, conjunct).contains(&sent));
+    assert!(!encode(ClusterWidths::Counted, conjunct).contains("\x1b]66"));
+    let agreed = encode(ClusterWidths::Stated, "a\u{301}\u{4e16}b");
+    assert!(!agreed.contains("\x1b]66"), "no terminal doubts these: {agreed:?}");
+}
+
 fn sixteen(text: &str, foreground: CompactColor, background: CompactColor) -> String {
     let style = compact_style_from_parts(None, foreground, background);
     let mut options = AnsiEncodeOptions::default();
@@ -627,4 +641,36 @@ fn a_changed_cell_draws_all_rows_where_they_may_have_moved() {
     let same = sent(Some(changed.composite()), 2);
     assert!(!same.ansi().as_str().contains("at 2"), "{:?}", same.ansi().as_str());
     assert!(!same.ansi().clears_screen());
+}
+
+/// The rows between the two are counted on the way to the caret, and they may have moved too.
+#[test]
+fn a_caret_on_another_row_draws_all_rows_where_they_may_have_moved() {
+    let options =
+        FramePipelineOptions { redraw: crate::Redraw::AllRows, ..FramePipelineOptions::new(8) };
+    let sent = |previous: Option<&CompositeFrame>, before: usize, visible: bool| {
+        let caret = TextCursor::new(before, CursorShape::Bar, true);
+        let run = TextRun::new("one\ntwo", TextStyle::default()).expect("text run");
+        let frame = TextRunBuffer::new(&[run], default_unicode_profile())
+            .expect("text buffer")
+            .layout(8, TextLayoutOptions { cursor: Some(caret), ..TextLayoutOptions::default() })
+            .expect("text frame");
+        let mut page =
+            compose(8, 2, &[PaintSurface::new(frame, VisualLayer::Content, 0)]).expect("composite");
+        if !visible {
+            page.hide_cursor();
+        }
+        let paint = FramePaintSnapshot::new(PaintIR::new(), 0, None);
+        finish_frame(previous, 1, page, &options, paint, &mut FrameDiagnostics::default())
+            .expect("frame")
+    };
+    for visible in [true, false] {
+        let first = sent(None, 1, visible);
+        let beside = sent(Some(first.composite()), 2, visible);
+        // The cell under a caret that is shown has changed.
+        assert_eq!(beside.ansi().clears_screen(), visible, "{:?}", beside.ansi().as_str());
+        let below = sent(Some(beside.composite()), 5, visible);
+        assert!(below.ansi().clears_screen(), "{:?}", below.ansi().as_str());
+        assert!(below.ansi().as_str().contains("one"), "{:?}", below.ansi().as_str());
+    }
 }

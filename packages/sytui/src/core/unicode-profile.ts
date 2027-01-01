@@ -58,9 +58,8 @@ export function unicodeProfileCellWidth(value: string, profile: UnicodeProfileId
     hasEmojiVariationSelector(value) ||
     state.regionalIndicators >= 2;
   if (state.hasZeroWidthComponent && state.componentWidth <= 1 && !emojiLigature) {
-    const first = value.codePointAt(0) ?? 0;
-    const conjunct = state.letters > 1 && first >= 0x0900 && first <= 0x0d7f;
-    state.width = Math.min(conjunct ? 2 : 1, state.width);
+    // One letter with marks takes one cell; letters joined in one cluster take two.
+    state.width = Math.min(2, state.letters);
   }
   if (state.letters > 0) return state.width;
   // A direction mark or a zero-width format character on its own draws nothing.

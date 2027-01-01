@@ -92,7 +92,7 @@ export function ContextMenuTrigger(given: ContextMenuTriggerProps): ReactElement
       id: `${id}-anchor`,
       ref: anchorRef,
       "aria-hidden": true,
-      className: "absolute",
+      className: "absolute pointer-events-none",
       style: {
         left: `${String(anchor.left)}ch`,
         top: `${String(anchor.top * 16)}px`,
