@@ -57,6 +57,11 @@ export interface InputArrivalRange {
   readonly sequenceStartArrival: bigint;
   /** Host clock time the bytes reached the terminal handle, when the handle stamps it. */
   readonly arrivedAtMs?: number;
+  /**
+   * Host clock time at which the terminal was last seen empty before these bytes came. Without it a
+   * stamped range may have waited in the terminal while the app was busy.
+   */
+  readonly quietUntilMs?: number;
 }
 
 export interface NodeTerminalHandle {

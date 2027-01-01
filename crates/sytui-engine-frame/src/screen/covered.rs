@@ -135,10 +135,10 @@ mod tests {
         PaintSurface::new(frame(value, selectable), VisualLayer::Content, 1)
     }
 
-    /// A box without text, as wide as `width` from `x` in the first row.
+    /// A box that shows no text, as wide as `width` from `x` in the first row.
     fn cover(x: i32, width: u32) -> PaintSurface {
         PaintSurface::new(frame(" ", false), VisualLayer::Popover, 7)
-            .with_clip(CompositeClip::new(0, 0, 0, 0))
+            .with_clip(CompositeClip::new(7, 0, 1, 1))
             .with_background(LayoutRect { x, y: 0, width, height: 1 }, TextStyle::new(1))
             .with_background_clip(CompositeClip::new(x, 0, width, 1))
     }

@@ -19,6 +19,7 @@ import {
   type QueuedInput,
   type QueuedRead,
 } from "./stdio-utils.ts";
+import { InputSilence } from "./input-silence.ts";
 import type { StdioHandleState } from "./stdio-lifecycle.ts";
 import { mayInterrupt } from "./interrupt-key.ts";
 
@@ -92,6 +93,10 @@ export class StdioInputFraming {
   readonly #clock: NodeHostClock | undefined;
   readonly #holdInput: ((hold: boolean) => void) | undefined;
   #inputHeld = false;
+  readonly #silence = new InputSilence(
+    () => this.#arrivalTime(),
+    () => this.#inputHeld,
+  );
   #mergeLimit = MAX_MERGED_READ_BYTES;
   /** The read the app is handling: since when, and its bytes that can hold events. */
   #handling: { readonly since: number; readonly bytes: number } | null = null;
@@ -294,6 +299,7 @@ export class StdioInputFraming {
   }
 
   close(): void {
+    this.#silence.stop();
     this.resolvePending({ outcome: "unavailable", reason: "stdio terminal handle is closed" });
     this.#queuedReads.length = 0;
     this.#queuedInputBytes = this.#queuedLosslessReads = 0;
@@ -309,6 +315,7 @@ export class StdioInputFraming {
   fail(reason: string): void {
     if (this.#queueFailure !== null || this.#eof) return;
     this.#queueFailure = reason;
+    this.#silence.stop();
     this.#queuedReads.length = 0;
     this.resolvePending({ outcome: "unavailable", reason });
     this.#queuedInputBytes = this.#queuedLosslessReads = 0;
@@ -357,6 +364,7 @@ export class StdioInputFraming {
       retainedBytes,
       sequenceStartArrival,
       arrivedAtMs,
+      this.#silence.endedBy(ArrayBuffer.isView(input) ? input : null, arrivedAtMs),
     );
     const admitted = admittedInput(input, arrivalRanges, retainedBytes);
     if (admitted === null) return;
