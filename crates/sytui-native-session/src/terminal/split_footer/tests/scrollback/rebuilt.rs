@@ -252,6 +252,26 @@ fn a_print_that_finds_wezterm_narrower_leaves_no_blank_rows_above_its_line() {
     }
 }
 
+/// The free rows are still known when the terminal gets wider before the next line.
+#[test]
+fn a_print_that_finds_wezterm_wider_takes_the_rows_a_frame_has_freed() {
+    for (columns, caret) in [(30, None), (25, None), (30, Some(2)), (25, Some(2))] {
+        let mut inline = Inline::new(false, 0, Emulated::WezTerm);
+        inline.caret_column = 1;
+        inline.write(30);
+        inline.paint(3, caret);
+        for _ in 0..3 {
+            inline.resize(columns, ROWS);
+            inline.paint(3, caret);
+            inline.resize(COLUMNS, ROWS);
+            inline.write(4);
+            inline.paint(3, caret);
+            inline.check();
+            inline.assert_no_stale_footer(false);
+        }
+    }
+}
+
 /// The same in a narrower Ghostty, for one line and for more than the free rows take.
 #[test]
 fn a_print_that_finds_ghostty_narrower_leaves_no_blank_rows_above_its_lines() {
@@ -294,6 +314,33 @@ fn a_print_that_finds_ghostty_taller_leaves_no_blank_rows_above_its_lines() {
         inline.paint(6, None);
         inline.check();
         inline.assert_one_footer();
+    }
+}
+
+/// Without lines to take back the taller screen has blank rows, which are not to end up between the lines
+/// when it gets short again.
+#[test]
+fn a_ghostty_that_is_short_again_after_a_print_has_no_blank_rows_in_its_scrollback() {
+    for told in [false, true] {
+        for count in [1, 3] {
+            let mut inline = Inline::new(false, 0, Emulated::Ghostty);
+            inline.set_rows(8);
+            inline.resize(COLUMNS, 8);
+            inline.paint(8, None);
+            inline.resize(COLUMNS, 24);
+            inline.write(count);
+            inline.paint(8, None);
+            if told {
+                inline.resize(COLUMNS, 8);
+            } else {
+                inline.screen.resize(COLUMNS, 8);
+            }
+            inline.write(9);
+            inline.resize(COLUMNS, 8);
+            inline.paint(8, None);
+            inline.check();
+            inline.assert_one_footer();
+        }
     }
 }
 

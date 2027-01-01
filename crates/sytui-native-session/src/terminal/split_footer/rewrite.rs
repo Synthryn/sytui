@@ -73,7 +73,7 @@ impl SplitFooter {
         }
         let mut out = BEGIN_SYNCHRONIZED.to_vec();
         match self.placed {
-            Some(_) if moved.is_some() => self.home_after_resize(&mut out, size),
+            Some(_) if moved.is_some() => self.home_after_resize(&mut out, size, false),
             Some(_) if self.is_text(size) => self.climb_untold(&mut out, size),
             Some(_) => self.home(&mut out, rows),
             None => self.settle(&mut out, size),

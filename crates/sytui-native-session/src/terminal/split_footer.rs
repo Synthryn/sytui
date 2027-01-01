@@ -358,7 +358,7 @@ impl SplitFooter {
         if self.stands(size) {
             self.home(&mut out, size.1);
         } else {
-            self.home_after_resize(&mut out, size);
+            self.home_after_resize(&mut out, size, false);
         }
         // Blank rows kept above the footer would stay between the output and what comes next. A
         // screen that got shorter has fewer of them.

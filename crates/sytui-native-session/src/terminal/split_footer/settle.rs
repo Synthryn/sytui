@@ -6,8 +6,8 @@ use super::{Above, SplitFooter, give_back, unscroll};
 
 impl SplitFooter {
     /// Move to the top of a footer the terminal reflowed to `size`, or below it where the top is
-    /// not known.
-    pub(super) fn home_after_resize(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
+    /// not known. `exact` where the way up from the foot leads to its first row, wherever the cursor is.
+    pub(super) fn home_after_resize(&mut self, out: &mut Vec<u8>, size: (u16, u16), exact: bool) {
         let (columns, rows) = size;
         self.come_down(out);
         // A cursor on the footer's last row is still there, and one above rows that are not wrapped finds its
@@ -52,7 +52,7 @@ impl SplitFooter {
         if self.loses_track(size) {
             self.above = Above::Unknown;
         }
-        if self.may_leave_rows(size) {
+        if self.may_leave_rows(size) && !exact {
             // The blank rows are above those, or have become part of one.
             self.spare = 0;
         }
@@ -152,9 +152,11 @@ impl SplitFooter {
 
     /// Whether the footer stays right under the last line on a screen that has `rows` rows now, with the
     /// blank ones below it. Kitty adds rows at the foot when it gets taller, and does not take lines back
-    /// for them: a footer that went there would leave them blank above it. The next lines take them.
+    /// for them: a footer that went there would leave them blank above it. The next lines take them. Ghostty
+    /// adds those for which it has no lines to take back, and a shorter screen would scroll them off.
     const fn stays_under_the_lines(&self, rows: u16) -> bool {
-        matches!(self.reflow, Reflow::Kitty) && (self.since.shortest < rows || !self.at_bottom)
+        matches!(self.reflow, Reflow::Kitty | Reflow::Ghostty)
+            && (self.since.shortest < rows || !self.at_bottom)
     }
 
     /// Put the footer on screen, or take up its new position after the terminal changed size.
@@ -217,7 +219,7 @@ impl SplitFooter {
                 if joined || (self.reflow == Reflow::WezTerm && self.since.narrowest < columns) {
                     self.below = None;
                 }
-                self.home_after_resize(out, size);
+                self.home_after_resize(out, size, from_foot && fits);
                 if stale > 0 {
                     csi(out, u32::from(stale + self.spare), 'A');
                     if !bottom {
