@@ -5898,7 +5898,7 @@ export interface NativeSessionHandle {
         readonly nativeRouteGeneration: string;
         readonly resizeGeneration: string;
     }> | null;
-    dispose(): void;
+    dispose(waitMs?: number): void;
     close(): void;
     isDisposed(): boolean;
     readonly deferPresentation?: () => void;

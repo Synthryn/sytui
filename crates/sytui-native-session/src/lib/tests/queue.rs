@@ -609,6 +609,25 @@ fn commit_admission_serializes_with_disposal_cleanup() {
 }
 
 #[test]
+fn a_disposal_with_a_short_wait_gives_up_while_the_worker_is_busy() {
+    let hook = crate::RenderDelayHook::new();
+    let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));
+    session.commit_handle(&root_batch(1)).expect("commit accepted");
+    hook.entered.wait();
+    // The whole shutdown time is too long for a deadline here, so waiting for it would panic.
+    let error = crate::session::with_test_shutdown_timeout(std::time::Duration::MAX, || {
+        session.dispose_within_handle(std::time::Duration::ZERO)
+    })
+    .expect_err("the worker still renders");
+    assert_eq!(error.message(), crate::messages::INCOMPLETE_DISPOSAL);
+    assert!(!session.is_disposed_handle().expect("disposal state"));
+
+    hook.release.wait();
+    dispose_with_retry(&session);
+    assert!(session.is_disposed_handle().expect("disposal state"));
+}
+
+#[test]
 fn bounded_commit_close_corpus_has_no_late_wake_or_panic() {
     for transaction in 1..=32 {
         let session = Arc::new(NativeSession::with_event_limit(2));
