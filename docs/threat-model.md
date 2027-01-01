@@ -34,7 +34,7 @@ Data can still leave through these routes:
 - `tmux`, inside tmux, to ask about the terminal and to fill the paste buffer. Where images pass through tmux, the app
   also adds a hook to the tmux server while it runs, so that an attaching client gets a redraw.
 - `/usr/bin/tput`, to read terminal capabilities.
-- `defaults` on macOS and `gsettings` on Linux, to read accessibility preferences.
+- `defaults` on macOS, `gsettings` on Linux and the PowerShell of the Windows folder, to read accessibility preferences.
 - `/bin/sh`, to print held error output if the app dies, and to kill a `TerminalSurface` child that ignores a hangup.
 - `cmd.exe` on Windows, from the system folder, when the `command` of a `TerminalSurface` is a batch file. Arguments it
   could run as commands are refused.
