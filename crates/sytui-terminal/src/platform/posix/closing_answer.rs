@@ -21,9 +21,8 @@ struct Interrupt {
 impl Interrupt {
     fn read(&mut self, chunk: &[u8]) {
         self.tail.extend_from_slice(chunk);
-        self.found |= INTERRUPTS
-            .iter()
-            .any(|key| self.tail.windows(key.len()).any(|window| window == *key));
+        self.found |=
+            INTERRUPTS.iter().any(|key| self.tail.windows(key.len()).any(|window| window == *key));
         let begun = INTERRUPTS.iter().map(|key| key.len()).max().unwrap_or(1) - 1;
         self.tail.drain(..self.tail.len().saturating_sub(begun));
     }

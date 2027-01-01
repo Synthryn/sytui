@@ -244,13 +244,14 @@ export class StdioLifecycle {
     const loan: ActiveLoan = { hooks, interrupts: null };
     this.#loan = loan;
     let ownerSuspended = false;
+    let interrupted = false;
     try {
       const failed = this.#giveBackModes();
       if (failed !== null) throw new Error(failed);
       ownerSuspended = true;
       hooks.suspend();
       // Typed before the terminal was lent, so it is the app's.
-      if (takeNativeInterrupt()) this.#onData(Uint8Array.of(0x03));
+      interrupted = takeNativeInterrupt();
       lendStderr();
       this.#listenForInterrupts(false);
     } catch (cause: unknown) {
@@ -265,6 +266,11 @@ export class StdioLifecycle {
     }
     // A paused stdin stops reading one turn later.
     await new Promise<void>((resolve) => void startImmediate(resolve));
+    if (interrupted) {
+      this.#onData(Uint8Array.of(0x03));
+      // An app that it ends starts nothing in its terminal any more.
+      await this.#framing.handled();
+    }
     let returned: boolean | undefined;
     return Object.freeze({
       run: async <Result>(work: () => Promise<Result> | Result): Promise<Result> =>
