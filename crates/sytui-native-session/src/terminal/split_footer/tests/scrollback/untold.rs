@@ -617,3 +617,30 @@ fn a_first_frame_without_the_terminals_name_leaves_no_row_in_a_narrower_one() {
         }
     }
 }
+
+/// A print laid out for a taller screen leaves no copy of the footer, however many lines it has.
+#[test]
+fn a_print_in_a_ghostty_just_tall_enough_for_the_footer_leaves_no_copy_of_it() {
+    for (caret, before) in [(None, 3), (None, 20), (Some(3), 3), (Some(3), 20)] {
+        for count in [1, 5, 11] {
+            let mut inline = Inline::new(false, 0, Emulated::Ghostty);
+            inline.resize(COLUMNS, 24);
+            inline.set_rows(8);
+            inline.paint(8, caret);
+            inline.write(before);
+            inline.paint(8, caret);
+            inline.screen.resize(COLUMNS, 8);
+            inline.write(count);
+            let text = inline.screen.text();
+            let copies = text.iter().filter(|line| line.starts_with(FOOTER)).count();
+            assert_eq!(copies, 8, "{caret:?} {before} {count} {text:#?}");
+            inline.resize(COLUMNS, 8);
+            inline.paint(8, caret);
+            inline.assert_one_footer();
+            if before == 20 {
+                // With fewer the footer had blank rows above it, which the screen has no room for.
+                inline.check();
+            }
+        }
+    }
+}

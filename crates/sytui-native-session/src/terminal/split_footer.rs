@@ -297,7 +297,9 @@ impl SplitFooter {
             self.painted.clear();
             self.repaint = true;
         } else if let Some(frame) = together {
+            out.extend_from_slice(&images.before);
             self.print_with_frame(&mut out, size, (lines, inserted), frame);
+            out.extend_from_slice(&images.after);
             self.spare = self.spare.saturating_sub(rows);
         } else if !text {
             self.check.note_print();

@@ -123,7 +123,7 @@ impl SplitFooter {
         if complete.is_none() {
             self.check.note_changes(self.text_is_as_before(before));
         }
-        let kept = self.reflow == Reflow::Tmux && self.is_tall(size.1);
+        let kept = self.keeps_frame(size.1);
         self.together.shown = complete.filter(|_| kept).map(|_| Arc::from(frame));
         out
     }
@@ -198,9 +198,22 @@ impl SplitFooter {
             && !self.check.is_asked()
     }
 
+    /// Whether the last frame is drawn again below each print in Ghostty. Lines inserted above a tall footer
+    /// would push its rows into the scrollback on a screen that has become too short for it.
+    fn goes_below_lines(&self, size: (u16, u16)) -> bool {
+        self.keeps_frame(size.1) && self.overlay.is_none() && self.stands(size)
+    }
+
+    /// Whether the last frame is kept for the lines printed after it.
+    fn keeps_frame(&self, rows: u16) -> bool {
+        // Here a single line on a screen of a third of the rows is enough to push the footer's first row out.
+        let pushed = self.reflow == Reflow::Ghostty && self.height(rows) >= rows / 3;
+        pushed || (self.reflow == Reflow::Tmux && self.is_tall(rows))
+    }
+
     /// The frame to draw below lines printed now, if they go out together.
     pub(super) fn frame_below_lines(&mut self, size: (u16, u16)) -> Option<Arc<[u8]>> {
-        if !self.goes_with_lines(size) {
+        if !self.goes_with_lines(size) && !self.goes_below_lines(size) {
             return None;
         }
         match self.together.waiting.take() {
