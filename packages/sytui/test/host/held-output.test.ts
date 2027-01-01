@@ -53,7 +53,12 @@ describe("holdStderr", () => {
       expect(() => process.stderr.emit("error", sizeFailure)).toThrow(sizeFailure);
     } finally {
       releaseStderr();
-      for (const listener of before) process.stderr.on("error", listener as () => void);
+      for (const listener of before) {
+        process.stderr.on(
+          "error",
+          (cause) => void Reflect.apply(listener, process.stderr, [cause]),
+        );
+      }
     }
   });
 });
