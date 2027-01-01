@@ -58,6 +58,9 @@ async function pressThen(view: Mounted, keys: string): Promise<void> {
   await view.user.feed(`\u001b[<0;${at}M\u001b[<0;${at}m${keys}`);
 }
 
+const undismissable = (state: OpenState): ReactNode =>
+  h(Popover, { ...state, isKeyboardDismissDisabled: true }, inside);
+
 describe("Escape before an overlay has taken the focus", () => {
   afterEach(unmountAll);
 
@@ -115,9 +118,7 @@ describe("Escape before an overlay has taken the focus", () => {
 
   it("leaves the key to the page with isKeyboardDismissDisabled", async () => {
     const log: string[] = [];
-    const popup = (state: OpenState): ReactNode =>
-      h(Popover, { ...state, isKeyboardDismissDisabled: true }, inside);
-    const view = await mount(h(Page, { log, popup }), SIZE);
+    const view = await mount(h(Page, { log, popup: undismissable }), SIZE);
     await pressThen(view, ESCAPE);
     expect(log).toEqual(["open", "Escape"]);
     expect(view.frame()).toContain("Inside");

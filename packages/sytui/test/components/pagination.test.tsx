@@ -24,6 +24,20 @@ function Controlled(props: { log: number[] }): ReactElement {
   });
 }
 
+async function pageLook(
+  label: string,
+  isDisabled: boolean,
+  colorDepth: "truecolor" | "ansi16",
+): Promise<unknown[]> {
+  const view = await mount(h(Pagination, { pageCount: 3, defaultPage: 2, isDisabled }), {
+    painted: true,
+    styleEnvironment: { colorDepth },
+  });
+  const cell = view.cell(label);
+  // The page is black, drawn by the terminal: a black fill does not show on it.
+  return [cell.background ?? 0, cell.foreground, cell.underline];
+}
+
 describe("pageItems", () => {
   it("lists every page of a short list", () => {
     expect(pageItems(2, 7, 1)).toEqual([1, 2, 3, 4, 5, 6, 7]);
@@ -93,18 +107,9 @@ describe("Pagination", () => {
   it.each(["truecolor", "ansi16"] as const)(
     "shows the disabled current page unlike the others and the enabled one in %s",
     async (colorDepth) => {
-      const look = async (label: string, isDisabled: boolean): Promise<unknown[]> => {
-        const view = await mount(h(Pagination, { pageCount: 3, defaultPage: 2, isDisabled }), {
-          painted: true,
-          styleEnvironment: { colorDepth },
-        });
-        const cell = view.cell(label);
-        // The page is black, drawn by the terminal: a black fill does not show on it.
-        return [cell.background ?? 0, cell.foreground, cell.underline];
-      };
-      const disabled = await look("2", true);
-      expect(disabled).not.toEqual(await look("2", false));
-      expect(disabled).not.toEqual(await look("3", true));
+      const disabled = await pageLook("2", true, colorDepth);
+      expect(disabled).not.toEqual(await pageLook("2", false, colorDepth));
+      expect(disabled).not.toEqual(await pageLook("3", true, colorDepth));
     },
   );
 
