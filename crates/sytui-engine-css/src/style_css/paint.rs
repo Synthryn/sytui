@@ -1,12 +1,12 @@
 //! `background-image` gradients and `box-shadow` lists.
 use super::{
     color::{angle_degrees, gradient_sample, is_color_start, parse_color},
-    length::{RADIUS, parse_length, parse_px},
+    length::{RADIUS, STOP, parse_length, parse_px},
     tokens::{Tok, split_commas},
     value::{
         Color, ConicShape, Gradient, GradientKind, GradientStop, InterpolationSpace, Length,
         LengthExpr, LinearDirection, MAX_GRADIENT_STOPS, MAX_SHADOWS, RadialRadius, RadialShape,
-        Reason, Res, Shadow, fail, invalid, unsupported,
+        Reason, Res, Rgba, Shadow, fail, invalid, unsupported,
     },
 };
 
@@ -85,12 +85,84 @@ pub(super) fn parse_gradient(tokens: &[Tok]) -> Res<Option<Gradient>> {
             _ => None,
         })
         .unwrap_or("shorter");
-    let mut stops = resolve_stops(stops, shape == Shape::Conic)?;
-    if repeating {
-        stops = tile(&stops)?;
+    let raw = parse_stops(stops, shape == Shape::Conic)?;
+    let lengths = if raw.iter().any(|stop| stop.position.is_some_and(|at| at.px != 0.0)) {
+        Some(lengths_text(&raw, repeating, space, hue)?)
+    } else {
+        None
+    };
+    let stops = lay_out(&raw, 100.0, repeating.then_some(lengths.is_some()), space, hue)?;
+    Ok(Some(Gradient { kind, space, stops, lengths }))
+}
+
+/// The stops of a line of `line` pixels. `repeating`: whether too many repetitions are widened.
+fn lay_out(
+    raw: &[RawStop],
+    line: f64,
+    repeating: Option<bool>,
+    space: InterpolationSpace,
+    hue: &str,
+) -> Res<Vec<GradientStop>> {
+    let mut stops = place_stops(raw, line);
+    if let Some(widen) = repeating {
+        stops = tile(&stops, widen)?;
     }
-    let stops = bake(&stops, space, hue);
-    Ok(Some(Gradient { kind, space, stops }))
+    Ok(bake(&stops, space, hue))
+}
+
+const SPACES: [(&str, InterpolationSpace); 4] = [
+    ("srgb", InterpolationSpace::Srgb),
+    ("oklab", InterpolationSpace::Oklab),
+    ("oklch", InterpolationSpace::Oklch),
+    ("hsl", InterpolationSpace::Hsl),
+];
+
+/// What [`stops_on_line`] reads: `once|repeat <space> <hue method> <rrggbbaa>[:<percent>:<px>]...`.
+fn lengths_text(
+    raw: &[RawStop],
+    repeating: bool,
+    space: InterpolationSpace,
+    hue: &str,
+) -> Res<String> {
+    let space = SPACES.iter().find(|(_, known)| *known == space).map_or("srgb", |(name, _)| *name);
+    let mut words = vec![format!("{} {space} {hue}", if repeating { "repeat" } else { "once" })];
+    for stop in raw {
+        let Color::Rgba(Rgba { r, g, b, a }) = stop.color else {
+            return unsupported("`currentcolor` is not lowered in a gradient");
+        };
+        let place = stop.position.map(|at| format!(":{}:{}", at.percent, at.px));
+        words.push(format!("{r:02x}{g:02x}{b:02x}{a:02x}{}", place.unwrap_or_default()));
+    }
+    Ok(words.join(" "))
+}
+
+/// The stops of [`Gradient::lengths`] on a gradient line of `line` CSS pixels; `None` where the
+/// text is not one. More repetitions than a gradient holds stops for are drawn wider.
+#[must_use]
+pub fn stops_on_line(text: &str, line: f64) -> Option<Vec<GradientStop>> {
+    let mut words = text.split(' ');
+    let repeating = match words.next()? {
+        "once" => None,
+        "repeat" => Some(true),
+        _ => return None,
+    };
+    let space = words.next()?;
+    let space = SPACES.iter().find(|(name, _)| *name == space)?.1;
+    let hue = words.next()?;
+    let raw = words
+        .map(|stop| {
+            let mut parts = stop.split(':');
+            let [r, g, b, a] = u32::from_str_radix(parts.next()?, 16).ok()?.to_be_bytes();
+            let position = match parts.next() {
+                Some(percent) => {
+                    Some(Place { percent: percent.parse().ok()?, px: parts.next()?.parse().ok()? })
+                }
+                None => None,
+            };
+            Some(RawStop { color: Color::Rgba(Rgba { r, g, b, a }), position })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    lay_out(&raw, line.max(1.0), repeating, space, hue).ok()
 }
 
 /// Steps each mixed segment is cut into.
@@ -163,7 +235,9 @@ fn bake(stops: &[GradientStop], space: InterpolationSpace, hue: &str) -> Vec<Gra
 
 /// Lay the stops of a `repeating-*` gradient end to end over the whole line: one period is the
 /// span from the first to the last stop.
-fn tile(stops: &[GradientStop]) -> Res<Vec<GradientStop>> {
+///
+/// `widen`: more repetitions than there is room for are drawn as fewer, wider ones.
+fn tile(stops: &[GradientStop], widen: bool) -> Res<Vec<GradientStop>> {
     let (Some(first), Some(last)) = (stops.first().copied(), stops.last().copied()) else {
         return Ok(Vec::new());
     };
@@ -179,6 +253,23 @@ fn tile(stops: &[GradientStop]) -> Res<Vec<GradientStop>> {
     #[expect(clippy::cast_precision_loss, reason = "stop counts are bounded by 256")]
     let room = (MAX_GRADIENT_STOPS / stops.len()) as f64;
     if before + after + 1.0 > room {
+        if widen && room >= 1.0 {
+            // Each side rounds up to a whole repetition of its own. A pattern with no room for
+            // three is drawn once over the line, and a little further so that it reaches the end.
+            let (start, factor) = if room >= 3.0 {
+                (first.position, ((before + after + 1.0) / (room - 2.0)).ceil())
+            } else {
+                (0.0, 100.01 / period)
+            };
+            let scaled: Vec<_> = stops
+                .iter()
+                .map(|stop| GradientStop {
+                    color: stop.color,
+                    position: start + (stop.position - first.position) * factor,
+                })
+                .collect();
+            return tile(&scaled, widen);
+        }
         return fail(Reason::LimitExceeded, "repeating gradient has too many repetitions");
     }
     #[expect(clippy::cast_possible_truncation, reason = "bounded by the stop limit above")]
@@ -370,18 +461,45 @@ fn position(tokens: &[Tok]) -> Res<(f64, f64)> {
     }
 }
 
+/// A position on the gradient line: the sum of a share of the line and a length.
+#[derive(Clone, Copy)]
+struct Place {
+    percent: f64,
+    px: f64,
+}
+
 struct RawStop {
     color: Color,
-    position: Option<f64>,
+    position: Option<Place>,
+}
+
+fn stop_place(token: &Tok, angular: bool) -> Res<Place> {
+    if angular && let Some(degrees) = angle_degrees(token) {
+        return Ok(Place { percent: degrees / 3.6, px: 0.0 });
+    }
+    match parse_length(std::slice::from_ref(token), STOP)? {
+        Length::Expr(LengthExpr::Sum(sum)) if sum.vw == 0.0 && sum.vh == 0.0 && sum.ch == 0.0 => {
+            let px = sum.px + sum.em * 16.0;
+            if angular && px != 0.0 {
+                return invalid("a conic-gradient stop takes an angle or a percentage");
+            }
+            Ok(Place { percent: sum.percent, px })
+        }
+        _ => unsupported("gradient stop positions accept px, rem and % lengths"),
+    }
 }
 
 /// `angular`: a conic gradient, whose stops may also be angles (a full turn is 100%).
-fn resolve_stops(sections: &[&[Tok]], angular: bool) -> Res<Vec<GradientStop>> {
+fn parse_stops(sections: &[&[Tok]], angular: bool) -> Res<Vec<RawStop>> {
     let mut raw: Vec<RawStop> = Vec::new();
     for section in sections {
         let at = section
             .iter()
-            .position(|tok| matches!(tok, Tok::Pct(_) | Tok::Dim(..)) || matches!(tok, Tok::Num(_)))
+            .position(|tok| match tok {
+                Tok::Pct(_) | Tok::Dim(..) | Tok::Num(_) => true,
+                Tok::Func(name, _) => name == "calc",
+                _ => false,
+            })
             .unwrap_or(section.len());
         if at == 0 {
             return unsupported(
@@ -389,21 +507,10 @@ fn resolve_stops(sections: &[&[Tok]], angular: bool) -> Res<Vec<GradientStop>> {
             );
         }
         let color = parse_color(&section[..at])?;
-        let mut positions = Vec::new();
-        for tok in &section[at..] {
-            match tok {
-                Tok::Pct(value) => positions.push(*value),
-                Tok::Num(zero) if *zero == 0.0 => positions.push(0.0),
-                Tok::Dim(..) if angular && angle_degrees(tok).is_some() => {
-                    positions.push(angle_degrees(tok).unwrap_or(0.0) / 3.6);
-                }
-                _ => {
-                    return unsupported(
-                        "gradient stop positions must be percentages (length positions need the box size)",
-                    );
-                }
-            }
-        }
+        let positions = section[at..]
+            .iter()
+            .map(|token| stop_place(token, angular))
+            .collect::<Res<Vec<_>>>()?;
         match positions.as_slice() {
             [] => raw.push(RawStop { color, position: None }),
             [one] => raw.push(RawStop { color, position: Some(*one) }),
@@ -420,30 +527,35 @@ fn resolve_stops(sections: &[&[Tok]], angular: bool) -> Res<Vec<GradientStop>> {
     if raw.len() < 2 {
         return invalid("a gradient needs at least two colour stops");
     }
-    if let Some(first) = raw.first_mut() {
-        first.position.get_or_insert(0.0);
+    Ok(raw)
+}
+
+/// Stops in percent of a line of `line` pixels: none before the one it follows, and those without
+/// a position spread evenly between their neighbours.
+fn place_stops(raw: &[RawStop], line: f64) -> Vec<GradientStop> {
+    let mut positions: Vec<Option<f64>> =
+        raw.iter().map(|stop| stop.position.map(|at| at.percent + at.px / line * 100.0)).collect();
+    if let Some(first) = positions.first_mut() {
+        first.get_or_insert(0.0);
     }
-    if let Some(last) = raw.last_mut() {
-        last.position.get_or_insert(100.0);
+    if let Some(last) = positions.last_mut() {
+        last.get_or_insert(100.0);
     }
     let mut ceiling = f64::NEG_INFINITY;
-    for stop in &mut raw {
-        if let Some(position) = stop.position.as_mut() {
-            *position = position.max(ceiling);
-            ceiling = *position;
-        }
+    for position in positions.iter_mut().flatten() {
+        *position = position.max(ceiling);
+        ceiling = *position;
     }
     let mut out = Vec::with_capacity(raw.len());
     let mut index = 0;
     while index < raw.len() {
-        let Some(position) = raw[index].position else {
+        let Some(position) = positions[index] else {
             let start = index - 1;
-            let end = raw[index..]
+            let end = positions[index..]
                 .iter()
-                .position(|stop| stop.position.is_some())
+                .position(Option::is_some)
                 .map_or(raw.len() - 1, |n| n + index);
-            let (from, to) =
-                (raw[start].position.unwrap_or(0.0), raw[end].position.unwrap_or(100.0));
+            let (from, to) = (positions[start].unwrap_or(0.0), positions[end].unwrap_or(100.0));
             #[expect(clippy::cast_precision_loss, reason = "stop counts are bounded by 256")]
             let span = (end - start) as f64;
             for (step, stop) in raw[index..end].iter().enumerate() {
@@ -460,7 +572,7 @@ fn resolve_stops(sections: &[&[Tok]], angular: bool) -> Res<Vec<GradientStop>> {
         out.push(GradientStop { color: raw[index].color, position });
         index += 1;
     }
-    Ok(out)
+    out
 }
 
 /// Lower a `box-shadow` list; fully transparent entries have no visual effect and are dropped.

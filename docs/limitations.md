@@ -148,7 +148,8 @@ or 11 columns. Without a reported size a column is 8.
   Behind tmux it is off until `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty` says the outer
   terminal shows graphics (see [Environment variables](reference/environment.md)). Over SSH,
   inside screen or Zellij, and with `TERM=dumb` the route is chosen from the environment
-  evidence listed there.
+  evidence listed there. Over SSH a new page full of pictures shows in cells first and its pictures
+  follow over some frames, so that its words can be read at once and keys do not wait.
 - **Tailwind.** Official Tailwind v4 compiles the classes; the engine accepts what the table
   marks `works` or `partial`. Utilities the table marks `no effect` or `rejected`
   are not guaranteed.
@@ -274,6 +275,17 @@ Behaviour the components and engine guarantee, or do not.
 - The root view's percentages (`w-[50%]`, `w-[calc(100%-4ch)]`, `h-[50%]`) resolve against the
   viewport, the CSS initial containing block, even when the root's height comes from its content.
 
+### Gradients, alignment and transitions
+
+- A box has one background picture: of two gradients in one `bg-[...]` none is drawn, and the class
+  is refused. Put the second gradient on a box inside or under the first.
+- A gradient stop may stand at a percentage or a length (`from-[20px]`, `bg-[repeating-linear-gradient(...)]`).
+  A gradient holds 256 stops; a repeating one in `px` that needs more is drawn with wider stripes.
+- `items-baseline-last` and `self-baseline-last` are refused: only the first line of a box has a
+  baseline. Use `items-end`.
+- A change of colour under `transition-*` is mixed in Oklab, as a browser mixes Tailwind's palette.
+  A browser mixes two colours written as hex or `rgb()` in sRGB; here they are mixed in Oklab too.
+
 ### Media and environment variants
 
 The terminal is the user agent, and the engine evaluates these against it.
@@ -326,13 +338,21 @@ is the input that follows, until input is silent for 5 s or Ctrl+C is pressed.
 
 A paste is taken whole up to 4 MiB and refused whole above that, with a notice. Text pasted into a
 terminal that does not mark pastes counts as typed, and the app reads it at about a megabyte a
-second. Keys other than text cost more: a large screen takes in about 1 KB of them a second.
+second. Keys other than text, or text mixed with them, take longer: 1 to 11 KB a second, depending
+on the app.
 
 Keys keep their order, but a Ctrl+C that was not read for 5 s goes first. What was typed before it is
 dropped, as in a shell, and the key then does what it always does in the app. Marked pastes the app
 has begun to read, resizes and answers of the terminal are kept. A Ctrl+C inside a marked paste is
 text. The app holds up to 4 MiB of unread input, and a Ctrl+C behind more than that is still in the
-terminal, where the app cannot see it. SIGTERM ends the app without waiting for its input.
+terminal, where the app cannot see it. Every other key waits its turn, so behind megabytes of input it
+can take minutes. SIGTERM ends the app without waiting for its input.
+
+### Closing behind a terminal that paused
+
+Rows of a `Scrollback` that gathered while the terminal took no output are all written before
+`exit()` closes the app, so none is missing: 2,000 rows took about 8 s. Ctrl+C and SIGTERM end the app
+sooner.
 
 ### Scrolling
 

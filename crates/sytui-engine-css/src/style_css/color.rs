@@ -9,8 +9,12 @@
 //! are Björn Ottosson's published `OKLab` definition.
 use super::{
     tokens::Tok,
-    value::{Color, InterpolationSpace, Res, Rgba, invalid, unsupported},
+    value::{Color, Res, Rgba, invalid, unsupported},
 };
+
+mod sample;
+pub(super) use sample::gradient_sample;
+pub use sample::transition_sample;
 
 /// Colour in an interpolation space; sRGB is gamma encoded and unclamped.
 #[derive(Clone, Copy, Debug)]
@@ -552,47 +556,6 @@ fn hsl_to_srgb([h, s, l]: [f64; 3]) -> [f64; 3] {
         let k = (n + h / 30.0).rem_euclid(12.0);
         l - s * l.min(1.0 - l) * (k - 3.0).min(9.0 - k).clamp(-1.0, 1.0)
     })
-}
-
-/// The colour at `t` between two gradient stops, mixed premultiplied in the gradient's space. `t`
-/// stays just inside the ends, so a fully transparent end takes the hue of the visible one.
-pub(super) fn gradient_sample(
-    a: Rgba,
-    b: Rgba,
-    t: f64,
-    space: InterpolationSpace,
-    hue_method: &str,
-) -> Rgba {
-    let col = |c: Rgba| {
-        let f = |v: u8| f64::from(v) / 255.0;
-        srgb(f(c.r), f(c.g), f(c.b), f(c.a))
-    };
-    let (a, b) = (col(a), col(b));
-    let t = t.clamp(1e-6, 1.0 - 1e-6);
-    let space = match space {
-        InterpolationSpace::Srgb => Space::Srgb,
-        InterpolationSpace::Oklab => Space::Oklab,
-        InterpolationSpace::Oklch => Space::Oklch,
-        InterpolationSpace::Hsl => {
-            let (x, y) = (to_hsl(a), to_hsl(b));
-            let hue = match (x[0].is_nan(), y[0].is_nan()) {
-                (true, _) => y[0],
-                (_, true) => x[0],
-                _ => mix_hue(x[0], y[0], 1.0 - t, t, hue_method),
-            };
-            let alpha = a.alpha * (1.0 - t) + b.alpha * t;
-            let part = |i: usize| {
-                if alpha == 0.0 {
-                    0.0
-                } else {
-                    (x[i] * a.alpha * (1.0 - t) + y[i] * b.alpha * t) / alpha
-                }
-            };
-            let [r, g, b] = hsl_to_srgb([hue, part(1), part(2)]);
-            return finish(srgb(r, g, b, alpha));
-        }
-    };
-    finish(mix(a, b, 1.0 - t, t, 1.0, space, hue_method))
 }
 
 fn parse_parsed(tokens: &[Tok]) -> Res<Parsed> {

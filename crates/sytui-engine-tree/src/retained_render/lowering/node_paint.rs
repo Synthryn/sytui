@@ -1,8 +1,8 @@
 //! Steps that lower one retained placement into paint nodes, in paint order.
 
-use sytui_protocol::{PropertyValue, StylePaintColor, StyleShadowValue};
+use sytui_protocol::{PropertyValue, StyleGradientValue, StylePaintColor, StyleShadowValue};
 
-use super::super::model::{Moved, PlacementPaint, contains_rect};
+use super::super::model::{LengthScale, Moved, PlacementPaint, contains_rect};
 use super::super::rich_nodes::RichPaintNodes;
 use super::super::validation::{end_point, gradient_line};
 use super::{
@@ -10,7 +10,8 @@ use super::{
     native_text_source, outline_nodes, pixel_border_colors, pixel_outline_node, ring_nodes,
     rounded_corners,
 };
-use crate::style_color::resolved_paint_color;
+use crate::style_color::{filter_style_color, resolved_paint_color};
+use crate::style_css::{Color, Rgba, parse_chain, stops_on_line};
 use crate::{
     EngineError, FramePipelineError, GradientStop, PaintClip, PaintClipChain, PaintColor,
     PaintNode, PaintPoint, PaintRect, PaintResourceRef, RasterPromotionReason, StackingMetadata,
@@ -89,7 +90,7 @@ impl NodePaint<'_> {
             }
             color => resolved_paint_color(color),
         };
-        let (cell_width, cell_height) = self.cell;
+        let (cell_width, cell_height) = self.logical_unit();
         // A cell paint list is in cells: converting the authored pixels to whole cells here means
         // the cell backend never sees a length that rounds to nothing.
         let (offset, blur, spread) = if record.pixel {
@@ -200,6 +201,18 @@ impl NodePaint<'_> {
         (inside, self.box_radii().inset([top, right, bottom, left]))
     }
 
+    /// The logical pixels of one unit of the paint list across and down, as layout counts them: of
+    /// a device pixel, or of a cell.
+    fn logical_unit(&self) -> (f64, f64) {
+        let cell = self.state.layout_cell().map_or((8, 16), |cell| (cell.width(), cell.height()));
+        let logical = 1.0 / LengthScale::new(cell.1).device(1.0);
+        if self.record.pixel {
+            (logical, logical)
+        } else {
+            (f64::from(cell.0) * logical, f64::from(cell.1) * logical)
+        }
+    }
+
     /// The shape of the node's gradient over `bounds`; an explicit radial size or extent is
     /// resolved on it in device pixels, or in cells.
     fn gradient_shape(&self, bounds: PaintRect) -> crate::GradientShape {
@@ -208,11 +221,12 @@ impl NodePaint<'_> {
             return shape;
         };
         let parsed = size.as_str().split_once(' ').and_then(|(across, down)| {
+            let (unit_x, unit_y) = self.logical_unit();
             let [radius_x, radius_y] = match across {
                 "circle" | "ellipse" => self.extent_radii(bounds, across == "circle", down),
                 _ => [
-                    self.explicit_radius(across, bounds.width, self.cell.0)?,
-                    self.explicit_radius(down, bounds.height, self.cell.1)?,
+                    self.explicit_radius(across, bounds.width, unit_x)?,
+                    self.explicit_radius(down, bounds.height, unit_y)?,
                 ],
             };
             Some(crate::GradientShape::Ellipse { radius_x, radius_y })
@@ -220,8 +234,56 @@ impl NodePaint<'_> {
         parsed.unwrap_or(shape)
     }
 
+    /// The stops of the node's gradient on the line it is drawn along; positions authored as
+    /// lengths are resolved on that line in logical pixels.
+    fn gradient_stops(
+        &self,
+        gradient: &StyleGradientValue,
+        shape: crate::GradientShape,
+        (bounds, start, end): (PaintRect, PaintPoint, PaintPoint),
+    ) -> Vec<GradientStop> {
+        let Some(PropertyValue::Text(lengths)) = self.node.styles.get("gradientLengths") else {
+            return gradient
+                .stops()
+                .iter()
+                .map(|stop| GradientStop::new(stop.position(), resolved_paint_color(stop.color())))
+                .collect();
+        };
+        let (across, down) = self.logical_unit();
+        let line = match shape {
+            crate::GradientShape::Line => {
+                let (dx, dy) = (end.x.abs_diff(start.x), end.y.abs_diff(start.y));
+                (f64::from(dx) * across).hypot(f64::from(dy) * down)
+            }
+            crate::GradientShape::Ellipse { radius_x, .. } => f64::from(radius_x) * across,
+            crate::GradientShape::Radial => {
+                f64::from(bounds.width) * across * std::f64::consts::FRAC_1_SQRT_2
+            }
+            crate::GradientShape::Conic { .. } => 1.0,
+        };
+        let chain = self.node.resolved_filter.as_deref().map_or_default(parse_chain);
+        let stops = stops_on_line(lengths.as_str(), line).unwrap_or_default();
+        stops
+            .into_iter()
+            .filter_map(|stop| {
+                let Color::Rgba(Rgba { r: red, g: green, b: blue, a: alpha }) = stop.color else {
+                    return None;
+                };
+                let color = StylePaintColor::Rgba { red, green, blue, alpha };
+                let color = resolved_paint_color(filter_style_color(color, &chain));
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "positions on the line are 0 to 100 percent"
+                )]
+                let position = (stop.position * 100.0).round().clamp(0.0, 10_000.0) as u16;
+                Some(GradientStop::new(position, color))
+            })
+            .collect()
+    }
+
     /// One explicit radius on a side of `length`, whose unit is `cell` logical pixels on cells.
-    fn explicit_radius(&self, text: &str, length: u32, cell: u32) -> Option<u32> {
+    fn explicit_radius(&self, text: &str, length: u32, cell: f64) -> Option<u32> {
         if let Some(percent) = text.strip_suffix('%') {
             let fraction = percent.parse::<f64>().ok()? / 100.0;
             return Some(super::share(fraction, length));
@@ -237,9 +299,9 @@ impl NodePaint<'_> {
     /// The radii of an extent keyword about the centre of `bounds`: to its sides or its corners.
     /// A circle is round on screen, so on cells it is measured in logical pixels.
     fn extent_radii(&self, bounds: PaintRect, circle: bool, extent: &str) -> [u32; 2] {
-        let unit = if self.record.pixel { (1, 1) } else { self.cell };
-        let half_width = f64::from(bounds.width) * f64::from(unit.0) / 2.0;
-        let half_height = f64::from(bounds.height) * f64::from(unit.1) / 2.0;
+        let (unit_x, unit_y) = self.logical_unit();
+        let half_width = f64::from(bounds.width) * unit_x / 2.0;
+        let half_height = f64::from(bounds.height) * unit_y / 2.0;
         let (across, down) = if circle {
             let radius = match extent {
                 "closest-side" => half_width.min(half_height),
@@ -250,7 +312,7 @@ impl NodePaint<'_> {
         } else {
             (half_width, half_height)
         };
-        [super::share(across / f64::from(unit.0), 1), super::share(down / f64::from(unit.1), 1)]
+        [super::share(across / unit_x, 1), super::share(down / unit_y, 1)]
     }
 
     pub(super) fn push_fill(
@@ -274,31 +336,19 @@ impl NodePaint<'_> {
                     end_point(bounds, "gradient", "graphics paint")?,
                 ),
             };
-            let bytes = gradient
-                .stops()
-                .len()
-                .checked_mul(core::mem::size_of::<GradientStop>())
-                .ok_or_else(|| {
+            let shape = self.gradient_shape(bounds);
+            let stops = self.gradient_stops(gradient, shape, (bounds, start, end));
+            let bytes =
+                stops.len().checked_mul(core::mem::size_of::<GradientStop>()).ok_or_else(|| {
                     FramePipelineError::Engine(EngineError::invalid_input(
                         "rich paint stop storage overflowed",
                     ))
                 })?;
             crate::reserve_rich(rich_budget, bytes).map_err(FramePipelineError::Engine)?;
             let mut gradient = PaintNode::Gradient(
-                crate::Gradient::new(
-                    bounds,
-                    start,
-                    end,
-                    gradient
-                        .stops()
-                        .iter()
-                        .map(|stop| {
-                            GradientStop::new(stop.position(), resolved_paint_color(stop.color()))
-                        })
-                        .collect(),
-                )
-                .with_shape(self.gradient_shape(bounds))
-                .with_cell_blocks(self.cell_blocks()),
+                crate::Gradient::new(bounds, start, end, stops)
+                    .with_shape(shape)
+                    .with_cell_blocks(self.cell_blocks()),
             )
             .with_stacking(stacking);
             // The box's own clip rounds the border box only; a smaller background has its own.
@@ -441,7 +491,7 @@ impl NodePaint<'_> {
                 record.bounds,
                 self.stacking,
                 ascii_lines,
-                self.cell,
+                self.logical_unit(),
             );
             // An outline draws over a ring on the same cells, as in CSS.
             // A one-row box cannot host an outer frame without painting the rows above and
@@ -643,11 +693,9 @@ fn round_px(px: f64) -> u32 {
 
 /// A shadow spread in rows. Growing never rounds to nothing, like any shadow length; shrinking
 /// rounds to nearest, so the small negative spread of a preset does not erase its cell shadow.
-fn cell_spread(px: i32, cell_height: u32) -> i32 {
+fn cell_spread(px: i32, cell_height: f64) -> i32 {
     if px >= 0 {
         return cells_of(i64::from(px), cell_height);
     }
-    let unit = i64::from(cell_height.max(1));
-    let rows = (2 * i64::from(px).abs() + unit) / (2 * unit);
-    i32::try_from(-rows).unwrap_or(i32::MIN)
+    super::super::transform::device(f64::from(px) / cell_height)
 }

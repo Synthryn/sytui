@@ -12,6 +12,7 @@ import type { DirectInstance, PointerPlace, PointerPoint } from "./react/index.t
 import { overColumn } from "./core/pointer-column.ts";
 import { reachable } from "./direct-focus.ts";
 import {
+  clickReceiver,
   isDisabled,
   isPressable,
   nearestWithHandler,
@@ -20,17 +21,6 @@ import {
 import { underPointer } from "./direct-pointer-buttons.ts";
 
 export const NO_MODIFIERS: readonly InputModifier[] = Object.freeze([]);
-
-/**
- * The nearest element at or above `hit` that has a press callback. A press on a disabled element,
- * or on text of its own, is for nobody: the host refuses it for everything around it too.
- */
-function pressableAt(hit: DirectInstance | undefined): DirectInstance | null {
-  const element = hit?.tag === "#text" ? (hit.parent ?? hit) : hit;
-  let at = element === undefined || isDisabled(element) ? undefined : hit;
-  while (at !== undefined && !isPressable(at)) at = at.parent ?? undefined;
-  return at ?? null;
-}
 
 /**
  * Which element a primary press on `hit` goes to: `field`, the input it places the caret in, else
@@ -47,7 +37,7 @@ function pressReceiverOf(
   if (receiver === null) {
     // A disabled taker of pointer events keeps them to itself.
     const pointer = nearestWithHandler(hit, POINTER_PROPS);
-    const press = pressableAt(hit);
+    const press = clickReceiver(hit, isPressable);
     for (let at: DirectInstance | null = hit; at !== null; at = at.parent) {
       if (at !== press && at !== link && (at !== pointer || isDisabled(at))) continue;
       receiver = at;
@@ -106,7 +96,8 @@ export class PointerPresses {
 
   /** The element the native target presses. */
   #target(node: bigint | null): DirectInstance | null {
-    return pressableAt(node === null ? undefined : this.#options.graph.resolve(node));
+    const hit = node === null ? undefined : this.#options.graph.resolve(node);
+    return clickReceiver(hit, isPressable);
   }
 
   /** `selects`: the press also started a text selection. */

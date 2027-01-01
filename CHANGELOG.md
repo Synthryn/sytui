@@ -251,6 +251,7 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Behaviour of components
 
 - A click goes to the topmost element under the pointer, as in a browser, and from there to its handlers. An opaque layer over a button used to press the covered button; now the button gets nothing. Give a layer of your own that only decorates (an icon, a badge or a ring over a control) `pointer-events-none`. A hairline thinner than half a cell still leaves its cell to a terminal that reports the mouse in cells.
+- A disabled control keeps a click wherever it is hit, as in a browser: a press, `onClick`, a double click and a context menu on its label, however deeply nested, no longer reach the card around it, and `pressReceiver` answers the same. A disabled box that is no control lets them through, and `onPointerDown` still reaches the elements around either one.
 - A closed `Select` steps through its options with Left and Right, and Space opens it after a typed letter unless it continues an option's name.
 - An empty required date or colour field is judged only after an edit.
 - Lists scroll to their focused row only when the keys or the program move focus; hovering scrolls nothing.
@@ -407,6 +408,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Lists, tables, overlays and other components
 
+- An unknown `variant` or `tone` draws the default one and is logged with the names that exist; `Notice` no longer fails on one.
 - Keyboard focus is visible on every component; hover, pressed, read-only, invalid and disabled states have their own readable looks in every built-in theme, in 16 colours, without colour and in ASCII (where buttons, badges, chips, tags and brackets keep their shape).
 - Controls keep their size and shape: `Switch`, `Radio`, `ToggleButton`, `Button`, `Keyboard`, tabs, ticks and dots, tokens, sidebar parts and the select-all checkbox.
 - Lists: a keyboard drag scrolls to each target, items of one or two rows take drops, a tree item cannot be dropped into itself, Shift+Space selects a range, an empty list or tag list takes focus, type-ahead keeps Space to itself, and removing the focused row keeps focus on a neighbour. Search finds accented text.
@@ -426,6 +428,11 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Layout, CSS and colours
 
+- On cells, shadows, outlines and radial gradient sizes follow the terminal's real cell size.
+- A repeating gradient with very many stops in `px` is always drawn.
+- Gradient stops take `px`, `rem` and `calc()`, also in repeating gradients. Before, such a gradient was not drawn.
+- Colour transitions mix in Oklab, as browsers do with Tailwind's palette: red to green passes through orange instead of olive.
+- On cells, a ring or outline keeps its place while an end of its box is scrolled out of view.
 - Hand-written CSS: layer order, selector lists, `:root`, `:host` and `html` variables, `@import "tailwindcss"`, `@layer` with class rules in `@media`, `@supports` and `@container`, nested rules, shadcn HSL triplets; one unusable rule no longer drops the others, errors name `tailwind.theme`, and strict mode accepts classes naming `svg`.
 - Layout: no stale sizes after changes, percentage offsets and `calc()` resolve, rows fit `flex-1` items, reversed rows keep their places, a menu escapes clipping, fixed boxes stay put, overflow and long lines can be scrolled to, and a change lays out like a fresh draw.
 - Styles: `whitespace-nowrap`, `break-all`, truncation and clamping with inline boxes, `normal-case`, `not-italic` and `break-normal` overrides, negative scale reported as unsupported, `group-hover:focus:` accepted, `color: inherit` without a warning, inline styles read theme variables, and warnings name the class string.
@@ -454,6 +461,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Speed
 
+- Moving the mouse over buttons and fields stays fast on long pages: on 5,000 lines of Markdown the first frame took 196 ms and takes 40.
 - Typing, hovering and focus moves in large apps do work only for what changed, keys are handled before the next frame, long code and diffs are highlighted once, large pictures are not decoded every frame, scrolling sends far fewer bytes, and program output without line breaks no longer grows memory.
 - A long text typed or pasted without bracketed paste onto a list, tab list or select no longer blocks the app for seconds.
 - Typing in a field stays fast on long pages that hold a button or a growing field, and a scrolled line no longer lays out the whole page again.

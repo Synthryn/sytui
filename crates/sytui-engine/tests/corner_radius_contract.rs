@@ -13,7 +13,7 @@ use sytui_engine::{
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
-    StyleGradientStop, StyleGradientValue, StylePaintColor, TransactionId,
+    StyleGradientStop, StyleGradientValue, StylePaintColor, StyleShadowValue, TransactionId,
 };
 
 const CELL: (u32, u32) = (8, 16);
@@ -33,14 +33,19 @@ fn render(radii: &[(&str, i64)]) -> (u32, Vec<u8>) {
 
 /// RGBA of one white box 32 pixels wide and `rows` cells tall with `styles`.
 fn render_box(rows: u16, styles: &[(&str, PropertyValue)]) -> (u32, Vec<u8>) {
+    pixels(box_on(COLUMNS, rows, styles), CELL, COLUMNS, rows)
+}
+
+/// One white box over a screen of `columns` by `rows`, with `styles`.
+fn box_on(columns: u16, rows: u16, styles: &[(&str, PropertyValue)]) -> Engine {
     let root = handle(1);
     let panel = handle(2);
     let mut mutations = vec![
         Mutation::CreateRoot { handle: root },
         Mutation::CreateView { handle: panel, parent: root },
-        style(root, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(root, "width", PropertyValue::Integer(i64::from(columns))),
         style(root, "height", PropertyValue::Integer(i64::from(rows))),
-        style(panel, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(panel, "width", PropertyValue::Integer(i64::from(columns))),
         style(panel, "height", PropertyValue::Integer(i64::from(rows))),
         style(panel, "background", text("white")),
     ];
@@ -53,19 +58,24 @@ fn render_box(rows: u16, styles: &[(&str, PropertyValue)]) -> (u32, Vec<u8>) {
 
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
+    engine
+}
+
+/// What a terminal with cells of `cell` pixels shows, as RGBA.
+fn pixels(mut engine: Engine, cell: (u32, u32), columns: u16, rows: u16) -> (u32, Vec<u8>) {
     let layout = engine
-        .layout(LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(rows) })
+        .layout(LayoutViewport { columns: u32::from(columns), rows: u32::from(rows) })
         .expect("layout");
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
     let witness = PixelGeometryWitness::try_new(
         layout.viewport,
         generation.clone(),
         PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(CELL.0, CELL.1).expect("cell"),
+            PixelDimensions::try_new(cell.0, cell.1).expect("cell"),
             generation.clone(),
         ),
         PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(u32::from(COLUMNS) * CELL.0, u32::from(rows) * CELL.1)
+            PixelDimensions::try_new(u32::from(columns) * cell.0, u32::from(rows) * cell.1)
                 .expect("window"),
             generation.clone(),
         ),
@@ -75,20 +85,20 @@ fn render_box(rows: u16, styles: &[(&str, PropertyValue)]) -> (u32, Vec<u8>) {
         .expect("geometry")
         .expect("observed geometry");
     let frame = engine
-        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(COLUMNS), geometry)
+        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(columns), geometry)
         .expect("graphics frame");
     // Each surface replaces what the cells it covers show: the box's white, or nothing.
-    let (width, height) = (u32::from(COLUMNS) * CELL.0, u32::from(rows) * CELL.1);
+    let (width, height) = (u32::from(columns) * cell.0, u32::from(rows) * cell.1);
     let table = sytui_engine::AnsiStyleTable::new();
     let mut rgba: Vec<u8> = (0..height)
         .flat_map(|y| (0..width).map(move |x| (x, y)))
         .flat_map(|(x, y)| {
-            let (row, column) = (y / CELL.1, x / CELL.0);
-            let cell = frame
+            let (row, column) = (y / cell.1, x / cell.0);
+            let shown = frame
                 .screen()
                 .cell(usize::try_from(row).expect("row"), usize::try_from(column).expect("column"))
                 .expect("cell");
-            let filled = table.get(cell.style()).background != sytui_engine::AnsiColor::Default;
+            let filled = table.get(shown.style()).background != sytui_engine::AnsiColor::Default;
             [if filled { u8::MAX } else { 0 }; 4]
         })
         .collect();
@@ -277,4 +287,87 @@ fn a_radial_extent_ends_the_stops_at_the_sides_or_corners() {
         assert_eq!(pixel(&surface, 26, 8), beside, "{size}");
         assert_eq!(pixel(&surface, 31, 15), corner, "{size}");
     }
+}
+
+#[test]
+fn a_gradient_stop_at_a_length_falls_on_that_pixel() {
+    let red = StylePaintColor::Rgba { red: 255, green: 0, blue: 0, alpha: 255 };
+    let stops = [0, 10_000].map(|at| StyleGradientStop::new(at, red).expect("stop")).to_vec();
+    let gradient = PropertyValue::Gradient(Some(StyleGradientValue::new(stops).expect("gradient")));
+    let surface = render_box(
+        ROWS,
+        &[
+            ("gradient", gradient),
+            ("gradientLengths", text("once srgb shorter ff0000ff:0:10 0000ffff:0:10")),
+            ("gradientDirection", text("90deg")),
+        ],
+    );
+    assert_eq!(pixel(&surface, 8, 16), [255, 0, 0, 255]);
+    assert_eq!(pixel(&surface, 11, 16), [0, 0, 255, 255]);
+}
+
+/// Which cells are blue at their middle where pixels draw the box, and where cells do, on a
+/// terminal whose cells are 10 by 20 pixels. `halves`: a cell with a blue half block is one too.
+fn blue_cells(styles: &[(&str, PropertyValue)], halves: bool) -> [Vec<(u16, u16)>; 2] {
+    let (columns, rows, cell) = (12, 6, (10, 20));
+    let surface = pixels(box_on(columns, rows, styles), cell, columns, rows);
+    let mut engine = box_on(columns, rows, styles);
+    engine.set_cell_pixel_metrics(Some(PixelDimensions::try_new(cell.0, cell.1).expect("cell")));
+    engine
+        .layout(LayoutViewport { columns: u32::from(columns), rows: u32::from(rows) })
+        .expect("layout");
+    let frame =
+        engine.commit_frame_with_options(FramePipelineOptions::new(columns)).expect("cell frame");
+    let table = sytui_engine::AnsiStyleTable::new();
+    let blue = sytui_engine::AnsiColor::TrueColor { red: 0, green: 0, blue: 255 };
+    let all = || (0..rows).flat_map(|row| (0..columns).map(move |column| (row, column)));
+    let drawn = all().filter(|&(row, column)| {
+        let (x, y) = (u32::from(column) * cell.0 + 5, u32::from(row) * cell.1 + 10);
+        pixel(&surface, x, y) == [0, 0, 255, 255]
+    });
+    let shown = all().filter(|&(row, column)| {
+        let shown = frame.screen().cell(usize::from(row), usize::from(column)).expect("cell");
+        let style = table.get(shown.style());
+        style.background == blue || halves && style.foreground == blue
+    });
+    [drawn.collect(), shown.collect()]
+}
+
+#[test]
+fn a_radial_size_covers_the_same_cells_as_its_pixels() {
+    let color = |red, blue| StylePaintColor::Rgba { red, green: 0, blue, alpha: 255 };
+    let stops = [(0, color(255, 0)), (10_000, color(255, 0)), (10_000, color(0, 255))]
+        .map(|(position, color)| StyleGradientStop::new(position, color).expect("stop"))
+        .to_vec();
+    let gradient = PropertyValue::Gradient(Some(StyleGradientValue::new(stops).expect("gradient")));
+    let [drawn, shown] = blue_cells(
+        &[
+            ("gradient", gradient),
+            ("gradientShape", text("radial")),
+            ("gradientRadius", text("32px 32px")),
+        ],
+        false,
+    );
+    assert!(drawn.contains(&(3, 1)) && !drawn.contains(&(3, 2)), "{drawn:?}");
+    assert_eq!(shown, drawn);
+}
+
+#[test]
+fn a_shadow_covers_the_same_cells_as_its_pixels() {
+    // Cells draw the rim of a shadow as half blocks.
+    let blue = StylePaintColor::Rgba { red: 0, green: 0, blue: 255, alpha: 255 };
+    let shadow = StyleShadowValue::new(30, 32, 0, 0, blue).expect("shadow");
+    let [drawn, shown] = blue_cells(
+        &[
+            ("position", text("absolute")),
+            ("top", PropertyValue::Integer(1)),
+            ("left", PropertyValue::Integer(1)),
+            ("width", PropertyValue::Integer(4)),
+            ("height", PropertyValue::Integer(2)),
+            ("shadow", PropertyValue::Shadow(Some(shadow))),
+        ],
+        true,
+    );
+    assert_eq!(drawn.first(), Some(&(3, 5)), "{drawn:?}");
+    assert_eq!(shown, drawn);
 }

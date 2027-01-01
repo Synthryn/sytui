@@ -35,6 +35,8 @@ pub(super) const UNSIGNED_NO_PERCENT: LenRule =
     LenRule { keywords: &[], negative: false, percent: false, full: false };
 pub(super) const SIGNED_NO_PERCENT: LenRule =
     LenRule { keywords: &[], negative: true, percent: false, full: false };
+pub(super) const STOP: LenRule =
+    LenRule { keywords: &[], negative: true, percent: true, full: false };
 pub(super) const RADIUS: LenRule =
     LenRule { keywords: &[], negative: false, percent: true, full: true };
 

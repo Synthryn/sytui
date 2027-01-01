@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
-import { logEvent } from "../../core/logging.ts";
 import { useDrawing, useFewColors, type Drawing } from "../../react/root-context.ts";
+import { knownName } from "./known-name.ts";
 
 /**
  * The size of a control, by name. Every control takes the same names and gives them the same
@@ -87,26 +87,11 @@ export interface Control {
   readonly fewColors: boolean;
 }
 
-const warned = new Set<string>();
-
-/** `size`, or `default` for a name the library does not have, which only untyped code can pass. */
-function knownSize(size: ControlSize): ControlSize {
-  if (Object.hasOwn(PADDING, size)) return size;
-  if (!warned.has(size)) {
-    warned.add(size);
-    logEvent("warn", "sytui.control.unknown-size", {
-      size,
-      expected: Object.keys(PADDING).join(", "),
-    });
-  }
-  return "default";
-}
-
 export function useControl(own: ControlSize | undefined): Control {
   const inherited = useContext(ControlSizeContext);
   const drawing = useDrawing();
   const fewColors = useFewColors();
-  const size = knownSize(own ?? inherited ?? "default");
+  const size = knownName("size", own ?? inherited ?? "default", PADDING, "default");
   const box = BOX[drawing][size];
   const radius = size === "small" ? "rounded" : "rounded-md";
   return { size, drawing, box, radius, padding: PADDING[size], fewColors };

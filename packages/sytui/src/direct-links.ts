@@ -8,7 +8,12 @@ import type { NativeKey, NativePointer } from "./direct-event-records.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 import type { DirectInstance, PointerPlace, PointerPoint } from "./react/index.ts";
 import { reachable } from "./direct-focus.ts";
-import { isDisabled, isPressable, propFunction } from "./direct-interaction-props.ts";
+import {
+  clickReceiver,
+  isDisabled,
+  isPressable,
+  propFunction,
+} from "./direct-interaction-props.ts";
 import { underPointer } from "./direct-pointer-buttons.ts";
 import { openAddress } from "./terminal-services/open-address.ts";
 
@@ -47,12 +52,9 @@ export class LinkOpening {
   at(hit: DirectInstance | undefined): Pick<Held, "link" | "address"> | null {
     if (!this.#enabled) return null;
     // The innermost element that takes a press wins: a button inside a link is pressed alone.
-    for (let at = hit; at !== undefined; at = at.parent ?? undefined) {
-      const address = ownAddress(at);
-      if (address !== null) return { link: at, address };
-      if (isPressable(at) || at.tag === "a") return null;
-    }
-    return null;
+    const link = clickReceiver(hit, (at) => at.tag === "a" || isPressable(at));
+    const address = link === null ? null : ownAddress(link);
+    return link === null || address === null ? null : { link, address };
   }
 
   press({ pointer, button, target, column, row }: NativePointer): void {

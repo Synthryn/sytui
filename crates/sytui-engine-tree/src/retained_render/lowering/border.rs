@@ -212,15 +212,14 @@ const fn edge_index(edge: crate::BorderEdge) -> usize {
     }
 }
 
-/// Whole cells of `px` logical pixels on an axis whose cells are `unit` pixels:
+/// Whole cells of `px` logical pixels on an axis whose cells are `unit` logical pixels:
 /// rounded half-up in magnitude, and a non-zero length is never less than one cell.
-pub(super) fn cells_of(px: i64, unit: u32) -> i32 {
-    if px == 0 {
-        return 0;
+#[expect(clippy::cast_precision_loss, reason = "authored lengths are far below 2^52")]
+pub(super) fn cells_of(px: i64, unit: f64) -> i32 {
+    match super::super::transform::device(px as f64 / unit) {
+        0 => i32::from(px > 0) - i32::from(px < 0),
+        cells => cells,
     }
-    let unit = i64::from(unit.max(1));
-    let magnitude = ((2 * px.abs() + unit) / (2 * unit)).max(1);
-    i32::try_from(magnitude * px.signum()).unwrap_or(if px < 0 { i32::MIN } else { i32::MAX })
 }
 
 fn line_style_of(word: &str) -> crate::BorderLineStyle {
@@ -274,7 +273,7 @@ pub(super) fn outline_nodes(
     bounds: PaintRect,
     stacking: StackingMetadata,
     ascii_lines: bool,
-    (cell_width, cell_height): (u32, u32),
+    (cell_width, cell_height): (f64, f64),
 ) -> Vec<PaintNode> {
     let line = match node.styles.get("outline-style") {
         Some(PropertyValue::Text(word))

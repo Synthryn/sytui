@@ -77,6 +77,8 @@ import { LayoutWatch } from "./direct-layout-watch.ts";
 import type { TextSelectionScroller } from "./controllers/text-selection-scroll.ts";
 import { createDirectScroll, type DirectScroll } from "./direct-scroll.ts";
 import {
+  clickReceiver,
+  hasHandler,
   nearestWithHandler,
   isDisabled,
   isFocusable,
@@ -807,6 +809,12 @@ class Events implements DirectInputHooks {
     return nearestWithHandler(node === null ? undefined : this.#graph.resolve(node), names);
   }
 
+  /** The element whose click handler `name` a click on the native target runs. */
+  #clicked(node: bigint | null, name: string): DirectInstance | null {
+    const hit = node === null ? undefined : this.#graph.resolve(node);
+    return clickReceiver(hit, (at) => hasHandler(at, [name]));
+  }
+
   #postPointer(input: NativePointer | null, receipt: InputInteractionReceipt | null): void {
     this.syncFocus();
     const selects = this.#selecting;
@@ -865,7 +873,7 @@ class Events implements DirectInputHooks {
     selects: boolean,
   ): void {
     if (input.button === "secondary") {
-      const menu = this.#pointerReceiver(input.target, ["onContextMenu"]);
+      const menu = this.#clicked(input.target, "onContextMenu");
       if (menu !== null) {
         const hit = input.target === null ? undefined : this.#graph.resolve(input.target);
         this.#sendPointer(menu, "contextmenu", "onContextMenu", input, hit);
@@ -882,7 +890,7 @@ class Events implements DirectInputHooks {
     const primary = up.button === "primary";
     if (primary && this.#clicks.count !== 2) return;
     const name = primary ? "onDoubleClick" : "onAuxClick";
-    const receiver = this.#pointerReceiver(down.target, [name]);
+    const receiver = this.#clicked(down.target, name);
     if (receiver === null) return;
     const node = receiver.handle.node;
     if (!underPointer((at, point) => this.#scroll.place(at, point), node, up)) return;

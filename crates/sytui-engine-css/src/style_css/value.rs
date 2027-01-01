@@ -177,8 +177,10 @@ pub struct Gradient {
     pub kind: GradientKind,
     /// Interpolation space.
     pub space: InterpolationSpace,
-    /// Ordered stops (at least two).
+    /// Ordered stops (at least two). With `lengths`, those of a line of 100 pixels.
     pub stops: Vec<GradientStop>,
+    /// The stops as text for [`super::stops_on_line`], where a position is a length.
+    pub lengths: Option<String>,
 }
 
 /// One lowered visible shadow; lengths in CSS pixels.

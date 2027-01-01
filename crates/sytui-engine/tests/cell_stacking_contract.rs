@@ -10,7 +10,9 @@ mod cell_degradation_common;
 mod handle_fixture;
 use cell_degradation_common::*;
 
-use sytui_engine::{AnsiColor, AnsiColorDepth, AnsiStyleTable, CommittedFrame};
+use sytui_engine::{
+    AnsiColor, AnsiColorDepth, AnsiStyleTable, CommittedFrame, LayoutViewport, PixelDimensions,
+};
 use sytui_protocol::{HostHandle, Mutation, PropertyValue, StylePaintColor, StyleShadowValue};
 
 const COLUMNS: u16 = 12;
@@ -235,7 +237,28 @@ fn a_box_as_tall_as_paint_allows_keeps_its_shadow_and_outline() {
     ];
     mutations.extend(size(handle(2), 6, 32_768));
     let frame = screen(mutations, AnsiColorDepth::TrueColor);
-    assert_eq!([row(&frame, 2), row(&frame, 7)], ["  ┌────┐    ", "  │    │    "]);
+    assert_eq!([row(&frame, 1), row(&frame, 7)], [" ┌──────┐   ", " │      │   "]);
+}
+
+#[test]
+fn an_outline_keeps_its_place_while_an_end_of_its_box_is_scrolled_away() {
+    // The box starts above the screen or ends below it, and its first or last row holds words.
+    for (top, shown, expected) in [
+        (1, [0, 1, 7], [" ┌──────┐   ", " │words │   ", " │      │   "]),
+        (-4, [0, 5, 6], [" │      │   ", " │      │   ", " └──────┘   "]),
+    ] {
+        let mut mutations = vec![
+            view(handle(2), handle(1)),
+            text_node(handle(3), handle(2), "words"),
+            style(handle(2), "outline-style", word("solid")),
+            style(handle(2), "outline-width", int(1)),
+            style(handle(2), "outline-color", word("white")),
+        ];
+        mutations.extend(absolute(handle(2), top, 6, 10));
+        mutations.push(style(handle(2), "left", int(2)));
+        let frame = screen(mutations, AnsiColorDepth::TrueColor);
+        assert_eq!(shown.map(|at| row(&frame, at)), expected, "from row {top}");
+    }
 }
 
 #[test]
@@ -282,4 +305,52 @@ fn selectable_text_under_an_absolute_box_is_kept_with_the_node_that_covers_it() 
         .collect();
     let under = |column, text| (0, column, text, Some(2), Some(3));
     assert_eq!(kept, [under(0, "u"), under(1, "n"), under(2, "d")]);
+}
+
+#[test]
+fn a_gradient_stop_at_a_length_falls_on_that_column() {
+    // Eight cells are 64 pixels: 16 pixels are two of them, and a stripe of 16 repeats in four.
+    let blue = AnsiColor::TrueColor { red: 0, green: 0, blue: 255 };
+    for (lengths, blue_columns) in [
+        ("once srgb shorter ff0000ff:0:16 0000ffff:0:16", vec![2, 3, 4, 5, 6, 7]),
+        ("once srgb shorter ff0000ff:100:-16 0000ffff:100:-16", vec![6, 7]),
+        (
+            "repeat srgb shorter ff0000ff:0:0 ff0000ff:0:16 0000ffff:0:16 0000ffff:0:32",
+            vec![2, 3, 6, 7],
+        ),
+    ] {
+        let color = StylePaintColor::Rgba { red: 255, green: 0, blue: 0, alpha: 255 };
+        let mut mutations = vec![
+            view(handle(2), handle(1)),
+            style(handle(2), "gradient", gradient(&[(0, color), (10_000, color)])),
+            style(handle(2), "gradientLengths", word(lengths)),
+            style(handle(2), "gradientDirection", word("90deg")),
+        ];
+        mutations.extend(size(handle(2), 8, 2));
+        let frame = screen(mutations, AnsiColorDepth::TrueColor);
+        let found: Vec<_> = (0..8).filter(|&at| colors(&frame, 0, at).1 == blue).collect();
+        assert_eq!(found, blue_columns, "{lengths}");
+    }
+}
+
+#[test]
+fn a_gradient_stop_is_measured_like_a_width_on_any_cell_size() {
+    // 48 logical pixels are three columns of a square cell, as `w-[48px]` is, whatever its size.
+    let red = StylePaintColor::Rgba { red: 255, green: 0, blue: 0, alpha: 255 };
+    let mut mutations = vec![Mutation::CreateRoot { handle: handle(1) }];
+    mutations.extend(size(handle(1), i64::from(COLUMNS), 8));
+    mutations.extend([
+        view(handle(2), handle(1)),
+        style(handle(2), "gradient", gradient(&[(0, red), (10_000, red)])),
+        style(handle(2), "gradientLengths", word("once srgb shorter ff0000ff:0:48 0000ffff:0:48")),
+        style(handle(2), "gradientDirection", word("90deg")),
+    ]);
+    mutations.extend(size(handle(2), 8, 2));
+    let mut engine = engine_for(mutations, u32::from(COLUMNS), 8);
+    engine.set_reported_cell_size(Some(PixelDimensions::try_new(20, 20).expect("cell")));
+    engine.layout(LayoutViewport { columns: u32::from(COLUMNS), rows: 8 }).expect("layout");
+    let frame = render(engine, COLUMNS, AnsiColorDepth::TrueColor).1;
+    let blue = AnsiColor::TrueColor { red: 0, green: 0, blue: 255 };
+    let first = (0..8).find(|&at| colors(&frame, 0, at).1 == blue);
+    assert_eq!(first, Some(3));
 }
