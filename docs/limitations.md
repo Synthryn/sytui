@@ -124,7 +124,8 @@ or 11 columns. Without a reported size a column is 8.
   the footer as the menu had; the next printed lines fill them. In tmux, WezTerm and Ghostty that is so for
   what grows row by row, and for a menu of two or three rows that no key or click has opened or that something
   was printed under. It is so too in a Ghostty whose window was made taller, while the footer does not
-  stand at the foot of it yet.
+  stand at the foot of it yet. A plain script that erases the rows it had printed leaves as many blank, below
+  its prompt instead of above it: the footer stays at the bottom of the terminal.
 - **Lines printed under an open menu in Ghostty.** They appear within a second, together, because the menu's
   pictures have to be sent again each time. They are printed at once when the menu closes or the app exits; an
   app that is killed meanwhile loses them.
