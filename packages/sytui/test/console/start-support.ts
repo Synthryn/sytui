@@ -203,6 +203,8 @@ export interface FakeWindows {
   busy: boolean;
   /** How often a viewer went to a pipe. */
   dialed: number;
+  /** Called when an app is about to listen: its file is there, and empty. */
+  listening: () => void;
 }
 
 /** Where an app under test is found on this system; on Windows without asking PowerShell. */
@@ -232,6 +234,7 @@ export function pipePlace(
     wait: null,
     busy: false,
     dialed: 0,
+    listening: () => undefined,
   };
   const ask: AskAccess = (folder, newPid) => {
     windows.asked += 1;
@@ -277,7 +280,10 @@ export function pipePlace(
     };
   };
   const sockets: Partial<PipeSystem> = {
-    address: (pipe) => socketOf(root, pipe),
+    address: (pipe) => {
+      windows.listening();
+      return socketOf(root, pipe);
+    },
     dial: (pipe) => {
       windows.dialed += 1;
       if (!windows.busy) return connect({ path: socketOf(root, pipe) });

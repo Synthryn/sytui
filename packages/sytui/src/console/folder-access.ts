@@ -62,6 +62,12 @@ function Show($name, $security) {
   }
 }
 if ($newPid) {
+  # Looked at before anything is made: that would come to be where a link leads.
+  foreach ($one in @([System.IO.Path]::GetDirectoryName($folder), $folder)) {
+    try { $attributes = [int][System.IO.File]::GetAttributes($one) }
+    catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] { continue }
+    if ($attributes -band 0x400) { throw 'a link' }
+  }
   if (-not [System.IO.Directory]::Exists($folder)) {
     $security = [System.Security.AccessControl.DirectorySecurity]::new()
     Protect $security 3

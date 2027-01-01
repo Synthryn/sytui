@@ -1,9 +1,17 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
-import { join, win32 } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { askWindows, privateFiles } from "../../src/console/folder-access.ts";
@@ -176,6 +184,25 @@ describe.skipIf(process.platform !== "win32")("the console of an app on Windows"
     consoleFolder.current = link;
 
     await expect(findApps(consolePlace())).rejects.toThrow("is a link");
+  });
+
+  it.each([
+    ["the folder", (): string => folder],
+    ["the folder above", (): string => dirname(folder)],
+  ])("makes nothing where %s is a junction", async (_what, at) => {
+    const real = join(root, "real");
+    mkdirSync(real);
+    mkdirSync(dirname(at()), { recursive: true });
+    symlinkSync(real, at(), "junction");
+    const before = { ...printer };
+
+    app = await openAppConsole("orders");
+    await eventually(() => expect({ ...printer }).toEqual(before));
+    expect(readdirSync(real)).toEqual([]);
+
+    // The link can also come after the app has looked.
+    await expect(askWindows(folder, process.pid).answer).rejects.toThrow("PowerShell ended with 1");
+    expect(readdirSync(real)).toEqual([]);
   });
 
   it("is refused where the folder leads to a share", () => {

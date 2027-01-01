@@ -1,4 +1,4 @@
-import { lstatSync } from "node:fs";
+import { lstatSync, type BigIntStats } from "node:fs";
 import { count, fields, oneOf, text, time } from "./log-fields.ts";
 import { CONSOLE_VERSION, type AppRecord } from "./schema.ts";
 
@@ -39,8 +39,12 @@ export function lookAt(path: string): Found | null {
           : "other",
     uid: Number(found.uid),
     mode: Number(found.mode),
-    identity: `${found.dev}:${found.ino}`,
+    identity: identityOf(found),
   };
+}
+
+export function identityOf({ dev, ino }: BigIntStats): string {
+  return `${dev}:${ino}`;
 }
 
 /** What an app says of itself in the text of its file; throws where no app wrote that. */

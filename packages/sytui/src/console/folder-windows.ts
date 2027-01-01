@@ -9,7 +9,7 @@ import {
   writeSync,
 } from "node:fs";
 import { connect, createServer, type Server, type Socket } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { askWindows, privateFiles, type AccessQuestion, type AskAccess } from "./folder-access.ts";
 import { ConsoleGate, greetApp, randomText, type PipeSecret } from "./folder-proof.ts";
@@ -18,6 +18,7 @@ import {
   byStart,
   codeOf,
   ConsoleFolderError,
+  identityOf,
   isAlive,
   LONGEST_FILE,
   lookAt,
@@ -116,23 +117,27 @@ export class PipePlace {
     const start = async (): Promise<void> => {
       // One of this number is of an app that ended.
       this.#remove(app.pid);
+      // Windows makes what is missing, and would make it where a link leads.
+      this.#isThere();
       question = this.#system.ask(this.folder, app.pid);
       question.unref();
       const files = privateFiles(await this.#answerTo(question), this.folder);
       question = null;
       const started = files.get(app.pid) ?? null;
       // Looked at now, when only this user can change the folder any more.
-      if (!this.#isThere() || started === null) {
+      const made = this.#isThere() ? lookAt(this.#path(app.pid)) : null;
+      if (made?.kind !== "file" || started === null) {
         throw new ConsoleFolderError(`${this.#path(app.pid)} is not used: it is not private`);
       }
-      file = lookAt(this.#path(app.pid))?.identity ?? null;
+      file = made.identity;
       this.#removeDead();
       if (closed) return;
       // Half-open as on Unix, where a viewer may close its own side first.
       server = createServer({ allowHalfOpen: true }, gate.admit);
       await listen(server, this.#system.address(known.pipe));
       if (closed) return;
-      fill(this.#path(app.pid), `${JSON.stringify({ ...app, ...known, process: started })}\n`);
+      const body = `${JSON.stringify({ ...app, ...known, process: started })}\n`;
+      fill(this.#path(app.pid), made.identity, body);
     };
     process.once("exit", clear);
     return {
@@ -245,12 +250,14 @@ export class PipePlace {
     return join(this.folder, `${pid}.json`);
   }
 
-  /** False where nothing is; throws for a link, a junction or a file. */
+  /** False where nothing is; throws for a link, a junction or a file, there or right above. */
   #isThere(): boolean {
-    const found = lookAt(this.folder);
-    if (found === null) return false;
-    if (found.kind !== "folder") {
-      throw new ConsoleFolderError(`${this.folder} is not used: it is a link or no folder`);
+    for (const folder of [dirname(this.folder), this.folder]) {
+      const found = lookAt(folder);
+      if (found === null) return false;
+      if (found.kind !== "folder") {
+        throw new ConsoleFolderError(`${folder} is not used: it is a link or no folder`);
+      }
     }
     return true;
   }
@@ -311,10 +318,16 @@ async function listen(server: Server, path: string): Promise<void> {
   server.on("error", () => undefined);
 }
 
-/** Writes into the file that Windows made for this app, with its access list already on it. */
-function fill(path: string, body: string): void {
+/**
+ * Writes into the file that Windows made for this app, with its access list already on it. Opening
+ * follows a link that took its place, and an elevated app could then write over any file.
+ */
+function fill(path: string, identity: string, body: string): void {
   const descriptor = openSync(path, constants.O_WRONLY);
   try {
+    if (identityOf(fstatSync(descriptor, { bigint: true })) !== identity) {
+      throw new ConsoleFolderError(`${path} is not used: another file took its place`);
+    }
     writeSync(descriptor, body);
   } finally {
     closeSync(descriptor);
