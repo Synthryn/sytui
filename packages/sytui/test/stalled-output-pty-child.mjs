@@ -114,6 +114,7 @@ const loop = (async () => {
   }
   while (!stopped()) {
     if (mode === "storm") {
+      // lint-tests-allow no-real-sleep: the pace of an app that does not wait for its terminal
       await sleep(5);
       tick += 1;
       publish(tick);
