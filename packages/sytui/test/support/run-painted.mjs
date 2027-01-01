@@ -9,7 +9,7 @@ export async function runPainted(element, options = {}) {
   const committed = new Promise((resolve) => (commit = resolve));
   const handle = run(element, {
     ...options,
-    advanced: { externalOutputMode: "passthrough" },
+    advanced: { ...options.advanced, externalOutputMode: "passthrough" },
     onCommitted: () => commit(),
   });
   await committed;

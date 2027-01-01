@@ -4,7 +4,7 @@ import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createElement, useEffect, useState } from "react";
-import { useApp } from "@synthryn/sytui";
+import { useApp, useClipboard, useTerminalProgress, useTerminalTitle } from "@synthryn/sytui";
 import { runPainted } from "./support/run-painted.mjs";
 
 let painted;
@@ -27,6 +27,26 @@ const WORK = {
     pbkdf2("password", "salt", 2_000_000, 64, "sha512", finished);
   },
 };
+
+/** Asks the terminal for one thing after the other and ends the app in the same turn. */
+function LastWords() {
+  const app = useApp();
+  const clipboard = useClipboard();
+  const setProgress = useTerminalProgress();
+  const setTitle = useTerminalTitle();
+  useEffect(() => {
+    void firstPaint.then(() => {
+      void setTitle("last-title");
+      void clipboard.write("one");
+      void setProgress({ value: 0.5 });
+      void clipboard.write("two");
+      void app.writeSequence("\u001b]9;last-words\u0007");
+      app.exit();
+      return undefined;
+    });
+  }, [app, clipboard, setProgress, setTitle]);
+  return createElement("text", null, "run-exit-ready");
+}
 
 function Screen() {
   const app = useApp();
@@ -63,7 +83,11 @@ function Screen() {
   );
 }
 
-const handle = await runPainted(createElement(Screen));
+const screenMode = process.env.SYTUI_TEST_RUN_LAST_WORDS;
+const handle = await runPainted(
+  createElement(screenMode === undefined ? Screen : LastWords),
+  screenMode === undefined ? undefined : { advanced: { screenMode } },
+);
 // Application code ending the process itself, with the app still holding the terminal.
 if (process.env.SYTUI_TEST_RUN_PROCESS_EXIT === "1") process.exit(3);
 if (process.env.SYTUI_TEST_RUN_CRASH === "1") {

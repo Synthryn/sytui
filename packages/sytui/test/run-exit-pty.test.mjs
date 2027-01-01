@@ -92,6 +92,58 @@ test(
   },
 );
 
+for (const screenMode of ["alternate-screen", "split-footer"]) {
+  test(
+    `what an app asks for right before exit() goes out (${screenMode})`,
+    testOptions,
+    async (t) => {
+      assert.ok(nodePty, "node-pty is required");
+      const { TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
+      const terminal = nodePty.spawn(process.execPath, [CHILD], {
+        cols: 60,
+        rows: 10,
+        cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+        env: {
+          ...inherited,
+          TERM: "xterm-256color",
+          TERM_PROGRAM: "ghostty",
+          SYTUI_TEST_RUN_LAST_WORDS: screenMode,
+        },
+        name: "xterm-256color",
+      });
+      let output = "";
+      let exited = false;
+      terminal.onData((chunk) => {
+        output += chunk;
+      });
+      terminal.onExit(() => {
+        exited = true;
+      });
+      t.after(() => {
+        if (!exited) terminal.kill("SIGKILL");
+      });
+      await until(
+        t.signal,
+        () => exited && output.includes("SYTUI_RUN_EXIT:"),
+        () => `the app never exited: ${JSON.stringify(output.slice(-400))}`,
+      );
+      const asked = [
+        "]2;last-title",
+        `]52;c;${Buffer.from("one").toString("base64")}`,
+        "]9;4;1;50",
+        `]52;c;${Buffer.from("two").toString("base64")}`,
+        "]9;last-words",
+      ];
+      const at = asked.map((sequence) => output.indexOf(sequence));
+      assert.ok(!at.includes(-1), `${at.join()}: ${JSON.stringify(output.slice(-800))}`);
+      assert.deepEqual(
+        at,
+        at.toSorted((a, b) => a - b),
+      );
+    },
+  );
+}
+
 test("run() renders a 5,000-row list and exits cleanly", testOptions, async (t) => {
   assert.ok(nodePty, "node-pty is required");
   const terminal = nodePty.spawn(process.execPath, [CHILD], {
