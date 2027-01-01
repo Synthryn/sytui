@@ -8,6 +8,8 @@ export class ConsoleFolderError extends Error {
 }
 
 export interface ConsoleEndpoint {
+  /** Settles once viewers can come; rejects, leaving nothing behind, where that is not safe. */
+  readonly ready: Promise<void>;
   close(): void;
 }
 

@@ -70,7 +70,7 @@ const starts = (rows: readonly string[], words: readonly string[]): readonly num
 const PROPERTIES = ["align-items", "background-color", "height"];
 const CLASSES = ["items-center", "bg-primary", "h-8"];
 
-describe.skipIf(process.platform === "win32")("the styles in the element inspector", () => {
+describe("the styles in the element inspector", () => {
   afterEach(closeApps);
 
   it("stand in three columns beside the fields, with what the engine uses first", async () => {

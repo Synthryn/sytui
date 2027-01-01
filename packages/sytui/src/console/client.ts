@@ -39,7 +39,7 @@ export async function* ask(
   request: ConsoleRequest,
   { place, clock, timeoutMs }: AskOptions,
 ): AsyncGenerator<AnswerRecord, void, undefined> {
-  const socket = connectTo(place, pid);
+  const socket = await connectTo(place, pid, timeoutMs);
   const follow = request.kind === "console" && request.follow;
   let greeted = false;
   try {

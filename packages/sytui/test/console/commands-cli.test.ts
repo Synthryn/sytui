@@ -83,6 +83,27 @@ describe("the sytui command line", () => {
     expect(sytui("frames", "--bogus").status).toBe(2);
   });
 
+  it("ends with a command although something of it still waits", () => {
+    const waiting = join(root, "waiting.mjs");
+    writeFileSync(waiting, "setInterval(() => undefined, 1000);");
+
+    const { status, stdout } = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        import.meta.resolve("tsx"),
+        "--import",
+        pathToFileURL(waiting).href,
+        CLI,
+        "inspect",
+        "--help",
+      ],
+      { encoding: "utf8", timeout: 30_000 },
+    );
+
+    expect([status, stdout]).toEqual([0, HELP.inspect]);
+  });
+
   describe("dev", () => {
     it("turns the console of its app on, unless it is told not to", async () => {
       expect(await setting([], {})).toBe("1");

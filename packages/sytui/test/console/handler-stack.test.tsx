@@ -16,7 +16,7 @@ function errorFrom(depth: number): Error {
   return depth > 0 ? errorFrom(depth - 1) : new Error("deep");
 }
 
-describe.skipIf(process.platform === "win32")("a handler that throws", () => {
+describe("a handler that throws", () => {
   let folder: string;
 
   beforeEach(() => {

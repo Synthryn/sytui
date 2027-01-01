@@ -9,7 +9,7 @@ import {
   element,
   fakeClock,
   startApp,
-  scratchPlace,
+  testPlace,
   type FakeClock,
   type TestPlace,
 } from "./start-support.ts";
@@ -32,7 +32,7 @@ function svg(inner: string): string {
 }
 
 /** Commands against an app that answers as the test says. */
-describe.skipIf(process.platform === "win32")("a command and an app it cannot trust", () => {
+describe("a command and an app it cannot trust", () => {
   let place: TestPlace;
   let clock: FakeClock;
   let app: ConsoleEndpoint;
@@ -41,7 +41,7 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
 
   beforeEach(async () => {
     clock = fakeClock();
-    place = scratchPlace();
+    place = testPlace(clock);
     asked = 0;
     app = await startApp(place, process.pid, "orders", (socket) => {
       socket.on("error", () => undefined);
@@ -50,6 +50,8 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
         answer(socket);
       });
       socket.once("end", () => socket.end());
+      // As an app does: a pipe tells its other end of this only when it is closed.
+      socket.once("finish", () => socket.destroy());
     });
   });
   afterEach(() => {

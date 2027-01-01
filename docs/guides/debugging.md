@@ -222,6 +222,14 @@ fields hold, so it does not take that out.
 To turn the console off, run `npx sytui dev src/main.tsx --no-console`, or start the app without `SYTUI_CONSOLE`.
 Nothing of it is loaded then, and `shift+f12` belongs to the app.
 
+On Windows the console works the same way. Each app has a named pipe with a name and a secret of its own. Both are in a
+file under `%LOCALAPPDATA%` that only you, the system and the administrators can read, and the app and the reader prove
+to each other that they know the secret before anything is sent. Other users can see that a console exists, and can
+disturb it by connecting, but they cannot read it. One gap is left: if an app ends in the instant in which `sytui`
+connects to it, a service that may impersonate its callers can take over the name and act as the user who runs `sytui`.
+That is worse in an elevated shell, so run `sytui` in a normal one. The folder must be on a drive of this computer, and
+no other user may be able to replace a folder above it; otherwise the app runs without a console.
+
 ## The log
 
 ```sh

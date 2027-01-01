@@ -1,7 +1,10 @@
+import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { executeCommand } from "../../src/console/commands.ts";
+import { connectTo, consolePlace } from "../../src/console/folder.ts";
 import { consoleOutput } from "../../src/core/console-output.ts";
 import type { AppConsole } from "../../src/console/port.ts";
 import { openAppConsole } from "../../src/console/start.ts";
@@ -13,10 +16,13 @@ import {
   fakeClock,
   fakePage,
   fakeTiming,
-  scratchPlace,
+  found,
+  pipePlace,
+  testPlace,
   type FakeClock,
   type TestPlace,
 } from "./start-support.ts";
+import { eventually } from "../support/eventually.ts";
 
 const PASSWORD = "correct-horse";
 /** The console of this process, which an open console reads. */
@@ -34,14 +40,14 @@ function fail(): never {
   throw new RangeError(PASSWORD);
 }
 
-describe.skipIf(process.platform === "win32")("the console of an app", () => {
+describe("the console of an app", () => {
   let place: TestPlace;
   let clock: FakeClock;
   const consoles: (AppConsole | null)[] = [];
 
   beforeEach(() => {
     clock = fakeClock();
-    place = scratchPlace();
+    place = testPlace(clock);
   });
   afterEach(() => {
     for (const one of consoles.splice(0)) one?.close();
@@ -55,16 +61,23 @@ describe.skipIf(process.platform === "win32")("the console of an app", () => {
     return opened;
   }
 
-  it("is one in a process, and another follows once it closed", async () => {
-    const first = await open("first", { place, clock });
+  /** Opened in `place`, and there for viewers. */
+  async function start(...parts: Parameters<typeof openAppConsole>): Promise<AppConsole | null> {
+    const opened = await open(...parts);
+    await found(place);
+    return opened;
+  }
 
-    const other = scratchPlace();
+  it("is one in a process, and another follows once it closed", async () => {
+    const first = await start("first", { place, clock });
+
+    const other = testPlace(clock);
     expect(await open("second", { place: other, clock })).toBeNull();
     other.remove();
     expect((await command(place, clock, "apps", "--json")).out).toContain('"app":"first"');
 
     first?.close();
-    expect(await open("third", { place, clock })).not.toBeNull();
+    expect(await start("third", { place, clock })).not.toBeNull();
     first?.close();
     expect((await command(place, clock, "apps", "--json")).out).toContain('"app":"third"');
   });
@@ -79,28 +92,32 @@ describe.skipIf(process.platform === "win32")("the console of an app", () => {
     expect(consoleOutput.current).toBeNull();
   });
 
-  it("leaves the process as it was when its folder is not its own", async () => {
-    const before = { ...printer };
+  // On Windows that is known only later: the test below has it.
+  it.skipIf(process.platform === "win32")(
+    "leaves the process as it was when its Unix folder is not its own",
+    async () => {
+      const before = { ...printer };
 
-    expect(await open("orders", { place: place.ofAnother(), clock })).toBeNull();
+      expect(await open("orders", { place: place.ofAnother(), clock })).toBeNull();
 
-    expect({ ...printer }).toEqual(before);
-    expect(consoleOutput.current).toBeNull();
-  });
+      expect({ ...printer }).toEqual(before);
+      expect(consoleOutput.current).toBeNull();
+    },
+  );
 
   it("is named after the folder of an app without a name, and cleaned", async () => {
-    const first = await open(undefined, { place, clock });
+    const first = await start(undefined, { place, clock });
     expect((await command(place, clock, "apps", "--json")).out).toContain('"app":"sytui"');
     first?.close();
 
-    await open("a\u001b[2Jb", { place, clock });
+    await start("a\u001b[2Jb", { place, clock });
     expect((await command(place, clock, "apps", "--json")).out).toContain('"app":"ab"');
   });
 
   it("gives away nothing a masked field holds, in no answer", async () => {
     // The field is filled by the first and by the last frame, and empty in between.
     let empty = 1;
-    const app = await open("orders", {
+    const app = await start("orders", {
       place,
       clock,
       page: fakePage({
@@ -140,6 +157,23 @@ describe.skipIf(process.platform === "win32")("the console of an app", () => {
     expect(text).not.toMatch(/correct-|horse/u);
   });
 
+  // On Windows such a piece could block the process, and with it this test, for ever.
+  it("goes on when a viewer sends a full piece of 64 KiB after its request", async () => {
+    await start("orders", { place, clock });
+    const viewer = await connectTo(place, process.pid, 2000);
+    const request = { v: 1, kind: "console", follow: true, since: null, level: "trace" };
+    viewer.write(`${JSON.stringify({ ...request, source: null, limit: 10 })}\n`);
+    const answered = once(viewer, "data");
+    viewer.resume();
+    await answered;
+
+    viewer.write("x".repeat(65_536));
+
+    await eventually(() => expect(viewer.writableLength).toBe(0));
+    expect((await command(place, clock, "apps")).exit).toBe(0);
+    viewer.destroy();
+  });
+
   it("never throws into the app, and warns once without the reason's text", async () => {
     const root = mkdtempSync(join(tmpdir(), "sytui-con-log-"));
     const file = join(root, "log.jsonl");
@@ -169,6 +203,41 @@ describe.skipIf(process.platform === "win32")("the console of an app", () => {
     }
   });
 
+  it("keeps what is printed while Windows still has to tell about the folder", async () => {
+    const windows = pipePlace(clock);
+    const told = Promise.withResolvers<void>();
+    windows.windows.wait = told.promise;
+    await open("orders", { place: windows, clock });
+    printer.log("early");
+    clock.pass(1000);
+
+    told.resolve();
+
+    await eventually(async () => {
+      expect((await command(windows, clock, "console")).out).toContain("early");
+    });
+    windows.remove();
+  });
+
+  it("ends by itself, and says why, when Windows refuses the folder later", async () => {
+    const windows = pipePlace(clock);
+    windows.windows.folder = ["owner S-1-5-21-9"];
+    const root = mkdtempSync(join(tmpdir(), "sytui-con-log-"));
+    vi.stubEnv("SYTUI_LOG", `warn,file=${join(root, "log.jsonl")}`);
+    const before = { ...printer };
+
+    const app = await open("orders", { place: windows, clock });
+    expect(app).not.toBeNull();
+    await eventually(() => expect({ ...printer }).toEqual(before));
+
+    expect(consoleOutput.current).toBeNull();
+    expect(readFileSync(join(root, "log.jsonl"), "utf8")).toMatch(
+      /sytui\.console\.unavailable.*belongs to another user/u,
+    );
+    windows.remove();
+    rmSync(root, { recursive: true });
+  });
+
   it("hands frames and sizes to the parts that keep them", async () => {
     const heard: unknown[] = [];
     const app = await open("orders", {
@@ -187,5 +256,39 @@ describe.skipIf(process.platform === "win32")("the console of an app", () => {
     app?.close();
 
     expect(heard).toEqual(["page", "timing", [90, 30], "closed"]);
+  });
+});
+
+describe("a console on Windows without a folder for the user", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("is refused by the app and by the commands, in words", async () => {
+    vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+    vi.stubEnv("LOCALAPPDATA", "");
+    const root = mkdtempSync(join(tmpdir(), "sytui-con-log-"));
+    vi.stubEnv("SYTUI_LOG", `warn,file=${join(root, "log.jsonl")}`);
+    try {
+      expect(await openAppConsole("orders")).toBeNull();
+      expect(readFileSync(join(root, "log.jsonl"), "utf8")).toContain("LOCALAPPDATA is not set");
+
+      let notes = "";
+      const exit = await executeCommand("console", [], {
+        write: () => Promise.resolve(),
+        note: (text) => {
+          notes += text;
+        },
+        colors: false,
+        place: consolePlace,
+        clock: fakeClock(),
+        timeoutMs: 1000,
+      });
+      expect(exit).toBe(5);
+      expect(notes).toContain("LOCALAPPDATA is not set");
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(root, { recursive: true });
+    }
   });
 });

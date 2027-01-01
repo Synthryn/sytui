@@ -17,7 +17,8 @@ import {
   element,
   fakeClock,
   fakePage,
-  scratchPlace,
+  found,
+  testPlace,
   type FakeClock,
   type TestPlace,
 } from "./start-support.ts";
@@ -214,7 +215,7 @@ describe("the waiting input sytui frames prints", () => {
   );
 });
 
-describe.skipIf(process.platform === "win32")("the states sytui inspect prints", () => {
+describe("the states sytui inspect prints", () => {
   let place: TestPlace;
   let clock: FakeClock;
   let app: AppConsole | null;
@@ -222,9 +223,10 @@ describe.skipIf(process.platform === "win32")("the states sytui inspect prints",
 
   beforeEach(async () => {
     clock = fakeClock();
-    place = scratchPlace();
+    place = testPlace(clock);
     const page = fakePage({ elements: () => shown });
     app = await openAppConsole("orders", { place, clock, page });
+    await found(place);
   });
   afterEach(() => {
     app?.close();

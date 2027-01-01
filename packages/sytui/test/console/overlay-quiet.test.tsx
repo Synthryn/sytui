@@ -58,7 +58,7 @@ const page = (word: string) => (
   </main>
 );
 
-describe.skipIf(process.platform === "win32")("the app under the element inspector", () => {
+describe("the app under the element inspector", () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await closeConsoled();
@@ -182,79 +182,76 @@ describe.skipIf(process.platform === "win32")("the app under the element inspect
   });
 });
 
-describe.skipIf(process.platform === "win32")(
-  "the commands while the element inspector is open",
-  () => {
-    afterEach(closeConsoled);
+describe("the commands while the element inspector is open", () => {
+  afterEach(closeConsoled);
 
-    it("answer inspect and screen as if it were not there", async () => {
-      const app = await consoled(<Recorder told={[]} />, { columns: 60, rows: 12 });
-      const folder = mkdtempSync(join(tmpdir(), "sytui-overlay-"));
-      onTestFinished(() => rmSync(folder, { recursive: true }));
-      const answers = async () => {
-        const elements = await app.ask("inspect");
-        const screen = await app.ask("screen", "--svg", join(folder, "screen.svg"), "--force");
-        expect(elements.length).toBeGreaterThan(3);
-        expect(screen).toHaveLength(2);
-        return {
-          records: [...elements, ...screen].map((record) => ({ ...record, frame: null })),
-          picture: readFileSync(join(folder, "screen.svg"), "utf8").replace(/frame \d+/u, "frame"),
-        };
+  it("answer inspect and screen as if it were not there", async () => {
+    const app = await consoled(<Recorder told={[]} />, { columns: 60, rows: 12 });
+    const folder = mkdtempSync(join(tmpdir(), "sytui-overlay-"));
+    onTestFinished(() => rmSync(folder, { recursive: true }));
+    const answers = async () => {
+      const elements = await app.ask("inspect");
+      const screen = await app.ask("screen", "--svg", join(folder, "screen.svg"), "--force");
+      expect(elements.length).toBeGreaterThan(3);
+      expect(screen).toHaveLength(2);
+      return {
+        records: [...elements, ...screen].map((record) => ({ ...record, frame: null })),
+        picture: readFileSync(join(folder, "screen.svg"), "utf8").replace(/frame \d+/u, "frame"),
       };
-      const before = await answers();
+    };
+    const before = await answers();
 
-      await app.type(KEYS.toggle);
-      expect(overlayIsOpen(app)).toBe(true);
-      expect(await answers()).toEqual(before);
-      await app.type(KEYS.tab);
-      expect(await answers()).toEqual(before);
-      await app.type(KEYS.escape);
-      expect(await answers()).toEqual(before);
-    });
+    await app.type(KEYS.toggle);
+    expect(overlayIsOpen(app)).toBe(true);
+    expect(await answers()).toEqual(before);
+    await app.type(KEYS.tab);
+    expect(await answers()).toEqual(before);
+    await app.type(KEYS.escape);
+    expect(await answers()).toEqual(before);
+  });
 
-    it("show what the app draws beside it and after it", async () => {
-      const app = await consoled(page("before"), { columns: 60 });
-      const text = async (): Promise<unknown> => (await app.ask("screen"))[1]?.["text"];
-      await app.type(KEYS.toggle);
+  it("show what the app draws beside it and after it", async () => {
+    const app = await consoled(page("before"), { columns: 60 });
+    const text = async (): Promise<unknown> => (await app.ask("screen"))[1]?.["text"];
+    await app.type(KEYS.toggle);
 
-      await app.rerender(page("after"));
-      expect(await text()).toEqual(expect.arrayContaining(["after", "second after"]));
+    await app.rerender(page("after"));
+    expect(await text()).toEqual(expect.arrayContaining(["after", "second after"]));
 
-      await app.type(KEYS.escape);
-      expect(await text()).toEqual(expect.arrayContaining(["after", "second after"]));
-    });
+    await app.type(KEYS.escape);
+    expect(await text()).toEqual(expect.arrayContaining(["after", "second after"]));
+  });
 
-    it("count only the frames of the app", async () => {
-      const app = await consoled(<Recorder told={[]} />);
-      const frames = async () => (await app.ask("frames")).filter(({ type }) => type === "frame");
-      await app.type("a");
-      const before = await frames();
+  it("count only the frames of the app", async () => {
+    const app = await consoled(<Recorder told={[]} />);
+    const frames = async () => (await app.ask("frames")).filter(({ type }) => type === "frame");
+    await app.type("a");
+    const before = await frames();
 
-      await app.type(KEYS.toggle);
-      await app.type(KEYS.tab);
-      await app.type(mouse("move", 2, 3));
-      await app.type(KEYS.escape);
-      expect(await frames()).toEqual(before);
+    await app.type(KEYS.toggle);
+    await app.type(KEYS.tab);
+    await app.type(mouse("move", 2, 3));
+    await app.type(KEYS.escape);
+    expect(await frames()).toEqual(before);
 
-      await app.type("b");
-      const after = await frames();
-      expect(after.slice(0, before.length)).toEqual(before);
-      expect(after.length).toBeGreaterThan(before.length);
-      expect(after.at(-1)).toMatchObject({ cause: "key", columns: 80 });
-    });
+    await app.type("b");
+    const after = await frames();
+    expect(after.slice(0, before.length)).toEqual(before);
+    expect(after.length).toBeGreaterThan(before.length);
+    expect(after.at(-1)).toMatchObject({ cause: "key", columns: 80 });
+  });
 
-    it("leaves f12 to the profiler of the app", async () => {
-      const profile = resolveProfile(true, undefined);
-      const app = await consoled(<p>Hello</p>, { profile });
+  it("leaves f12 to the profiler of the app", async () => {
+    const profile = resolveProfile(true, undefined);
+    const app = await consoled(<p>Hello</p>, { profile });
 
-      await app.type(KEYS.toggle);
-      expect(overlayIsOpen(app)).toBe(true);
-      await app.type("\u001b[24~");
-      await app.type(KEYS.escape);
-      expect(app.seen().filter((line) => line !== "")).toEqual(["Hello"]);
+    await app.type(KEYS.toggle);
+    expect(overlayIsOpen(app)).toBe(true);
+    await app.type("\u001b[24~");
+    await app.type(KEYS.escape);
+    expect(app.seen().filter((line) => line !== "")).toEqual(["Hello"]);
 
-      await app.type("\u001b[24~");
-      expect(app.seen()[0]).toMatch(/^Hello .*fps/u);
-    });
-  },
-);
+    await app.type("\u001b[24~");
+    expect(app.seen()[0]).toMatch(/^Hello .*fps/u);
+  });
+});

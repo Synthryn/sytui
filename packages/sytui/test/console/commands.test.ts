@@ -19,8 +19,9 @@ import {
   fakeClock,
   fakePage,
   fakeTiming,
+  found,
   startApp,
-  scratchPlace,
+  testPlace,
   type CommandResult,
   type FakeClock,
   type TestPlace,
@@ -30,7 +31,7 @@ import {
 const printer = globalThis.console;
 const TIME = "2027-01-01T10:00:00.000Z";
 
-describe.skipIf(process.platform === "win32")("the commands that read a running app", () => {
+describe("the commands that read a running app", () => {
   let place: TestPlace;
   let clock: FakeClock;
   let app: AppConsole | null;
@@ -40,7 +41,7 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
 
   beforeEach(async () => {
     clock = fakeClock();
-    place = scratchPlace();
+    place = testPlace(clock);
     files = mkdtempSync(join(tmpdir(), "sytui-con-out-"));
     asked.length = 0;
     app = await openAppConsole("orders", {
@@ -111,6 +112,7 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
         },
       }),
     });
+    await found(place);
   });
   afterEach(() => {
     app?.close();
@@ -352,6 +354,7 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
     );
   });
 
+  // `start-windows.test.ts` has the same without a shell.
   it.skipIf(process.platform === "win32")(
     "end quietly when `head` in a Unix shell has enough",
     async () => {

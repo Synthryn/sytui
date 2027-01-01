@@ -14,7 +14,7 @@ import { at } from "../../src/runtime/indexed.ts";
 import { styleReader } from "../../src/console/svg-style.ts";
 import { settle } from "../../src/settled.ts";
 import { TestInputStream, TestOutputStream } from "../../src/testing-streams.ts";
-import { command, fakeClock, scratchPlace } from "./start-support.ts";
+import { command, fakeClock, found, testPlace } from "./start-support.ts";
 
 export const KEYS = {
   toggle: "\u001b[24;2~",
@@ -78,11 +78,12 @@ export async function consoled(
   } = {},
 ): Promise<ConsoledApp> {
   const clock = fakeClock();
-  const place = scratchPlace();
+  const place = testPlace(clock);
   const input = new TestInputStream(columns, rows);
   const output = new TestOutputStream(columns, rows);
   const appConsole = await openAppConsole("demo", { place, clock });
   if (appConsole === null) throw new Error("the console did not open");
+  await found(place);
   let last: NativeAppliedCommit | null = null;
   const assembly = createDirectAppAssembly({
     profile: appConsole.profile(profile),

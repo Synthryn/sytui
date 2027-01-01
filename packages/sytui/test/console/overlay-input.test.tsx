@@ -32,61 +32,58 @@ async function type(app: ConsoledApp, ...keys: readonly string[]): Promise<void>
   for (const key of keys) await app.type(key);
 }
 
-describe.skipIf(process.platform === "win32")(
-  "a key held while the element inspector opens or closes",
-  () => {
-    afterEach(closeConsoled);
+describe("a key held while the element inspector opens or closes", () => {
+  afterEach(closeConsoled);
 
-    it.each([
-      ["Escape", [escape("press"), escape("repeat"), escape("repeat"), escape("release")]],
+  it.each([
+    ["Escape", [escape("press"), escape("repeat"), escape("repeat"), escape("release")]],
+    [
+      "shift+f12",
       [
-        "shift+f12",
-        [
-          f12("press", "shift"),
-          f12("repeat", "shift"),
-          f12("repeat", "shift"),
-          f12("release", "shift"),
-        ],
+        f12("press", "shift"),
+        f12("repeat", "shift"),
+        f12("repeat", "shift"),
+        f12("release", "shift"),
       ],
-      [
-        "shift+f12, Shift first",
-        [f12("press", "shift"), f12("repeat", "shift"), f12("repeat"), f12("release")],
-      ],
-    ])("never reaches the app when it closed the inspector: %s", async (_name, strokes) => {
-      const { app, told } = await listening();
-      await type(app, KEYS.toggle, f12("release", "shift"));
-      expect(isOpen(app)).toBe(true);
+    ],
+    [
+      "shift+f12, Shift first",
+      [f12("press", "shift"), f12("repeat", "shift"), f12("repeat"), f12("release")],
+    ],
+  ])("never reaches the app when it closed the inspector: %s", async (_name, strokes) => {
+    const { app, told } = await listening();
+    await type(app, KEYS.toggle, f12("release", "shift"));
+    expect(isOpen(app)).toBe(true);
 
-      await type(app, ...strokes);
+    await type(app, ...strokes);
 
-      expect(isOpen(app)).toBe(false);
-      expect(told).toEqual([]);
-      await type(app, escape("press"), escape("repeat"), escape("release"));
-      expect(told).toEqual(["press Escape", "repeat Escape", "release Escape"]);
-    });
+    expect(isOpen(app)).toBe(false);
+    expect(told).toEqual([]);
+    await type(app, escape("press"), escape("repeat"), escape("release"));
+    expect(told).toEqual(["press Escape", "repeat Escape", "release Escape"]);
+  });
 
-    it("stays the app's when it was down before the inspector opened", async () => {
-      const { app, told } = await listening();
-      await type(app, down("press"), f12("press", "shift"), f12("release", "shift"));
-      const before = app.seen();
+  it("stays the app's when it was down before the inspector opened", async () => {
+    const { app, told } = await listening();
+    await type(app, down("press"), f12("press", "shift"), f12("release", "shift"));
+    const before = app.seen();
 
-      await type(app, down("repeat"), down("repeat"));
-      expect(app.seen()).toEqual(before);
-      expect(told).toEqual(["press ArrowDown"]);
+    await type(app, down("repeat"), down("repeat"));
+    expect(app.seen()).toEqual(before);
+    expect(told).toEqual(["press ArrowDown"]);
 
-      await type(app, down("release"));
-      expect(told).toEqual(["press ArrowDown", "release ArrowDown"]);
-      await type(app, down("press"));
-      expect(told).toHaveLength(2);
-    });
+    await type(app, down("release"));
+    expect(told).toEqual(["press ArrowDown", "release ArrowDown"]);
+    await type(app, down("press"));
+    expect(told).toHaveLength(2);
+  });
 
-    it("goes on in the app once the inspector closed again", async () => {
-      const { app, told } = await listening();
-      await type(app, down("press"), KEYS.toggle, down("repeat"), KEYS.escape);
+  it("goes on in the app once the inspector closed again", async () => {
+    const { app, told } = await listening();
+    await type(app, down("press"), KEYS.toggle, down("repeat"), KEYS.escape);
 
-      await type(app, down("repeat"), down("release"));
+    await type(app, down("repeat"), down("release"));
 
-      expect(told).toEqual(["press ArrowDown", "repeat ArrowDown", "release ArrowDown"]);
-    });
-  },
-);
+    expect(told).toEqual(["press ArrowDown", "repeat ArrowDown", "release ArrowDown"]);
+  });
+});

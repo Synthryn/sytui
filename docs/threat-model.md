@@ -30,9 +30,10 @@ Data can still leave through these routes:
   server, by default on this machine. Do not use it with data you would not show in DevTools.
 
 Inside the machine, **an app with a console** (`sytui dev`, or `SYTUI_CONSOLE=1`) answers every program of your user
-through a socket in `/tmp/sytui-<user number>`, which other users cannot open. The console tells what the app printed
-and shows, and changes nothing in it. Passwords are taken out only as far as they can be recognised: see
-[who can read it](guides/debugging.md#who-can-read-it).
+through a socket in `/tmp/sytui-<user number>`, which other users cannot open. On Windows it is a named pipe instead,
+which answers only who knows the secret in a file under `%LOCALAPPDATA%`; only you, the system and the administrators
+can read that file. The console tells what the app printed and shows, and changes nothing in it. Passwords are taken out
+only as far as they can be recognised: see [who can read it](guides/debugging.md#who-can-read-it).
 
 ## Programs SyTUI runs
 
@@ -44,7 +45,10 @@ and shows, and changes nothing in it. Passwords are taken out only as far as the
 - `cmd.exe` on Windows, from the system folder, when the `command` of a `TerminalSurface` is a batch file. Arguments it
   could run as commands are refused.
 - `ps`, when job control is on, to find the processes to stop with the app.
-- `wl-paste`, `xclip`, `pbpaste` or PowerShell, only when a clipboard read passes `localHelper: true`.
+- `wl-paste`, `xclip`, `pbpaste` or PowerShell, when a clipboard read passes `localHelper: true`.
+- PowerShell on Windows, from the system folder, to check who may use the folder of apps with a console: each such app
+  (`sytui dev`, or `SYTUI_CONSOLE=1`) starts it once, and so do `sytui apps`, `console`, `inspect`, `screen` and `frames`
+  when they find the file of an app.
 - `sytui dev` and `sytui test` build and run your project's code, with your project's `esbuild`.
 
 A `TerminalSurface` child **inherits your app's whole environment**, including any keys or tokens in it. Only the variables
@@ -61,7 +65,8 @@ copies what it receives lets the child fill your clipboard.
 - **Stored unmasked:** held error output, as it was written; profile records, with component names
   and timings; and in the log, besides metadata, any text written to stderr during a run.
 - **The place of an app with a console**, in `/tmp/sytui-<user number>`: a socket, and a file with the app's name, folder
-  and command without its arguments. They go when the app ends.
+  and command without its arguments. On Windows it is one file, in `%LOCALAPPDATA%\sytui\console`, which also holds the
+  name of the app's pipe and its secret. They go when the app ends.
 - **Temporary files** for held error output and, on some graphics routes, for passing images to the terminal.
 
 ## Text from outside

@@ -14,7 +14,8 @@ import {
   writeSync,
 } from "node:fs";
 import { connect, createServer, type Socket } from "node:net";
-import { dirname, join } from "node:path";
+import { dirname, join, win32 } from "node:path";
+import { environmentValue } from "../env/env.ts";
 import {
   appIn,
   byStart,
@@ -26,17 +27,20 @@ import {
   type ConsoleEndpoint,
   type Found,
 } from "./folder-shared.ts";
+import { PipePlace } from "./folder-windows.ts";
 import type { AppRecord } from "./schema.ts";
 
 export { ConsoleFolderError, type ConsoleEndpoint };
 
-/** Where the apps of one user are found. */
-export interface ConsolePlace {
+/** Where the apps of one user are found on a system with Unix sockets and owner ids. */
+export interface UnixPlace {
   readonly folder: string;
   readonly uid: number;
   /** Without following a link, which is `other`; null when nothing is there. */
   readonly look: (path: string) => Found | null;
 }
+
+export type ConsolePlace = UnixPlace | PipePlace;
 
 /**
  * Another folder than the user's own, for tests. The default is short and fixed: a socket path holds
@@ -44,8 +48,34 @@ export interface ConsolePlace {
  */
 export const consoleFolder: { current: string | null } = { current: null };
 
+const DRIVE = /^[a-z]:[\\/]/iu;
+
+/** Where a Windows user keeps what stays on this computer; throws where it does not. */
+function localFolder(): string {
+  const local = environmentValue("LOCALAPPDATA") ?? "";
+  if (!win32.isAbsolute(local)) {
+    throw new ConsoleFolderError(
+      "the folder for running apps is not known: LOCALAPPDATA is not set",
+    );
+  }
+  let real = local;
+  try {
+    // A junction or the letter of a drive can stand for a folder of another computer.
+    if (DRIVE.test(local)) real = realpathSync.native(local);
+  } catch (cause: unknown) {
+    throw new ConsoleFolderError(`${local} is not used: it cannot be read`, { cause });
+  }
+  if (!DRIVE.test(real)) {
+    throw new ConsoleFolderError(`${local} is not used: it is not on a drive of this computer`);
+  }
+  return real;
+}
+
 /** Throws on a platform where nobody can tell whose a file is. */
 export function consolePlace(): ConsolePlace {
+  if (process.platform === "win32") {
+    return new PipePlace(consoleFolder.current ?? join(localFolder(), "sytui", "console"));
+  }
   const uid = process.getuid?.();
   if (uid === undefined) throw new ConsoleFolderError("this system has no user ids");
   return {
@@ -56,7 +86,7 @@ export function consolePlace(): ConsolePlace {
 }
 
 /** The identity of the folder, null without one; throws where anybody else could have a hand in it. */
-function checkFolder({ folder, uid, look }: ConsolePlace): string | null {
+function checkFolder({ folder, uid, look }: UnixPlace): string | null {
   const found = look(folder);
   if (found === null) return null;
   if (found.kind !== "folder") {
@@ -85,7 +115,7 @@ function checkFolder({ folder, uid, look }: ConsolePlace): string | null {
 }
 
 /** Whoever comes first to a shared folder owns what it makes there, so the check follows. */
-function makeFolder(place: ConsolePlace): string {
+function makeFolder(place: UnixPlace): string {
   try {
     mkdirSync(place.folder, { mode: 0o700 });
   } catch (cause: unknown) {
@@ -99,18 +129,18 @@ function makeFolder(place: ConsolePlace): string {
 const KINDS = { sock: "socket", json: "file" } as const;
 type Kind = keyof typeof KINDS;
 
-function pathOf({ folder }: ConsolePlace, pid: number, kind: Kind): string {
+function pathOf({ folder }: UnixPlace, pid: number, kind: Kind): string {
   return join(folder, `${pid}.${kind}`);
 }
 
 /** Whether this user's own socket or file is there; a link, or anything else, is not. */
-function isOwn(place: ConsolePlace, pid: number, kind: Kind): boolean {
+function isOwn(place: UnixPlace, pid: number, kind: Kind): boolean {
   const found = place.look(pathOf(place, pid, kind));
   return found?.kind === KINDS[kind] && found.uid === place.uid;
 }
 
 /** Removes them from the folder of this identity only: one put in its place since is not touched. */
-function removeOwn(place: ConsolePlace, pid: number, identity: string): void {
+function removeOwn(place: UnixPlace, pid: number, identity: string): void {
   for (const kind of ["sock", "json"] as const) {
     try {
       const folder = place.look(place.folder);
@@ -130,6 +160,7 @@ export async function openEndpoint(
   app: AppRecord,
   welcome: (viewer: Socket) => void,
 ): Promise<ConsoleEndpoint> {
+  if (place instanceof PipePlace) return place.open(app, welcome);
   const identity = makeFolder(place);
   const { pid } = app;
   // An earlier process had this number, or it lives in another container that shares the folder.
@@ -167,6 +198,7 @@ export async function openEndpoint(
   }
   process.once("exit", remove);
   return {
+    ready: Promise.resolve(),
     close: () => {
       process.off("exit", remove);
       server.close();
@@ -190,6 +222,7 @@ function writeNew(path: string, body: string): void {
 
 /** The running apps, oldest first. Files of this user's dead apps are removed on the way. */
 export async function findApps(place: ConsolePlace): Promise<AppRecord[]> {
+  if (place instanceof PipePlace) return await place.find();
   const identity = checkFolder(place);
   if (identity === null) return [];
   const pids = new Set(
@@ -209,16 +242,30 @@ export async function findApps(place: ConsolePlace): Promise<AppRecord[]> {
   return found.filter((app) => app !== null).toSorted(byStart);
 }
 
+/** Removes what dead apps left. */
+export async function cleanFolder(place: ConsolePlace): Promise<void> {
+  // A pipe's endpoint does it when it opens, where Windows has just told about the folder.
+  if (!(place instanceof PipePlace)) await findApps(place);
+}
+
 /** A connection to the app; what comes of it is told by its events. */
-export function connectTo(place: ConsolePlace, pid: number): Socket {
+export async function connectTo(
+  place: ConsolePlace,
+  pid: number,
+  timeoutMs: number,
+): Promise<Socket> {
+  if (place instanceof PipePlace) return await place.connect(pid, timeoutMs);
   if (checkFolder(place) === null || !isOwn(place, pid, "sock")) {
     throw new ConsoleFolderError(`the app with pid ${pid} is gone`);
   }
-  return connect({ path: pathOf(place, pid, "sock") });
+  const socket = connect({ path: pathOf(place, pid, "sock") });
+  // It can fail before its reader listens, who still hears of it then.
+  socket.on("error", () => undefined);
+  return socket;
 }
 
 /** False only when nobody listens at the socket: that is a dead app, a stuck one is still there. */
-function isAnswered(place: ConsolePlace, pid: number): Promise<boolean> {
+function isAnswered(place: UnixPlace, pid: number): Promise<boolean> {
   return new Promise((resolve) => {
     const probe = connect({ path: pathOf(place, pid, "sock") });
     probe.once("connect", () => {
@@ -233,7 +280,7 @@ function isAnswered(place: ConsolePlace, pid: number): Promise<boolean> {
 }
 
 /** What the app says of itself; null where its file is not as an app writes it. */
-function readApp(place: ConsolePlace, pid: number): AppRecord | null {
+function readApp(place: UnixPlace, pid: number): AppRecord | null {
   let descriptor: number | null = null;
   try {
     descriptor = openSync(

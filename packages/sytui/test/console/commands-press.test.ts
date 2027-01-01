@@ -7,7 +7,8 @@ import {
   element,
   fakeClock,
   fakePage,
-  scratchPlace,
+  found,
+  testPlace,
   type TestPlace,
 } from "./start-support.ts";
 
@@ -17,13 +18,13 @@ const AT: readonly ElementRecord[] = ["label", "send", "gone"].map((id) =>
 );
 const SEND = element({ id: "send", role: "button", name: "Send" });
 
-describe.skipIf(process.platform === "win32")("sytui inspect --at", () => {
+describe("sytui inspect --at", () => {
   let place: TestPlace;
   let app: AppConsole | null;
   const clock = fakeClock();
 
   beforeEach(async () => {
-    place = scratchPlace();
+    place = testPlace(clock);
     app = await openAppConsole("orders", {
       place,
       clock,
@@ -32,6 +33,7 @@ describe.skipIf(process.platform === "win32")("sytui inspect --at", () => {
           at === null ? [SEND].filter((one) => one.id === id) : AT.slice(at.column, at.column + 1),
       }),
     });
+    await found(place);
   });
   afterEach(() => {
     app?.close();

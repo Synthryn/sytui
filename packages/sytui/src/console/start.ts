@@ -7,7 +7,7 @@ import { fireAndReport } from "../runtime/promise-observation.ts";
 import { safeErrorName } from "../runtime/text.ts";
 import { unreachable } from "../runtime/unreachable.ts";
 import { ConsoleCapture } from "./capture.ts";
-import { consolePlace, findApps, openEndpoint, type ConsolePlace } from "./folder.ts";
+import { cleanFolder, consolePlace, openEndpoint, type ConsolePlace } from "./folder.ts";
 import { ConsoleLog, quietly } from "./log.ts";
 import { REAL_CLOCK, type ConsoleClock } from "./log-clock.ts";
 import { cleanText } from "./log-text.ts";
@@ -46,10 +46,14 @@ export async function openAppConsole(
     return await open(name, parts);
   } catch (cause: unknown) {
     opened = false;
-    const reason = cause instanceof Error ? cause.message : String(cause);
-    quietly(() => void logEvent("warn", "sytui.console.unavailable", { reason }));
+    tellUnavailable(cause);
     return null;
   }
+}
+
+function tellUnavailable(cause: unknown): void {
+  const reason = cause instanceof Error ? cause.message : String(cause);
+  quietly(() => void logEvent("warn", "sytui.console.unavailable", { reason }));
 }
 
 async function open(name: string | undefined, parts: ConsoleParts): Promise<AppConsole> {
@@ -84,7 +88,22 @@ async function open(name: string | undefined, parts: ConsoleParts): Promise<AppC
   const guarded = failSafe();
   let closed = false;
   // What dead apps left is removed beside the start, which does not wait for it.
-  fireAndReport(findApps(place), () => undefined);
+  fireAndReport(cleanFolder(place), () => undefined);
+  const close = (): void => {
+    if (closed) return;
+    closed = true;
+    guarded(() => capture.close());
+    consoleOutput.current = null;
+    guarded(() => log.close());
+    guarded(() => server.close());
+    guarded(() => endpoint.close());
+    guarded(() => timing.close());
+    opened = false;
+  };
+  endpoint.ready.catch((cause: unknown) => {
+    close();
+    tellUnavailable(cause);
+  });
   return {
     profile: (own) => {
       try {
@@ -105,17 +124,7 @@ async function open(name: string | undefined, parts: ConsoleParts): Promise<AppC
       guarded(() => log.committed());
     },
     resized: (columns, rows) => guarded(() => timing.resized(columns, rows)),
-    close: () => {
-      if (closed) return;
-      closed = true;
-      guarded(() => capture.close());
-      consoleOutput.current = null;
-      guarded(() => log.close());
-      guarded(() => server.close());
-      guarded(() => endpoint.close());
-      guarded(() => timing.close());
-      opened = false;
-    },
+    close,
   };
 }
 

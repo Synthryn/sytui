@@ -10,7 +10,7 @@ import { readRecord } from "../../src/console/client-records.ts";
 import type { AnswerRecord, ConsoleRecord, ConsoleRequest } from "../../src/console/schema.ts";
 import { ConsoleServer, type ConsoleAnswers } from "../../src/console/server.ts";
 import { eventually } from "../support/eventually.ts";
-import { element, fakeClock, type FakeClock } from "./start-support.ts";
+import { element, fakeClock, localAddress, type FakeClock } from "./start-support.ts";
 
 const FOLLOW: ConsoleRequest = {
   v: 1,
@@ -48,7 +48,7 @@ function connections(server: Server): Promise<number> {
   });
 }
 
-describe.skipIf(process.platform === "win32")("the server of a console", () => {
+describe("the server of a console", () => {
   let root: string;
   let address: string;
   let clock: FakeClock;
@@ -80,7 +80,7 @@ describe.skipIf(process.platform === "win32")("the server of a console", () => {
 
   beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), "sytui-con-"));
-    address = join(root, "s");
+    address = localAddress(root);
     clock = fakeClock();
     answer = [];
     server = new ConsoleServer(answers, clock);
@@ -139,12 +139,15 @@ describe.skipIf(process.platform === "win32")("the server of a console", () => {
     expect(await view(text.slice(0, 10), text.slice(10)).all).toEqual([answers.hello()]);
   });
 
-  it("answers a viewer that closed its own side", async () => {
-    const seen = view(ONCE);
-    seen.socket.end();
+  it.skipIf(process.platform === "win32")(
+    "answers a viewer that closed its own side, which a pipe does not have",
+    async () => {
+      const seen = view(ONCE);
+      seen.socket.end();
 
-    expect(await seen.all).toEqual([answers.hello()]);
-  });
+      expect(await seen.all).toEqual([answers.hello()]);
+    },
+  );
 
   it("goes on with what comes later for one that follows", async () => {
     answer = [printed(1, "a")];
@@ -311,13 +314,17 @@ describe.skipIf(process.platform === "win32")("the server of a console", () => {
   });
 
   it("does not keep the process alive, whoever reads", () => {
-    // With the real folder of this system.
+    // With the real folder and access lists of this system.
     const script = `
-      import { connectTo, consoleFolder, consolePlace } from ${sourceOf("folder.ts")};
+      import { connectTo, consoleFolder, consolePlace, findApps } from ${sourceOf("folder.ts")};
       import { openAppConsole } from ${sourceOf("start.ts")};
       consoleFolder.current = process.argv[1];
       await openAppConsole("orders");
-      const viewer = connectTo(consolePlace(), process.pid);
+      const place = consolePlace();
+      while ((await findApps(place)).length === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      const viewer = await connectTo(place, process.pid, 10_000);
       viewer.write(${JSON.stringify(`${JSON.stringify(FOLLOW)}\n`)});
       await new Promise((resolve) => viewer.once("data", resolve).resume());
       viewer.unref();

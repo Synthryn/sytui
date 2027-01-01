@@ -84,7 +84,12 @@ async function readRunningApp(
 ): Promise<void> {
   // Loaded here, so that the other commands start without it.
   const { runCommand } = await import("./console/commands.ts");
-  process.exitCode = await runCommand(command, arguments_);
+  const code = await runCommand(command, arguments_);
+  for (const stream of [process.stdout, process.stderr]) {
+    await new Promise<void>((resolve) => void stream.write("", () => resolve()));
+  }
+  // On Windows a connection to a busy pipe that was given up would keep the process for a while.
+  process.exit(code);
 }
 
 /** `path` as one shell argument. */

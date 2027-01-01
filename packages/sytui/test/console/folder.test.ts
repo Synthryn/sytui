@@ -23,7 +23,7 @@ import {
   findApps,
   openEndpoint,
   type ConsoleEndpoint,
-  type ConsolePlace,
+  type UnixPlace,
 } from "../../src/console/folder.ts";
 import { lookAt } from "../../src/console/folder-shared.ts";
 import type { AppRecord } from "../../src/console/schema.ts";
@@ -45,7 +45,7 @@ function deadPid(): number {
 }
 
 /** `place` with everything that `belongs` picks owned by another user. */
-function withAnother(place: ConsolePlace, belongs: (target: string) => boolean): ConsolePlace {
+function withAnother(place: UnixPlace, belongs: (target: string) => boolean): UnixPlace {
   return {
     ...place,
     look: (target) => {
@@ -55,7 +55,7 @@ function withAnother(place: ConsolePlace, belongs: (target: string) => boolean):
   };
 }
 
-describe.skipIf(process.platform === "win32")("the folder of running apps", () => {
+describe.skipIf(process.platform === "win32")("the folder of running apps on Unix", () => {
   let place: ReturnType<typeof scratchPlace>;
   const endpoints: ConsoleEndpoint[] = [];
   const servers: Server[] = [];
@@ -69,7 +69,7 @@ describe.skipIf(process.platform === "win32")("the folder of running apps", () =
     place.remove();
   });
 
-  async function open(at: ConsolePlace = place): Promise<void> {
+  async function open(at: UnixPlace = place): Promise<void> {
     endpoints.push(await openEndpoint(at, APP, (viewer) => viewer.destroy()));
   }
 
@@ -104,7 +104,7 @@ describe.skipIf(process.platform === "win32")("the folder of running apps", () =
   const unsafe: readonly {
     readonly why: string;
     readonly message: RegExp;
-    readonly make: (at: ConsolePlace) => ConsolePlace;
+    readonly make: (at: UnixPlace) => UnixPlace;
   }[] = [
     {
       why: "gives others rights",
@@ -157,7 +157,7 @@ describe.skipIf(process.platform === "win32")("the folder of running apps", () =
 
     await expect(open(at)).rejects.toThrow(given.message);
     await expect(findApps(at)).rejects.toThrow(given.message);
-    expect(() => connectTo(at, process.pid)).toThrow(given.message);
+    await expect(connectTo(at, process.pid, 2000)).rejects.toThrow(given.message);
     expect(readdirSync(realpathSync(at.folder))).toEqual([]);
   });
 
@@ -181,7 +181,7 @@ describe.skipIf(process.platform === "win32")("the folder of running apps", () =
     symlinkSync(path(`${process.pid}.sock`), path("1.sock"));
 
     expect(await findApps(place)).toEqual([APP]);
-    expect(() => connectTo(place, 1)).toThrow(/is gone/u);
+    await expect(connectTo(place, 1, 2000)).rejects.toThrow(/is gone/u);
   });
 
   it("is rid of this user's dead apps, and of nothing else", async () => {

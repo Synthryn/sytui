@@ -20,7 +20,8 @@ import {
   command,
   fakeClock,
   fakePage,
-  scratchPlace,
+  found,
+  testPlace,
   type CommandResult,
   type FakeClock,
   type TestPlace,
@@ -46,7 +47,7 @@ vi.mock("node:fs", async (load) => {
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>';
 
-describe.skipIf(process.platform === "win32")("sytui screen", () => {
+describe("sytui screen", () => {
   let place: TestPlace;
   let clock: FakeClock;
   let app: AppConsole | null;
@@ -55,7 +56,7 @@ describe.skipIf(process.platform === "win32")("sytui screen", () => {
 
   beforeEach(async () => {
     clock = fakeClock();
-    place = scratchPlace();
+    place = testPlace(clock);
     files = mkdtempSync(join(tmpdir(), "sytui-con-out-"));
     drawn = true;
     disk.fails = null;
@@ -75,6 +76,7 @@ describe.skipIf(process.platform === "win32")("sytui screen", () => {
             : null,
       }),
     });
+    await found(place);
   });
   afterEach(() => {
     app?.close();

@@ -25,6 +25,8 @@ export interface ConsoleAnswers {
 /** Connections that have not asked yet; a viewer that looks who is there leaves without asking. */
 const MOST_SILENT = 16;
 
+const ignore = (): void => undefined;
+
 /** Answers viewers. It reads the app and never changes it. */
 export class ConsoleServer {
   readonly #answers: ConsoleAnswers;
@@ -50,8 +52,10 @@ export class ConsoleServer {
     const asked = (request: ConsoleRequest | FailureRecord): void => {
       silence.cancel();
       socket.off("data", read);
-      // Read on without looking at it: only so is the end of the viewer heard.
-      socket.resume();
+      // Read on without looking at it: only so is the end of the viewer heard. With a listener, so
+      // that nothing is stored: a full store stops the reading for a moment, and on Windows Node can
+      // then wait for ever in a call that blocks the app.
+      socket.on("data", ignore);
       this.#silent.delete(socket);
       quietly(() => this.#serve(socket, request));
     };

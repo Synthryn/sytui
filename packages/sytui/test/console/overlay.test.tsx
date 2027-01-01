@@ -55,7 +55,7 @@ const list = (items: readonly string[]) => (
   </main>
 );
 
-describe.skipIf(process.platform === "win32")("the element inspector", () => {
+describe("the element inspector", () => {
   afterEach(closeConsoled);
 
   it("opens with shift+f12 at the focused element and closes with it or Escape", async () => {
