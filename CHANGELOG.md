@@ -236,6 +236,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `GridList` rows have no gap with pixels.
 - On cells the x axis of a chart has a row of its own, and with pixels axis labels use the page font.
 - Task boxes in Markdown are written `[ ]` and `[✓]` on cells.
+- On cells the search icon is a magnifier (`⌕`) and the copy icon two sheets (`❐`) instead of `○` and `◘`.
 - A focused one-row primary or destructive button keeps its fill and shows brackets on cells. Large fields on cells have wider padding, and small controls on pixels have smaller corners.
 - The tracks of `ProgressBar` and `Meter`, skeletons and the spinner's frames are easier to see.
 - Showcase cards, tabs and component stages share one look, and the editor page colours code like `CodeBlock`.
