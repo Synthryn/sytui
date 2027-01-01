@@ -3204,6 +3204,7 @@ export interface DirectFramePayload {
     encoded: Uint8Array;
     changed: boolean;
     submitted: boolean;
+    readonly overlayPlan: () => NativeOverlayPlan | null;
     readonly restore: () => void;
 }
 
@@ -5726,6 +5727,29 @@ interface NativeOverlayBase {
     readonly backdrop?: boolean;
 }
 
+### NativeOverlayBinding
+interface NativeOverlayBinding {
+    readonly semanticNode: string;
+    readonly semanticOwner: string | null;
+    readonly nativeNode: string;
+    readonly generation: string;
+    readonly nativeOwner: string | null;
+    readonly ownerGeneration: string;
+}
+
+### NativeOverlayDescriptor
+export interface NativeOverlayDescriptor {
+    readonly kind: "retained";
+    readonly id: string;
+    readonly owner: string;
+    readonly x: number;
+    readonly y: number;
+    readonly zIndex: number;
+    readonly retainedRoot: string;
+    readonly backdrop: boolean;
+    readonly placement?: NativeOverlayPlacement;
+}
+
 ### NativeOverlayPlacement
 export type NativeOverlayPlacement = Readonly<{
     readonly kind: "anchored";
@@ -5750,6 +5774,13 @@ export type NativeOverlayPlacement = Readonly<{
     readonly side: NativeOverlaySide;
     readonly gap: boolean;
 }>;
+
+### NativeOverlayPlan
+export interface NativeOverlayPlan {
+    readonly overlays: readonly NativeOverlayDescriptor[];
+    readonly bindings: ReadonlyMap<string, NativeOverlayBinding>;
+    readonly retainedNativeNodes: ReadonlySet<string>;
+}
 
 ### NativeOverlaySide
 type NativeOverlaySide = "top" | "bottom" | "left" | "right";

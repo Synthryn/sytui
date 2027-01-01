@@ -154,7 +154,8 @@ describe("copying what lies under something else", () => {
         <div className="absolute bottom-0 left-0 h-[4rem] w-full bg-black z-10">a notice</div>
       </Page>,
     );
-    selection.pointer({ action: "press", button: "primary", column: 0, row: 0 });
+    // The first column is the feed's focus bar.
+    selection.pointer({ action: "press", button: "primary", column: 1, row: 0 });
     selection.pointer({ action: "move", button: "primary", column: 20, row: ROWS - 1 });
     for (let step = 0; step < 200; step += 1) {
       selection.scrollDrag();
