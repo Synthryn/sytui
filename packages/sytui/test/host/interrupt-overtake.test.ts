@@ -63,6 +63,46 @@ class SlowApp {
 
 const INTERRUPT = "ctrl+c";
 
+/** What a terminal may send, whole, cut off or broken, without a Ctrl+C or a marked paste in it. */
+const SENT = [
+  "abc",
+  "é漢",
+  "\u001b",
+  "\u001b[",
+  "\u001b[<",
+  "\u001b[?",
+  "\u001b[A",
+  "\u001b[1;2C",
+  "\u001b[98;5u",
+  "\u001b[M",
+  "\u001b[M!",
+  "\u001b[<35;7;9M",
+  "\u001b[<0;7;9m",
+  "\u001b[?62;22c",
+  "\u001b[12;40R",
+  "\u001bO",
+  "\u001b]",
+  "\u001b]11;rgb:1/2/3\u0007",
+  "\u001b]0;title",
+  "\u001bP",
+  "\u001bP>|kitty\u001b\\",
+  "\u001b_Gi=1;OK\u001b\\",
+  "\u001b_Gi=1;OK",
+  `\u001b_G;${"A".repeat(5_000)}\u001b\\`,
+  "\u0007",
+  "\u009c",
+  "\u0018@s",
+  "\u00ff\u0090\u009b",
+];
+
+function seeded(start: number): (limit: number) => number {
+  let seed = start;
+  return (limit) => {
+    seed = (seed * 48_271) % 2_147_483_647;
+    return seed % limit;
+  };
+}
+
 describe("a Ctrl+C behind more input than the app gets through", () => {
   it("keeps its place until it is overdue", async () => {
     const app = new SlowApp().type("before", CTRL_C, "after").wait(LIMIT_MS - 1);
@@ -141,20 +181,59 @@ describe("a Ctrl+C behind more input than the app gets through", () => {
   });
 
   it.each([
-    ["a key", "\u001b[1;"],
-    ["a key of the keypad", "\u001bO"],
-    ["an answer", "\u001b_Gi=1"],
+    ["a key", ["\u001b[1;"]],
+    ["a key of the keypad", ["\u001bO"]],
+    ["an answer", ["\u001b_Gi=1"]],
+    ["an answer, with a key in it", ["\u001b_Gi=1", "\u001b[A"]],
+    ["an answer that ends in an Escape", ["\u001b]11;rgb", "\u001b"]],
+    ["a string that is too long", [`\u001bP${"x".repeat(5_000)}`]],
+    ["an old mouse report", ["\u001b[M"]],
+    ["the coordinates of an old mouse report", ["\u001b[M !"]],
   ])("is not taken for the rest of half %s", async (_, half) => {
     for (const key of [CTRL_C, "\u001b[99;5u"]) {
-      const unread = new SlowApp().type(half, key).wait(LIMIT_MS);
-      expect((await unread.readAll()).at(-1)).toMatch(/c$/u);
+      const unread = new SlowApp().type(...half, key).wait(LIMIT_MS);
+      expect((await unread.readAll()).at(-1)).toBe(INTERRUPT);
 
-      const read = new SlowApp().type(half);
-      await read.read();
+      const read = new SlowApp();
+      for (const chunk of half) await read.type(chunk).read();
       read.type(`gone${key}`).wait(LIMIT_MS);
       const seen = await read.readAll();
-      expect(seen.at(-1)).toMatch(/c$/u);
+      expect(seen.at(-1)).toBe(INTERRUPT);
       expect(seen).not.toContain("gone");
+    }
+  });
+
+  it.each([
+    ["an answer that does not end", "gone\u001b_Gi=1\u0007"],
+    ["a string with the one-byte terminator in it", "gone\u001bPa\u009cb\u0007"],
+  ])("is not taken for the rest of %s, sent by the terminal", async (_, sent) => {
+    for (const key of [CTRL_C, "\u001b[99;5u"]) {
+      const app = new SlowApp().type(sent, `${key}after`).wait(LIMIT_MS);
+      expect((await app.readAll()).slice(-2)).toEqual([INTERRUPT, "after"]);
+    }
+  });
+
+  it("is read once behind anything a terminal sends, read or not and cut anywhere", async () => {
+    const random = seeded(7);
+    const pick = <Value>(values: readonly Value[]): Value =>
+      required(values[random(values.length)]);
+    const chunk = (): string => {
+      const sent = Array.from({ length: 1 + random(3) }, () => pick(SENT));
+      return sent.join("").slice(0, 1 + random(pick([20, 20, 20, 6_000])));
+    };
+    for (let round = 0; round < 2_000; round += 1) {
+      const app = new SlowApp();
+      const read = Array.from({ length: random(6) }, chunk);
+      const unread = Array.from({ length: random(6) }, chunk);
+      for (const sent of read) {
+        await app.type(sent).read();
+        app.wait(pick([0, 0, 60, 1_100, LIMIT_MS]));
+      }
+      const key = pick([CTRL_C, "\u001b[99;5u"]);
+      app.type(...unread, pick([key, `x${key}y`])).wait(LIMIT_MS);
+      const seen = await app.readAll();
+      const keys = seen.filter((event) => event === INTERRUPT);
+      expect(keys, JSON.stringify({ round, read, unread, key })).toHaveLength(1);
     }
   });
 
