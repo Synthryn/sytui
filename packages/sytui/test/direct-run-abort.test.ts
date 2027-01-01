@@ -18,6 +18,7 @@ function setup() {
     sessionGeneration: 1n,
     transactionAllocator,
     onCommitted: undefined,
+    overlays: () => ({ roots: [], handles: new Map(), formerIds: new Set() }),
     requestFrame,
   });
   let node = handle.node;

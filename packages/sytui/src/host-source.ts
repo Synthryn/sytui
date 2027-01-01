@@ -5,6 +5,7 @@ import type { InlineBridge } from "./inline-bridge.ts";
 import type { TextSelectionSourceLookup } from "./controllers/text-selection-source.ts";
 import type { DirectOverlays } from "./direct-overlay-plan.ts";
 import type { NativeMutationTransactionAllocator } from "./host/index.ts";
+import type { NativeOverlayPlan } from "./jsx/index.ts";
 import type { RenderLayoutEffects } from "./host/render-layout-effects.ts";
 import type { NativeLoaderOptions } from "./host/native-public-types.ts";
 import type { DirectInputHooks, DirectStyleNodes } from "./direct-event-types.ts";
@@ -45,7 +46,7 @@ export interface DirectFrameHost {
   generationOf(node: bigint): bigint;
   /** The application's preferred initial focus target, null when it has none. */
   defaultFocusTarget(): bigint | null;
-  /** The overlays currently mounted; every commit says where they go. */
+  /** The overlays currently mounted. */
   overlays(): DirectOverlays;
   /** The attribute and marker evidence of every direct node that has some, by native node id. */
   styleEvidence(): StyleEvidenceMap;
@@ -80,6 +81,11 @@ export interface DirectFramePayload {
   changed: boolean;
   /** The facade sets this when it hands the mutations to the native session; a repeat of the frame carries none. */
   submitted: boolean;
+  /**
+   * Where the overlays of this frame's tree go; every commit says it. The tree that React holds may
+   * be ahead of what the engine has. Throws for an overlay that cannot be placed.
+   */
+  readonly overlayPlan: () => NativeOverlayPlan | null;
   /** The submission carrying this frame's mutations was refused before native admitted it: they are owed again. */
   readonly restore: () => void;
 }

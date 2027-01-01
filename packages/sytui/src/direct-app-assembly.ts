@@ -641,11 +641,8 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const signals = new DirectFrameSignals();
   const root = createDirectRoot({
     onError: signals.fail,
-    onHandledError: (error) => {
-      logEvent("warn", "sytui.react.error-handled", {
-        message: errorText(error),
-      });
-    },
+    onHandledError: (error) =>
+      logEvent("warn", "sytui.react.error-handled", { message: errorText(error) }),
     nodeAllocator,
     transactionAllocator,
     ascii,
@@ -685,6 +682,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     transactionAllocator,
     onCommitted: options.onCommitted,
     profiler,
+    overlays: () => source.direct.overlays(),
     requestFrame,
   });
   const renderRoot: SytuiRenderRoot = (_element, context) => {
