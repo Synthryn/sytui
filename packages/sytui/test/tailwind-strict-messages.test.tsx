@@ -36,6 +36,11 @@ describe("strict utilities", () => {
     },
   );
 
+  it("starts with borders whose sides differ in colour", async () => {
+    const app = await strict("border border-t-red-500 border-b-blue-500");
+    expect(app.frame()).toContain("a");
+  });
+
   it.each([
     ["-scale-x-100", "a negative scale mirrors the box, which is not drawn"],
     ["grid grid-cols-[10vmin_1fr]", "vmin and vmax cannot be used in grid tracks"],

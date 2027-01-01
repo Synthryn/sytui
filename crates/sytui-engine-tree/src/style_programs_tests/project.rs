@@ -108,7 +108,8 @@ fn border_colour_is_shared_styles_hide_or_keep_their_line_and_a_none_side_has_no
     let projection = project_winners(winners.iter());
     assert_eq!(text(&projection, "border").as_deref(), Some("truecolor:fb2c36"));
     // The one retained colour is the first side's; the differing side is reported.
-    assert!(projection.unretained.iter().any(|entry| entry.1 == "border-bottom-color"));
+    let limits: Vec<_> = projection.limits.iter().map(|entry| (entry.1, entry.2.id)).collect();
+    assert_eq!(limits, [("border-bottom-color", "SYTUI_LIMIT_CELL_BORDER_COLOR")]);
     // A `none` side has no width whatever it was given; solid sets nothing; a dashed side
     // keeps its line style (CSS `border-style: dashed`) and is not reported.
     assert_eq!(text(&projection, "border-left-width").as_deref(), Some("sum(0,0,0,0,0,0)"));
