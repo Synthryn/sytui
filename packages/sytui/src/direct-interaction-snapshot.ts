@@ -19,7 +19,7 @@ import type { DirectInstance } from "./react/index.ts";
 import {
   accessibilitySource,
   isAriaHidden,
-  isDisabled,
+  isDisabledControl,
   isFocusable,
   isPressable,
   isTabStop,
@@ -458,7 +458,7 @@ class SnapshotBuilder {
     known: number,
   ): void {
     const node = instance.handle.node;
-    const disabled = isDisabled(instance);
+    const disabled = isDisabledControl(instance);
     const pointerEvents = instance.props.pointerEvents === "none" ? "none" : "auto";
     const pointerFocus = instance.props.pointerFocus !== false;
     const knownTarget = this.#previous?.targets[known];
