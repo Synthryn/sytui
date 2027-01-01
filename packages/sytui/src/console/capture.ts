@@ -58,15 +58,20 @@ export class ConsoleCapture implements ConsoleOutput {
       this.#wrap(method);
   }
 
+  /** A text named `stack` becomes the stack of the record, as that of a console call. */
   logged(level: LogLevel, event: string, fields: Readonly<Record<string, LogValue>>): void {
     this.#quietly(() => {
       let values = "";
+      let place: string | null = null;
       try {
-        values = this.#fieldsText(fields);
+        const { stack, ...others } = fields;
+        const isPlace = typeof stack === "string";
+        values = this.#fieldsText(isPlace ? others : fields);
+        if (isPlace) place = stack;
       } catch {
         // A value that cannot be read; the event itself still counts.
       }
-      this.#log.add(level, "sytui", event + values, null);
+      this.#log.add(level, "sytui", event + values, place);
     });
   }
 
