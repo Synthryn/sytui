@@ -140,6 +140,7 @@ fn task_lists_mark_items_checked_or_unchecked() {
 fn links_images_and_autolinks() {
     assert_eq!(doc("[a](https://x.y \"t\")"), "paragraph(link(->https://x.y \"a\"))");
     assert_eq!(doc("<https://x.y>"), "paragraph(link(->https://x.y \"https://x.y\"))");
+    assert_eq!(doc("<a@x.io>"), "paragraph(link(->mailto:a@x.io \"a@x.io\"))");
     assert_eq!(doc("[a][r]\n\n[r]: https://x.y"), "paragraph(link(->https://x.y \"a\"))");
     assert_eq!(doc("![alt](p.png)"), "paragraph(image(\"alt\"))");
     assert_eq!(doc("[**b**](u)"), "paragraph(link(->u strong(\"b\")))");

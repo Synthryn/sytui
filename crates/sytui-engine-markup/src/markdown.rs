@@ -6,7 +6,8 @@
 use std::borrow::Cow;
 
 use pulldown_cmark::{
-    Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd,
+    Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag,
+    TagEnd,
 };
 
 use crate::autolink::{hide_address_marks, restore_marks, split_autolinks};
@@ -336,10 +337,14 @@ impl Builder {
             Tag::Emphasis => Node::new(Kind::Emphasis),
             Tag::Strong => Node::new(Kind::Strong),
             Tag::Strikethrough => Node::new(Kind::Strikethrough),
-            Tag::Link { dest_url, title, .. } => {
+            Tag::Link { link_type, dest_url, title, .. } => {
                 self.in_link += 1;
                 let mut node = Node::new(Kind::Link);
-                node.text = dest_url.into_string();
+                node.text = if link_type == LinkType::Email {
+                    format!("mailto:{dest_url}")
+                } else {
+                    dest_url.into_string()
+                };
                 node.info = title.into_string();
                 node
             }
