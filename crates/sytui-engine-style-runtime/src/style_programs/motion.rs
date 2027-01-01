@@ -33,6 +33,8 @@ const REMEMBERED: [&str; 7] =
 /// Numbers of a retained `translate` (`px percent ch` per axis) and `scale` (`x y`).
 const TRANSLATE_NUMBERS: usize = 6;
 const SCALE_NUMBERS: usize = 2;
+/// The longest duration or delay, in milliseconds.
+const LONGEST_MS: i64 = 32_768;
 const SPIN_GLYPHS: [char; 4] = ['◜', '◝', '◞', '◟'];
 /// One cell row in logical pixels: the bounce hop.
 const BOUNCE_HOP: &str = "sum(-16,0,0,0,0,0)";
@@ -68,34 +70,41 @@ struct Declared {
     /// property) with its own duration, delay and curve.
     transitions: Vec<(String, Timed)>,
     animation: Option<(Keyframes, Timed)>,
-    /// A negative animation delay: how far into its timeline the animation starts.
-    advance_ms: u32,
 }
 
 /// A timeline and the curve it is eased by; the timeline itself runs linearly.
 #[derive(Clone, Debug, PartialEq)]
 struct Timed {
     timing: MotionTiming,
+    /// A negative delay: how far into its timeline it starts.
+    skipped_ms: u32,
     curve: Curve,
 }
 
 impl Timed {
-    fn new(duration_ms: u32, delay_ms: u32, curve: Curve) -> Self {
-        let timing =
-            MotionTiming::new(duration_ms).with_delay(delay_ms).with_easing(MotionEasing::Linear);
-        Self { timing, curve }
+    fn new(duration_ms: u32, curve: Curve) -> Self {
+        let timing = MotionTiming::new(duration_ms).with_easing(MotionEasing::Linear);
+        Self { timing, skipped_ms: 0, curve }
+    }
+
+    /// The timeline after `delay_ms`, at most [`LONGEST_MS`] either way.
+    fn delayed(mut self, delay_ms: i64) -> Self {
+        self.timing = self.timing.with_delay(u32::try_from(delay_ms).unwrap_or(0));
+        self.skipped_ms = u32::try_from(-delay_ms).unwrap_or(0);
+        self
     }
 
     /// The phase and eased progress (which a curve may take outside `0..=1`) after `elapsed_ms`;
     /// `None` when the timing is outside what the scheduler samples.
     fn sample(&self, elapsed_ms: u64) -> Option<(MotionTimelinePhase, bool, f64)> {
+        let elapsed_ms = elapsed_ms + u64::from(self.skipped_ms);
         let sample = sample_motion_timing(self.timing, elapsed_ms, false).ok()?;
         let linear = f64::from(sample.eased_progress()) / f64::from(MOTION_PROGRESS_MAX);
         Some((sample.phase(), sample.is_terminal(), self.curve.at(linear)))
     }
 
     fn total_ms(&self) -> u32 {
-        self.timing.duration_ms() + self.timing.delay_ms()
+        (self.timing.duration_ms() + self.timing.delay_ms()).saturating_sub(self.skipped_ms)
     }
 }
 
@@ -170,8 +179,8 @@ pub struct Shown {
 
 /// The times of a lowered `transition-duration` or `transition-delay`: one number, or a comma
 /// list kept as text.
-fn times(value: &LoweredValue) -> Vec<u32> {
-    let bounded = |ms: i64| u32::try_from(ms.clamp(0, 32_768)).unwrap_or(0);
+fn times(value: &LoweredValue) -> Vec<i64> {
+    let bounded = |ms: i64| ms.clamp(-LONGEST_MS, LONGEST_MS);
     match value {
         LoweredValue::Integer(ms) => vec![bounded(*ms)],
         LoweredValue::Text(list) => {
@@ -205,21 +214,17 @@ impl Declared {
                 _ => {}
             }
         }
-        let mut advance_ms = 0;
-        if let Some((_, timed)) = &mut animation {
-            let delay = animation_delay.clamp(-32_768, 32_768);
-            let ahead = u32::try_from(delay.max(0)).unwrap_or(0);
-            timed.timing = timed.timing.with_delay(ahead);
-            advance_ms = u32::try_from(-delay.min(0)).unwrap_or(0);
-        }
+        let delay = animation_delay.clamp(-LONGEST_MS, LONGEST_MS);
+        animation = animation.map(|(kind, timed)| (kind, timed.delayed(delay)));
         // A list shorter than the properties repeats, as CSS has it.
-        let at = |list: &[u32], index: usize| list.iter().cycle().nth(index).copied().unwrap_or(0);
+        let at = |list: &[i64], index: usize| list.iter().cycle().nth(index).copied().unwrap_or(0);
         let mut transitions: Vec<(String, Timed)> = names
             .iter()
             .enumerate()
             .map(|(index, name)| {
                 let curve = curves.iter().cycle().nth(index).cloned().unwrap_or(Curve::EASE);
-                let timed = Timed::new(at(&durations, index), at(&delays, index), curve);
+                let duration = u32::try_from(at(&durations, index)).unwrap_or(0);
+                let timed = Timed::new(duration, curve).delayed(at(&delays, index));
                 ((*name).to_owned(), timed)
             })
             .collect();
@@ -228,7 +233,7 @@ impl Declared {
             transitions.clear();
             animation = None;
         }
-        Self { transitions, animation, advance_ms }
+        Self { transitions, animation }
     }
 
     /// Whether nothing is declared that could ever play.
@@ -245,7 +250,7 @@ impl Declared {
         let iterations: u32 = parts.next()?.parse().ok()?;
         let repeat =
             if iterations == 0 { MotionRepeat::Infinite } else { MotionRepeat::Count(iterations) };
-        let mut timed = Timed::new(duration, 0, curve);
+        let mut timed = Timed::new(duration, curve);
         timed.timing = timed.timing.with_repeat(repeat);
         Some((kind, timed))
     }
@@ -308,8 +313,8 @@ impl Track {
     }
 
     /// The track that replaces this one with `from` and `to`. A change back to where this one came
-    /// from takes only as long as the part already played, as CSS shortens a reversal, however
-    /// often it is turned.
+    /// from takes only as long as the part already played, as CSS shortens a reversal and its
+    /// negative delay, however often it is turned.
     fn turned(&self, (from, to): (Value, Value), timed: &Timed, now: u64) -> Self {
         let next = Self::new((from, to), timed.clone(), now);
         if next.to != self.back_to {
@@ -324,11 +329,14 @@ impl Track {
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
-            reason = "at most the declared duration"
+            reason = "at most the declared time"
         )]
-        let duration = (f64::from(timing.duration_ms()) * share) as u32;
+        let part = |ms: u32| (f64::from(ms) * share) as u32;
         let timed = Timed {
-            timing: Timed::new(duration, timing.delay_ms(), Curve::LINEAR).timing,
+            timing: MotionTiming::new(part(timing.duration_ms()))
+                .with_delay(timing.delay_ms())
+                .with_easing(MotionEasing::Linear),
+            skipped_ms: part(timed.skipped_ms),
             ..next.timed
         };
         Self { timed, back_to: self.to.clone(), share, ..next }
@@ -404,11 +412,9 @@ impl NodeMotion {
         Some((*kind, progress))
     }
 
-    /// Microseconds into the keyframe animation at `now`. A negative delay counts as time already
-    /// played, which the clock cannot express as an earlier start when the session is younger.
+    /// Microseconds since the keyframe animation started.
     fn animation_elapsed(&self, now: u64) -> Option<u64> {
-        let start = self.animation_start?;
-        Some(now.saturating_sub(start) + u64::from(self.declared.advance_ms) * 1_000)
+        Some(now.saturating_sub(self.animation_start?))
     }
 
     /// Whether keyframes still play at `now` (a delay counts: the first frame is coming).
@@ -430,6 +436,7 @@ impl NodeMotion {
             return frame_micros;
         };
         let quarter = u64::from(timed.timing.duration_ms()) * 250;
+        let elapsed = elapsed + u64::from(timed.skipped_ms) * 1_000;
         let delay = u64::from(timed.timing.delay_ms()) * 1_000;
         if timed.curve != Curve::LINEAR || quarter == 0 || elapsed < delay {
             return frame_micros;
@@ -543,9 +550,8 @@ impl ProgramMotion {
             glyph: None,
             overlaid: false,
         });
-        let animated_before = slot.declared.animation == declared.animation
-            && slot.declared.advance_ms == declared.advance_ms
-            && slot.animation_start.is_some();
+        let animated_before =
+            slot.declared.animation == declared.animation && slot.animation_start.is_some();
         slot.declared = declared;
         for key in REMEMBERED {
             let target = styles.get(key).cloned();
