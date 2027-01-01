@@ -13,7 +13,7 @@ pub use core::NativeSealedExecutable;
 pub use core::{
     BindingError, BindingErrorKind, BindingResult, CommitAck, NativeAnsiSpan, NativeAppliedCommit,
     NativeAuthoritySnapshot, NativeCapabilityEvidence, NativeCapabilitySnapshot,
-    NativeCommitContext, NativeCommitContextDelta, NativeCustomSurfaceCell,
+    NativeCommitContext, NativeCommitContextDelta, NativeCoveredSpan, NativeCustomSurfaceCell,
     NativeCustomSurfaceCellOutput, NativeCustomSurfaceLimits, NativeCustomSurfacePoint,
     NativeCustomSurfaceRect, NativeCustomSurfaceRenderOutput, NativeCustomSurfaceRenderRequest,
     NativeCustomSurfaceRun, NativeCustomSurfaceRunOutput, NativeCustomSurfaceSpan,

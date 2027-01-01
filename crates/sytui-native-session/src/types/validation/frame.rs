@@ -1,12 +1,15 @@
 //! Conversion of composed frames to their native records, including compact style decoding.
 
 use sytui_engine::{
-    CellRole, CommittedFrame, CursorLocation, CursorShape, ScreenBuffer, ScreenCell, UnicodeProfile,
+    CellRole, CommittedFrame, CursorLocation, CursorShape, ScreenBuffer, ScreenCell, ScreenGlyph,
+    UnicodeProfile,
 };
 
 use crate::error::{BindingError, BindingResult};
 
-use super::super::{NativeFrameCell, NativeFrameCursor, NativeFrameSnapshot, NativeFrameSpan};
+use super::super::{
+    NativeCoveredSpan, NativeFrameCell, NativeFrameCursor, NativeFrameSnapshot, NativeFrameSpan,
+};
 
 const COMPACT_STYLE_MARKER: u64 = 1_u64 << 63;
 const COMPACT_INDEXED_COLOR_MASK: u64 = 0x1ff;
@@ -37,7 +40,7 @@ impl NativeFrameSnapshot {
     ) -> BindingResult<Self> {
         let (spans, cells) = Self::tables(screen)?;
         let header = Self::header(screen, cursor, sytui_engine::default_unicode_profile())?;
-        Ok(Self { spans, cells, ..header })
+        Ok(Self { spans, cells, covered: Self::covered_spans(screen)?, ..header })
     }
 
     fn header(
@@ -58,6 +61,7 @@ impl NativeFrameSnapshot {
             rows,
             spans: Vec::new(),
             cells: Vec::new(),
+            covered: Vec::new(),
             cursor,
         })
     }
@@ -74,6 +78,30 @@ impl NativeFrameSnapshot {
             cells.push(cell_value);
         }
         Ok((spans, cells))
+    }
+
+    /// The selectable graphemes of a screen that lie under something painted later.
+    pub(crate) fn covered_spans(screen: &ScreenBuffer) -> BindingResult<Vec<NativeCoveredSpan>> {
+        let position = |value: usize| {
+            u32::try_from(value).map_err(|_| {
+                BindingError::internal("native covered span position exceeds Node-API range")
+            })
+        };
+        let convert = |covered: &sytui_engine::CoveredGlyph| {
+            let glyph = covered.glyph();
+            let (source_start, source_end) = native_source_range(glyph)?;
+            Ok(NativeCoveredSpan {
+                row: position(covered.row())?,
+                column: position(covered.column())?,
+                width: position(glyph.width())?,
+                text: glyph.text().to_string(),
+                source_start,
+                source_end,
+                source_node: glyph.source_owner().map(|owner| owner.to_string()),
+                cover: covered.cover().map(|cover| cover.to_string()),
+            })
+        };
+        screen.covered().iter().map(convert).collect()
     }
 
     /// The span of the grapheme covering one cell, as `tables` would report it but without an
@@ -166,19 +194,7 @@ fn native_frame_span(
     if width == 0 || glyph.text().is_empty() {
         return Err(BindingError::internal("native head cell has an empty retained grapheme"));
     }
-    let source_range = glyph.source_utf16_range();
-    let (source_start, source_end) = if glyph.source_tracked() {
-        (
-            Some(u32::try_from(source_range.0).map_err(|_| {
-                BindingError::internal("native frame span source start exceeds Node-API range")
-            })?),
-            Some(u32::try_from(source_range.1).map_err(|_| {
-                BindingError::internal("native frame span source end exceeds Node-API range")
-            })?),
-        )
-    } else {
-        (None, None)
-    };
+    let (source_start, source_end) = native_source_range(glyph)?;
     let source_node = glyph.source_owner().map(|owner| owner.to_string());
     Ok(NativeFrameSpan {
         id,
@@ -195,6 +211,21 @@ fn native_frame_span(
         selected: cell.selected(),
         renderer_selected: cell.renderer_selected(),
     })
+}
+
+/// Where a grapheme is in the text of its node, in UTF-16 code units, when that is tracked.
+fn native_source_range(glyph: &ScreenGlyph) -> BindingResult<(Option<u32>, Option<u32>)> {
+    if !glyph.source_tracked() {
+        return Ok((None, None));
+    }
+    let (start, end) = glyph.source_utf16_range();
+    let start = u32::try_from(start).map_err(|_| {
+        BindingError::internal("native frame span source start exceeds Node-API range")
+    })?;
+    let end = u32::try_from(end).map_err(|_| {
+        BindingError::internal("native frame span source end exceeds Node-API range")
+    })?;
+    Ok((Some(start), Some(end)))
 }
 
 fn native_frame_continuation_cell(
@@ -309,6 +340,17 @@ fn native_frame_hash(
             }
         } else {
             fingerprint_frame_u64(&mut hash, 0);
+        }
+    }
+    for covered in screen.covered() {
+        let glyph = covered.glyph();
+        let (source_start, source_end) = glyph.source_utf16_range();
+        for value in [covered.row(), covered.column(), glyph.width(), source_start, source_end] {
+            fingerprint_frame_u64(&mut hash, u64::try_from(value).unwrap_or(u64::MAX));
+        }
+        fingerprint_frame_bytes(&mut hash, glyph.text().as_bytes());
+        for node in [glyph.source_owner(), covered.cover()] {
+            fingerprint_frame_u64(&mut hash, node.unwrap_or(0));
         }
     }
     if let Some(cursor) = cursor {

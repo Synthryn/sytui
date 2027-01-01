@@ -332,6 +332,7 @@ fn applied_identity(geometry_hash: &str) -> NativeAppliedCommit {
                 selected: false,
                 renderer_selected: false,
             }],
+            covered: Vec::new(),
             cursor: None,
         },
         ansi_spans: Vec::new(),
