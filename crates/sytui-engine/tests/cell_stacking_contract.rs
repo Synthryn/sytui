@@ -235,7 +235,28 @@ fn a_box_as_tall_as_paint_allows_keeps_its_shadow_and_outline() {
     ];
     mutations.extend(size(handle(2), 6, 32_768));
     let frame = screen(mutations, AnsiColorDepth::TrueColor);
-    assert_eq!([row(&frame, 2), row(&frame, 7)], ["  ┌────┐    ", "  │    │    "]);
+    assert_eq!([row(&frame, 1), row(&frame, 7)], [" ┌──────┐   ", " │      │   "]);
+}
+
+#[test]
+fn an_outline_keeps_its_place_while_an_end_of_its_box_is_scrolled_away() {
+    // The box starts above the screen or ends below it, and its first or last row holds words.
+    for (top, shown, expected) in [
+        (1, [0, 1, 7], [" ┌──────┐   ", " │words │   ", " │      │   "]),
+        (-4, [0, 5, 6], [" │      │   ", " │      │   ", " └──────┘   "]),
+    ] {
+        let mut mutations = vec![
+            view(handle(2), handle(1)),
+            text_node(handle(3), handle(2), "words"),
+            style(handle(2), "outline-style", word("solid")),
+            style(handle(2), "outline-width", int(1)),
+            style(handle(2), "outline-color", word("white")),
+        ];
+        mutations.extend(absolute(handle(2), top, 6, 10));
+        mutations.push(style(handle(2), "left", int(2)));
+        let frame = screen(mutations, AnsiColorDepth::TrueColor);
+        assert_eq!(shown.map(|at| row(&frame, at)), expected, "from row {top}");
+    }
 }
 
 #[test]
