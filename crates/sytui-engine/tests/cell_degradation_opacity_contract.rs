@@ -12,7 +12,7 @@ use sytui_protocol::{
     CURRENT_CUSTOM_PAINT_REVISION, CURRENT_PROTOCOL_REVISION, ClipRect, CustomPaintCapability,
     CustomPaintCellFallback, CustomPaintColor, CustomPaintFallback, CustomPaintNodeValue,
     CustomPaintPathCommand, CustomPaintPayload, CustomPaintPoint, CustomPaintSemanticRole,
-    CustomPaintSemantics, Mutation, MutationBatch, StylePaintColor, TransactionId,
+    CustomPaintSemantics, Mutation, MutationBatch, PropertyValue, StylePaintColor, TransactionId,
 };
 
 /// The visible text of an ANSI stream: control sequences removed.
@@ -210,11 +210,11 @@ fn letter_on(engine: &mut Engine, background: Option<[u8; 3]>) -> u8 {
     let options = options(4, AnsiColorDepth::TrueColor);
     let frame = engine.commit_frame_with_options(options).expect("cell frame");
     let style = AnsiStyleTable::new().get(frame.screen().cell(0, 0).expect("cell").style());
-    let AnsiColor::TrueColor { red, green, blue } = style.foreground else {
-        panic!("a colour: {:?}", style.foreground)
+    let level = match style.foreground {
+        AnsiColor::TrueColor { red, green, blue } if red == green && green == blue => Some(red),
+        _ => None,
     };
-    assert_eq!((red, green), (green, blue));
-    red
+    level.expect("a grey letter")
 }
 
 #[test]

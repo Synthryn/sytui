@@ -32,6 +32,11 @@ fn scene(themes: Vec<Mutation>, extra: Vec<Mutation>) -> Engine {
         [
             Mutation::CreateText { handle: handle(id), parent, text: text("word") },
             Mutation::Append { parent, child: handle(id) },
+            Mutation::SetProperty {
+                handle: handle(id),
+                name: text("selectable"),
+                value: PropertyValue::Bool(true),
+            },
         ]
     };
     let within = |node, scope| Mutation::AttachPrograms {
@@ -70,8 +75,8 @@ fn selected(engine: &mut Engine, selection: Option<ScreenSelection>) -> String {
     colors.into_iter().next().unwrap_or_default()
 }
 
-fn rows(from: usize, to: usize) -> Option<ScreenSelection> {
-    Some(ScreenSelection::new(ScreenPoint::new(from, 0), ScreenPoint::new(to, 3)))
+fn rows(from: usize, to: usize) -> ScreenSelection {
+    ScreenSelection::new(ScreenPoint::new(from, 0), ScreenPoint::new(to, 3))
 }
 
 #[test]
@@ -83,7 +88,7 @@ fn a_screen_selection_takes_the_pair_of_the_theme_it_starts_in() {
             theme(2, 1, Some("#141516")),
         ]
     };
-    let drawn = |from, to| selected(&mut scene(themes(), Vec::new()), rows(from, to));
+    let drawn = |from, to| selected(&mut scene(themes(), Vec::new()), Some(rows(from, to)));
     assert_eq!(drawn(0, 0), "1;2;3");
     assert_eq!(drawn(1, 1), "10;11;12");
     assert_eq!(drawn(2, 2), "20;21;22");
@@ -94,7 +99,7 @@ fn a_screen_selection_takes_the_pair_of_the_theme_it_starts_in() {
 fn a_theme_without_a_selection_colour_takes_that_of_the_theme_around_it() {
     let themes =
         vec![theme(0, 0, Some("#010203")), theme(1, 0, Some("#0a0b0c")), theme(2, 1, None)];
-    assert_eq!(selected(&mut scene(themes, Vec::new()), rows(2, 2)), "10;11;12");
+    assert_eq!(selected(&mut scene(themes, Vec::new()), Some(rows(2, 2))), "10;11;12");
 }
 
 #[test]

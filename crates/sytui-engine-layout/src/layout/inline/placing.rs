@@ -120,6 +120,17 @@ impl SolveContext<'_, '_> {
         Arc::make_mut(&mut self.fragments).insert(id, Arc::new([part]));
     }
 
+    /// The [`LineFrame::basis`] of the container `id` with the lines `lines` in `content`.
+    pub(crate) fn line_basis(
+        &self,
+        id: u64,
+        lines: &LinePlans,
+        content: NodeBox,
+    ) -> Result<(i64, Option<i64>), LayoutError> {
+        let definite = !lines.is_empty() && self.tree.has_definite_height(id)?;
+        Ok((content.width, definite.then_some(content.height)))
+    }
+
     /// Place a node of a line and what is in it.
     pub(crate) fn place_inline(
         &mut self,
