@@ -201,7 +201,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Every package entry loads with `require()`, and the package imports under Deno.
 - Native packages for Alpine/musl Linux (x64) and Windows (x64).
 - A Node newer than the tested range runs with a warning instead of being refused, and the native packages no longer declare `engines`, so an install on an unsupported Node is repaired by switching Node.
-- The npm package ships the documentation, `llms.txt`, the agent skill and the examples.
+- The npm package ships the documentation, `llms.txt`, the agent skill and the examples. The skill has a page with every component, pages for apps that come from the web or from Ink, and one on testing; a starter project gets all of them.
 - New guides for CSS, debugging, CI testing, running other programs, updating from outside React, serving over SSH and moving from Ink or the web, and a [threat model](docs/threat-model.md).
 - A guide with three complete apps: a to-do list, a chat and a dashboard.
 - Showcase pages show every size and state, with grids for `HoverCard`, `ResizablePanelGroup`, `Sidebar` and `TokenField`, and an `ErrorBoundary` page.
