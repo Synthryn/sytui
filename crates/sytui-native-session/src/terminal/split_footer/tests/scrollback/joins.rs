@@ -183,8 +183,9 @@ fn at_each_cut(drawn: Drawn, print: bool, version: &'static str) {
             ((25, 20), false),
         ] {
             if rebuilds && back {
-                // The last lines can be in the scrollback then, where nothing tells the app of it or leads to
-                // them. They are there twice, as before.
+                // Left out, so this test is not complete: lines laid out again after the screen was 12x12 and is
+                // back at its old size. At some of these cuts a line is there twice, and was before old rows were
+                // kept apart: the last lines can be in the scrollback, and nothing tells the app so.
                 continue;
             }
             let case = Case { drawn, height, caret, size, back, rebuilds, version };
