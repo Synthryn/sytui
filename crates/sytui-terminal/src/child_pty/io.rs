@@ -137,6 +137,12 @@ pub trait ChildPtyResizer: Send + Sync {
     ///
     /// Returns the underlying platform error when the PTY cannot be resized.
     fn resize(&self, size: TerminalSize) -> io::Result<()>;
+
+    /// Whether the PTY keeps the child's screen itself and sends it again after a new size, as a
+    /// Windows pseudo console does.
+    fn redraws(&self) -> bool {
+        false
+    }
 }
 
 struct UnavailableChildPtyResizer;
@@ -342,13 +348,17 @@ impl ChildPty {
             return Ok(size);
         }
 
-        let mut model = self.model.clone();
-        model
-            .resize(usize::from(size.columns), usize::from(size.rows))
-            .map_err(ChildPtyError::Model)?;
         let Some(resizer) = self.resizer.as_ref() else {
             return Err(ChildPtyError::Resize(io::ErrorKind::Unsupported));
         };
+        let mut model = self.model.clone();
+        let (columns, rows) = (usize::from(size.columns), usize::from(size.rows));
+        if resizer.redraws() {
+            model.resize_redrawn(columns, rows)
+        } else {
+            model.resize(columns, rows)
+        }
+        .map_err(ChildPtyError::Model)?;
         resizer.resize(size).map_err(|error| ChildPtyError::Resize(error.kind()))?;
         self.model = model;
         self.options.size = size;

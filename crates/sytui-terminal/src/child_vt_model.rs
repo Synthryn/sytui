@@ -18,6 +18,9 @@ mod mode_tests;
 mod model;
 mod parsing;
 mod projection;
+mod reflow;
+#[cfg(test)]
+mod reflow_tests;
 mod region;
 #[cfg(test)]
 mod region_tests;

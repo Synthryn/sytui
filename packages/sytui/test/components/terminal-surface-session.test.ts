@@ -20,6 +20,7 @@ const SCREEN: ChildScreen = {
   mouse: 0,
   mouseSgr: false,
   historyRows: 0,
+  scrolledOff: 0,
   scrolledRows: 0,
   styles: [],
   lines: [[]],
@@ -137,6 +138,70 @@ describe("ChildSession reaching a child that has just ended", () => {
     t.session.write(new Uint8Array([6]));
     expect(t.onError).toHaveBeenCalledExactlyOnceWith("PTY read failed");
     expect(t.onExit).not.toHaveBeenCalled();
+  });
+});
+
+describe("ChildSession history", () => {
+  it("keeps the rows in view while output arrives and the history is full", () => {
+    vi.useFakeTimers();
+    const historyRows = 1_024;
+    // The child printed its line numbers, one a row; `last` is the row on the screen.
+    let last = 2_000;
+    const handle: ChildProcessHandle = {
+      poll: () => ({
+        state: "running",
+        changed: true,
+        exitCode: null,
+        signal: null,
+        error: null,
+        title: null,
+        clipboard: null,
+        bells: 0,
+      }),
+      screen: (back = 0) => {
+        const scrolledRows = Math.min(back, historyRows);
+        const text = String(last - scrolledRows);
+        return {
+          ...SCREEN,
+          historyRows,
+          scrolledOff: last,
+          scrolledRows,
+          lines: [[{ text, style: 0 }]],
+        };
+      },
+      write: () => undefined,
+      resize: () => undefined,
+      close: () => undefined,
+    };
+    const session = new ChildSession({
+      provider: { spawn: () => handle },
+      executable: "x",
+      args: [],
+      cwd: undefined,
+      onExit: () => undefined,
+      onError: () => undefined,
+      onTitle: () => undefined,
+      onBell: () => undefined,
+      onClipboardWrite: () => undefined,
+    });
+    const shown = () => session.getSnapshot().screen?.lines[0]?.[0]?.text;
+    try {
+      session.start(40, 1);
+      session.scrollBy(-10);
+      expect(shown()).toBe("1990");
+      last += 25;
+      vi.advanceTimersByTime(20);
+      expect(shown()).toBe("1990");
+      expect(session.getSnapshot().screen?.scrolledRows).toBe(35);
+      session.scrollBy(35);
+      expect(shown()).toBe("2025");
+      last += 1;
+      vi.advanceTimersByTime(20);
+      expect(shown()).toBe("2026");
+    } finally {
+      session.dispose();
+      vi.useRealTimers();
+    }
   });
 });
 

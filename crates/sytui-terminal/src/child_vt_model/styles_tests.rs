@@ -38,3 +38,16 @@ fn new_colours_stay_cheap_when_every_cell_of_the_largest_pane_has_its_own() {
     let last = model.style_at(rows - 1, columns - 1).expect("the last cell");
     assert_eq!(last.params[..2], [38, 2], "the screen keeps its colours");
 }
+
+#[test]
+fn a_program_with_a_colour_for_every_letter_keeps_its_history() {
+    let mut model = ChildVtModel::new(80, 24).expect("model");
+    // 1,100 full rows: more than the history and the screen hold.
+    write_colours(&mut model, 1, 1_100 * 80);
+    assert_eq!(model.scrollback_len(), DEFAULT_CHILD_VT_MAX_SCROLLBACK);
+    let oldest = model.scrollback()[0][0].style();
+    // Row 53 is the oldest that is left, and its first letter was number 52 * 80 + 1.
+    assert_eq!(model.style(oldest).expect("style").params, [38, 2, 0, 16, 65]);
+    let newest = model.style_at(23, 79).expect("the last letter");
+    assert_eq!(newest.params, [38, 2, 1, 87, 192]);
+}

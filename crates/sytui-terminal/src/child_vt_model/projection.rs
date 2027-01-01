@@ -77,6 +77,13 @@ impl ChildVtScreen {
         self.scrollback.len()
     }
 
+    /// Return how many rows went into the history so far, with those it has dropped since: what a
+    /// view scrolled back into the history moves by to keep its rows while output arrives.
+    #[must_use]
+    pub const fn scrolled_off(&self) -> u64 {
+        self.scrolled_off
+    }
+
     /// Return this screen's cursor location without visibility.
     #[must_use]
     pub const fn cursor_position(&self) -> (usize, usize) {

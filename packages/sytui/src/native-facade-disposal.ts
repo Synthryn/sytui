@@ -1,5 +1,5 @@
 import { startTimer } from "./runtime/timers.ts";
-import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
+import { disposeNativeSessionWithRetryAsync } from "./host/native-session-dispose.ts";
 import type { NativeSessionHandle } from "./host/index.ts";
 import { nativeFailure } from "./runtime/native-safe.ts";
 
@@ -23,7 +23,7 @@ interface DetachedNativeFacadeResources {
   readonly disposeOrchestrator?: () => Promise<void>;
   readonly disposeSource: () => void;
   readonly disposeReconciler: () => void;
-  readonly disposeSession: () => void;
+  readonly disposeSession: () => void | Promise<void>;
   readonly onError: (error: unknown) => void;
   readonly onFailure?: () => void;
   readonly onRouteSettled?: (error: unknown) => void;
@@ -54,7 +54,7 @@ interface NativeFacadeDisposalOptions {
   readonly outputTail: () => Promise<void>;
   readonly disposeOrchestrator: () => Promise<void>;
   readonly detachDisposeResources: () => Promise<void>;
-  readonly disposeFinalResources: (failures: unknown[]) => void;
+  readonly disposeFinalResources: (failures: unknown[]) => void | Promise<void>;
   readonly outputFailure: () => unknown;
   readonly onError: (error: unknown) => void;
   readonly onDisposalComplete?: () => void;
@@ -97,16 +97,16 @@ export interface NativeFacadeFinalResourceOptions {
   readonly disposeSession: (
     session: NativeFacadeSession,
     onError: (error: unknown) => void,
-  ) => boolean;
+  ) => Promise<boolean>;
   readonly clearSessionIfCurrent: (session: NativeFacadeSession) => void;
   readonly releaseSessionLease: () => void;
   readonly recordError: (error: unknown) => void;
 }
 
-export function disposeNativeFacadeFinalResources(
+export async function disposeNativeFacadeFinalResources(
   options: NativeFacadeFinalResourceOptions,
   failures: unknown[],
-): void {
+): Promise<void> {
   options.clearFinalState();
   const { reconciler } = options;
   if (options.orchestrator === null && reconciler !== null) {
@@ -122,7 +122,7 @@ export function disposeNativeFacadeFinalResources(
   }
   const { session } = options;
   if (session !== null) {
-    const disposed = options.disposeSession(session, (error: unknown) => {
+    const disposed = await options.disposeSession(session, (error: unknown) => {
       failures.push(error);
       options.recordError(error);
     });
@@ -394,10 +394,11 @@ export function releaseWaitingStart(session: Pick<NativeSessionHandle, "signal">
   }
 }
 
-export function disposeNativeFacadeSession(
+/** Disposes the session without blocking between attempts, and says whether it is gone. */
+export async function disposeNativeFacadeSession(
   session: NativeFacadeSession | null,
   onError: (error: unknown) => void,
-): boolean {
+): Promise<boolean> {
   if (session === null) return true;
   let disposed = false;
   try {
@@ -407,7 +408,7 @@ export function disposeNativeFacadeSession(
   }
   if (disposed) return true;
   try {
-    disposeNativeSessionWithRetry(session);
+    await disposeNativeSessionWithRetryAsync(session);
   } catch (error: unknown) {
     reportNativeFacadeError(onError, error, "native facade session disposal failed");
     try {
@@ -496,9 +497,14 @@ export function detachNativeFacadeResources(
       notifyFailure();
       reportNativeFacadeError(onError, error, "native facade orchestrator disposal failed");
     }
-    for (const dispose of [disposeSource, disposeReconciler, disposeSession]) {
+    const disposals: readonly (() => void | Promise<void>)[] = [
+      disposeSource,
+      disposeReconciler,
+      disposeSession,
+    ];
+    for (const dispose of disposals) {
       try {
-        dispose();
+        await dispose();
       } catch (error: unknown) {
         notifyFailure();
         reportNativeFacadeError(onError, error, "native facade detached resource disposal failed");

@@ -190,15 +190,19 @@ fn disabled_scrollback_does_not_consume_the_byte_budget() {
 }
 
 #[test]
-fn resizing_through_a_wide_grapheme_blanks_it() {
+fn resizing_through_a_wide_grapheme_moves_it_to_the_next_row() {
     let mut model = model(3, 1);
     model
         .apply(ChildVtOperation::Cursor(ChildVtCursor::Position { row: 1, column: 2 }))
         .expect("position");
     model.apply(ChildVtOperation::Text("界".into())).expect("text");
     model.resize(2, 1).expect("resize");
-    assert!(model.text_at(0, 1).is_none());
-    assert!(model.cell(0, 1).expect("cell").is_empty());
+    assert_eq!(model.scrollback_len(), 1);
+    assert_eq!(model.text_at(0, 0), Some("界"));
+    assert_eq!(
+        model.cell(0, 1).expect("continuation").role(),
+        ChildVtCellRole::Continuation { head_column: 0 }
+    );
 }
 
 #[test]

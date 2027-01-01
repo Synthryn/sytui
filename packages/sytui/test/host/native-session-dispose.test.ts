@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { loadNativeBinding } from "../../src/host/native-loader.ts";
-import { disposeNativeSessionWithRetry } from "../../src/host/native-session-dispose.ts";
+import { NativeSliceScheduler } from "../../src/host/native-scheduler.ts";
+import {
+  disposeNativeSessionWithRetry,
+  disposeNativeSessionWithRetryAsync,
+} from "../../src/host/native-session-dispose.ts";
+import { fakeSession } from "./native-scheduler-support.ts";
 
 // The real artifact's own message, as the Rust worker raises it.
 const INCOMPLETE = `SYTUI_NAPI_INTERNAL: ${loadNativeBinding().messages.incompleteDisposal}`;
@@ -35,5 +40,54 @@ describe("disposeNativeSessionWithRetry", () => {
     const session = flakySession(1, "something else");
     expect(() => disposeNativeSessionWithRetry(session)).toThrow("something else");
     expect(session.calls).toBe(1);
+  });
+});
+
+/** A session whose shutdown completes only once other work of this thread has run. */
+function sessionWaitingForThisThread() {
+  const state = { ready: false, calls: 0 };
+  setImmediate(() => {
+    state.ready = true;
+  });
+  const attempt = (): void => {
+    state.calls += 1;
+    if (!state.ready) throw new Error(INCOMPLETE);
+  };
+  return { state, attempt };
+}
+
+describe("disposal that leaves the thread free", () => {
+  it("lets other work run between the attempts", async () => {
+    const { state, attempt } = sessionWaitingForThisThread();
+    await disposeNativeSessionWithRetryAsync({ dispose: attempt });
+    expect(state.calls).toBeGreaterThan(1);
+  });
+
+  it("gives up once the window elapses, and at once on a different error", async () => {
+    const stuck = flakySession(Number.POSITIVE_INFINITY);
+    vi.spyOn(performance, "now").mockImplementation(() => stuck.calls * 10);
+    await expect(disposeNativeSessionWithRetryAsync(stuck, 30)).rejects.toThrow(/did not complete/);
+    expect(stuck.calls).toBe(3);
+    const broken = flakySession(1, "something else");
+    await expect(disposeNativeSessionWithRetryAsync(broken)).rejects.toThrow("something else");
+    expect(broken.calls).toBe(1);
+  });
+
+  it("is how a scheduler with output to finish closes its session", async () => {
+    const { state, attempt } = sessionWaitingForThisThread();
+    const fixture = fakeSession([]);
+    const scheduler = new NativeSliceScheduler({
+      session: {
+        ...fixture.session,
+        dispose: () => {
+          attempt();
+          fixture.session.dispose();
+        },
+      },
+      beforeSessionDispose: () => undefined,
+    });
+    await scheduler.disposeAsync();
+    expect(state.calls).toBeGreaterThan(1);
+    expect(fixture.disposed()).toBe(true);
   });
 });
