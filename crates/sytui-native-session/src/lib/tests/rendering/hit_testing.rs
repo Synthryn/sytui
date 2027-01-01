@@ -166,11 +166,12 @@ fn covered_button(inside: bool, extra: Vec<Mutation>) -> NativeSession {
         style(5, "height", PropertyValue::Integer(1)),
     ];
     mutations.extend(extra);
-    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    mutations
+        .push(Mutation::Commit { transaction: TransactionId::new(1).assert_value("transaction") });
     let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations)
-        .expect("hit policy batch")
+        .assert_value("hit policy batch")
         .encode()
-        .expect("encoded hit policy batch");
+        .assert_value("encoded hit policy batch");
     let session = NativeSession::with_event_limit(2);
     session
         .commit_with_context_handle(
@@ -183,13 +184,13 @@ fn covered_button(inside: bool, extra: Vec<Mutation>) -> NativeSession {
                 ..commit_context("4", "2", 8, 4)
             },
         )
-        .expect("hit policy commit accepted");
+        .assert_value("hit policy commit accepted");
     drain_ready_events(&session, 1);
     session
 }
 
 fn hit_at(session: &NativeSession, column: u32, row: u32) -> crate::NativeHitTestReceipt {
-    session.hit_test_handle(column, row, None).expect("hit query").expect("hit")
+    session.hit_test_handle(column, row, None).assert_value("hit query").assert_value("hit")
 }
 
 #[test]

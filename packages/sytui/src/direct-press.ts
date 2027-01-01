@@ -22,18 +22,14 @@ import { underPointer } from "./direct-pointer-buttons.ts";
 export const NO_MODIFIERS: readonly InputModifier[] = Object.freeze([]);
 
 /**
- * The nearest element at or above `hit` that has a press callback. A press on a disabled element
- * is for nobody: its command is refused, so nothing around it is pressed either.
+ * The nearest element at or above `hit` that has a press callback. A press on a disabled element,
+ * or on text of its own, is for nobody: the host refuses it for everything around it too.
  */
 function pressableAt(hit: DirectInstance | undefined): DirectInstance | null {
-  let at = hit === undefined || isDisabled(hit) ? undefined : hit;
+  const element = hit?.tag === "#text" ? (hit.parent ?? hit) : hit;
+  let at = element === undefined || isDisabled(element) ? undefined : hit;
   while (at !== undefined && !isPressable(at)) at = at.parent ?? undefined;
   return at ?? null;
-}
-
-/** The element that gets the pointer events of a press on `hit`; a disabled one keeps them to itself. */
-export function pointerTaker(hit: DirectInstance | undefined): DirectInstance | null {
-  return nearestWithHandler(hit, POINTER_PROPS);
 }
 
 /**
@@ -41,7 +37,7 @@ export function pointerTaker(hit: DirectInstance | undefined): DirectInstance | 
  * the innermost of those at or above it that take the press with a pointer handler, a press
  * callback or as `link`. Null when none does, or the open `modal` covers it.
  */
-export function pressReceiverOf(
+function pressReceiverOf(
   hit: DirectInstance,
   field: DirectInstance | null,
   link: DirectInstance | null,
@@ -49,7 +45,8 @@ export function pressReceiverOf(
 ): DirectInstance | null {
   let receiver = field;
   if (receiver === null) {
-    const pointer = pointerTaker(hit);
+    // A disabled taker of pointer events keeps them to itself.
+    const pointer = nearestWithHandler(hit, POINTER_PROPS);
     const press = pressableAt(hit);
     for (let at: DirectInstance | null = hit; at !== null; at = at.parent) {
       if (at !== press && at !== link && (at !== pointer || isDisabled(at))) continue;
@@ -62,6 +59,11 @@ export function pressReceiverOf(
 
 export interface PointerPressesOptions {
   readonly graph: DirectInteractionGraph;
+  readonly nodeAt: ((column: number, row: number) => bigint | null) | undefined;
+  /** The input a primary press on `node` places the caret in. */
+  readonly field: (node: bigint) => DirectInstance | null;
+  /** The link a press on `hit` opens by itself. */
+  readonly link: (hit: DirectInstance) => DirectInstance | null;
   readonly place: (node: bigint, point: PointerPoint) => PointerPlace | null;
   readonly fire: (
     instance: DirectInstance,
@@ -90,6 +92,16 @@ export class PointerPresses {
 
   has(pointer: number): boolean {
     return this.#pressed.has(pointer);
+  }
+
+  /** The element a primary press at the cell would go to; see `DirectInputHooks.pressReceiver`. */
+  receiver(column: number, row: number): bigint | null {
+    const { graph, nodeAt, field, link } = this.#options;
+    const node = nodeAt?.(column, row) ?? null;
+    const hit = node === null ? undefined : graph.resolve(node);
+    if (hit === undefined) return null;
+    const receiver = pressReceiverOf(hit, field(hit.handle.node), link(hit), graph.topModal());
+    return receiver?.handle.node ?? null;
   }
 
   /** The element the native target presses. */

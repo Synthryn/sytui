@@ -59,32 +59,32 @@ const page = (
   </div>
 );
 
+/** The id of what `pressReceiver` names at the cell; asking runs no handler. */
+function receiver(column: number, row: number): unknown {
+  seen.length = 0;
+  const node = app.hooks?.pressReceiver(column, row) ?? null;
+  expect(seen).toEqual([]);
+  return node === null ? null : app.graph?.resolve(node)?.props.id;
+}
+
+/** What `pressReceiver` names at the cell, and the handlers a real click there runs. */
+async function pressAt(
+  ui: RenderResult,
+  column: number,
+  row: number,
+): Promise<[unknown, string[]]> {
+  const named = receiver(column, row);
+  await ui.user.pointer({ column, row, action: "down" });
+  await ui.user.pointer({ column, row, action: "up" });
+  return [named, [...seen]];
+}
+
 describe("pressReceiver", () => {
   afterEach(async () => {
     await mounted?.unmount();
     mounted = null;
     seen.length = 0;
   });
-
-  /** The id of what `pressReceiver` names at the cell; asking runs no handler. */
-  function receiver(column: number, row: number): unknown {
-    seen.length = 0;
-    const node = app.hooks?.pressReceiver(column, row) ?? null;
-    expect(seen).toEqual([]);
-    return node === null ? null : app.graph?.resolve(node)?.props.id;
-  }
-
-  /** What `pressReceiver` names at the cell, and the handlers a real click there runs. */
-  async function pressAt(
-    ui: RenderResult,
-    column: number,
-    row: number,
-  ): Promise<[unknown, string[]]> {
-    const named = receiver(column, row);
-    await ui.user.pointer({ column, row, action: "down" });
-    await ui.user.pointer({ column, row, action: "up" });
-    return [named, [...seen]];
-  }
 
   it("names the element a real click at the cell reaches", async () => {
     mounted = await render(page, { columns: 40, rows: 12 });
@@ -135,6 +135,6 @@ describe("pressReceiver", () => {
     );
     expect(receiver(1, 0)).toBeNull();
     const ok = mounted.getByText("OK");
-    expect(await pressAt(mounted, ok.column ?? -1, ok.row ?? -1)).toEqual(["ok", ["ok"]]);
+    expect(await pressAt(mounted, Number(ok.column), Number(ok.row))).toEqual(["ok", ["ok"]]);
   });
 });

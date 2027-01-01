@@ -271,8 +271,7 @@ class Input implements DirectInput {
     if (input.pointer === this.#dragging?.pointer) this.#repeat?.cancel();
     if (input.phase === "press") {
       const pressed = input.button === "primary" && input.target !== null;
-      const target =
-        pressed && input.target !== null ? this.fieldAt(input.target) : null;
+      const target = pressed && input.target !== null ? this.fieldAt(input.target) : null;
       if (target === null) return false;
       this.#dragging = { instance: target, pointer: input.pointer, cell };
     }

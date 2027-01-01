@@ -19,7 +19,6 @@ import {
   resetTerminalFocus,
 } from "./runtime/terminal-focus.ts";
 import {
-  pointOf,
   publicInstanceOf,
   type DirectInstance,
   type DirectRect,
@@ -53,6 +52,7 @@ import {
   firedEvent,
   leftBehind,
   POINTER_EVENTS,
+  POINTER_PROPS,
   pointerEvent,
 } from "./direct-event-records.ts";
 import {
@@ -70,12 +70,8 @@ import type { InputModifier } from "./host/input-types.ts";
 import { Hover } from "./direct-hover.ts";
 import { ClickCount, HeldButtons, underPointer } from "./direct-pointer-buttons.ts";
 import { LinkOpening } from "./direct-links.ts";
-import {
-  NO_MODIFIERS,
-  PointerPresses,
-  pointerTaker,
-  pressReceiverOf,
-} from "./direct-press.ts";
+import { NO_MODIFIERS, PointerPresses } from "./direct-press.ts";
+import { observePointer } from "./direct-pointer-observers.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
 import { LayoutWatch } from "./direct-layout-watch.ts";
 import type { TextSelectionScroller } from "./controllers/text-selection-scroll.ts";
@@ -94,7 +90,6 @@ import {
 const RETURN_FOCUS_DEPTH = 16;
 
 class Events implements DirectInputHooks {
-  readonly #nodeAt: DirectEventsOptions["nodeAt"];
   readonly #graph: DirectInteractionGraph;
   readonly #batch: (run: () => void) => void;
   readonly #presses: PointerPresses;
@@ -141,7 +136,6 @@ class Events implements DirectInputHooks {
 
   constructor(options: DirectEventsOptions) {
     this.#graph = options.graph;
-    this.#nodeAt = options.nodeAt;
     this.#batch = options.batch ?? ((run: () => void): void => run());
     this.#focused = this.#graph.focusedNode();
     this.#onStyleNodes = options.onStyleNodes;
@@ -178,7 +172,7 @@ class Events implements DirectInputHooks {
       graph: options.graph,
       scroll: this.#scroll,
       batch: this.#batch,
-      nodeAt: this.#nodeAt,
+      nodeAt: options.nodeAt,
       held: () => this.#lastAt.size > 0,
       hover: (node) => {
         this.#hover.enter(node);
@@ -197,6 +191,9 @@ class Events implements DirectInputHooks {
     );
     this.#presses = new PointerPresses({
       graph: options.graph,
+      nodeAt: options.nodeAt,
+      field: (node) => this.#input.fieldAt(node),
+      link: (hit) => this.#links.at(hit)?.link ?? null,
       place: (node, point) => this.#scroll.place(node, point),
       fire: (instance, name, type, modifiers) =>
         this.#fire(instance, name, type, "mouse", instance, modifiers),
@@ -279,16 +276,7 @@ class Events implements DirectInputHooks {
   }
 
   pressReceiver(column: number, row: number): bigint | null {
-    const node = this.#nodeAt?.(column, row) ?? null;
-    const hit = node === null ? undefined : this.#graph.resolve(node);
-    if (hit === undefined) return null;
-    const receiver = pressReceiverOf(
-      hit,
-      this.#input.fieldAt(hit.handle.node),
-      this.#links.at(hit)?.link ?? null,
-      this.#graph.topModal(),
-    );
-    return receiver?.handle.node ?? null;
+    return this.#presses.receiver(column, row);
   }
 
   pressKeepsText(node: bigint): boolean {
@@ -781,9 +769,7 @@ class Events implements DirectInputHooks {
     const done = input.phase === "release" || input.phase === "cancel";
     let receiver = this.#captured.get(input.pointer) ?? null;
     if (input.phase === "press") {
-      receiver = pointerTaker(
-        input.target === null ? undefined : this.#graph.resolve(input.target),
-      );
+      receiver = this.#pointerReceiver(input.target, POINTER_PROPS);
       if (receiver !== null && !isDisabled(receiver)) this.#captured.set(input.pointer, receiver);
     } else if (receiver === null && input.phase === "move") {
       receiver = this.#pointerReceiver(input.target, [POINTER_EVENTS.move.name]);
@@ -823,34 +809,6 @@ class Events implements DirectInputHooks {
     return nearestWithHandler(node === null ? undefined : this.#graph.resolve(node), names);
   }
 
-  /** Tells the global pointer observers; true when one consumed a press, or this is the release of one that did. */
-  #observe(input: NativePointer): boolean {
-    let consumed = false;
-    const at = input.target === null ? undefined : this.#graph.resolve(input.target);
-    // The host hit an element the app already unmounted (its next frame has not landed): a press on
-    // something, not on nothing, so it must not dismiss the overlay beneath that element.
-    if (input.target !== null && at === undefined) return false;
-    this.#batch(() =>
-      this.#graph.observePointer({
-        phase: input.phase,
-        ...pointOf(input),
-        button: input.button,
-        target: at === undefined ? null : publicInstanceOf(at),
-        consume: () => {
-          consumed = true;
-        },
-      }),
-    );
-    if (input.phase === "press") {
-      if (consumed) this.#consumed.add(input.pointer);
-      return consumed;
-    }
-    return (
-      (input.phase === "release" || input.phase === "cancel") &&
-      this.#consumed.delete(input.pointer)
-    );
-  }
-
   #postPointer(input: NativePointer | null, receipt: InputInteractionReceipt | null): void {
     this.syncFocus();
     const selects = this.#selecting;
@@ -865,7 +823,7 @@ class Events implements DirectInputHooks {
     }
     // A move that names no held button after a press: the terminal lost the release.
     if (input.phase === "move" && input.button === "none") this.#cancelPointer(input.pointer);
-    const swallowed = this.#observe(input);
+    const swallowed = observePointer(this.#graph, this.#batch, this.#consumed, input);
     this.#hover.track(input, receipt);
     // A release or cancel the route refused names no target: it says nothing about hover.
     if (receipt !== null) this.#follow.pointerAt = input;
