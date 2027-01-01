@@ -83,7 +83,7 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     "test:pty":
       "node ../../scripts/check/run-each-script.mjs test:native-selection:pty test:terminal:pty test:lifecycle:pty test:tmux:pty test:pty-harness",
     "test:pty-harness":
-      "node --test --test-concurrency=1 --test-timeout=300000 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs test/pty/feed-tail.test.mjs test/pty/suspend-key.test.mjs test/pty/terminal-loan.test.mjs test/pty/suspend-animate.test.mjs test/pty/feed-follow-resize.test.mjs",
+      "node --test --test-concurrency=1 --test-timeout=300000 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs test/pty/feed-tail.test.mjs test/pty/suspend-key.test.mjs test/pty/terminal-loan.test.mjs test/pty/arbitrary-input.test.mjs test/pty/suspend-animate.test.mjs test/pty/feed-follow-resize.test.mjs",
     "test:tmux:pty":
       "node --test --test-concurrency=1 --test-timeout=300000 test/tmux-attach-pty.test.mjs test/tmux-footer-resize-pty.test.mjs test/tmux-torn-write-pty.test.mjs test/inherited-tmux-pty.test.mjs",
     "test:lifecycle:pty":
