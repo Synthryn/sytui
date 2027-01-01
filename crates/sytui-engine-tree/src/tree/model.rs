@@ -327,7 +327,6 @@ impl EngineState {
                 .map(StyleDynamicClassCompiler::new),
             style_cache_context: StyleCacheContext::new(),
             style_evidence: super::style_evidence::StyleEvidence::default(),
-            style_state_source: None,
             style_context_changed: false,
             style_state_changed: false,
             hit_style_revision: 0,

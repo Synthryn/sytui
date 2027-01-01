@@ -5,7 +5,7 @@ use super::super::{
     LayoutOverlay, LayoutResult, LayoutViewport, MAX_STYLE_DATA_STATE_ENTRIES, NativeAnsiSpan,
     NativeAppliedCommit, NativeCapabilitySnapshot, NativeCommitContext, NativeFrameSnapshot,
     NativeInteractionGeometry, NativeOutputProfile, NativeStyleStateEvidence, NativeTerminalModes,
-    NativeTextSelection, ScreenPoint, ScreenSelection, StyleCacheNodeIdentity, StyleLocalStateKey,
+    NativeTextSelection, ScreenPoint, ScreenSelection, StyleLocalStateKey,
     StyleLocalVariantContext, TargetBinding, UnicodeProfile, default_unicode_profile,
     unicode_profile,
 };
@@ -16,7 +16,8 @@ use super::{
 use crate::NativeGeometryWitness;
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use sytui_engine::{ContrastPreference, LayoutOverlayRule};
+use sytui_engine::{ContrastPreference, LayoutOverlayRule, StyleStates};
+use sytui_protocol::NodeId;
 use sytui_terminal::CapabilityEvidence;
 
 mod overlay_rules;
@@ -54,7 +55,7 @@ pub struct CommitContext {
     pub(crate) profile: Option<ParsedOutputProfile>,
     pub(crate) unicode_profile: UnicodeProfile,
     pub(crate) capability_snapshot: Option<ParsedCapabilitySnapshot>,
-    pub(crate) style_states: Arc<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>>,
+    pub(crate) style_states: Arc<StyleStates>,
     pub(crate) reduced_motion: Option<bool>,
     pub(crate) contrast: ContrastPreference,
     pub(crate) modes: Option<ParsedTerminalModes>,
@@ -161,9 +162,6 @@ impl CommitContext {
             bindings.shrink_to_fit();
         }
         self.overlays.shrink_to_fit();
-        if let Some(states) = Arc::get_mut(&mut self.style_states) {
-            states.shrink_to_fit();
-        }
         self.scroll.commands.shrink_to_fit();
     }
 
@@ -342,7 +340,7 @@ impl CommitContext {
 pub(crate) struct ContextBase {
     serial: Option<u64>,
     target_bindings: Arc<Vec<TargetBinding>>,
-    style_states: Arc<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>>,
+    style_states: Arc<StyleStates>,
 }
 
 /// Applies `upserts` and `removed` to `base`, keeping the position of every surviving entry.
@@ -396,6 +394,35 @@ fn merge_keyed<T: Clone>(
     Ok(Arc::new(merged))
 }
 
+/// `base` with `removed` dropped and `upserts` set; a delta that changes nothing shares it.
+fn merge_style_states(
+    base: &Arc<StyleStates>,
+    upserts: Vec<(NodeId, u64, StyleLocalVariantContext)>,
+    removed: &[u64],
+) -> BindingResult<Arc<StyleStates>> {
+    if upserts.is_empty() && removed.is_empty() {
+        return Ok(Arc::clone(base));
+    }
+    let mut merged = StyleStates::clone(base);
+    for node in removed {
+        if !NodeId::new(*node).is_ok_and(|node| merged.remove(node)) {
+            return Err(BindingError::invalid_input(
+                "commit context removes a style state that is not in the base",
+            ));
+        }
+    }
+    let removed = removed.iter().copied().collect::<std::collections::HashSet<_>>();
+    for (node, generation, state) in upserts {
+        if removed.contains(&node.get()) {
+            return Err(BindingError::invalid_input(
+                "commit context both removes and changes a style state",
+            ));
+        }
+        merged.insert(node, generation, state);
+    }
+    Ok(Arc::new(merged))
+}
+
 fn parse_context_dimensions(columns: u32, rows: u32) -> BindingResult<(u16, u16)> {
     let columns = u16::try_from(columns)
         .map_err(|_| BindingError::invalid_input("commit context columns are out of range"))?;
@@ -416,11 +443,7 @@ fn non_empty_context_frame(frame: Option<String>) -> BindingResult<Option<String
     }
 }
 
-type ContextEvidence = (
-    Arc<Vec<TargetBinding>>,
-    Arc<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>>,
-    Option<u64>,
-);
+type ContextEvidence = (Arc<Vec<TargetBinding>>, Arc<StyleStates>, Option<u64>);
 
 fn resolve_context_evidence(
     delta: Option<&crate::NativeCommitContextDelta>,
@@ -479,16 +502,14 @@ fn resolve_context_evidence(
                 "commit context target bindings contain duplicate native nodes",
             ));
         }
-        let styles = merge_keyed(
-            &base.style_states,
-            |(identity, _)| identity.id,
-            style_states,
-            &removed_styles,
-            "style state",
-        )?;
+        let styles = merge_style_states(&base.style_states, style_states, &removed_styles)?;
         (targets, styles)
     } else {
-        (Arc::new(target_bindings), Arc::new(parse_style_states(style_states)?))
+        let mut states = StyleStates::default();
+        for (node, generation, state) in parse_style_states(style_states)? {
+            states.insert(node, generation, state);
+        }
+        (Arc::new(target_bindings), Arc::new(states))
     };
     if target_bindings.len() > MAX_TARGET_BINDINGS {
         return Err(BindingError::invalid_input(

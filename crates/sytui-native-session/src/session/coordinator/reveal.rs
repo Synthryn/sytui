@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use sytui_engine::{
     Engine, FocusGeometry, FocusScrollAdjustment, LayoutNode, LayoutPlacement, LayoutResult,
-    MAX_FOCUS_DEPTH, RichStyleBudget, ScrollAxis, ScrollRevealMove, StyleLocalStateKey,
+    MAX_FOCUS_DEPTH, RichStyleBudget, ScrollAxis, ScrollRevealMove,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -152,11 +152,7 @@ fn overlay_scope(engine: &Engine, viewport: ViewportSnapshot, target: u64) -> Op
 }
 
 fn focused_node(context: &CommitContext) -> Option<u64> {
-    context
-        .style_states
-        .iter()
-        .find(|(_, state)| state.state(StyleLocalStateKey::Focus) == Some(true))
-        .map(|(identity, _)| identity.id)
+    context.style_states.focused().next().map(|(node, _)| node.get())
 }
 
 fn reveal_batch(

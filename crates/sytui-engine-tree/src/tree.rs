@@ -170,10 +170,6 @@ pub struct EngineState {
     style_compiler: Option<StyleDynamicClassCompiler<'static>>,
     style_cache_context: StyleCacheContext,
     style_evidence: style_evidence::StyleEvidence,
-    /// The shared list `style_evidence` was last replaced from, while nothing else has
-    /// edited the map since: replacing it from that same list again changes nothing.
-    style_state_source:
-        Option<std::sync::Arc<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>>>,
     style_context_changed: bool,
     style_state_changed: bool,
     /// Counts restyles that moved what a pointer hits: stacking, visibility or `pointer-events`.
@@ -226,6 +222,7 @@ mod style_evidence;
 mod style_evidence_tests;
 #[cfg(feature = "unsent-mutations")]
 mod style_rich;
+mod style_states;
 mod traversal;
 mod validation;
 
@@ -233,3 +230,4 @@ pub use snapshot::{ComputedLength, ComputedValue, FrameBaseline};
 #[cfg(feature = "unsent-mutations")]
 pub use style_capture::StyleClassProducer;
 pub use style_capture::{StyleClassCapture, StyleMergeProducer};
+pub use style_states::StyleStates;

@@ -10,6 +10,7 @@ use super::{
     EngineState, HostHandle, InvalidationRevision, LayoutScrollIntent, Mutation, MutationBatch,
     NodeGeneration, NodeId, NodeKind, PropertyValue, RetainedNode, StyleCacheContext,
     StyleCacheNodeIdentity, StyleCatalog, StyleLocalVariantContext, StyleProgram, StyleProgramId,
+    StyleStates,
 };
 #[cfg(feature = "unsent-mutations")]
 use super::{CallbackToken, ProtocolCustomPaintNodeValue};
@@ -87,8 +88,9 @@ impl Engine {
         &mut self,
         evidence: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
     ) -> EngineResult<()> {
+        let states = StyleStates::from_evidence(evidence)?;
         self.update_rich_candidate(None, |candidate, _| {
-            candidate.replace_style_state_evidence(evidence)
+            candidate.replace_style_state_evidence(&states)
         })
     }
 
@@ -101,8 +103,9 @@ impl Engine {
         evidence: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
         budget: &mut dyn RichStyleBudget,
     ) -> EngineResult<()> {
+        let states = StyleStates::from_evidence(evidence)?;
         self.update_rich_candidate(Some(budget), |candidate, _| {
-            candidate.replace_style_state_evidence(evidence)
+            candidate.replace_style_state_evidence(&states)
         })
     }
 
@@ -110,15 +113,15 @@ impl Engine {
     /// [`Self::apply_batch_in_place_with_rich_budget`] for the failure contract.
     ///
     /// # Errors
-    /// Refuses malformed evidence or insufficient rich residency.
+    /// Refuses evidence for more nodes than the tree may hold.
     pub fn set_style_state_evidence_in_place_with_rich_budget(
         &mut self,
-        evidence: &std::sync::Arc<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>>,
+        states: &StyleStates,
         _budget: &mut dyn RichStyleBudget,
     ) -> EngineResult<()> {
         // Evidence owns no rich style storage, so it needs no budget scope and none of the
-        // whole-tree measures a scope takes. A commit that repeats the last list costs nothing.
-        self.state.replace_shared_style_state_evidence(evidence)
+        // whole-tree measures a scope takes.
+        self.state.replace_style_state_evidence(states)
     }
 
     /// Configure runtime style evidence while constructing an engine.

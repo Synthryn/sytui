@@ -3,8 +3,7 @@
 use super::super::{
     BTreeMap, BTreeSet, BindingError, BindingResult, InputEvent, Key, LayoutOverlay,
     NativeGeometryHitRegion, NativeGeometryPlacement, NativeInteractionGeometry,
-    ProtocolSemanticEvent, StyleCacheNodeIdentity, StyleLocalVariantContext, TargetBinding,
-    TerminalInputEvent, VecDeque,
+    ProtocolSemanticEvent, TargetBinding, TerminalInputEvent, VecDeque,
 };
 use super::{CommitContext, PendingCommit, PendingInput, PendingWork};
 use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
@@ -57,17 +56,6 @@ pub(crate) fn add_btree_string_map_resident_bytes<T>(
     Ok(())
 }
 
-pub(crate) fn add_btree_string_string_map_resident_bytes(
-    total: &mut usize,
-    values: &BTreeMap<String, String>,
-) -> BindingResult<()> {
-    add_btree_string_map_resident_bytes(total, values)?;
-    for value in values.values() {
-        add_string_capacity(total, value)?;
-    }
-    Ok(())
-}
-
 pub(crate) fn add_btree_set_resident_bytes<T>(
     total: &mut usize,
     values: &BTreeSet<T>,
@@ -99,13 +87,7 @@ pub(crate) fn commit_context_allocated_bytes(context: &CommitContext) -> Binding
         add_optional_string_capacity(&mut total, snapshot.route.as_ref())?;
         add_string_capacity(&mut total, &snapshot.route_generation)?;
     }
-    add_capacity::<(StyleCacheNodeIdentity, StyleLocalVariantContext)>(
-        &mut total,
-        context.style_states.capacity(),
-    )?;
-    for (_, style) in context.style_states.iter() {
-        add_btree_string_string_map_resident_bytes(&mut total, style.data_states())?;
-    }
+    add_resident_bytes(&mut total, context.style_states.resident_bytes())?;
     Ok(total)
 }
 

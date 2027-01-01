@@ -313,7 +313,6 @@ impl EngineState {
                         *generation == node.handle.generation().get()
                     }) {
                         self.style_evidence.remove(*child);
-                        self.style_state_source = None;
                     }
                     Ok(())
                 })();
