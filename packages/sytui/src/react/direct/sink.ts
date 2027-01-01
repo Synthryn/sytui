@@ -1,4 +1,5 @@
 import type { SliceHandle, SliceMutation, SlicePropertyValue } from "../../jsx/index.ts";
+import { lastWrites } from "../../jsx/last-writes.ts";
 
 import { StyleEvidenceMap, styleEvidenceOf } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, shownText, validateText } from "../host-props.ts";
@@ -42,6 +43,8 @@ import {
 import type { WebRewrite } from "./web-preset.ts";
 
 type Props = Readonly<Record<string, unknown>>;
+/** Gathered operations between two takes are merged from this count on, and at each doubling. */
+const MERGE_FROM = 1_024;
 const NO_PROGRAMS: readonly number[] = Object.freeze([]);
 
 function integer(value: number): SlicePropertyValue {
@@ -115,6 +118,11 @@ export class DirectSink {
   readonly #options: DirectSinkOptions;
 
   #operations: SliceMutation[] = [];
+  /** The instances written since the last take. React may commit many times before the host takes. */
+  readonly #written = new Set<DirectInstance>();
+  #rewritten = false;
+  /** The count of operations from which the replaced ones are dropped before the take. */
+  #mergeAt = MERGE_FROM;
   #revision = 0n;
   #mounted = 0;
   #unmounted = 0;
@@ -279,7 +287,20 @@ export class DirectSink {
     this.#release(child);
   }
 
+  /** `instance` is about to be written. */
+  #noteWrite(instance: DirectInstance): void {
+    if (!this.#written.has(instance)) {
+      this.#written.add(instance);
+      return;
+    }
+    this.#rewritten = true;
+    if (this.#operations.length < this.#mergeAt) return;
+    this.#operations = lastWrites(this.#operations);
+    this.#mergeAt = Math.max(MERGE_FROM, this.#operations.length * 2);
+  }
+
   update(instance: DirectInstance, previous: Props, next: Props): void {
+    this.#noteWrite(instance);
     instance.props = next;
     if (instance.kind === "scope") {
       if (previous.scopeId !== next.scopeId) {
@@ -382,6 +403,7 @@ export class DirectSink {
   setInputValue(instance: DirectInstance, value: string): void {
     validateText(value);
     if (instance.kind !== "input" || instance.props.value !== undefined) return;
+    this.#noteWrite(instance);
     const before = this.#typed.get(instance);
     this.#typed.set(instance, value);
     const shown = this.#shown(instance, instance.props, value);
@@ -396,6 +418,7 @@ export class DirectSink {
   /** Records the caret the host reports for an input; native offsets are bytes of its current value. */
   setInputCaret(instance: DirectInstance, caret: DirectInputCaret): void {
     if (instance.kind !== "input") return;
+    this.#noteWrite(instance);
     this.#carets.set(instance, caret);
     this.#emitCaret(instance);
   }
@@ -476,6 +499,7 @@ export class DirectSink {
   /** Sets the scroll row or column the host chose; it outlives re-renders until the author changes `offsetRow`/`offsetColumn`. */
   scrollTo(instance: DirectInstance, offset: number, axis?: "x"): void {
     if (!instance.emitted || instance.hidden || !Number.isSafeInteger(offset)) return;
+    this.#noteWrite(instance);
     this.#operations.push({
       kind: "set-property",
       handle: instance.handle,
@@ -485,6 +509,7 @@ export class DirectSink {
   }
 
   updateText(instance: DirectInstance, text: string): void {
+    this.#noteWrite(instance);
     instance.text = this.#syncText(instance, shownText(text, this.#options.onTextCut));
   }
 
@@ -571,11 +596,14 @@ export class DirectSink {
     const operations = [
       ...flush.register,
       ...this.#scopeHead,
-      ...this.#operations,
+      ...(this.#rewritten ? lastWrites(this.#operations) : this.#operations),
       ...flush.retire,
       ...this.#scopeTail,
     ];
     this.#operations = [];
+    this.#written.clear();
+    this.#rewritten = false;
+    this.#mergeAt = MERGE_FROM;
     this.#scopeHead = [];
     this.#scopeTail = [];
     return sealCommit(

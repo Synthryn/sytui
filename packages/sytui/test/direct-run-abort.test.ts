@@ -20,10 +20,11 @@ function setup() {
     onCommitted: undefined,
     requestFrame,
   });
+  let node = handle.node;
   const commit = (text: string): DirectCommit =>
     lazyCommit(
       [
-        { kind: "set-text", handle, text },
+        { kind: "set-text", handle: { ...handle, node: node++ }, text },
         { kind: "commit", transaction: transactionAllocator.allocate() },
       ],
       1n,

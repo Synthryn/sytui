@@ -321,6 +321,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - An app under load no longer ends by itself with an error while its input queue is full, also when it draws the screen again after a resize or Ctrl+L, stops on Ctrl+Z or was busy for ten seconds. A full redraw that waited for room there is no longer lost when the app changes the screen meanwhile. Titles, progress, clipboard text, the working directory and `clearScrollback` wait for room instead of failing. An app that ends no longer reports an error for a resize that still waited or a frame the terminal never took.
 - A window resize no longer ends the app with `getWindowSize ENOTTY` when Node cannot read the size of its stderr or stdout.
 - Ctrl+Z while several page changes wait for the terminal no longer ends the app.
+- A flood of keys into a text field no longer ends the app with `commit bytes … exceed limit`. Between two frames only the last text and the last value of a property are kept.
 
 #### Split footer and inline mode
 
