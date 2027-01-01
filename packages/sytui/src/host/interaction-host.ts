@@ -708,6 +708,7 @@ export class InputInteractionHost {
   }
 
   takeFocusReveal = (id: bigint | null): boolean => this.#publication.takeFocusReveal(id);
+  returnFocusReveal = (): void => this.#publication.returnFocusReveal();
 
   cancelPointer(): InteractionResult<PointerOutcome> {
     return this.admissionFailure() ?? this.#operations.cancelPointer();
