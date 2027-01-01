@@ -25,7 +25,18 @@ export interface ConsoleAnswers {
 /** Connections that have not asked yet; a viewer that looks who is there leaves without asking. */
 const MOST_SILENT = 16;
 
-const ignore = (): void => undefined;
+/**
+ * Reads on without looking at it: only so is the end of the viewer heard. With a listener, so that
+ * nothing is stored: a full store stops the reading for a moment, and on Windows Node can then wait
+ * for ever in a call that blocks the app. Who sends on and on is let go.
+ */
+function ignoreRest(socket: Socket): void {
+  let bytes = 0;
+  socket.on("data", (chunk: Buffer) => {
+    bytes += chunk.length;
+    if (bytes > CONSOLE_LIMITS.requestBytes) socket.destroy();
+  });
+}
 
 /** Answers viewers. It reads the app and never changes it. */
 export class ConsoleServer {
@@ -52,10 +63,7 @@ export class ConsoleServer {
     const asked = (request: ConsoleRequest | FailureRecord): void => {
       silence.cancel();
       socket.off("data", read);
-      // Read on without looking at it: only so is the end of the viewer heard. With a listener, so
-      // that nothing is stored: a full store stops the reading for a moment, and on Windows Node can
-      // then wait for ever in a call that blocks the app.
-      socket.on("data", ignore);
+      ignoreRest(socket);
       this.#silent.delete(socket);
       quietly(() => this.#serve(socket, request));
     };

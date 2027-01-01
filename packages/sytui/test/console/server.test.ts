@@ -241,6 +241,19 @@ describe("the server of a console", () => {
     expect(await view(ONCE).all).toEqual([answers.hello()]);
   });
 
+  it("drops what a viewer sends after its request, and lets go who sends on and on", async () => {
+    const [quiet] = await follow(1);
+    quiet?.socket.write("a little more\n");
+    const flood = view(FOLLOW);
+    await eventually(() => expect(followers.size).toBe(2));
+    flood.socket.write("x".repeat(5000));
+
+    await flood.all;
+    await eventually(() => expect(followers.size).toBe(1));
+    for (const follower of followers) follower(printed(1, "still here"));
+    await eventually(() => expect(quiet?.records()).toHaveLength(2));
+  });
+
   it("reads no further than an answer may be long", async () => {
     let taken = 0;
     function* endless(): Generator<AnswerRecord> {
