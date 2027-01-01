@@ -307,8 +307,8 @@ fn a_gradient_stop_at_a_length_falls_on_that_pixel() {
 }
 
 /// Which cells are blue at their middle where pixels draw the box, and where cells do, on a
-/// terminal whose cells are 10 by 20 pixels.
-fn blue_cells(styles: &[(&str, PropertyValue)]) -> [Vec<(u16, u16)>; 2] {
+/// terminal whose cells are 10 by 20 pixels. `halves`: a cell with a blue half block is one too.
+fn blue_cells(styles: &[(&str, PropertyValue)], halves: bool) -> [Vec<(u16, u16)>; 2] {
     let (columns, rows, cell) = (12, 6, (10, 20));
     let surface = pixels(box_on(columns, rows, styles), cell, columns, rows);
     let mut engine = box_on(columns, rows, styles);
@@ -327,7 +327,8 @@ fn blue_cells(styles: &[(&str, PropertyValue)]) -> [Vec<(u16, u16)>; 2] {
     });
     let shown = all().filter(|&(row, column)| {
         let shown = frame.screen().cell(usize::from(row), usize::from(column)).expect("cell");
-        table.get(shown.style()).background == blue
+        let style = table.get(shown.style());
+        style.background == blue || halves && style.foreground == blue
     });
     [drawn.collect(), shown.collect()]
 }
@@ -339,27 +340,34 @@ fn a_radial_size_covers_the_same_cells_as_its_pixels() {
         .map(|(position, color)| StyleGradientStop::new(position, color).expect("stop"))
         .to_vec();
     let gradient = PropertyValue::Gradient(Some(StyleGradientValue::new(stops).expect("gradient")));
-    let [drawn, shown] = blue_cells(&[
-        ("gradient", gradient),
-        ("gradientShape", text("radial")),
-        ("gradientRadius", text("32px 32px")),
-    ]);
+    let [drawn, shown] = blue_cells(
+        &[
+            ("gradient", gradient),
+            ("gradientShape", text("radial")),
+            ("gradientRadius", text("32px 32px")),
+        ],
+        false,
+    );
     assert!(drawn.contains(&(3, 1)) && !drawn.contains(&(3, 2)), "{drawn:?}");
     assert_eq!(shown, drawn);
 }
 
 #[test]
 fn a_shadow_covers_the_same_cells_as_its_pixels() {
+    // Cells draw the rim of a shadow as half blocks.
     let blue = StylePaintColor::Rgba { red: 0, green: 0, blue: 255, alpha: 255 };
     let shadow = StyleShadowValue::new(30, 32, 0, 0, blue).expect("shadow");
-    let [drawn, shown] = blue_cells(&[
-        ("position", text("absolute")),
-        ("top", PropertyValue::Integer(1)),
-        ("left", PropertyValue::Integer(1)),
-        ("width", PropertyValue::Integer(4)),
-        ("height", PropertyValue::Integer(2)),
-        ("shadow", PropertyValue::Shadow(Some(shadow))),
-    ]);
+    let [drawn, shown] = blue_cells(
+        &[
+            ("position", text("absolute")),
+            ("top", PropertyValue::Integer(1)),
+            ("left", PropertyValue::Integer(1)),
+            ("width", PropertyValue::Integer(4)),
+            ("height", PropertyValue::Integer(2)),
+            ("shadow", PropertyValue::Shadow(Some(shadow))),
+        ],
+        true,
+    );
     assert_eq!(drawn.first(), Some(&(3, 5)), "{drawn:?}");
     assert_eq!(shown, drawn);
 }
