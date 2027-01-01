@@ -148,6 +148,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Input
 
+- `DirectInputHooks.pressReceiver(column, row)` tells which element a primary press at a cell would go to, without moving focus or running a handler.
 - `useFocusRequest` moves focus by element `id`, and `isFocusVisible` turns on when the user switches to the keys.
 - Pointer events report held `buttons` and a `clickCount`; `onDoubleClick`, `onContextMenu` and `onAuxClick` are new; press and key events have `shiftKey`, `ctrlKey`, `altKey` and `metaKey`, and hover events `pointerType`.
 - Where the terminal reports the mouse in pixels (mode 1016), sliders, colour areas and small targets follow the pointer within a cell, and pointer events carry `columnFraction` and `rowFraction`.
@@ -249,6 +250,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Behaviour of components
 
+- A click goes to the topmost element under the pointer, as in a browser, and from there to its handlers. An opaque layer over a button used to press the covered button; now the button gets nothing. Give a layer of your own that only decorates (an icon, a badge or a ring over a control) `pointer-events-none`. A hairline thinner than half a cell still leaves its cell to a terminal that reports the mouse in cells.
 - A closed `Select` steps through its options with Left and Right, and Space opens it after a typed letter unless it continues an option's name.
 - An empty required date or colour field is judged only after an edit.
 - Lists scroll to their focused row only when the keys or the program move focus; hovering scrolls nothing.

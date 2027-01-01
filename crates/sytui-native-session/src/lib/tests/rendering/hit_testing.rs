@@ -136,48 +136,42 @@ fn projected_visible_anchor_uses_presented_geometry_and_retained_target_identity
     );
 }
 
-#[test]
-fn native_hit_receipt_routes_decorative_overlap_and_gates_selection_start() {
+/// A pressable button with a label, and one absolute layer of `extra` above it: a child of the
+/// button when `inside`, else its later sibling.
+fn covered_button(inside: bool, extra: Vec<Mutation>) -> NativeSession {
     let style = |node: u64, name: &str, value: PropertyValue| Mutation::SetStyle {
         handle: handle(node),
         name: bounded_text(name),
         value,
     };
-    let batch = MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
-        vec![
-            Mutation::CreateRoot { handle: handle(1) },
-            style(1, "width", PropertyValue::Integer(8)),
-            style(1, "height", PropertyValue::Integer(4)),
-            // 2: pressable button with a plain text label 3.
-            Mutation::CreateView { handle: handle(2), parent: handle(1) },
-            style(2, "width", PropertyValue::Integer(8)),
-            style(2, "height", PropertyValue::Integer(1)),
-            Mutation::SetProperty {
-                handle: handle(2),
-                name: bounded_text("actionable"),
-                value: PropertyValue::Bool(true),
-            },
-            Mutation::CreateText { handle: handle(3), parent: handle(2), text: bounded_text("OK") },
-            // 4: plain, selectable text outside every actionable.
-            Mutation::CreateText {
-                handle: handle(4),
-                parent: handle(1),
-                text: bounded_text("plain"),
-            },
-            // 5: decorative overlay painted above the button, no callback.
-            Mutation::CreateView { handle: handle(5), parent: handle(1) },
-            style(5, "position", PropertyValue::Text(bounded_text("absolute"))),
-            style(5, "left", PropertyValue::Integer(0)),
-            style(5, "top", PropertyValue::Integer(0)),
-            style(5, "width", PropertyValue::Integer(4)),
-            style(5, "height", PropertyValue::Integer(1)),
-            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
-        ],
-    )
-    .expect("hit policy batch")
-    .encode()
-    .expect("encoded hit policy batch");
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        style(1, "width", PropertyValue::Integer(8)),
+        style(1, "height", PropertyValue::Integer(4)),
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        style(2, "width", PropertyValue::Integer(8)),
+        style(2, "height", PropertyValue::Integer(1)),
+        Mutation::SetProperty {
+            handle: handle(2),
+            name: bounded_text("actionable"),
+            value: PropertyValue::Bool(true),
+        },
+        Mutation::CreateText { handle: handle(3), parent: handle(2), text: bounded_text("OK") },
+        Mutation::CreateText { handle: handle(4), parent: handle(1), text: bounded_text("plain") },
+        Mutation::CreateView { handle: handle(5), parent: handle(if inside { 2 } else { 1 }) },
+        style(5, "position", PropertyValue::Text(bounded_text("absolute"))),
+        style(5, "left", PropertyValue::Integer(0)),
+        style(5, "top", PropertyValue::Integer(0)),
+        style(5, "width", PropertyValue::Integer(4)),
+        style(5, "height", PropertyValue::Integer(1)),
+    ];
+    mutations.extend(extra);
+    mutations
+        .push(Mutation::Commit { transaction: TransactionId::new(1).assert_value("transaction") });
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations)
+        .assert_value("hit policy batch")
+        .encode()
+        .assert_value("encoded hit policy batch");
     let session = NativeSession::with_event_limit(2);
     session
         .commit_with_context_handle(
@@ -190,21 +184,55 @@ fn native_hit_receipt_routes_decorative_overlap_and_gates_selection_start() {
                 ..commit_context("4", "2", 8, 4)
             },
         )
-        .expect("hit policy commit accepted");
+        .assert_value("hit policy commit accepted");
     drain_ready_events(&session, 1);
+    session
+}
 
-    // The decorative overlay passes the pointer through to the actionable
-    // button content, which captures it and blocks selection start.
-    let over_decorative =
-        session.hit_test_handle(1, 0, None).expect("hit query").expect("button hit");
-    assert_ne!(over_decorative.target.node, "9005");
-    assert!(!over_decorative.selection_start_allowed);
-    let on_button = session.hit_test_handle(6, 0, None).expect("hit query").expect("button hit");
-    assert!(!on_button.selection_start_allowed);
+fn hit_at(session: &NativeSession, column: u32, row: u32) -> crate::NativeHitTestReceipt {
+    session.hit_test_handle(column, row, None).assert_value("hit query").assert_value("hit")
+}
 
-    let plain = session.hit_test_handle(1, 1, None).expect("hit query").expect("plain text hit");
+#[test]
+fn a_layer_painted_over_a_button_takes_the_pointer_from_it() {
+    let covered = covered_button(false, Vec::new());
+    let over = hit_at(&covered, 1, 0);
+    assert_eq!(over.target.node, "9005");
+    assert!(over.selection_start_allowed);
+    // Beside the layer the button is there, and its label is part of it.
+    assert!(!hit_at(&covered, 6, 0).selection_start_allowed);
+
+    let label = covered_button(
+        false,
+        vec![Mutation::SetStyle {
+            handle: handle(5),
+            name: bounded_text("left"),
+            value: PropertyValue::Integer(4),
+        }],
+    );
+    assert_eq!(hit_at(&label, 1, 0).target.node, "9003");
+    assert!(!hit_at(&label, 1, 0).selection_start_allowed);
+
+    let plain = hit_at(&covered, 1, 1);
     assert_eq!(plain.target.node, "9004");
     assert!(plain.selection_start_allowed);
+}
+
+#[test]
+fn a_layer_without_pointer_events_or_inside_the_button_leaves_the_press_to_it() {
+    let through = covered_button(
+        false,
+        vec![Mutation::SetStyle {
+            handle: handle(5),
+            name: bounded_text("pointer-events"),
+            value: PropertyValue::Text(bounded_text("none")),
+        }],
+    );
+    assert_eq!(hit_at(&through, 1, 0).target.node, "9003");
+
+    let inside = covered_button(true, Vec::new());
+    assert_eq!(hit_at(&inside, 1, 0).target.node, "9005");
+    assert!(!hit_at(&inside, 1, 0).selection_start_allowed);
 }
 
 #[test]

@@ -82,6 +82,13 @@ export interface DirectInputHooks {
   returnScroll(scroll: NativeScrollInput): void;
   /** The scroll areas a selection drag can scroll, once a commit has been accepted. */
   readonly selectionScroller?: TextSelectionScroller | undefined;
+  /**
+   * The element a primary press at this cell would go to, as a real press decides it: the field it
+   * places the caret in, or the innermost element with a pointer handler, a press callback or a
+   * link to open; null for nobody. Moves no focus, hover or capture and runs no handler, so an
+   * overlay that closes on an outside press and keeps that press from the page is not asked.
+   */
+  pressReceiver(column: number, row: number): bigint | null;
   /** Whether a press on `node` may select its text although it presses a box around it. */
   pressKeepsText(node: bigint): boolean;
   /** The boxes around `node` in which a drag may start beside the text, innermost first; empty for none. */

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use sytui_protocol::{HostHandle, NodeId};
+use sytui_protocol::HostHandle;
 
 use crate::{EngineError, EngineResult};
 
@@ -92,6 +92,15 @@ impl ExactArea {
         let at = |(cell, offset): (i64, u8)| cell.saturating_mul(256) + i64::from(offset);
         (self.left..self.right).contains(&at(column)) && (self.top..self.bottom).contains(&at(row))
     }
+
+    /// Whether the area fills less than half of the cell at `column`, `row`, across or down.
+    fn is_thin_in(self, column: i64, row: i64) -> bool {
+        let filled = |cell: i64, first: i64, end: i64| {
+            let start = cell.saturating_mul(256);
+            end.min(start.saturating_add(256)) - first.max(start)
+        };
+        filled(column, self.left, self.right) < 128 || filled(row, self.top, self.bottom) < 128
+    }
 }
 
 /// One retained region admitted to the native hit map.
@@ -130,11 +139,8 @@ pub struct HitRegion {
     pub modal_scope: Option<HostHandle>,
     /// A backdrop remains eligible while its modal scope is active.
     pub modal_backdrop: bool,
-    /// The region belongs to an actionable element; it captures the pointer
-    /// while decorative regions above it on the same surface pass the pointer through.
+    /// The region belongs to an actionable element: a press there starts no text selection.
     pub actionable: bool,
-    /// The nearest overlay (popover, menu, toast) the region is inside; `None` on the page itself.
-    pub surface: Option<NodeId>,
     /// Optional exact rounded coverage used after the rectangular clip test.
     pub rounded_mask: Option<crate::CrossPlaneClipMask>,
     /// An optional hit area, in viewport coordinates, larger than the visible region. A point
@@ -165,7 +171,6 @@ impl HitRegion {
             modal_scope: None,
             modal_backdrop: false,
             actionable: false,
-            surface: None,
             rounded_mask: None,
             slop: None,
             exact: None,
@@ -257,7 +262,6 @@ pub struct HitTestResult {
     paint_order: u64,
     captured: bool,
     actionable: bool,
-    surface: Option<NodeId>,
     /// Whether the cell under the pointer shows selectable text; `true` until a frame says otherwise.
     selectable_text: bool,
 }
@@ -334,7 +338,7 @@ impl HitTestResult {
     }
 
     /// Returns whether the matched region belongs to an actionable element
-    /// (one that owns a callback), which captures the pointer.
+    /// (one that owns a callback, or is inside one that does).
     #[must_use]
     pub const fn actionable(&self) -> bool {
         self.actionable
@@ -574,7 +578,8 @@ impl HitTestIndex {
     }
 
     /// Resolves a terminal-cell coordinate using clipping, scope and paint
-    /// order. Captures are intentionally exposed separately so callers can
+    /// order: as in a browser, the topmost region takes the point, whether or not it or anything
+    /// around it handles it. Captures are intentionally exposed separately so callers can
     /// apply their own pointer lifecycle policy before dispatch.
     ///
     /// # Errors
@@ -587,6 +592,10 @@ impl HitTestIndex {
     /// [`Self::hit_test`] for a pointer whose position inside the cell is known, in 256ths from
     /// its left and top edges, zero meaning unknown. It decides between equally near slop areas,
     /// and whether the point is on a region with an [`ExactArea`].
+    ///
+    /// A pointer known only to the cell cannot tell a hairline from what is around it, so a region
+    /// that is not actionable and fills less than half of the cell across or down takes it only
+    /// where nothing fills it.
     ///
     /// # Errors
     ///
@@ -603,7 +612,7 @@ impl HitTestIndex {
             ));
         }
         let mut selected: Option<HitTestResult> = None;
-        let mut selected_actionable: Option<HitTestResult> = None;
+        let mut sliver: Option<HitTestResult> = None;
         let mut slop: Option<((i64, i64), HitTestResult)> = None;
         let in_cell = (offset_column, offset_row) != (0, 0);
         for region in self.regions.iter() {
@@ -635,7 +644,6 @@ impl HitTestIndex {
                         paint_order: region.paint_order,
                         captured: false,
                         actionable: region.actionable,
-                        surface: region.surface,
                         selectable_text: true,
                     };
                     let distance = (
@@ -668,35 +676,19 @@ impl HitTestIndex {
                 paint_order: region.paint_order,
                 captured: false,
                 actionable: region.actionable,
-                surface: region.surface,
                 selectable_text: true,
             };
-            if region.actionable
-                && selected_actionable.as_ref().is_none_or(|current| is_higher(&candidate, current))
-            {
-                selected_actionable = Some(candidate.clone());
-            }
-            if selected.as_ref().is_none_or(|current| is_higher(&candidate, current)) {
-                selected = Some(candidate);
+            let thin = !in_cell
+                && !region.actionable
+                && region.exact.is_some_and(|exact| exact.is_thin_in(column, row));
+            let best = if thin { &mut sliver } else { &mut selected };
+            if best.as_ref().is_none_or(|current| is_higher(&candidate, current)) {
+                *best = Some(candidate);
             }
         }
         // Visible bounds first, slop second: a slop area only takes the point from a region
         // painted behind its control that contains the whole control (its container).
-        selected = with_slop(selected, slop.map(|(_, hit)| hit));
-        // A decorative region passes the pointer through to an actionable
-        // region beneath it on the same surface; a higher layer (modal backdrop) or another
-        // overlay (popover, submenu) still blocks everything below. A slop area is not
-        // beneath it: text beside a control keeps its own clicks.
-        Ok(match (selected, selected_actionable) {
-            (Some(top), Some(actionable))
-                if !top.actionable
-                    && top.layer == actionable.layer
-                    && top.surface == actionable.surface =>
-            {
-                Some(actionable)
-            }
-            (top, _) => top,
-        })
+        Ok(with_slop(selected, slop.map(|(_, hit)| hit)).or(sliver))
     }
 
     /// Resolves a pointer coordinate, honoring an eligible capture before
@@ -739,7 +731,6 @@ impl HitTestIndex {
                     paint_order: region.paint_order,
                     captured: true,
                     actionable: region.actionable,
-                    surface: region.surface,
                     selectable_text: true,
                 };
                 if selected.as_ref().is_none_or(|current| is_higher(&candidate, current)) {
