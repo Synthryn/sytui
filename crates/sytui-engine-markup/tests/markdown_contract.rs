@@ -5,7 +5,8 @@ fn show(node: &Node) -> String {
     let name = node.kind.name();
     let mut parts: Vec<String> = Vec::new();
     match node.kind {
-        Kind::Text => return format!("{:?}", node.text),
+        Kind::Text if node.info.is_empty() => return format!("{:?}", node.text),
+        Kind::Text => return format!("mark({})", node.info),
         Kind::InlineCode => return format!("code{:?}", node.text),
         Kind::SoftBreak => return "soft".to_owned(),
         Kind::HardBreak => return "hard".to_owned(),
@@ -22,6 +23,7 @@ fn show(node: &Node) -> String {
         Kind::Paragraph if node.flag => parts.push("tight".into()),
         Kind::BlockQuote if !node.info.is_empty() => parts.push(format!("alert:{}", node.info)),
         Kind::Table => parts.push(format!("align:{}", node.info)),
+        Kind::Footnote => parts.push(node.info.clone()),
         Kind::TableRow if node.flag => parts.push("head".into()),
         _ => {}
     }
@@ -258,8 +260,11 @@ fn a_link_past_the_nesting_limit_does_not_swallow_later_addresses() {
 }
 
 #[test]
-fn footnotes_keep_their_text_and_their_labels() {
-    let shown = doc("word[^1]\n\n[^1]: the note");
-    assert!(shown.contains("[1]") && shown.contains("the note"), "{shown}");
-    assert!(!shown.contains("link"), "{shown}");
+fn footnotes_stand_where_they_are_defined_and_references_name_them() {
+    assert_eq!(
+        doc("[^b]: second\n\none[^a] https://a.io[^B] x[^c]\n\n[^a]: first"),
+        "footnote(b paragraph(\"second\")) \
+         paragraph(\"one\" mark(a) \" \" link(->https://a.io \"https://a.io\") mark(B) \" x[^c]\") \
+         footnote(a paragraph(\"first\"))"
+    );
 }

@@ -52,7 +52,8 @@ pub enum Kind {
     TableRow,
     /// One cell inside a table row.
     TableCell,
-    /// A footnote's text; `info` is the label its references show in brackets.
+    /// A footnote's text, where the source defines it; `info` is the label its references show in
+    /// brackets. Each reference is a text of its own with the label as its `info`.
     Footnote,
 }
 
@@ -238,13 +239,6 @@ impl Builder {
         while !self.stack.is_empty() {
             self.close();
         }
-        // The notes stand apart from the text above them under a rule.
-        if let Some(first) = self.blocks.iter().position(|b| b.kind == Kind::Footnote) {
-            let mut rule = Node::new(Kind::ThematicBreak);
-            rule.start = self.blocks[first].start;
-            rule.end = rule.start;
-            self.blocks.insert(first, rule);
-        }
         self.blocks
     }
 
@@ -259,7 +253,12 @@ impl Builder {
                 self.push_inline(node);
             }
             Event::InlineHtml(html) | Event::Html(html) => self.text(&html),
-            Event::FootnoteReference(label) => self.text(&format!("[{label}]")),
+            Event::FootnoteReference(label) => {
+                let mut node = Node::new(Kind::Text);
+                node.text = format!("[{label}]");
+                node.info = label.into_string();
+                self.push_inline(node);
+            }
             Event::SoftBreak => self.push_inline(Node::new(Kind::SoftBreak)),
             Event::HardBreak => self.push_inline(Node::new(Kind::HardBreak)),
             Event::Rule => self.push_block(Node::new(Kind::ThematicBreak)),
@@ -424,7 +423,7 @@ impl Builder {
         }
         let mut out = Vec::with_capacity(children.len());
         for child in children {
-            if child.kind == Kind::Text {
+            if child.kind == Kind::Text && child.info.is_empty() {
                 out.extend(split_autolinks(&child.text));
             } else {
                 out.push(child);
@@ -477,6 +476,7 @@ impl Builder {
         self.open_implicit_paragraph();
         if let Some(last) = self.stack.last_mut().and_then(|p| p.children.last_mut())
             && last.kind == Kind::Text
+            && last.info.is_empty()
         {
             last.text.push_str(text);
             return;

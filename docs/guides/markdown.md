@@ -22,6 +22,9 @@ address in running text becomes a link, with the trailing punctuation GFM leaves
 Raw HTML never becomes markup: an inline tag is literal text and an HTML block is a code block
 of language `html`.
 
+Footnotes stand at the end under a rule, in the order the text first refers to them, wherever the
+source defines them. One that nothing refers to is not drawn.
+
 | Markdown         | Element                                     | Class map keys                                                                                                                        |
 | ---------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Heading          | `h1` to `h6`                                | `heading1` to `heading6`                                                                                                              |
