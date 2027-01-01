@@ -391,7 +391,8 @@ export function isRenderProjection(
 const NO_PLACEMENTS = PlacementList.of(Object.freeze([]));
 // The last placement of a node wins, as when the map was filled in order.
 const geometryPlacements = positionIndex(
-  (placement: NativeInteractionGeometry["placements"][number]) => placement.node,
+  (placements: PlacementList, position) => placements.at(position),
+  (placement) => placement.node,
   false,
 );
 

@@ -28,6 +28,8 @@ function edited(item: Item, at: number): Item {
   return at === 5 ? record("renamed") : item;
 }
 
+const itemAt = (items: readonly Item[], position: number) => items[position];
+
 const INDEXES = [
   [
     "incrementalIndex",
@@ -38,7 +40,7 @@ const INDEXES = [
         firstWins,
       ),
   ],
-  ["positionIndex", (firstWins: boolean) => positionIndex((item: Item) => item.id, firstWins)],
+  ["positionIndex", (firstWins: boolean) => positionIndex(itemAt, (item) => item.id, firstWins)],
 ] as const;
 
 describe.each(INDEXES)("%s", (_, indexOf) => {
@@ -97,10 +99,14 @@ describe.each(INDEXES)("%s", (_, indexOf) => {
 describe("positionIndex", () => {
   it("reads no key of the records that only moved", () => {
     let read = 0;
-    const index = positionIndex((item: Item) => {
-      read += 1;
-      return item.id;
-    }, true);
+    const index = positionIndex(
+      itemAt,
+      (item) => {
+        read += 1;
+        return item.id;
+      },
+      true,
+    );
     const base = Array.from({ length: 100 }, (_item, at) => record(`n${at}`));
     index(base);
     read = 0;

@@ -2,7 +2,6 @@ import type {
   InputInteractionArtifactSnapshot,
   NativeCommitEvidence,
   NativeGeometryHitRegion,
-  NativeGeometryPlacement,
   NativeInteractionGeometry,
   NativeInteractionEvidence,
   NativeInteractionFocusCandidate,
@@ -20,14 +19,20 @@ import {
   sameHitRegionPair,
   sameRecords,
 } from "./native-geometry-binding.ts";
-import { geometryOf, placementsOf, type PlacementList } from "./host/placement-list.ts";
+import {
+  geometryOf,
+  placementsOf,
+  type PlacementIdentity,
+  type PlacementList,
+} from "./host/placement-list.ts";
 import { MAX_NATIVE_INPUT_ADMISSIONS } from "./host/native-input-publication-private.ts";
 
 export { MAX_NATIVE_INPUT_ADMISSIONS };
 
 // Evidence building looks up every node: each source array is indexed from the previous one's index.
 const placementsByNode = positionIndex(
-  (placement: NativeGeometryPlacement) => placement.node,
+  (placements: PlacementList, position) => placements.identityAt(position),
+  (placement) => placement.node,
   true,
 );
 const hitRegionsByNode = incrementalIndex(
@@ -44,7 +49,7 @@ const targetsByNode = incrementalIndex(
 function placementFor(
   geometry: NativeInteractionGeometry | undefined,
   node: bigint,
-): NativeGeometryPlacement | undefined {
+): PlacementIdentity | undefined {
   if (geometry === undefined) return undefined;
   return placementsByNode(placementsOf(geometry)).get(node.toString(10));
 }
@@ -60,28 +65,22 @@ function generationFor(node: bigint, geometry: NativeInteractionGeometry | undef
   return BigInt(placement.generation);
 }
 
-const PLACEMENT_TARGETS = new WeakMap<
-  NativeGeometryPlacement,
-  { readonly session: bigint; readonly result: NativeInteractionTarget }
->();
+// The last target of each node, so that one which moved, or whose neighbours changed, keeps its own.
+const TARGETS = new Map<bigint, NativeInteractionTarget>();
+/** How many targets of nodes that are gone may stay before they are dropped. */
+const MAX_STALE_TARGETS = 1024;
 
 function target(
   commit: NativeCommitEvidence,
   node: bigint,
   geometry: NativeInteractionGeometry | undefined,
 ): NativeInteractionTarget {
-  const placement = placementFor(geometry, node);
   const session = BigInt(commit.sessionGeneration);
-  const known = placement === undefined ? undefined : PLACEMENT_TARGETS.get(placement);
-  if (known !== undefined && known.session === session && known.result.node === node) {
-    return known.result;
-  }
-  const result: NativeInteractionTarget = Object.freeze({
-    session,
-    node,
-    generation: generationFor(node, geometry),
-  });
-  if (placement !== undefined) PLACEMENT_TARGETS.set(placement, { session, result });
+  const generation = generationFor(node, geometry);
+  const known = TARGETS.get(node);
+  if (known?.session === session && known.generation === generation) return known;
+  const result: NativeInteractionTarget = Object.freeze({ session, node, generation });
+  TARGETS.set(node, result);
   return result;
 }
 
@@ -211,6 +210,10 @@ function deriveEvidenceCore(
       .filter((entry) => hasNativePlacement(nativeGeometry, entry.nodeId))
       .map((entry) => target(commit, entry.nodeId, nativeGeometry)),
   );
+  if (TARGETS.size > targets.length * 2 + MAX_STALE_TARGETS) {
+    TARGETS.clear();
+    for (const entry of targets) TARGETS.set(entry.node, entry);
+  }
   const hitRegions: readonly NativeInteractionHitRegion[] = Object.freeze(
     nativeHitRegions(commit, artifacts, nativeGeometry),
   );

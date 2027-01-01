@@ -10,6 +10,12 @@ import type {
 const MAX_REPLACED = 256;
 const MAX_MOVES = 32;
 
+/** What a move leaves as it is. */
+export type PlacementIdentity = Omit<
+  NativeGeometryPlacement,
+  "rect" | "contentRect" | "clippedRect" | "pixelBox"
+>;
+
 const LISTS = new WeakMap<object, PlacementList>();
 
 /**
@@ -62,6 +68,14 @@ export class PlacementList implements Entries<NativeGeometryPlacement> {
     const moved = shiftPlacement(placement, move.columns, move.rows);
     this.#read.set(position, moved);
     return moved;
+  }
+
+  /**
+   * The placement at `position` with everything but its rectangles, which may be those from before
+   * it moved: for who reads which node it is, a moved one need not be built.
+   */
+  identityAt(position: number): PlacementIdentity | undefined {
+    return this.#replaced.get(position) ?? this.#settled[position];
   }
 
   /** Every placement in order, as one array. */

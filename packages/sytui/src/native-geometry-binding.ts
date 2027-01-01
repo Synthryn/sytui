@@ -12,7 +12,12 @@ import {
   rewrittenPositions,
   type Entries,
 } from "./runtime/array-patch.ts";
-import { PlacementList, geometryOf, placementsOf } from "./host/placement-list.ts";
+import {
+  PlacementList,
+  geometryOf,
+  placementsOf,
+  type PlacementIdentity,
+} from "./host/placement-list.ts";
 import { incrementalIndex, positionIndex, type PositionIndex } from "./host/incremental-index.ts";
 
 const MAX_NATIVE_TARGET_BINDINGS = 65_536;
@@ -28,7 +33,8 @@ const bindingsByPublic = incrementalIndex(
   true,
 );
 const placementsByNativeNode = positionIndex(
-  (placement: NativeGeometryPlacement) => placement.nativeNode,
+  (placements: PlacementList, position) => placements.identityAt(position),
+  (placement) => placement.nativeNode,
   true,
 );
 
@@ -67,10 +73,7 @@ export function replacedBy<Entry extends object>(
 }
 
 /** A placement keeps the identity everything else resolves it by. */
-export const sameFixedPlacement = (
-  before: NativeGeometryPlacement,
-  after: NativeGeometryPlacement,
-): boolean =>
+export const sameFixedPlacement = (before: PlacementIdentity, after: PlacementIdentity): boolean =>
   before.nativeNode === after.nativeNode &&
   before.node === after.node &&
   before.generation === after.generation;
@@ -274,8 +277,9 @@ function boundGeometryPlacement(
 }
 
 interface BoundHitRegionMemo {
-  readonly targetPlacement: NativeGeometryPlacement;
-  readonly ownerPlacement: NativeGeometryPlacement;
+  /** Compared by identity fields: a placement that moved binds its regions as before. */
+  readonly targetPlacement: PlacementIdentity;
+  readonly ownerPlacement: PlacementIdentity;
   readonly targetBinding: NativeTargetBinding | undefined;
   readonly ownerBinding: NativeTargetBinding | undefined;
   readonly modalBinding: NativeTargetBinding | undefined;
@@ -300,7 +304,7 @@ function boundGeometryHitRegion(
   region: NativeGeometryHitRegion,
   index: number,
   bindings: ReadonlyMap<string, NativeTargetBinding>,
-  placements: PositionIndex<NativeGeometryPlacement, string>,
+  placements: PositionIndex<PlacementIdentity, string>,
   hitRegionKeys: Set<string>,
 ): NativeGeometryHitRegion {
   const targetPlacement = placements.get(region.target.nativeNode);
@@ -322,8 +326,8 @@ function boundGeometryHitRegion(
   let key: string;
   if (
     known !== undefined &&
-    known.targetPlacement === targetPlacement &&
-    known.ownerPlacement === ownerPlacement &&
+    sameFixedPlacement(known.targetPlacement, targetPlacement) &&
+    sameFixedPlacement(known.ownerPlacement, ownerPlacement) &&
     sameBinding(known.targetBinding, targetBinding) &&
     sameBinding(known.ownerBinding, ownerBinding) &&
     sameBinding(known.modalBinding, modalBinding)
@@ -352,8 +356,8 @@ function bindHitRegion(
   region: NativeGeometryHitRegion,
   index: number,
   bindings: ReadonlyMap<string, NativeTargetBinding>,
-  targetPlacement: NativeGeometryPlacement,
-  ownerPlacement: NativeGeometryPlacement,
+  targetPlacement: PlacementIdentity,
+  ownerPlacement: PlacementIdentity,
 ): NativeGeometryHitRegion {
   const boundTarget = boundGeometryTarget(
     region.target,
@@ -403,7 +407,7 @@ function boundOptionalGeometryScope(
 
 function boundGeometryTarget(
   geometryTarget: NativeGeometryHitRegion["target"],
-  placement: NativeGeometryPlacement,
+  placement: PlacementIdentity,
   binding: NativeTargetBinding | undefined,
   label: string,
 ): NativeGeometryHitRegion["target"] {
