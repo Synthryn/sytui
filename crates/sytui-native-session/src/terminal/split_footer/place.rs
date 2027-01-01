@@ -663,6 +663,7 @@ impl SplitFooter {
     /// it joins its rows again, and takes none back when it gets taller. Ghostty takes back fewer than it
     /// scrolled off where it gets narrower with that. The rows such a screen had left for lines are noted.
     pub(super) fn note_joined_lines(&mut self, old_rows: u16, (columns, rows): (u16, u16)) {
+        self.note_wrapped_lines();
         let since = self.since;
         let lost_some = since.narrowest < columns || since.shortest < rows;
         let keeps_them = match self.reflow {
@@ -677,6 +678,22 @@ impl SplitFooter {
             let room = since.shortest.saturating_sub(footer).saturating_sub(blank);
             self.joined = Some(self.joined.map_or((since.narrowest, room), |(width, rows)| {
                 (width.min(since.narrowest), rows.min(room))
+            }));
+        }
+    }
+
+    /// A narrower tmux pane scrolls a row off its top for each one its lines wrap to, however many are blank
+    /// below the footer. At the foot this is known from the rows the lines take.
+    fn note_wrapped_lines(&mut self) {
+        let Some((columns, _)) = self.placed else { return };
+        let narrowest = self.since.narrowest;
+        if self.settings.rebuilds
+            && self.reflow == Reflow::Tmux
+            && narrowest < columns
+            && self.foot_gap() != Some(0)
+        {
+            self.wrapped = Some(self.wrapped.map_or((columns, narrowest), |(wide, narrow)| {
+                (wide.max(columns), narrow.min(narrowest))
             }));
         }
     }
