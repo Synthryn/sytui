@@ -191,7 +191,9 @@ impl SplitFooter {
                 // With a part of it in the scrollback the next row would go on from a wrapped one there.
                 let fits = self.reflowed(self.height(old_rows), self.since.narrowest)
                     <= self.since.shortest;
-                let whole = found && self.stale == 0 && fits;
+                // The way up from the foot never ends above it, wherever `WezTerm` has moved the cursor.
+                let from_foot = self.starts_at_the_foot() && !self.last_row_is_blank();
+                let whole = (found || from_foot) && self.stale == 0 && fits;
                 let stale = self.shown_again(out, old_rows, rows);
                 let taken = self.taken(self.height(old_rows), columns).saturating_add(stale);
                 let most = taken.max(self.reflowed(self.height(old_rows), columns));

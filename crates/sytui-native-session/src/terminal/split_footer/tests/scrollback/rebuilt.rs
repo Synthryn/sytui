@@ -234,16 +234,18 @@ fn blank_rows_a_shorter_wezterm_hid_are_no_lines() {
 /// that same write stands above them, so that the next ones take them.
 #[test]
 fn a_print_that_finds_wezterm_narrower_leaves_no_blank_rows_above_its_line() {
-    for columns in [30, 25] {
+    // Without a caret, and with one in an empty field, which `WezTerm` moves up.
+    for (columns, caret) in [(30, None), (25, None), (30, Some(2)), (25, Some(2))] {
         let mut inline = Inline::new(false, 0, Emulated::WezTerm);
+        inline.caret_column = 1;
         inline.write(2);
-        inline.paint(3, None);
+        inline.paint(3, caret);
         for at in [columns, COLUMNS, columns] {
             inline.resize(at, ROWS);
             inline.write(1);
-            inline.paint(3, None);
+            inline.paint(3, caret);
             inline.write(4);
-            inline.paint(3, None);
+            inline.paint(3, caret);
             inline.check();
             inline.assert_no_stale_footer(false);
         }
