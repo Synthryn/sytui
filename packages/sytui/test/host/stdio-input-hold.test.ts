@@ -102,3 +102,75 @@ describe("stdio input of a busy app", () => {
     expect(typing.input.paused).toBe(false);
   });
 });
+
+/** A terminal as Node reads it: one chunk per turn of the event loop. */
+function typeByTurns(input: FakeInput, chunk: Uint8Array | string, chunks: number) {
+  let left = chunks;
+  const turn = (): void => {
+    if (left === 0) return;
+    left -= 1;
+    input.emit("data", chunk);
+    setImmediate(turn);
+  };
+  turn();
+  return {
+    left: () => left,
+    stop: () => {
+      left = 0;
+    },
+  };
+}
+
+function openHandle() {
+  const input = new FakeInput();
+  const handle = createStdioTerminalHandle({ input, output: new FakeOutput(), rawMode: false });
+  expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+  return { handle, input };
+}
+
+describe("what a busy app reads of a full terminal", () => {
+  const WHEEL = "\u001b[<64;10;10M".repeat(300);
+
+  it("is all it has, before the app handles the next of it", async () => {
+    const { handle, input } = openHandle();
+    const terminal = typeByTurns(input, WHEEL, 8);
+    await handle.read();
+    expect(terminal.left()).toBe(0);
+    expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
+  it("is no more than a part if the terminal never ends", async () => {
+    const { handle, input } = openHandle();
+    const terminal = typeByTurns(input, WHEEL, Number.POSITIVE_INFINITY);
+    await expect(handle.read()).resolves.toMatchObject({ outcome: "input" });
+    terminal.stop();
+    expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
+  it("does not keep a typed key waiting for the next one", async () => {
+    const { handle, input } = openHandle();
+    const terminal = typeByTurns(input, "a", 8);
+    await handle.read();
+    expect(terminal.left()).toBe(7);
+    terminal.stop();
+    expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
+  it("is the next part alone of a text, which the app reads fast enough", async () => {
+    const { handle, input } = openHandle();
+    const terminal = typeByTurns(input, "word ".repeat(800), 8);
+    await handle.read();
+    expect(terminal.left()).toBe(7);
+    terminal.stop();
+    expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
+  it("is nothing once the terminal closed meanwhile", async () => {
+    const { handle, input } = openHandle();
+    const terminal = typeByTurns(input, WHEEL, 8);
+    const read = handle.read();
+    expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    await expect(read).resolves.toMatchObject({ outcome: "unavailable" });
+    terminal.stop();
+  });
+});

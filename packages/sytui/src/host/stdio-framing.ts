@@ -19,6 +19,7 @@ import {
   type QueuedInput,
   type QueuedRead,
 } from "./stdio-utils.ts";
+import { InputIntake } from "./input-intake.ts";
 import { InputSilence } from "./input-silence.ts";
 import { InterruptOvertaking } from "./interrupt-overtake.ts";
 import type { StdioHandleState } from "./stdio-lifecycle.ts";
@@ -107,6 +108,9 @@ export class StdioInputFraming {
   /** The read the app is handling: since when, and its bytes that can hold events. */
   #handling: { readonly since: number; readonly bytes: number } | null = null;
   readonly #overtaking = new InterruptOvertaking();
+  readonly #intake = new InputIntake();
+  /** When the app got its last input. */
+  #handedOutAt: number | undefined;
 
   /** `holdInput` stops and restarts the stream: a busy app must not take in more than it can keep. */
   constructor(clock?: NodeHostClock, holdInput?: (hold: boolean) => void) {
@@ -145,6 +149,16 @@ export class StdioInputFraming {
     this.#queueFailure ??= reason;
   }
 
+  /** To wait for before the next read, or null if the terminal has nothing more for a busy app. */
+  takeIn(): Promise<void> | null {
+    if (this.#queuedReads.length === 0 || !this.#intake.due) return null;
+    // This time is not the app's.
+    this.#fitMergeLimit();
+    const now = this.#arrivalTime();
+    const since = this.#handedOutAt;
+    return this.#intake.run(now === undefined || since === undefined ? 0 : now - since);
+  }
+
   read(state: StdioHandleState): Promise<NodeTerminalHandleReadResult> {
     if (this.#queueFailure !== null) {
       return Promise.resolve({ outcome: "unavailable", reason: this.#queueFailure });
@@ -181,6 +195,7 @@ export class StdioInputFraming {
       }
       this.#overtaking.handedOut(input);
       const since = this.#arrivalTime();
+      this.#handedOutAt = since;
       // The time that text takes says nothing about the events beside it.
       if (since !== undefined && eventBytes === input.byteLength) {
         this.#handling = { since, bytes: eventBytes };
@@ -389,9 +404,12 @@ export class StdioInputFraming {
     );
     const admitted = admittedInput(input, arrivalRanges, retainedBytes);
     if (admitted === null) return;
+    // Text is read faster than it is pasted: a wait for more would only cost frames.
+    if (!isPlainText(admitted.input)) this.#intake.arrived(retainedBytes);
     const pending = this.#pendingReads.shift();
     if (pending !== undefined) {
       this.#overtaking.handedOut(admitted.input);
+      this.#handedOutAt = arrivedAtMs;
       pending(Object.freeze({ outcome: "input", input: admitted.input }));
       if (!isInputRemainderEmpty(admitted.remainder)) {
         const continuation = admittedInput(

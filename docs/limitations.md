@@ -344,9 +344,11 @@ on the app.
 Keys keep their order, but a Ctrl+C that was not read for 5 s goes first. What was typed before it is
 dropped, as in a shell, and the key then does what it always does in the app. Marked pastes the app
 has begun to read, resizes and answers of the terminal are kept. A Ctrl+C inside a marked paste is
-text. The app holds up to 4 MiB of unread input, and a Ctrl+C behind more than that is still in the
-terminal, where the app cannot see it. Every other key waits its turn, so behind megabytes of input it
-can take minutes. SIGTERM ends the app without waiting for its input.
+text. The 5 s begin once the key has reached the app. A busy app takes in what its terminal holds
+whenever it has handled some input, up to 4 MiB: behind 2.5 to 3.8 MB of keys and mouse reports the
+key was there after 0.3 to 9 s. Behind more than 4 MiB it is still in the terminal, where the app
+cannot see it. Every other key waits its turn, so behind megabytes of input it can take minutes.
+SIGTERM ends the app without waiting for its input.
 
 ### Closing behind a terminal that paused
 
