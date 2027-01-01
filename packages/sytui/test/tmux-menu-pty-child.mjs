@@ -1,6 +1,7 @@
 // An inline app with a menu. The first SIGUSR2 opens it, the next two print a line each and draw nothing,
-// and the last closes it.
+// and the last closes it. Ctrl+Z stops it. PRINTED names a file that is there once a line was printed.
 import console from "node:console";
+import { writeFileSync } from "node:fs";
 import process from "node:process";
 
 import { createElement as h, useEffect, useState } from "react";
@@ -14,7 +15,10 @@ function App() {
   useEffect(() => {
     const steps = [
       () => setOpen(true),
-      () => console.log("first printed line"),
+      () => {
+        console.log("first printed line");
+        if (process.env.PRINTED) writeFileSync(process.env.PRINTED, "");
+      },
       () => console.log("second printed line"),
       () => setOpen(false),
     ];
@@ -29,4 +33,10 @@ function App() {
   );
 }
 
-run(h(App), { advanced: { screenMode: "split-footer", footerHeight: "auto" } });
+run(h(App), {
+  advanced: {
+    interrupts: { jobControl: true },
+    screenMode: "split-footer",
+    footerHeight: "auto",
+  },
+});

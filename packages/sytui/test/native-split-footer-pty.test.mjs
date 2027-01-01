@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -6,11 +8,16 @@ import { fileURLToPath } from "node:url";
 
 import xterm from "@xterm/headless";
 
+import {
+  createOwnedDirectory,
+  removeOwnedDirectory,
+} from "../../../scripts/release/owned-temporary-directory.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { until } from "./support/until.mjs";
 
 const CHILD = fileURLToPath(new URL("./native-split-footer-pty-child.mjs", import.meta.url));
+const MENU_CHILD = fileURLToPath(new URL("./tmux-menu-pty-child.mjs", import.meta.url));
 const COLUMNS = 60;
 const ROWS = 10;
 /** Ends a hung case. A machine under load can take many seconds to start the app. */
@@ -420,5 +427,74 @@ void test(
     await shows("burst 0");
     await click(3);
     assert.ok(rowOf("clicks ") < taller - 1, `above the foot: ${lines().join("\n")}`);
+  },
+);
+
+const linesOf = (buffer) =>
+  Array.from({ length: buffer.length }, (_, row) =>
+    buffer.getLine(row).translateToString(true).trimEnd(),
+  );
+
+void test(
+  "Ctrl+Z and fg under an open menu in Ghostty keep what was printed there and bring the menu back",
+  // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
+  { skip, timeout: HANG_MS },
+  async (t) => {
+    const directory = createOwnedDirectory("sytui-menu-suspend-");
+    const printed = join(directory, "printed");
+    const size = { cols: COLUMNS, rows: 24 };
+    const app = nodePty.spawn(
+      "bash",
+      ["--norc", "--noprofile", "-i", "-c", `exec 2>&1; ${SCRIPT}`, process.execPath, MENU_CHILD],
+      {
+        ...size,
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
+        env: { ...process.env, TERM: "xterm-ghostty", TERM_PROGRAM: "", PRINTED: printed },
+        name: "xterm-ghostty",
+      },
+    );
+    t.after(() => {
+      app.kill("SIGKILL");
+      removeOwnedDirectory(directory);
+    });
+    const ghostty = new xterm.Terminal({ ...size, scrollback: 5000, allowProposedApi: true });
+    ghostty.parser.registerCsiHandler({ prefix: ">", final: "q" }, () => {
+      app.write("\u001bP>|ghostty 1.3.1\u001b\\");
+      return true;
+    });
+    ghostty.onData((answer) => app.write(answer));
+    app.onData((chunk) => ghostty.write(chunk));
+    const shown = () => linesOf(ghostty.buffer.active);
+    const all = () => linesOf(ghostty.buffer.normal);
+    const reaches = (condition) => until(t.signal, condition, () => shown().join("\n"));
+    const foot = () => shown().findLast((line) => line.startsWith("footer of "));
+
+    await reaches(() => foot() !== undefined);
+    const pid = Number(foot().slice("footer of ".length));
+    process.kill(pid, "SIGUSR2");
+    await reaches(() => shown().includes("menu row 8"));
+    assert.equal(ghostty.buffer.active.type, "alternate", "the menu has a screen of its own");
+    process.kill(pid, "SIGUSR2");
+    await reaches(() => existsSync(printed));
+    app.write("\u001a");
+    await reaches(() => shown().includes("STOPPED"));
+    assert.equal(ghostty.buffer.active.type, "normal", "the shell has its screen back");
+    assert.ok(all().indexOf("first printed line") > 0, all().join("\n"));
+    assert.ok(all().indexOf("first printed line") < all().indexOf("STOPPED"), all().join("\n"));
+
+    app.write("\r");
+    await reaches(() => shown().lastIndexOf("menu row 8") > shown().indexOf("STOPPED"));
+    process.kill(pid, "SIGUSR2");
+    await reaches(() => shown().includes("second printed line"));
+    process.kill(pid, "SIGUSR2");
+    await reaches(() => shown().lastIndexOf("menu row 8") < all().indexOf("STOPPED"));
+    process.kill(pid, "SIGTERM");
+    await reaches(() => shown().includes("AFTER"));
+    const printedLines = all().filter((line) => /^(shell|first|second) /.test(line));
+    assert.deepEqual(
+      printedLines,
+      [...SHELL, "first printed line", "second printed line"],
+      all().join("\n"),
+    );
   },
 );
