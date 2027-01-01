@@ -57,7 +57,7 @@ impl SplitFooter {
     /// `probe` was read by a pane of `size`, and the app has been told `told` now. What has been written
     /// since is not known to be where a pane of that size shows it.
     pub(super) fn probed(&mut self, probe: Probe, size: Size, told: Size, now_ms: u64) {
-        self.check.note_answer_time(now_ms.saturating_sub(probe.at_ms));
+        self.check.took_ms = Some(now_ms.saturating_sub(probe.at_ms));
         // Questions that went out since tell more, and so does a resize the app has heard of.
         if probe.told != told
             || self.check.asked.is_some()
