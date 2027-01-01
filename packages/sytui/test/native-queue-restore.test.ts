@@ -87,6 +87,7 @@ function submitting(
     sessionGeneration: 1n,
     transactionAllocator,
     onCommitted: undefined,
+    overlays: () => ({ roots: [], handles: new Map(), formerIds: new Set() }),
     requestFrame: vi.fn<() => void>(),
   });
   publisher.stage(
@@ -133,7 +134,6 @@ function submitting(
           pointerFocus: () => null,
           focusStaysPut: () => false,
         },
-        overlays: () => ({ roots: [], handles: new Map(), formerIds: new Set() }),
         styleNodes: () => ({}),
         styleEvidence: () => ({}),
         generationOf: () => 1n,

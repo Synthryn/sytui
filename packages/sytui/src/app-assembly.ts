@@ -1,3 +1,4 @@
+import { logEvent } from "./core/logging.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import { suspendWithRows } from "./host/captured-output.ts";
 import { appTerminalLoan } from "./app-terminal-loan.ts";
@@ -5,6 +6,8 @@ import { createSelectionInputRelay } from "./selection-paint.ts";
 import { createNodeTerminalApp } from "./host/terminal-factory.ts";
 import { streamIsTTY } from "./host/stdio-utils.ts";
 import { footerHeightRows } from "./host/screen.ts";
+import { reclaimNativeConsole } from "./host/native-loader.ts";
+import { readSizeAgain } from "./host/resize-source.ts";
 import { normalizeTerminalResourceProfile } from "./host/resource-profile.ts";
 import {
   DEFAULT_TERMINAL_DIMENSIONS,
@@ -67,6 +70,7 @@ import type { PublicKeymapControl } from "./keymap.ts";
 import type * as PublicTypes from "./public-types.ts";
 import type { FrameSource, SourceAppOptions } from "./host-source.ts";
 import {
+  onContinue,
   requestSuspend,
   noteSuspendKey,
   suspendOnKey,
@@ -476,6 +480,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     if (loan !== undefined) loan.beforeRepaint = nativeApp.forceNativeFullFrameAfterNextRoot;
     refreshAfterNativeRead = nativeApp.refreshAfterNativeRead;
     repaint = nativeApp.repaint;
+    if (nativeSession.terminalOwnership === "native") takeBackAfterStop(request, repaint);
     return Object.freeze({ app: nativeApp.app, resize: nativeApp.resize });
   } catch (cause: unknown) {
     try {
@@ -487,6 +492,27 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     }
     throw cause;
   }
+}
+
+/**
+ * A process stopped from outside (`kill -STOP`) gives nothing back, and its shell takes the
+ * terminal as it is: no key arrives any more once `fg` continues the app.
+ */
+function takeBackAfterStop(
+  request: Pick<PublicAppAssemblyRequest<unknown>, "interactionLifecycle" | "jobControlOptions">,
+  repaint: () => void,
+): void {
+  onContinue(request.jobControlOptions, request.interactionLifecycle.signal, () => {
+    try {
+      if (!reclaimNativeConsole()) return;
+    } catch (cause: unknown) {
+      // A terminal that is gone ends the app through its input.
+      logEvent("warn", "terminal.reclaim_failed", { cause: String(cause) });
+      return;
+    }
+    readSizeAgain(process.stdout);
+    repaint();
+  });
 }
 
 function leaseNativeSession<State>(

@@ -142,9 +142,9 @@ describe("native public facade bridge", () => {
     const listener = { current: null as (() => void) | null };
     const fixture = directSource(listener);
     const renderFailure = new Error("duplicate resize health check failed");
-    let overlays = () => fixture.source.direct.overlays();
+    let styleNodes = () => fixture.source.direct.styleNodes();
     // A reconcile failure that records a runtime failure without disposing the bridge.
-    const direct = { ...fixture.source.direct, overlays: () => overlays() };
+    const direct = { ...fixture.source.direct, styleNodes: () => styleNodes() };
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
       ...fixture,
@@ -154,7 +154,7 @@ describe("native public facade bridge", () => {
     });
 
     await bridge.start();
-    overlays = () => {
+    styleNodes = () => {
       throw renderFailure;
     };
     listener.current?.();
@@ -408,11 +408,13 @@ describe("native public facade bridge", () => {
     fixture.commit();
     await bridge.whenIdle();
     expect(session.contexts).toHaveLength(3);
-    const [first, ...later] = session.contexts;
+    const [empty, first, later] = session.contexts;
+    // React has the overlay already, but this frame was made before it.
+    expect(empty?.overlays).toBeUndefined();
     const root = first?.overlays?.[0];
     expect(root).toMatchObject({ kind: "retained", owner: "4", retainedRoot: "4" });
     expect(root).toHaveProperty("placement", { kind: "within" });
-    expect(later.map((context) => context.overlays)).toEqual([first?.overlays, first?.overlays]);
+    expect(later?.overlays).toEqual(first?.overlays);
     expect(session.contexts.some((context) => context.fullFrame === true)).toBe(false);
     await bridge.dispose();
   });

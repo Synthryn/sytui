@@ -43,6 +43,7 @@ function publisherOf(): DirectFramePublisher {
     sessionGeneration: 1n,
     transactionAllocator: new NativeMutationTransactionAllocator(),
     onCommitted: undefined,
+    overlays: () => ({ roots: [], handles: new Map(), formerIds: new Set() }),
     requestFrame: vi.fn<() => void>(),
   });
 }

@@ -450,6 +450,7 @@ function fakeDirectOutput(
       encoded: source.direct.emptyCommit(),
       changed: false,
       submitted: false,
+      overlayPlan: () => null,
       restore: () => undefined,
     },
   };

@@ -455,6 +455,7 @@ export function asNativeBinding(
   const nativeWrapWindow = candidate.wrapWindow;
   const nativeWrapRowCount = candidate.wrapRowCount;
   const nativeRestoreConsole = candidate.restoreConsole;
+  const nativeReclaimConsole = candidate.reclaimConsole;
   const nativeChildPty = candidate.NativeChildPty;
   const nativeMessages = candidate.nativeMessages;
   if (typeof nativeMessages !== "function") {
@@ -491,6 +492,12 @@ export function asNativeBinding(
           restoreConsole: (): void => {
             Reflect.apply(nativeRestoreConsole, undefined, []);
           },
+        }
+      : {}),
+    ...(typeof nativeReclaimConsole === "function"
+      ? {
+          reclaimConsole: (): boolean =>
+            Reflect.apply(nativeReclaimConsole, undefined, []) === true,
         }
       : {}),
     ...(typeof nativeWrapWindow === "function" && typeof nativeWrapRowCount === "function"
