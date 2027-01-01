@@ -63,8 +63,8 @@ The in-app exit is `useApp().exit()` from `@synthryn/sytui`; the handle's `exit(
 does the same from outside the tree. Both are idempotent and settle
 `waitUntilExit()` once the terminal is restored. `useApp()` throws outside an
 application started with `run`. A program that changes its screen mode ends one run and starts the
-next: keys typed while the first closes reach the second if it starts within a second, and for the
-few milliseconds between the two the terminal is the shell's and shows what is typed. `rerender(element)` replaces the tree;
+next: keys typed while the first closes reach the second if it starts within a second, and for about
+a hundredth of a second between the two the terminal is the shell's and shows what is typed. `rerender(element)` replaces the tree;
 components that stay mounted keep their state. `setKeymap(keymap)` replaces the application keymap
 without remounting (`null` removes it), `id` is `RunOptions.id` or a generated one, unique among the
 running apps, and `config` is a promise of the merged [configuration](#configuration).
