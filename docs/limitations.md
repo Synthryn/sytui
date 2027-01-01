@@ -140,6 +140,9 @@ or 11 columns. Without a reported size a column is 8.
   program starts through a service, WMI or the task scheduler is not ended with the pane. A Node
   program hears of a new pane size (`process.stdout`'s `resize` event) only while it reads its input
   in raw mode, as full-screen programs do.
+- **Output of other programs while the app runs.** On Windows only writes through `process.stderr`
+  are held, so native output still reaches the console. A child program's standard output is not
+  held: pipe it, or run the program inside `useApp().withTerminal`.
 - **Inline apps in tmux over a slow connection.** After a pane changes size, a key can take one round
   trip to tmux longer to show, because the next write waits until tmux has said where the footer is.
 - **What the terminal can read.** On the Kitty route most text is drawn as pictures, so the
@@ -159,8 +162,10 @@ or 11 columns. Without a reported size a column is 8.
 ### Non-Latin layouts
 
 Shortcuts match the US key at the pressed position only where the terminal reports it (Kitty
-keyboard protocol). Punctuation shortcuts such as Ctrl+/ still follow the typed character, so on a
-Russian layout they do not fire. Plain letters such as `j` and `k` are matched as typed.
+keyboard protocol). There a plain letter such as `j` or `k` matches by its position too, unless a
+shortcut is bound to the letter that was typed; your own handlers compare `shortcutKey` for the same
+effect. Punctuation shortcuts such as Ctrl+/ still follow the typed character, so on a Russian
+layout they do not fire.
 
 On macOS, Option types characters unless the terminal is told to send it as Alt (Kitty
 `macos_option_as_alt`, Ghostty `macos-option-as-alt`, iTerm2 "Left Option key: Esc+"). Not tested

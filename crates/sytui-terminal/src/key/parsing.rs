@@ -46,6 +46,8 @@ pub struct InputParser {
     pub(super) paste_dropped: usize,
     pub(super) utf8_bytes: Vec<u8>,
     pub(super) utf8_expected: usize,
+    /// Stream offset just past the last malformed UTF-8 byte.
+    pub(super) malformed_until: Option<u64>,
     pub(super) text: String,
     pub(super) text_bytes: usize,
     pub(super) composition_active: bool,
@@ -214,6 +216,7 @@ impl InputParser {
             paste_dropped: 0,
             utf8_bytes: Vec::new(),
             utf8_expected: 0,
+            malformed_until: None,
             text: String::new(),
             text_bytes: 0,
             composition_active: false,
@@ -616,6 +619,7 @@ impl InputParser {
         route_generation.clone_into(&mut self.route_generation);
         self.own_replies_from = self.waiting_bytes();
         self.stream_offset = 0;
+        self.malformed_until = None;
         self.released_escape = None;
         self.current_byte_offset = 0;
         self.sequence_start_offset = None;
@@ -786,6 +790,7 @@ impl InputParser {
         self.timeout_recovery = None;
         self.composition_active = false;
         self.stream_offset = 0;
+        self.malformed_until = None;
         self.released_escape = None;
         self.current_byte_offset = 0;
         self.sequence_start_offset = None;

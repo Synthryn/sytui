@@ -602,3 +602,25 @@ fn a_move_without_a_button_forgets_a_lost_release() {
     let events = InputParser::new().feed(b"\x1b[<0;2;1M\x1b[<35;3;1M\x1b[<291;4;1M", 1).events;
     assert_eq!(events.len(), 3, "the leave report is kept");
 }
+
+#[test]
+fn a_run_of_malformed_bytes_is_one_error() {
+    // A stray byte, a cut sequence, another stray byte and an overlong one; then a run of its own.
+    let bytes = b"a\xff\xfe\xc3\xff\xe0\x80\x80\xe2\x82b\xffc";
+    let shape = |events: Vec<TerminalInputEvent>| -> String {
+        events
+            .into_iter()
+            .map(|record| match record.event {
+                InputEvent::Text(text) => text,
+                InputEvent::Error(error) if error.code == InputErrorCode::MalformedUtf8 => {
+                    String::from("!")
+                }
+                other => format!("{other:?}"),
+            })
+            .collect()
+    };
+    assert_eq!(shape(InputParser::new().feed(bytes, 0).events), "a!b!c");
+    let mut parser = InputParser::new();
+    let parts = bytes.iter().map(|byte| shape(parser.feed(&[*byte], 0).events));
+    assert_eq!(parts.collect::<String>(), "a!b!c", "one byte per read");
+}
