@@ -391,7 +391,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Scrolled boxes keep their place after a frame that could not be written.
 - `scrollToIndex` puts the item where you asked, also near the first and last items a feed has mounted, and fast Page Downs no longer skip to its end.
 - `followEnd` takes effect from the frame after it is set.
-- The type error for `onClick` on list, menu and tab items names what to use instead.
+- The type error for `onClick` on list, menu and tab items, and on a `Breadcrumb`, names what to use instead.
 - `DiffView` keeps its lines inside the block with `layout: "pixels"`, and the grip of a horizontal resize handle is drawn flat.
 
 #### Layout, CSS and colours
