@@ -5,6 +5,7 @@ import { usePixelLayout } from "../../react/root-context.ts";
 import { part } from "../card/card.ts";
 import { Icon, type IconName } from "../icon/icon.ts";
 import { forwardedAttributes, toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
+import { knownName } from "../shared/known-name.ts";
 import { useRefProp } from "../shared/utils.ts";
 import { variants, type VariantProps } from "../shared/variants.ts";
 
@@ -45,7 +46,8 @@ export interface NoticeProps extends VariantProps<typeof notice> {
 
 /** A message that stays in the page. `warning` and `destructive` are announced as alerts, the rest as status. */
 export function Notice(props: NoticeProps): ReactElement {
-  const { tone = "neutral", icon, className, children } = props;
+  const { icon, className, children } = props;
+  const tone = knownName("tone", props.tone ?? "neutral", MARKS, "neutral");
   const refProp = useRefProp(props);
   // With `layout: "pixels"` the border takes no row or column of its own: padding stands for them.
   const room = usePixelLayout() ? " px-3 py-3" : "";
