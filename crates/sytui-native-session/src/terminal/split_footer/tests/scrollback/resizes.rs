@@ -712,3 +712,21 @@ fn a_repaint_puts_the_footer_below_what_another_program_wrote() {
         assert_eq!(names(&inline.screen), inline.written, "{terminal:?}");
     }
 }
+
+/// A window that is dragged wider has one size right after the other. A terminal that is not known to wrap
+/// its rows differently is taken by its word.
+#[test]
+fn a_window_dragged_wider_right_after_a_frame_leaves_no_old_footer_in_an_unknown_terminal() {
+    for caret in [None, Some(1)] {
+        let mut inline = Inline::new(false, 30, Emulated::Xterm);
+        inline.hurried = true;
+        inline.write(2);
+        inline.paint(3, caret);
+        for columns in [50, 60] {
+            inline.resize(columns, ROWS);
+        }
+        inline.paint(3, caret);
+        inline.check();
+        inline.assert_one_footer();
+    }
+}

@@ -501,3 +501,31 @@ fn a_tmux_that_does_not_tell_where_its_cursor_is_keeps_every_line() {
         }
     }
 }
+
+/// The sizes of a dragged window and the writes between them follow each other within a moment.
+#[test]
+fn a_dragged_window_loses_no_line() {
+    for terminal in TERMINALS {
+        for seed in 0..RUNS {
+            let mut run = Run::new(terminal, seed);
+            run.inline.hurried = true;
+            finish(run);
+        }
+    }
+}
+
+/// Nothing tells how such a terminal wraps, so how long ago it was written to changes nothing.
+#[test]
+fn an_unknown_terminal_shows_the_same_however_fast_it_is_dragged() {
+    for seed in 0..RUNS {
+        let [rested, hurried] = [false, true].map(|hurried| {
+            let mut run = Run::new(Emulated::Xterm, seed);
+            run.inline.hurried = hurried;
+            for _ in 0..STEPS {
+                run.step();
+            }
+            run.inline.screen.text()
+        });
+        assert_eq!(rested, hurried, "seed {seed}");
+    }
+}

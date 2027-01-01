@@ -174,25 +174,21 @@ impl SplitFooter {
     /// missed another one, unless it had read that size from the terminal before it was told. Rows that
     /// are not certain stay, and no printed line goes.
     ///
-    /// Ghostty goes up only over what it has wrapped, and tmux has a print take the rows apart.
+    /// Ghostty goes up only over what it has wrapped, and tmux has a print take the rows apart. A terminal
+    /// that is not known to wrap has each of its rows counted once anyway.
     pub(super) fn doubt_rows(&mut self, size: (u16, u16), told: bool) {
         let Some((placed, rows)) = self.placed else { return };
         let columns = size.0;
-        let back = told
-            && self.reflow != Reflow::Unknown
-            && self.stands(size)
-            && !self.check.was_ahead_at(size);
+        let back = told && self.stands(size) && !self.check.was_ahead_at(size);
         let same = self.since.same_width();
-        if self.goes_up_exactly()
+        if matches!(self.reflow, Reflow::Ghostty | Reflow::Tmux | Reflow::Unknown)
             || (same && columns == placed && !back)
             || !self.check.wrote_untold()
         {
             return;
         }
         self.check.doubt_rows();
-        self.painted.iter_mut().for_each(|row| row.cut(1));
-        self.spare = 0;
-        self.above = self.above.max(Above::LinesFurtherUp);
+        self.count_rows_once();
         if back || (!same && columns > self.since.narrowest) {
             let gone = self.height(rows) - 1;
             self.cursor_above = self.cursor_above.max(gone.saturating_sub(self.cursor.row));
@@ -201,8 +197,11 @@ impl SplitFooter {
         }
     }
 
-    const fn goes_up_exactly(&self) -> bool {
-        matches!(self.reflow, Reflow::Ghostty | Reflow::Tmux)
+    /// The terminal has not had the size the footer is drawn for next, and wrapped no row for that.
+    pub(super) fn count_rows_once(&mut self) {
+        self.painted.iter_mut().for_each(|row| row.cut(1));
+        self.spare = 0;
+        self.above = self.above.max(Above::LinesFurtherUp);
     }
 
     /// The way from the foot of the screen back to the caret, for a write that is about to start there.
