@@ -358,7 +358,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### tmux, Rex, Windows, SSH and other terminals
 
-- On Windows, SyTUI starts only the PowerShell of the Windows folder. Before, a `powershell.exe` in the folder an app was started in could be run instead.
+- On Windows, SyTUI starts only the `powershell.exe` and `rundll32.exe` of the Windows folder. Before, a program of that name in the folder an app was started in could be run instead.
 - Whether an app runs in tmux is decided by the terminal's name, not an inherited `TMUX`: pictures show again in windows opened from a tmux shell, copy on select works there, and `useEnvironment()` reports tmux only where it is (also over SSH).
 - In tmux, a split footer no longer loses a printed line, shows one twice or mixes its text into other rows when the pane changes size, and typing and printing go on while tmux answers slowly.
 - In tmux: pictures no longer go missing or cut holes when sheets, palettes and dialogs open, a missing `tmux` program or failed copy no longer ends the app, and a selection is copied by default. A clipboard write also reaches `set-clipboard on` when `load-buffer` fails, and a write tmux would drop fails.
@@ -426,6 +426,9 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Layout, CSS and colours
 
+- Gradient stops take `px`, `rem` and `calc()`, also in repeating gradients. Before, such a gradient was not drawn.
+- Colour transitions mix in Oklab, as browsers do with Tailwind's palette: red to green passes through orange instead of olive.
+- On cells, a ring or outline keeps its place while an end of its box is scrolled out of view.
 - Hand-written CSS: layer order, selector lists, `:root`, `:host` and `html` variables, `@import "tailwindcss"`, `@layer` with class rules in `@media`, `@supports` and `@container`, nested rules, shadcn HSL triplets; one unusable rule no longer drops the others, errors name `tailwind.theme`, and strict mode accepts classes naming `svg`.
 - Layout: no stale sizes after changes, percentage offsets and `calc()` resolve, rows fit `flex-1` items, reversed rows keep their places, a menu escapes clipping, fixed boxes stay put, overflow and long lines can be scrolled to, and a change lays out like a fresh draw.
 - Styles: `whitespace-nowrap`, `break-all`, truncation and clamping with inline boxes, `normal-case`, `not-italic` and `break-normal` overrides, negative scale reported as unsupported, `group-hover:focus:` accepted, `color: inherit` without a warning, inline styles read theme variables, and warnings name the class string.
@@ -462,6 +465,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Testing and tools
 
+- The screen of `sytui test` follows a list that scrolls: it runs the sequences that move, insert and delete lines and cells, and no longer shows stale rows.
 - `user.press` presses an element that spans lines, `user.keyboard` sends Ctrl with Shift, signs and digits as named, and a local bundle works with npm 10.
 - `@synthryn/sytui/lint` type-checks in a TypeScript ESLint config.
 

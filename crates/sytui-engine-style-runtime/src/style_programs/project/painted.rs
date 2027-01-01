@@ -120,6 +120,10 @@ impl<'a> Projector<'a> {
                                 .map(|v| ("gradientRadius".to_owned(), v)),
                         );
                     }
+                    if let Some(lengths) = lowered.lengths.as_ref() {
+                        let Some(lengths) = text(lengths) else { return Retention::Pair(None) };
+                        out.styles.insert("gradientLengths".to_owned(), lengths);
+                    }
                     out.styles.insert("gradient".to_owned(), PropertyValue::Gradient(Some(value)));
                     out.styles.extend(text(shape).map(|v| ("gradientShape".to_owned(), v)));
                     if let Some(direction) = direction {
@@ -202,6 +206,7 @@ impl<'a> Projector<'a> {
             out.styles.remove("gradientShape");
             out.styles.remove("gradientDirection");
             out.styles.remove("gradientRadius");
+            out.styles.remove("gradientLengths");
         }
         let background = out.styles.remove("background");
         if gradient.is_none() && background.is_none() {

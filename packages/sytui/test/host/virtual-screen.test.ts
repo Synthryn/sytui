@@ -25,6 +25,35 @@ describe("virtual terminal screen", () => {
   });
 
   it.each([
+    ["deletes lines", "\u001b[2;1H\u001b[2M", ["abcd", "mnop", "    ", "    "]],
+    ["inserts lines", "\u001b[2;1H\u001b[L", ["abcd", "    ", "efgh", "ijkl"]],
+    ["scrolls up", "\u001b[S", ["efgh", "ijkl", "mnop", "    "]],
+    ["scrolls down", "\u001b[9T", ["    ", "    ", "    ", "    "]],
+    ["erases cells", "\u001b[2;2H\u001b[2X", ["abcd", "e  h", "ijkl", "mnop"]],
+    ["deletes cells", "\u001b[2;2H\u001b[2P", ["abcd", "eh  ", "ijkl", "mnop"]],
+    ["inserts cells", "\u001b[2;2H\u001b[@", ["abcd", "e fg", "ijkl", "mnop"]],
+    [
+      "keeps the rows outside the margins",
+      "\u001b[2;3r\u001b[2;1H\u001b[M\u001b[r\u001b[4;4H!",
+      ["abcd", "ijkl", "    ", "mno!"],
+    ],
+    [
+      "deletes nothing outside the margins",
+      "\u001b[2;3r\u001b[M",
+      ["abcd", "efgh", "ijkl", "mnop"],
+    ],
+    [
+      "scrolls between side margins",
+      "\u001b[1;3r\u001b[?69h\u001b[2;3s\u001b[S\u001b[?69l\u001b[r\u001b[4;1H\u001b[M",
+      ["afgd", "ejkh", "i  l", "    "],
+    ],
+  ])("%s as a terminal does", (_, command, rows) => {
+    const screen = createVirtualScreen(4, 4);
+    screen.apply(encoder.encode(`abcd\r\nefgh\r\nijkl\r\nmnop\u001b[H${command}`));
+    expect(screen.snapshot().rows).toEqual(rows);
+  });
+
+  it.each([
     ["A", 2, 0],
     ["B", 2, 4],
     ["C", 4, 2],

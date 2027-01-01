@@ -56,7 +56,7 @@ fn a_colour_change_interpolates_on_the_injected_clock_and_then_goes_idle() {
 
     motion.now_micros = 1_100_000;
     let frames = motion.frames();
-    assert_eq!(shown(&frames[0].1, "background"), Some(color("80007f")), "halfway");
+    assert_eq!(shown(&frames[0].1, "background"), Some(color("8c53a2")), "halfway in Oklab");
     assert_eq!(motion.wake_delay(|_| true), Some(16_000));
 
     motion.now_micros = 1_200_000;
@@ -366,7 +366,7 @@ fn each_property_transitions_with_its_own_duration_delay_and_curve() {
     motion.now_micros = 100_000;
     let frames = motion.frames();
     assert_eq!(shown(&frames[0].1, "opacity"), Some(PropertyValue::Integer(0)));
-    assert_eq!(shown(&frames[0].1, "background"), Some(color("3f3f3f")));
+    assert_eq!(shown(&frames[0].1, "background"), Some(color("222222")));
 }
 
 #[test]

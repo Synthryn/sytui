@@ -1,7 +1,7 @@
 // Motion, contrast and scheme preferences: the SYTUI_* switches, then the desktop's settings.
 import { execFile } from "node:child_process";
 import type { Environment } from "./env.ts";
-import { windowsPowerShell } from "./windows-powershell.ts";
+import { POWERSHELL, windowsProgram } from "./windows-program.ts";
 
 export interface Preferences {
   readonly reducedMotion?: boolean;
@@ -116,7 +116,7 @@ export async function querySystemPreferences(
     reduced = animations === "false";
     more = contrast === "true";
   } else if (platform === "win32") {
-    const powerShell = windowsPowerShell();
+    const powerShell = windowsProgram(POWERSHELL);
     if (powerShell === null) return {};
     // The two "Show animations" and "Contrast themes" switches, as the desktop reports them.
     const answer = await run(powerShell, [

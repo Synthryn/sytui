@@ -40,6 +40,7 @@ Data can still leave through these routes:
   could run as commands are refused.
 - `ps`, when job control is on, to find the processes to stop with the app.
 - `wl-paste`, `xclip`, `pbpaste` or PowerShell, only when a clipboard read passes `localHelper: true`.
+- `open`, `xdg-open` or the `rundll32` of the Windows folder, when a person presses a web or mail link the app does not handle.
 - `sytui dev` and `sytui test` build and run your project's code, with your project's `esbuild`.
 
 A `TerminalSurface` child **inherits your app's whole environment**, including any keys or tokens in it. Only the variables
@@ -52,7 +53,7 @@ copies what it receives lets the child fill your clipboard.
 
 - **Logs**, only when `SYTUI_LOG` or the app configuration asks. The default place is your user's state directory, the
   file is created for you alone, and a symbolic link at the path is refused (not on Windows). A log can contain text written to stderr during a run, so read it before you share it.
-- **A style cache**, readable by you alone and ignored if another user could have written it.
+- **A style cache**, readable by you alone and ignored if another user could have written it. On Windows only its place is checked: it must lie in your `AppData\Local`.
 - **Stored unmasked:** held error output, as it was written; profile records, with component names
   and timings; and in the log, besides metadata, any text written to stderr during a run.
 - **Temporary files** for held error output and, on some graphics routes, for passing images to the terminal.
