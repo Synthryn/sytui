@@ -477,3 +477,20 @@ fn what_a_frame_writes_past_the_edge_of_a_tmux_pane_changes_no_later_write() {
     };
     assert_eq!(later("  "), later(" x"));
 }
+
+/// The footer's last row holds blanks up to where the caret was, and nothing else. `WezTerm` drops such a row
+/// when its height changes.
+#[test]
+fn a_last_row_of_blanks_loses_no_line_when_the_height_changes() {
+    for rows in [ROWS - 1, ROWS + 1] {
+        for column in [6, 9, 38] {
+            let mut inline = Inline::new(false, 0, Emulated::WezTerm);
+            inline.write(1);
+            inline.paint_changes(&format!("\x1b[2J\x1b[H\x1b[3;{column}H\x1b[?25h"));
+            inline.paint_changes("\x1b[2;1H\x1b[?25h");
+            inline.screen.resize(COLUMNS, rows);
+            inline.write(1);
+            assert_eq!(names(&inline.screen), inline.written, "{rows} rows, caret at {column}");
+        }
+    }
+}

@@ -160,10 +160,11 @@ impl Text<'_> {
         self.go()?;
         self.pass(RESET);
         self.pass(self.background);
-        self.end_row();
         if self.at.column == 0 {
+            // Blanks up to a caret do not hold the row in `WezTerm`.
             self.put(self.mark, 1);
         }
+        self.end_row();
         self.out.extend_from_slice(RESET);
         Some(())
     }
