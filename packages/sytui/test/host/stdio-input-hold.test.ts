@@ -71,6 +71,32 @@ describe("stdio input of a busy app", () => {
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
   });
 
+  it("lets a frame through once a second while it is held, unless a Ctrl+C waits", () => {
+    let now = 0;
+    const typing = new Typing();
+    const handle = createStdioTerminalHandle({
+      clock: { now: () => now },
+      input: typing.input,
+      output: new FakeOutput(),
+      rawMode: false,
+    });
+    expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    typing.push((MAX_QUEUED_INPUT_BYTES * 2) / MAX_INPUT_CHUNK_BYTES);
+    typing.send(CHUNK);
+    handle.frameDrawn();
+    now = 999;
+    expect(handle.interruptWaiting()).toBe(true);
+    now = 1_000;
+    expect(handle.interruptWaiting()).toBe(false);
+    handle.frameDrawn();
+    expect(handle.interruptWaiting()).toBe(true);
+
+    now = 2_000;
+    typing.input.emit("data", "\u0003");
+    expect(handle.interruptWaiting()).toBe(true);
+    expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
   it("is held by the number of keys too", async () => {
     const typing = new Typing();
     const handle = createStdioTerminalHandle({

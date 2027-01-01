@@ -44,6 +44,8 @@ const MIN_MERGED_READ_BYTES = 64;
  * a Ctrl+C that is overdue does not wait for the end of a long one.
  */
 const READ_HANDLING_BUDGET_MS = 100;
+/** So often an app whose input is held still shows a frame: the held input may never end. */
+const HELD_FRAME_MS = 1_000;
 const ESCAPE = 0x1b;
 const PASTE_START = Buffer.from("\u001b[200~");
 const PASTE_END = Buffer.from("\u001b[201~");
@@ -111,6 +113,8 @@ export class StdioInputFraming {
   readonly #intake = new InputIntake();
   /** When the app got its last input. */
   #handedOutAt: number | undefined;
+  /** When the last frame was done. */
+  #drawnAt: number | undefined;
 
   /** `holdInput` stops and restarts the stream: a busy app must not take in more than it can keep. */
   constructor(clock?: NodeHostClock, holdInput?: (hold: boolean) => void) {
@@ -129,11 +133,16 @@ export class StdioInputFraming {
   /**
    * Whether a chunk that waits looks as if it held a Ctrl+C. One inside a paste counts too: this
    * only says that the app should catch up, not that the key was pressed. So does input that is
-   * held: nobody knows what the terminal still has.
+   * held, as nobody knows what the terminal still has, except when a frame is due.
    */
   get interruptWaiting(): boolean {
-    if (this.#inputHeld) return true;
+    if (this.#inputHeld && !this.#frameDue()) return true;
     return this.#queuedReads.some((read) => read.outcome === "input" && mayInterrupt(read.input));
+  }
+
+  #frameDue(): boolean {
+    const now = this.#arrivalTime();
+    return now !== undefined && this.#drawnAt !== undefined && now - this.#drawnAt >= HELD_FRAME_MS;
   }
 
   get queueFailure(): string | null {
@@ -224,7 +233,8 @@ export class StdioInputFraming {
 
   /** A frame is done: the read handed out ahead of it is only handled from now on. */
   frameDrawn(): void {
-    const now = this.#handling === null ? undefined : this.#arrivalTime();
+    const now = this.#arrivalTime();
+    this.#drawnAt = now;
     if (this.#handling !== null && now !== undefined) {
       this.#handling = { ...this.#handling, since: now };
     }
