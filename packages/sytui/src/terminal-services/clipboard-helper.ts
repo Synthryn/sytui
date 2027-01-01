@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import type { Environment } from "../env/env.ts";
-import { windowsPowerShell } from "../env/windows-powershell.ts";
+import { POWERSHELL, windowsProgram } from "../env/windows-program.ts";
 import { startTimer } from "../runtime/timers.ts";
 import type { SytuiClipboardTarget } from "../capabilities.ts";
 import type { ClipboardOutcome } from "./clipboard-protocol.ts";
@@ -35,7 +35,7 @@ function helperFor(
   const clipboard = target === "clipboard";
   if (platform === "darwin") return clipboard ? { read: () => ["pbpaste", []] } : null;
   if (platform === "win32") {
-    const powerShell = windowsPowerShell();
+    const powerShell = windowsProgram(POWERSHELL);
     if (!clipboard || powerShell === null) return null;
     const script =
       "[Console]::OutputEncoding=[Text.Encoding]::UTF8;[Console]::Write((Get-Clipboard -Raw))";
