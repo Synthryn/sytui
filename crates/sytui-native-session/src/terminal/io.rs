@@ -285,7 +285,8 @@ impl DirectPhysicalIo {
         *crate::lock::lock(&self.watch) = Some(watch);
     }
 
-    /// The terminal refused a write for `waited` more.
+    /// The terminal refused a write for `waited` more. A write to a Windows console waits by itself.
+    #[cfg(unix)]
     fn note_refusal(&mut self, waited: std::time::Duration) {
         self.stopped_for = self.stopped_for.saturating_add(waited);
         if self.stopped_for >= STOPPED_AFTER {
