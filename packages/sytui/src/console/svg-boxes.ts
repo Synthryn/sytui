@@ -1,11 +1,12 @@
 import { shownRect } from "./elements-clip.ts";
 import { pixelsOf } from "./elements.ts";
 import type { Page } from "./elements-tree.ts";
-import { computedOf, type Computed } from "./styles-computed.ts";
+import { ComputedReader, type Computed } from "./styles-computed.ts";
 import { INK, scaled, tag, type Cell } from "./svg-tag.ts";
 
 /** CSS pixels to the height of a cell. */
 const CELL_PIXELS = 16;
+const DRAWN = ["opacity", "background-color", "border-top-style"];
 
 /** A colour of the element; null where it has none or the terminal decides. */
 function colorOf(used: Computed, property: string): string | null {
@@ -27,13 +28,14 @@ function roundingOf(used: Computed, cell: Cell, height: number): number | null {
  * graphics: the cells then hold none of them.
  */
 export function boxes(page: Page, cell: Cell): string {
+  const computed = new ComputedReader(page);
   const opacities = new Map<string, number>();
   const parts: string[] = [];
   for (const element of page.elements) {
     const { placement, instance, id } = element;
     const shown = shownRect(placement);
     if (shown === null) continue;
-    const used = computedOf(page, instance);
+    const used = computed.of(instance, DRAWN);
     const own = used("opacity");
     const around = opacities.get(element.parent?.id ?? "") ?? 1;
     const opacity = around * (own?.kind === "number" ? own.number : 1);

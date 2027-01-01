@@ -23,21 +23,6 @@ const PARTS: ReadonlyMap<string, readonly [whole: string, index: number]> = new 
   ),
 );
 
-function read({ view }: Page, { handle }: Instance): NativeComputedStyle | null {
-  const session = view.session();
-  if (session === null) return null;
-  try {
-    return readNativeComputedStyle(session, {
-      session: handle.session.toString(10),
-      node: handle.node.toString(10),
-      generation: handle.generation.toString(10),
-    });
-  } catch {
-    // The element or the session is gone, or nothing is drawn yet.
-    return null;
-  }
-}
-
 function lengthText(page: Page, cells: number | null, pixels: number): string {
   if (pixels === 0) return "0";
   if (cells === null || page.view.pixelLayout) return `${String(pixels)}px`;
@@ -67,16 +52,52 @@ function told(page: Page, value: NativeComputedStyleValue): ComputedValue | null
   }
 }
 
-/** Asks the engine once for the styles of an element. */
-export function computedOf(page: Page, instance: Instance): Computed {
-  const style = read(page, instance);
-  return (property) => {
-    if (style === null) return null;
-    const [whole, index] = PARTS.get(property) ?? [property, 0];
-    const value = style[whole] ?? null;
-    const own = whole !== property && value?.kind === "list" ? value.items[index] : value;
-    return own === null || own === undefined ? null : told(page, own);
-  };
+const NOTHING: Computed = () => null;
+
+/** Asks the engine for the styles of elements of one page, for all that one answer holds. */
+export class ComputedReader {
+  readonly #page: Page;
+  /** Properties the engine was found to say nothing about. */
+  readonly #untold = new Set<string>();
+  #failed = false;
+
+  constructor(page: Page) {
+    this.#page = page;
+  }
+
+  /** One read for the element, or none where the engine tells none of the `wanted` properties. */
+  of(instance: Instance, wanted: Iterable<string>): Computed {
+    const names = [...wanted];
+    if (names.every((name) => this.#untold.has(name))) return NOTHING;
+    const style = this.#read(instance);
+    if (style === null) return NOTHING;
+    for (const name of names) {
+      if (!Object.hasOwn(style, PARTS.get(name)?.[0] ?? name)) this.#untold.add(name);
+    }
+    return (property) => {
+      const [whole, index] = PARTS.get(property) ?? [property, 0];
+      const value = style[whole] ?? null;
+      const own = whole !== property && value?.kind === "list" ? value.items[index] : value;
+      return own === null || own === undefined ? null : told(this.#page, own);
+    };
+  }
+
+  #read({ handle }: Instance): NativeComputedStyle | null {
+    const session = this.#page.view.session();
+    if (session === null || this.#failed) return null;
+    try {
+      return readNativeComputedStyle(session, {
+        session: handle.session.toString(10),
+        node: handle.node.toString(10),
+        generation: handle.generation.toString(10),
+      });
+    } catch {
+      // The element or the session is gone, nothing is drawn yet, or the engine hangs in a write to
+      // the terminal. Then each read would hold up the app for seconds, so no other one follows.
+      this.#failed = true;
+      return null;
+    }
+  }
 }
 
 /** Sides and corners as CSS writes them: one that can be told from the ones before is left out. */

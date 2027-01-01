@@ -3,7 +3,7 @@ import { idOf, type Instance, type Page } from "./elements-tree.ts";
 import type { ComputedValue, ElementClass, ElementStyle } from "./schema.ts";
 import { resolveStyles, type Outcome, type Resolved } from "./styles-cascade.ts";
 import { classesOf } from "./styles-classes.ts";
-import { computedOf, together } from "./styles-computed.ts";
+import { ComputedReader, together } from "./styles-computed.ts";
 import { parentOf, type ConditionFacts } from "./styles-conditions.ts";
 
 const SIDES = ["top", "right", "bottom", "left"];
@@ -64,11 +64,13 @@ function factsOf(page: Page): ConditionFacts {
 /** The styles of the elements of one page, each worked out once. */
 export class PageStyles {
   readonly #page: Page;
+  readonly #computed: ComputedReader;
   #facts: ConditionFacts | null = null;
   readonly #resolved = new Map<string, Outcome | null>();
 
   constructor(page: Page) {
     this.#page = page;
+    this.#computed = new ComputedReader(page);
   }
 
   /** What the classes and the `style` of an element set; null when that cannot be told. */
@@ -112,7 +114,7 @@ export class PageStyles {
     if (resolved.size === 0) return [];
     const left = new Map(resolved);
     const { clean } = this.#page;
-    const used = computedOf(this.#page, instance);
+    const used = this.#computed.of(instance, resolved.keys());
     const styles: ElementStyle[] = [];
     const add = (
       property: string,

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readPage, type Instance } from "../../src/console/elements-tree.ts";
+import { readPage, type Instance, type Page } from "../../src/console/elements-tree.ts";
 import { createPageSource } from "../../src/console/page.ts";
 import type { ElementStyle } from "../../src/console/schema.ts";
-import { computedOf } from "../../src/console/styles-computed.ts";
+import { ComputedReader } from "../../src/console/styles-computed.ts";
 import { readNativeComputedStyle } from "../../src/host/native-computed-style.ts";
 import type { NativeInputTarget, NativeSessionHandle } from "../../src/host/native-public-types.ts";
 import { ThemeProvider } from "../../src/index.ts";
@@ -43,6 +43,9 @@ function pageWith(
   page.committed(app.commit());
   return page;
 }
+
+const widthOf = (page: Page, instance: Instance) =>
+  new ComputedReader(page).of(instance, ["width"])("width");
 
 const box = (text: string) => (
   <div data-testid="one" className="border p-4">
@@ -136,6 +139,42 @@ describe("what the engine makes of a style", () => {
     expect(read.mock.calls.map(([, { node }]) => node)).toEqual(ids);
   });
 
+  it("is not asked for again where the engine told nothing of the same properties", async () => {
+    const app = await open(
+      <div>
+        <p className="shadow-md">one</p>
+        <p className="shadow-lg">two</p>
+        <p data-testid="one" className="w-2 shadow-lg">
+          three
+        </p>
+      </div>,
+    );
+    const read = vi.fn<typeof readNativeComputedStyle>(readNativeComputedStyle);
+    const records = [...pageWith(app, read).elements({ ...EVERYTHING, styles: true })];
+    const paragraphs = records.filter(({ tag }) => tag === "p").map(({ id }) => id);
+    const asked = read.mock.calls.map(([, { node }]) => node);
+    expect(paragraphs.filter((id) => asked.includes(id))).toEqual([paragraphs[0], paragraphs[2]]);
+    expect(
+      records.at(-1)?.styles?.find(({ property }) => property === "width")?.computed?.text,
+    ).toBe("1 cell");
+  });
+
+  it("is asked for no more after the engine failed, which can take seconds", async () => {
+    const app = await open(
+      ["a", "b", "c"].map((text) => (
+        <p key={text} className="w-2">
+          {text}
+        </p>
+      )),
+    );
+    const read = vi.fn<() => never>(() => {
+      throw new Error("the engine did not answer");
+    });
+    const records = [...pageWith(app, read).elements({ ...EVERYTHING, styles: true })];
+    expect(records).toHaveLength(3);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it("holds no password", async () => {
     const app = await open(
       <div>
@@ -175,12 +214,12 @@ describe("what the engine makes of a style", () => {
     );
     const instance = instanceOf(app);
     const page = readPage(app.view(), app.commit(), null);
-    expect(computedOf(page, instance)("width")?.text).toBe("1 cell");
+    expect(widthOf(page, instance)?.text).toBe("1 cell");
     await app.rerender(<p data-testid="two">more</p>);
     const left = instanceOf(app, "two");
-    expect(computedOf(page, instance)("width")).toBeNull();
-    expect(computedOf(page, left)("width")).not.toBeNull();
+    expect(widthOf(page, instance)).toBeNull();
+    expect(widthOf(page, left)).not.toBeNull();
     await app.close();
-    expect(computedOf(page, left)("width")).toBeNull();
+    expect(widthOf(page, left)).toBeNull();
   });
 });
