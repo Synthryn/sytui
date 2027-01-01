@@ -251,8 +251,8 @@ impl SplitFooter {
         } else {
             // A frame that does not touch the caret, such as an empty one, leaves it where it is.
             self.caret = self.caret.filter(|_| caret.is_none() && !complete);
-            if self.reflow == Reflow::Tmux {
-                // Not over the top: see `park_from`, and a pane that gets shorter drops the rows below.
+            if feeds || self.reflow == Reflow::Tmux {
+                // Not over the top: see `park_from`, and a tmux pane that gets shorter drops the rows below.
                 self.park_from(out, height, feeds);
             } else {
                 bytes::to_top(out, self.cursor.row);
