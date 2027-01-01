@@ -98,7 +98,7 @@
     "SYTUI_CONSOLE": {
       "values": "`1` or `0`",
       "default": "`1` under `sytui dev`, otherwise `0`",
-      "effect": "With `1`, `sytui apps`, `console`, `inspect`, `screen` and `frames` can read what the app on the process's own terminal prints, shows and does. Only programs of the same user can, and those of the computer's administrators and of the system itself. On Windows the app starts Windows PowerShell once, beside its own start, to check who may read its folder."
+      "effect": "With `1`, `sytui apps`, `console`, `inspect`, `screen` and `frames` can read what the app on the process's own terminal prints, shows and does. Only programs of the same user can, and those of the computer's administrators and of the system itself. Programs the app starts inherit it, except in a `TerminalSurface`. On Windows the app starts Windows PowerShell once, beside its own start, to check who may read its folder."
     },
     "SYTUI_DEVTOOLS": {
       "values": "`1`",

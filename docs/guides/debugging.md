@@ -28,8 +28,9 @@ npx sytui dev src/main.tsx
 ```
 
 An app that runs without `sytui dev` has a console with `SYTUI_CONSOLE=1`, for example
-`SYTUI_CONSOLE=1 node dist/main.js`. Run the commands in a second terminal. They only read: none of them
-changes the app. Only the app on the process's own terminal has a console.
+`SYTUI_CONSOLE=1 node dist/main.js`. That works in a production build too. Run the commands in a second terminal.
+They only read: none of them changes the app, though a long answer takes some of its time. Only the app on the
+process's own terminal has a console.
 
 **`sytui apps`** lists the running apps that have one.
 
@@ -206,29 +207,50 @@ In the app, press `shift+f12` and then `tab` until the panel says `Pay`. It show
   means that each of its values comes from something else, and `to` names it, or is `null` where that is more than one.
   `rejected` has a `reason`: `unknown` is no Tailwind class, `unsupported` is one SyTUI does not draw. The state
   `unknown` means not told.
+- Of a long text, `sytui inspect` shows the first 8,192 characters, and `--text` finds nothing behind them.
+- Four commands can follow an app with `--follow` at the same time. Four others can read it beside them.
 - The picture of `--svg` is approximate. Fonts, theme colours on the graphics route, shadows and gradients can look
   different in the terminal.
 - What password fields hold is taken out as well as it can be. It misses changed or split copies, values under four
-  characters inside words, and a value of several lines that is written in pieces.
+  characters inside words, and a value of several lines that is written in pieces. It also misses a password that the
+  app prints after its field was cleared or removed. To take it out, an app with a console remembers what its password
+  fields held at the last frame. The next frame replaces that, and closing the console drops it.
+- Keys and tokens are taken out where their form is known. Others are shown.
+- Pictures are not searched: `sytui screen --svg` can hold a secret that an image of the app shows, such as a QR code.
 
 ### Who can read it
 
-Every program that runs as your user can read the console. So can a process in a container that has the same user
-number and shares `/tmp`. Other users cannot.
+Programs that run as your user can read the console, and so can root. So can a process in a container that has the same
+user number and shares `/tmp`. Other users cannot.
+
+Another user can keep the console off: who makes `/tmp/sytui-<your user number>` first owns it, and SyTUI does not use a
+folder of somebody else. Your app runs without a console then, and `sytui apps` says why.
 
 An app that also serves guests over SSH shows their `console.log` lines too. It does not know what their password
-fields hold, so it does not take that out.
+fields hold, so it does not take that out. Where each login starts an app of its own, do not set `SYTUI_CONSOLE` on the
+server: guests could then look inside their app with `shift+f12`.
+
+Programs your app starts inherit `SYTUI_CONSOLE`, except in a `TerminalSurface`. A SyTUI app among them that has a
+terminal then has a console too. Take the variable out of its environment if you do not want that.
 
 To turn the console off, run `npx sytui dev src/main.tsx --no-console`, or start the app without `SYTUI_CONSOLE`.
-Nothing of it is loaded then, and `shift+f12` belongs to the app.
+Nobody can read the app then, and `shift+f12` belongs to it.
 
 On Windows the console works the same way. Each app has a named pipe with a name and a secret of its own. Both are in a
 file under `%LOCALAPPDATA%` that only you, the system and the administrators can read, and the app and the reader prove
-to each other that they know the secret before anything is sent. Other users can see that a console exists, and can
-disturb it by connecting, but they cannot read it. One gap is left: if an app ends in the instant in which `sytui`
-connects to it, a service that may impersonate its callers can take over the name and act as the user who runs `sytui`.
-That is worse in an elevated shell, so run `sytui` in a normal one. The folder must be on a drive of this computer, and
-no other user may be able to replace a folder above it; otherwise the app runs without a console.
+to each other that they know the secret before anything is told. `sytui` in a normal shell can fail to reach an app that
+runs as administrator.
+
+Other accounts of the computer can see that a console exists, but cannot read it. By connecting again and again they can
+keep `sytui` out, and cost the app itself time. Where Windows file sharing is open, the pipe may be reachable from other
+computers in the same way.
+
+One gap is left: if an app ends or closes its console while `sytui` connects to it, a service that may impersonate its
+callers can take over the name and act as the user who runs `sytui`. Connecting takes an instant, or up to two seconds
+while the pipe is busy. That is worse in an elevated shell, so run `sytui` in a normal one.
+
+The folder must be on a drive of this computer, neither it nor the folder above it may be a link, and no other user may
+be able to replace a folder above it; otherwise the app runs without a console.
 
 ## The log
 
@@ -237,7 +259,8 @@ SYTUI_LOG=debug,file=app.jsonl npx sytui dev src/main.tsx
 tail -f app.jsonl            # in a second terminal
 ```
 
-Records are JSON lines and carry metadata, not your text. Useful ones:
+Records are JSON lines. They carry metadata, and also the messages of errors, the file paths of their stacks and what
+was written to stderr, so read a log before you share it. Useful ones:
 
 | Record                                       | Tells you                                     |
 | -------------------------------------------- | --------------------------------------------- |
