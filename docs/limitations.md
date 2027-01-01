@@ -141,7 +141,8 @@ or 11 columns. Without a reported size a column is 8.
 - **Kitty before 0.43.** If the window changes its size while Kitty reads, a printed line can be joined to a
   row of the old footer, and such rows can stay between the lines. What keeps them apart needs a cursor move
   that Kitty has from 0.43 on. Where Kitty does not say its version for certain, a print that it reads at that
-  moment can also lose a line or a part of one.
+  moment can also lose a line or a part of one. Kitty before 0.40 can write over the first character of a row
+  it reads at that moment.
 - **Pictures in a shrinking Kitty window.** Kitty wraps its screen anew before the app can draw, so
   old pictures can lie over each other for a moment, until the app has drawn the new size.
 - **Rex.** Rex gets pictures from version 1.0.1 on, the oldest one seen to draw them right; an older
