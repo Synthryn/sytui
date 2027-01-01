@@ -157,6 +157,8 @@ export interface DirectRoot extends DirectCommitSource {
   readonly overlays: ReadonlySet<DirectInstance>;
   /** The native handle of every emitted node with an `id` prop, by that id (decimal text). Live. */
   readonly handles: ReadonlyMap<string, SliceHandle>;
+  /** Ids that were in `handles` until lately. Live. */
+  readonly formerIds: ReadonlySet<string>;
 
   /** The committed attribute and marker evidence of every emitted node that has some, by native node id. */
   readonly styleEvidence: StyleEvidenceMap;
@@ -405,6 +407,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
   return Object.freeze({
     overlays: sink.overlays,
     handles: sink.handles,
+    formerIds: sink.formerIds,
     styleEvidence: sink.styleEvidence,
     reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]): void => {
       for (const { handle, candidate: token, ...rest } of problems) {

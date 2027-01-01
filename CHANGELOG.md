@@ -321,6 +321,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - An app under load no longer ends by itself with an error while its input queue is full, also when it draws the screen again after a resize or Ctrl+L, stops on Ctrl+Z or was busy for ten seconds. A full redraw that waited for room there is no longer lost when the app changes the screen meanwhile. Titles, progress, clipboard text, the working directory and `clearScrollback` wait for room instead of failing. An app that ends no longer reports an error for a resize that still waited or a frame the terminal never took.
 - A key pressed while a frame is replaced before it is shown is delivered. Before, the app could end without a message.
 - Many quick clicks on a button that the next frame moves or removes no longer end the app.
+- An open popover or menu whose trigger disappears is hidden until the trigger is back. Before, the app ended with an error.
 - A window resize no longer ends the app with `getWindowSize ENOTTY` when Node cannot read the size of its stderr or stdout.
 
 #### Split footer and inline mode
