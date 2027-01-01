@@ -14,12 +14,7 @@ export interface ConsoleAppView {
   readonly direct: Pick<
     DirectFrameHost,
     "elementOf" | "testIdOf" | "styleNodes" | "classRecords" | "refusedClasses" | "styleEvidence"
-  > & {
-    readonly events: Pick<DirectInputHooks, "fields"> & {
-      /** What a press at a cell would go to, null for nobody; absent where the host does not tell. */
-      readonly pressReceiver?: (column: number, row: number) => bigint | null;
-    };
-  };
+  > & { readonly events: Pick<DirectInputHooks, "fields" | "pressReceiver"> };
   readonly artifacts: () => InputInteractionArtifactSnapshot | null | undefined;
   /** Layout is solved in pixels. */
   readonly pixelLayout: boolean;

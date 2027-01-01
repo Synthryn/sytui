@@ -94,13 +94,12 @@ function elementAround(page: Page, node: bigint): PageElement | undefined {
   return instance === null ? undefined : page.byId.get(idOf(instance));
 }
 
-/** What a press at a cell goes to, as the app itself tells; null where it does not. */
+/** What a press at a cell goes to, as the app itself decides it; null where that is not told. */
 function pressAt(
   page: Page,
   { column, row }: NonNullable<ElementQuery["at"]>,
 ): ElementRecord["pointer"] {
-  const receiver = page.view.direct.events.pressReceiver?.(column, row);
-  if (receiver === undefined) return null;
+  const receiver = page.view.direct.events.pressReceiver(column, row);
   if (receiver === null) return { id: null };
   const element = elementAround(page, receiver);
   // Not on the page: the element inspector lies over the cell, or the element is gone already.

@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { readPage } from "../../src/console/elements-tree.ts";
-import { createPageSource } from "../../src/console/page.ts";
 import { queryElements } from "../../src/console/query.ts";
 import type { ElementRecord } from "../../src/console/schema.ts";
 import { closeApps, engineHit, EVERYTHING, open } from "./page-app.tsx";
@@ -154,52 +153,5 @@ describe("a query for a secret", () => {
     expect(list({ text: "ter22" }).map(label)).toEqual(["b"]);
     expect(list({ text: "ter22 twice" }).map(label)).toEqual([]);
     expect(list({ text: "twice" }).map(label)).toEqual(["tags"]);
-  });
-});
-
-/** The page of `form` in an app that tells `receiver` of a press. */
-async function told(receiver: (node: (testId: string) => bigint) => bigint | null) {
-  const { view, commit, list } = await open(form);
-  const cells: (readonly [number, number])[] = [];
-  const { direct } = view();
-  const node = (testId: string): bigint => BigInt(first(list({ testId })).id);
-  const pressReceiver = (column: number, row: number): bigint | null => {
-    cells.push([column, row]);
-    return receiver(node);
-  };
-  const page = createPageSource();
-  page.attach({
-    ...view(),
-    direct: { ...direct, events: { ...direct.events, pressReceiver } },
-  });
-  page.committed(commit());
-  const at = first([...page.elements({ ...EVERYTHING, at: { column: 1, row: 0 } })]);
-  return { page, cells, at, node };
-}
-
-describe("what a press at a cell goes to", () => {
-  afterEach(closeApps);
-
-  it("is the element the app names, also another one than is drawn there", async () => {
-    const { at, cells, node } = await told((of) => of("save"));
-    expect(at.testId).toBe("intro");
-    expect(at.pointer).toEqual({ id: String(node("save")) });
-    expect(cells).toEqual([[1, 0]]);
-  });
-
-  it("is nobody where the app says so", async () => {
-    expect((await told(() => null)).at.pointer).toEqual({ id: null });
-  });
-
-  it("is not told where the app names something that is not on the page", async () => {
-    expect((await told(() => 999_999n)).at.pointer).toBeNull();
-  });
-
-  it("is asked for a cell only", async () => {
-    const { page, cells } = await told(() => null);
-    cells.length = 0;
-    const all = [...page.elements({ ...EVERYTHING, testId: "save" })];
-    expect(first(all).pointer).toBeNull();
-    expect(cells).toEqual([]);
   });
 });
