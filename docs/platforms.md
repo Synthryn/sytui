@@ -23,19 +23,19 @@ An untested platform may work or may not.
 ## Installed size
 
 What `npm install @synthryn/sytui react` puts on disk, measured on `darwin-arm64` with
-`node scripts/check/installed-size.mjs`, which fails above 55 MB. Another platform's native module
-differs by a few MB.
+`node scripts/check/installed-size.mjs`, which fails above 50 MB. Another platform's native module
+differs by up to 3 MB.
 
 | Part                                    |        MB |
 | --------------------------------------- | --------: |
-| Native package                          |     22.81 |
-| `@synthryn/sytui` without it            |     15.38 |
+| Native package                          |     20.07 |
+| `@synthryn/sytui` without it            |     15.41 |
 | `react-stately`                         |      5.91 |
 | `react-reconciler`                      |      1.85 |
 | `@internationalized/date`               |      1.22 |
 | `tailwindcss`                           |      0.79 |
 | `react`, `postcss` and the smaller rest |      1.39 |
-| **Total**                               | **49.34** |
+| **Total**                               | **46.63** |
 
 ## The Windows console
 
