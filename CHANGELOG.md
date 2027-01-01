@@ -300,6 +300,10 @@ Read this first when updating from 0.1.0-alpha.1:
 - `pnpm media` builds the packages and makes every documentation picture from the repository alone; `pnpm media <directory>` writes them there to look at first. The animation needs `ffmpeg`.
 - The documentation site has a description per page, a sitemap, a link preview picture and a picture on each component page.
 
+#### Components and styling
+
+- Accessible names follow the web: a list, form, status, group or list item is no longer named by what it holds, only by `aria-label`, `aria-labelledby`, a fieldset's `legend` or `title`. Tests that found one by such a name can read the found node's `text` instead.
+
 ### Fixed
 
 #### Starting, ending and errors
