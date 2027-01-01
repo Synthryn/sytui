@@ -499,6 +499,8 @@ fn widths_told_too_late_lose_no_line() {
     for seed in [1913, 1992, 9394, 22_071, 27_867, 35_109, 39_533, 39_704, 103_406] {
         finish(Run { late_widths: true, ..Run::new(Emulated::Tmux, seed) });
     }
+    // Lines are laid out again after one with a part of an old footer row took a row more than it has.
+    finish(Run { late_widths: true, ..Run::new(Emulated::Ghostty, 62_609) });
 }
 
 /// As those, with small menus on a screen of their own.
