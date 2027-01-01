@@ -138,7 +138,8 @@ void test(
   },
   async (t) => {
     const args = [join(PTY_ROOT, "suspend-key-app.mjs"), "--stop-at-start"];
-    const terminal = nodePty.spawn("bash", jobControlShell([process.execPath, ...args]), {
+    const shell = jobControlShell([process.execPath, ...args], { setsLineMode: true });
+    const terminal = nodePty.spawn("bash", shell, {
       cols: 100,
       rows: 30,
       cwd: PTY_ROOT,
@@ -159,8 +160,8 @@ void test(
     try {
       await until(t.signal, () => /pid \d+ /.test(output), screen);
       const pid = Number(/pid (\d+) /.exec(output)[1]);
-      await until(t.signal, () => stopped(pid), screen);
-      // The shell took the terminal's line mode for itself.
+      // The shell takes the terminal's line mode for itself, and drops a key that comes before.
+      await until(t.signal, () => stopped(pid) && output.includes("taken"), screen);
       terminal.write("\r");
       await until(t.signal, () => screen().includes("presses 0"), screen);
       terminal.write("q");
