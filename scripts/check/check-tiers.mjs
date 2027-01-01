@@ -94,7 +94,14 @@ const OWN_STEPS = {
       "controllers",
       "test/controllers/unicode-grapheme-contract.test.ts",
     ]),
-    // Last, so that a count that rose never keeps the terminal tests from running.
+    // Last, so that a slower key or a count that rose never keeps the terminal tests from running.
+    step("key-to-screen", [
+      "node",
+      "scripts/bench/check-budgets.mjs",
+      "--only",
+      "counter-cell,counter-tab",
+      "--skip-frame-bench",
+    ]),
     step("counts", pnpm("check:counts")),
   ],
   heavy: [
@@ -158,6 +165,7 @@ const OWN_STEPS = {
     step("node-memcheck", ["bash", "scripts/check/memcheck-node.sh"]),
     // Reported only until figures recorded on the runner have proved stable.
     step("instructions", ["node", "scripts/bench/check-instructions.mjs"], { advisory: true }),
+    step("memory", ["node", "scripts/bench/memory/run.mjs"]),
     step("docs-build", pnpm("docs:build")),
     step("audit-npm", pnpm("audit:npm")),
     step("audit-cargo", pnpm("audit:cargo"), cargoTool("cargo-audit", "0.23.0")),
@@ -200,7 +208,7 @@ export const SHARDS = Object.freeze({
   rust: { steps: ["rust-tests"] },
   targets: { steps: ["cross-targets"] },
   unit: { needs: ["build"], steps: ["unit-slow", "unit-tests"] },
-  pty: { steps: ["build", "pack", "pty", "unicode-contract", "counts"] },
+  pty: { steps: ["build", "pack", "pty", "unicode-contract", "key-to-screen", "counts"] },
   "asan-integration-a-l": asanShard(...ASAN_WORKSPACE, "--test", "[a-l]*"),
   "asan-integration-m-z": asanShard(...ASAN_WORKSPACE, "--test", "[!a-l]*"),
   "asan-engine-units": asanShard(
@@ -225,7 +233,10 @@ export const SHARDS = Object.freeze({
   "asan-doc-tests": asanShard(...ASAN_WORKSPACE, "--doc"),
   tsan: { steps: ["rust-tsan"] },
   miri: { steps: ["rust-miri"] },
-  memcheck: { needs: ["build"], steps: ["node-memcheck", "instructions"] },
+  memcheck: {
+    needs: ["build", "showcase-build"],
+    steps: ["node-memcheck", "memory", "instructions"],
+  },
   artifact: {
     steps: [
       "native-artifact",

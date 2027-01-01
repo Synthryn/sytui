@@ -90,6 +90,12 @@ void test("a budget over another scenario judges the difference and fails withou
   assert.equal(judge({ app: taken(20), echo: taken(4) }).ok, true);
   assert.equal(judge({ app: taken(21), echo: taken(4) }).ok, false);
   assert.equal(judge({ app: taken(5) }).value, null);
+  const elsewhere = evaluate({ app: taken(21), echo: taken(4) }, budgets, false)[0];
+  assert.equal(
+    rowFails(elsewhere),
+    true,
+    "the echo ran on the same machine, so it is judged there",
+  );
 });
 
 const row = (medianUs, bytesP95) => ({

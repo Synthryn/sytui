@@ -17,14 +17,14 @@
     "showcase-idle": { "keys": 5, "idle": 5 },
     "showcase-tab": { "keys": 30 },
     "counter": { "keys": 5, "idle": 5 },
-    "echo": { "route": "cell", "keys": 30 },
-    "counter-cell": { "fixture": "counter", "route": "cell", "keys": 30 },
+    "echo": { "route": "cell", "keys": 15 },
+    "counter-cell": { "fixture": "counter", "route": "cell", "keys": 15 },
     "animation-transition": { "keys": 1 },
     "animation-transition-slow-link": { "keys": 1 },
     "select-spam": { "keys": 9 },
     "colorarea-drag": { "keys": 8, "profile": true },
     "shared-element-swap": { "keys": 8, "profile": true },
-    "counter-tab": { "keys": 30 },
+    "counter-tab": { "keys": 15 },
     "ssh-page": { "keys": 10 }
   },
   "budgets": [

@@ -31,7 +31,11 @@ What is checked where:
   medium check tier fails on a difference; `pnpm run check:counts --write` accepts new values.
 - Key to screen ends when the whole answer stands on the terminal's screen. A raw-mode program that
   only echoes is measured in the same run and subtracted, so what is left is SyTUI's own share.
-- Times are judged only on the machine named in `budgets.json`, at a load average of at most 1.0.
+- That difference is judged on every machine; the medium check tier fails on it.
+- Other times are judged only on the machine named in `budgets.json`, at a load average of at most 1.0.
+- What an app keeps in memory (`node scripts/bench/memory/run.mjs`, Linux, heavy tier) is counted after
+  a garbage collection, without free pages: at most 128 KiB for a mounted list row, and on a long tour
+  through pages no more than 4 KiB of heap and 8 KiB of native memory per event.
 - Memory is judged on the highest of five starts, idle CPU on the median, on every machine.
 
 ## Hard limits

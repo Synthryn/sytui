@@ -5,7 +5,7 @@
  * Times are judged only on the machine budgets.json names and at a load of 1.0 or less; memory, CPU
  * share and encoded bytes everywhere.
  *
- *   node scripts/bench/check-budgets.mjs [--runs N] [--build] [--only SCENARIO] [--skip-frame-bench] [--write-baseline] [--quick] [--warm]
+ *   node scripts/bench/check-budgets.mjs [--runs N] [--build] [--only SCENARIO,...] [--skip-frame-bench] [--write-baseline] [--quick] [--warm]
  *
  * Every scenario runs `runs` times and each metric is the median, so one noisy run cannot fail the
  * gate. Exit status 1 lists every exceeded budget or frame-bench regression in a table.
@@ -123,7 +123,10 @@ export function medianReport(reports) {
   );
 }
 
-/** Memory and CPU rows hold on any machine; the rest are timings calibrated on the baseline machine. */
+/**
+ * Memory and CPU rows hold on any machine, and so does a row `over` a scenario measured beside it. The
+ * rest are timings calibrated on the baseline machine.
+ */
 const HOST_INDEPENDENT_UNITS = new Set(["MB", "%"]);
 
 /** `{platform, cpu}` of this host in the form baseline.json records its machine. */
@@ -159,7 +162,8 @@ export function evaluate(medians, budgets, gateTiming = true) {
     const floor =
       budget.over === undefined ? 0 : (medians[budget.over]?.get(budget.metric) ?? null);
     const value = measured === null || floor === null ? null : measured - floor;
-    const gated = gateTiming || HOST_INDEPENDENT_UNITS.has(budget.unit);
+    const gated =
+      gateTiming || budget.over !== undefined || HOST_INDEPENDENT_UNITS.has(budget.unit);
     return { ...budget, value, ok: value !== null && value <= budget.max, gated };
   });
 }
@@ -337,12 +341,13 @@ async function main() {
 
   const { measure } = await import("./pty-latency/run.mjs");
   const medians = {};
+  const only = values.only?.split(",");
   const floors = new Set(
-    config.budgets.filter((budget) => budget.scenario === values.only).map((budget) => budget.over),
+    config.budgets.filter(({ scenario }) => only?.includes(scenario)).map(({ over }) => over),
   );
   const selected = Object.entries(config.scenarios).filter(
     ([name]) =>
-      (values.only === undefined || name === values.only || floors.has(name)) &&
+      (only === undefined || only.includes(name) || floors.has(name)) &&
       (!values.quick || QUICK_SCENARIOS.includes(name)),
   );
   // Read before measuring: the runs themselves raise the load.
