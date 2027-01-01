@@ -70,14 +70,14 @@ describe("host native loader", () => {
   it("rejects an integrity mismatch before loading the installed addon", () => {
     const result = runNativeArtifactMismatch();
 
-    expect(result.status, result.stderr).toBe(0);
+    expect(result, result.stderr).toMatchObject({ status: 0, signal: null });
     expect(result.stdout).toBe("rejected");
   });
 
   it("does not cache a binding when a verified input changes during admission", () => {
     const result = runNativeAdmissionRace();
 
-    expect(result.status, result.stderr).toBe(0);
+    expect(result, result.stderr).toMatchObject({ status: 0, signal: null });
     expect(result.stdout).toBe("race");
   });
 
@@ -86,7 +86,7 @@ describe("host native loader", () => {
     (manifestPath) => {
       const result = runNativeManifestRace(manifestPath);
 
-      expect(result.status, result.stderr).toBe(0);
+      expect(result, result.stderr).toMatchObject({ status: 0, signal: null });
       expect(result.stdout).toBe("race");
     },
   );
@@ -117,7 +117,7 @@ describe("host native loader", () => {
     (manifestPath) => {
       const result = runNativeManifestSymlink(manifestPath);
 
-      expect(result.status, result.stderr).toBe(0);
+      expect(result, result.stderr).toMatchObject({ status: 0, signal: null });
       expect(result.stdout).toBe("symlink");
     },
   );
@@ -166,7 +166,7 @@ describe("host native loader", () => {
   it("redacts private snapshot paths from native load failures", () => {
     const result = runNativeLoadFailure();
 
-    expect(result.status, result.stderr).toBe(0);
+    expect(result, result.stderr).toMatchObject({ status: 0, signal: null });
     expect(result.stdout).toBe("redacted");
   });
 
