@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import process from "node:process";
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout as sleep } from "node:timers/promises";
 
 import { createHostedApp } from "../dist/host-internal.js";
 import { createElement as h, useState } from "react";
@@ -9,7 +9,8 @@ import { fillTerminal } from "./support/fill-terminal.mjs";
 import { until } from "./support/until.mjs";
 
 // Progress goes to a test-owned sidecar file because the terminal itself is
-// the stalled channel. `live` repaints every tick; `idle` paints once and fills
+// the stalled channel. `live` repaints every tick; `storm` also does, and writes a sequence every
+// time, all without waiting for the terminal; `idle` paints once and fills
 // the terminal's output queue itself when the parent asks; `prefilled` fills it before the start,
 // and `blocked` does so to the byte, so that no frame ever gets out;
 // `quit` fills it to the byte when asked, then closes the app when asked again.
@@ -112,6 +113,15 @@ const loop = (async () => {
     return;
   }
   while (!stopped()) {
+    if (mode === "storm") {
+      // lint-tests-allow no-real-sleep: the pace of an app that does not wait for its terminal
+      await sleep(5);
+      tick += 1;
+      publish(tick);
+      app.writeSequence(`\u001b]9;${tick}\u0007`).catch(() => undefined);
+      record("progress", { tick });
+      continue;
+    }
     await setImmediate();
     tick += 1;
     publish(tick);

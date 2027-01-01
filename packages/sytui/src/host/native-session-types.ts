@@ -134,6 +134,7 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly drainInputEventsWithProvenance?: (...args: readonly unknown[]) => unknown;
   readonly pendingInputEvents: (...args: readonly unknown[]) => unknown;
   readonly pendingReadyInputEvents?: (...args: readonly unknown[]) => unknown;
+  readonly workerHasWork?: (...args: readonly unknown[]) => unknown;
   readonly resize: (...args: readonly unknown[]) => unknown;
   readonly drainOutput: (...args: readonly unknown[]) => unknown;
   readonly pendingOutput: (...args: readonly unknown[]) => unknown;
