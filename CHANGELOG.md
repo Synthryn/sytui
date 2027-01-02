@@ -405,6 +405,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Replies meant for an earlier program are not taken as answers, keys typed ahead are kept, forged terminal replies typed into input are ignored, and an SSH link no longer leaves answers at the prompt on quit.
 - A key typed while the app is starting no longer leaves it on cells in a terminal that draws pictures. The first frame waited for an answer that could not be read while the key waited for that frame.
 - With several apps in one process, each app has its own drag and drop.
+- A dragged item goes to the list shown under the pointer where lists lie over each other, and no longer to a list on the page behind an open dialog, by pointer or by keyboard.
 - With several apps in one process, menus, rows with buttons, `FocusScope` and `useFocusManager` use the focus of the app they are in.
 - With several apps in one process, each app follows the focus of its own window for animations and notifications.
 - With several apps in one process, each app has its own clipboard route. An app on a stream of its own runs no clipboard program of the machine; a copy its terminal cannot take settles with `ok: false`.
@@ -438,6 +439,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - Copying rendered Markdown keeps the address of a link it refuses to open.
 - A selection drag that starts on the border or bar of a scroll area scrolls it and copies what it passed.
 - A selection stays when the mouse button is let go while the drag still scrolls, and holds the text shown at that moment. When the terminal reports no release, as it can outside the window, the drag ends at the next move without a button.
+- When a selected row changes, comes or goes together with the last scroll of a drag, the selection is dropped, as without a scroll. Before, other text was marked than was copied.
+- Tab passes over a control that is `hidden`, or in a `hidden` box, on a page taller than the screen too. Before, it got the focus there and Enter pressed it.
 - A run of bytes that are not UTF-8 in typed or unbracketed input is one input error, not one for every byte.
 - When a terminal loses the release of a click that closed a popover, or changes its size while a button is held, the next click counts again. Before, it did nothing.
 

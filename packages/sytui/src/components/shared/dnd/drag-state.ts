@@ -14,6 +14,10 @@ export interface Session {
   readonly mode: DragMode;
   over: { readonly dnd: CollectionDnd; readonly target: DropTarget } | null;
   point: PointerPoint;
+  /** The collections left while the pointer rests, null for none; null before the first pick there. */
+  left: Set<CollectionDnd | null> | null;
+  /** The app the drag is in. */
+  readonly host: DirectFocusHost | undefined;
   readonly unsubscribe: () => void;
   /** Scrolls on while the pointer is held at an edge of a collection. */
   edge: Timer | null;

@@ -74,7 +74,19 @@ const offset = (at: number, size: number): number => Math.floor((((at % size) + 
 
 /** Mounts `element`, places the elements with the given ids and reports the mouse by pixels. */
 function stage(element: ReactElement, boxes: Record<string, PixelBox>, inPixels = true) {
-  const fixture = createFixture();
+  // As in the engine: the last box drawn where the pointer is, to the pixel.
+  const shown = Object.entries(boxes).map(([id, box], paintOrder) => ({ id, box, paintOrder }));
+  const fixture = createFixture({
+    hitAt: ({ column, row, columnFraction = 0, rowFraction = 0 }) => {
+      const x = (column + columnFraction) * CELL.width;
+      const y = (row + rowFraction) * CELL.height;
+      const hit = shown.findLast(
+        ({ box }) => x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height,
+      );
+      if (hit === undefined) return null;
+      return { node: fixture.node(hit.id), layer: "content", paintOrder: hit.paintOrder };
+    },
+  });
   fixture.render(element);
   const witness = {
     transaction: "1",

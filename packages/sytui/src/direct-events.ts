@@ -201,7 +201,7 @@ class Events implements DirectInputHooks {
     options.graph.bindGeometry({
       rect: (node) => this.#scroll.rect(node),
       place: this.#ground.place,
-      under: (node, point) => this.#ground.under(node, point),
+      hitAt: options.hitAt ?? (() => null),
     });
     options.subscribeCommits?.(() => this.#input.sync());
     const scrollTo = (
