@@ -8,7 +8,9 @@ use super::context::SolveContext;
 use super::helpers::{intersect, is_visible, shown_rect};
 use super::inline::{Level, level};
 use super::limits::LayoutError;
-use super::model::{LayoutNode, LayoutPlacement, LayoutPosition, LayoutPositionInsets, LayoutRect};
+use super::model::{
+    LayoutLength, LayoutNode, LayoutPlacement, LayoutPosition, LayoutPositionInsets, LayoutRect,
+};
 use super::paths::ChildPairs;
 use super::solver::Origin;
 use super::style::LayoutDisplay;
@@ -166,6 +168,24 @@ impl SolveContext<'_, '_> {
             .places
             .node(&previous.request.root, key)
             .is_none_or(|prior| !sizes_alike(prior, node))
+    }
+
+    /// Whether what is in `node` may have another width to fit in than in the previous solve, as in a
+    /// grid, whose areas are not known here. A box as wide as its content can then have the size it
+    /// had, and still hold lines that break elsewhere.
+    pub(crate) fn rerooms(
+        &self,
+        node: &LayoutNode,
+        geometry: &NodeGeometry,
+        fraction: Option<Fraction>,
+    ) -> bool {
+        let Some(previous) = self.previous.filter(|_| self.allow_reuse) else { return false };
+        let exact = |fraction: Option<Fraction>| fraction.map(|([width, _], _)| width);
+        let stood = previous.places.range(node.id);
+        let stood = stood.and_then(|range| previous.result.placements.get(range.start));
+        node.display == LayoutDisplay::Grid
+            || stood.is_none_or(|stood| stood.content_rect.width != geometry.content_rect.width)
+            || exact(previous.fractions.get(&node.id).copied()) != exact(fraction)
     }
 
     /// What the cells of the box of `node` do not tell of it; see [`Fractions`]. Two exact sizes
@@ -402,7 +422,8 @@ impl SolveContext<'_, '_> {
             }
         }
         let geometry = self.node_geometry(node, node_box, placement.inherited_clip)?;
-        if !node.children.is_empty() && is_all_edges(&geometry) {
+        let fits = self.around.reroomed && node.width == LayoutLength::Auto;
+        if !node.children.is_empty() && (fits || is_all_edges(&geometry)) {
             return Ok(false);
         }
         let Some(Range { start, end }) = previous.places.range(node.id) else {

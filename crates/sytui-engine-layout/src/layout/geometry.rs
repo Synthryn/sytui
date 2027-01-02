@@ -154,6 +154,7 @@ impl SolveContext<'_, '_> {
             hidden: node.display == LayoutDisplay::None
                 || around.hidden && containing_block.is_some(),
             reframed: self.reframes(node, owner_id),
+            reroomed: self.rerooms(node, &geometry, fraction),
             origin: None,
         };
         let child_clip = clip_for_axes(

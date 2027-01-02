@@ -283,3 +283,33 @@ fn a_fixed_box_drawn_from_cells_takes_no_room_in_the_viewport() {
     };
     assert_fresh(vec![page(false), page(true)]);
 }
+
+#[test]
+fn lines_in_a_box_as_wide_as_its_content_follow_the_room_around_it() {
+    let page = |columns| {
+        let mut wide = element(4, LayoutDisplay::Block, vec![]);
+        wide.width = LayoutLength::Fixed(7);
+        let mut fitting = element(3, LayoutDisplay::Flex, vec![text(5, "abc def"), wide]);
+        (fitting.direction, fitting.shrink_to_fit) = (LayoutAxis::Column, true);
+        fitting.height = LayoutLength::Fixed(1);
+        let mut room = element(2, LayoutDisplay::Block, vec![fitting]);
+        room.width = LayoutLength::Fixed(columns);
+        element(1, LayoutDisplay::Block, vec![room])
+    };
+    assert_fresh(vec![page(6), page(8), page(6)]);
+}
+
+#[test]
+fn a_cut_line_with_a_box_on_it_stays_as_it_is_until_it_changes() {
+    let page = |overflow| {
+        let mut first = text(3, "dd e ccc, ");
+        first.overflow = overflow;
+        let mut held = element(4, LayoutDisplay::Block, vec![text(5, " ccc cccbb ")]);
+        held.shrink_to_fit = true;
+        let mut cut = element(2, LayoutDisplay::Block, vec![first, held]);
+        cut.position = LayoutPosition::Fixed;
+        cut.inline_flow.policy.line_clamp = Some(1);
+        element(1, LayoutDisplay::Block, vec![cut])
+    };
+    assert_fresh(vec![page(LayoutOverflow::Visible), page(LayoutOverflow::Hidden)]);
+}
