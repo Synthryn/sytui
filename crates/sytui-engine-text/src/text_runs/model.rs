@@ -395,10 +395,10 @@ pub(super) fn fnv1a(mut hash: u64, bytes: &[u8]) -> u64 {
 }
 
 fn admit(bytes: &[u8]) -> Result<Vec<u8>, TextRunError> {
-    if bytes.len() > crate::MAX_UNICODE_INPUT_BYTES {
+    if bytes.len() > super::MAX_TEXT_BUFFER_BYTES {
         return Err(TextRunError::InputTooLarge {
             actual: bytes.len(),
-            maximum: crate::MAX_UNICODE_INPUT_BYTES,
+            maximum: super::MAX_TEXT_BUFFER_BYTES,
         });
     }
     Ok(bytes.to_vec())

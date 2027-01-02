@@ -336,6 +336,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - Terminal progress is removed when the app closes, even if the terminal refused an earlier removal.
 - An app under load no longer ends by itself with an error while its input queue is full, also when it draws the screen again after a resize or Ctrl+L, stops on Ctrl+Z or was busy for ten seconds. A full redraw that waited for room there is no longer lost when the app changes the screen meanwhile. Titles, progress, clipboard text, the working directory and `clearScrollback` wait for room instead of failing. An app that ends no longer reports an error for a resize that still waited or a frame the terminal never took.
 - A key pressed while a frame is replaced before it is shown is delivered. Before, the app could end without a message.
+- Any number of boxes with backgrounds may lie over one another. Before, an app ended with `compositor background work exceeds ... cells` when cards, rows and menus together covered more than eight times the screen.
+- A page that shows several long texts at once, a dialog with long texts, and a large screen full of a script such as Hindi or Japanese no longer end the app. Neither does a text just below the limit of 65,536 bytes that wraps, nor, in Kitty, a line of more than 32,768 characters.
 - Many quick clicks on a button that the next frame moves or removes no longer end the app.
 - An open popover or menu whose trigger disappears stays where it was until the app closes it. Before, the app ended with an error.
 - `whenIdle()` called in a hook the app waits for, such as `onKeyAsync`, only rejects. Before, it also closed the app.
@@ -418,6 +420,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Lists, tables, overlays and other components
 
+- A scrollbar thumb of your own (`scrollThumbFor`) goes away when its list stops scrolling, loses its `scrollId` or is removed, and comes back with it. Before, it kept its last size. A box that is no thumb any more has its own size again.
 - An unknown `variant` or `tone` draws the default one and is logged with the names that exist; `Notice` no longer fails on one.
 - Keyboard focus is visible on every component; hover, pressed, read-only, invalid and disabled states have their own readable looks in every built-in theme, in 16 colours, without colour and in ASCII (where buttons, badges, chips, tags and brackets keep their shape).
 - Controls keep their size and shape: `Switch`, `Radio`, `ToggleButton`, `Button`, `Keyboard`, tabs, ticks and dots, tokens, sidebar parts and the select-all checkbox.

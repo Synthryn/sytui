@@ -6,12 +6,15 @@
 
 use std::fmt;
 
+mod background;
+
+use background::{
+    PAINTED_OVER, SeenBackgrounds, SurfaceBackground, fill_missing_background, paint_background,
+};
+
 use crate::{
     CursorLocation, LayoutRect, ScreenBuffer, ScreenBufferError, TextFrame, TextStyle, VisualLayer,
 };
-
-/// Maximum admitted background overdraw relative to the destination viewport.
-pub const MAX_COMPOSITE_BACKGROUND_OVERDRAW: usize = 8;
 
 /// A bounded clip in terminal-cell coordinates.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -48,13 +51,6 @@ impl From<LayoutRect> for CompositeClip {
     fn from(rect: LayoutRect) -> Self {
         Self::new(rect.x, rect.y, rect.width, rect.height)
     }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct SurfaceBackground {
-    bounds: LayoutRect,
-    clip: Option<CompositeClip>,
-    style: TextStyle,
 }
 
 /// One retained paint surface. Portals and overlays use the same surface
@@ -432,13 +428,6 @@ pub enum CompositorError {
     },
     /// A clip rectangle overflows its signed coordinate domain.
     InvalidClip(CompositeClip),
-    /// Aggregate clipped background work exceeds the bounded overdraw budget.
-    BackgroundCellLimitExceeded {
-        /// Background cells required.
-        actual: usize,
-        /// Overdraw budget.
-        maximum: usize,
-    },
 }
 
 impl fmt::Display for CompositorError {
@@ -453,9 +442,6 @@ impl fmt::Display for CompositorError {
                 "surface clip at ({},{}) has invalid {}x{} bounds",
                 clip.x, clip.y, clip.width, clip.height
             ),
-            Self::BackgroundCellLimitExceeded { actual, maximum } => {
-                write!(f, "compositor background work exceeds {maximum} cells (got {actual})")
-            }
         }
     }
 }
@@ -478,8 +464,17 @@ pub fn compose(
     rows: usize,
     surfaces: &[PaintSurface],
 ) -> Result<CompositeFrame, CompositorError> {
+    compose_over(columns, rows, surfaces, PAINTED_OVER)
+}
+
+/// Compose, painting all backgrounds while they cover at most `painted_over` screens.
+fn compose_over(
+    columns: usize,
+    rows: usize,
+    surfaces: &[PaintSurface],
+    painted_over: usize,
+) -> Result<CompositeFrame, CompositorError> {
     let mut screen = ScreenBuffer::new(columns, rows)?;
-    preflight_background_work(columns, rows, surfaces)?;
     let mut order = (0..surfaces.len()).collect::<Vec<_>>();
     order.sort_by_key(|index| {
         let surface = &surfaces[*index];
@@ -491,6 +486,7 @@ pub fn compose(
         .enumerate()
         .filter_map(|(position, index)| surfaces[*index].veil.map(|veil| (position, veil)))
         .collect();
+    let mut seen = SeenBackgrounds::of_crowded((columns, rows), surfaces, &order, painted_over);
     let mut cursor = None;
     for (position, index) in order.into_iter().enumerate() {
         let surface = &surfaces[index];
@@ -523,7 +519,12 @@ pub fn compose(
         let above: Vec<Veil> =
             veils.iter().filter(|(at, _)| *at > position).map(|(_, veil)| *veil).collect();
         if let Some(background) = surface.background {
-            paint_background(&mut screen, surface, background, &above)?;
+            match &mut seen {
+                Some(seen) => {
+                    seen.paint(&mut screen, (position, surface.paint_order()), background, &above)?;
+                }
+                None => paint_background(&mut screen, surface, background, &above)?,
+            }
         }
         if surface.is_empty() {
             continue;
@@ -618,175 +619,6 @@ fn surface_cursor_location(
         && (shown_at(surface_cursor.column())
             || (past_end && shown_at(surface_cursor.column() - 1))))
     .then_some(translated_cursor)
-}
-
-/// Give the cells under a background veil that still have no background the veil's own color:
-/// the fill shows over the terminal default, and the page glyphs painted before it stay.
-fn fill_missing_background(
-    screen: &mut ScreenBuffer,
-    veil: Veil,
-    above: &[Veil],
-) -> Result<(), ScreenBufferError> {
-    let (red, green, blue) = veil.color;
-    let fill = veil.defaults.background.map_or_else(
-        || crate::render::compact_rgb_style(red, green, blue, true, veil.depth),
-        |(red, green, blue)| {
-            let under = crate::render::compact_rgb_style(
-                red,
-                green,
-                blue,
-                true,
-                crate::AnsiColorDepth::TrueColor,
-            );
-            crate::render::veil_filled_style(under, veil.color, veil.alpha, veil.depth, None)
-        },
-    );
-    for row in 0..screen.rows() {
-        for column in 0..screen.columns() {
-            if !veil.covers(row, column) {
-                continue;
-            }
-            let style = above
-                .iter()
-                .filter(|above| above.background && above.covers(row, column))
-                .fold(fill, |style, above| {
-                    crate::render::veil_filled_style(
-                        style,
-                        above.color,
-                        above.alpha,
-                        above.depth,
-                        None,
-                    )
-                });
-            screen.fill_missing_background_at(row, column, style)?;
-        }
-    }
-    Ok(())
-}
-
-fn paint_background(
-    screen: &mut ScreenBuffer,
-    surface: &PaintSurface,
-    background: SurfaceBackground,
-    veils: &[Veil],
-) -> Result<(), ScreenBufferError> {
-    let Some(bounds) =
-        clipped_background_bounds(screen.columns(), screen.rows(), surface, background)
-    else {
-        return Ok(());
-    };
-    for row in bounds.top..bounds.bottom {
-        for column in bounds.left..bounds.right {
-            let visible = if let Some(clip) = background.clip {
-                clip.contains_span(row, column, 1)
-            } else if let Some(mask) = surface.mask() {
-                mask.contains_at(
-                    i32::try_from(column).unwrap_or(i32::MAX),
-                    i32::try_from(row).unwrap_or(i32::MAX),
-                )
-            } else if let Some(visibility) = surface.visibility() {
-                visibility.contains_cell_at(row, column, 1, (0, 0))
-            } else {
-                surface.clip().is_none_or(|clip| clip.contains_span(row, column, 1))
-            };
-            if visible {
-                let style = veils
-                    .iter()
-                    .filter(|veil| veil.background && veil.covers(row, column))
-                    .fold(background.style, |style, veil| {
-                        crate::render::veil_filled_style(
-                            style, veil.color, veil.alpha, veil.depth, None,
-                        )
-                    });
-                screen.write_empty_style_at(row, column, style, surface.paint_order())?;
-            }
-        }
-    }
-    Ok(())
-}
-
-fn preflight_background_work(
-    columns: usize,
-    rows: usize,
-    surfaces: &[PaintSurface],
-) -> Result<(), CompositorError> {
-    let maximum = columns
-        .checked_mul(rows)
-        .and_then(|cells| cells.checked_mul(MAX_COMPOSITE_BACKGROUND_OVERDRAW))
-        .unwrap_or(usize::MAX);
-    let mut actual = 0_usize;
-    for surface in surfaces {
-        let Some(background) = surface.background else {
-            continue;
-        };
-        let Some(bounds) = clipped_background_bounds(columns, rows, surface, background) else {
-            continue;
-        };
-        let cells = bounds
-            .right
-            .saturating_sub(bounds.left)
-            .saturating_mul(bounds.bottom.saturating_sub(bounds.top));
-        actual = actual.saturating_add(cells);
-        if actual > maximum {
-            return Err(CompositorError::BackgroundCellLimitExceeded { actual, maximum });
-        }
-    }
-    Ok(())
-}
-
-#[derive(Clone, Copy)]
-struct BackgroundBounds {
-    left: usize,
-    top: usize,
-    right: usize,
-    bottom: usize,
-}
-
-fn clipped_background_bounds(
-    columns: usize,
-    rows: usize,
-    surface: &PaintSurface,
-    background: SurfaceBackground,
-) -> Option<BackgroundBounds> {
-    let viewport = LayoutRect {
-        x: 0,
-        y: 0,
-        width: u32::try_from(columns).ok()?,
-        height: u32::try_from(rows).ok()?,
-    };
-    let mut bounds = crate::intersect_layout_rects(background.bounds, viewport)?;
-    let clip = background.clip.or_else(|| {
-        surface
-            .mask()
-            .map(|mask| {
-                CompositeClip::new(
-                    mask.bounds().x,
-                    mask.bounds().y,
-                    mask.bounds().width,
-                    mask.bounds().height,
-                )
-            })
-            .or_else(|| {
-                surface
-                    .visibility()
-                    .and_then(|visibility| visibility.visible_bounds().map(CompositeClip::from))
-            })
-            .or_else(|| surface.clip())
-    });
-    if let Some(clip) = clip {
-        bounds = crate::intersect_layout_rects(
-            bounds,
-            LayoutRect { x: clip.x, y: clip.y, width: clip.width, height: clip.height },
-        )?;
-    }
-    let left = usize::try_from(bounds.x).ok()?;
-    let top = usize::try_from(bounds.y).ok()?;
-    Some(BackgroundBounds {
-        left,
-        top,
-        right: left.checked_add(usize::try_from(bounds.width).ok()?)?,
-        bottom: top.checked_add(usize::try_from(bounds.height).ok()?)?,
-    })
 }
 
 fn translated_coordinate(value: usize, offset: i32) -> Option<usize> {

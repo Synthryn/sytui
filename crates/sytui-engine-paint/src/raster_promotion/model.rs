@@ -12,7 +12,7 @@ pub const MAX_RASTER_PROMOTION_CONTEXTS: usize = MAX_PAINT_CONTEXTS;
 /// Maximum promoted text anchors retained by one plan.
 pub const MAX_RASTER_PROMOTION_TEXT: usize = MAX_PAINT_NODES;
 /// Maximum source-text bytes retained by one promotion plan.
-pub const MAX_RASTER_PROMOTION_TEXT_BYTES: usize = crate::MAX_PAINT_TEXT_LIST_BYTES;
+pub const MAX_RASTER_PROMOTION_TEXT_BYTES: usize = crate::MAX_PAINT_TEXT_METADATA_BYTES;
 /// Maximum pixel work described by one promotion plan.
 pub const MAX_RASTER_PROMOTION_PIXELS: usize = crate::MAX_RGBA_SURFACE_PIXELS;
 /// Maximum RGBA byte work described by one promotion plan.
