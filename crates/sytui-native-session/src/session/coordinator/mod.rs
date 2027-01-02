@@ -14,6 +14,8 @@ mod scale_tests;
 mod scroll;
 #[cfg(test)]
 mod scrolled_pixels_tests;
+#[cfg(test)]
+mod shown_hits_tests;
 mod state;
 mod validation;
 

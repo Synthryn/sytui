@@ -1,5 +1,6 @@
 //! Evidence the session exposes: snapshots, vector graphics evidence and commit waits.
 
+#[cfg(feature = "napi")]
 use super::Function;
 use super::input::native_hit_test_receipt;
 use super::semantic_observables::place_semantics;
@@ -22,8 +23,8 @@ use super::{
 #[cfg(any(feature = "napi", test))]
 use super::{WakeHandlerReleaseError, release_wake_handler};
 use crate::session::types::lock_state;
-#[cfg(feature = "napi")]
 use crate::types::KeptGeometry;
+#[cfg(feature = "napi")]
 #[cfg(test)]
 use std::sync::atomic::AtomicU64;
 #[cfg(test)]

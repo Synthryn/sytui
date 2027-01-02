@@ -299,6 +299,10 @@ impl FocusGeometry {
             }
             let current = admitted(current_id)?;
             owner_id = around(&current);
+            if !current.scroll_axes.columns && !current.scroll_axes.rows {
+                // What it holds can show where it does not itself, so it says nothing of the target.
+                continue;
+            }
             let Some(viewport) = effective_viewport(&current)? else {
                 // A clipped-away owner has no viewport to scroll: carry its own box upward, not
                 // the descendant already translated by its scroll offset.

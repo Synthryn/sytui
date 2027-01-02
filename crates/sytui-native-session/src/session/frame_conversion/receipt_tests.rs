@@ -426,6 +426,10 @@ fn an_optional_inspection_record_yields_before_a_host_frame_does() {
 
 /// Commits the scene with its text nodes bound to public targets, so it has hit regions.
 fn commit_bound_scene(session: &NativeSession) {
+    commit_bound(session, 1, &scene(1));
+}
+
+fn commit_bound(session: &NativeSession, transaction: u64, bytes: &[u8]) {
     let binding = |node: u64| crate::NativeTargetBinding {
         public_node: (9000 + node).to_string(),
         native_node: node.to_string(),
@@ -458,8 +462,8 @@ fn commit_bound_scene(session: &NativeSession) {
         selection: None,
         delta: None,
     };
-    session.commit_with_context_handle(&scene(1), context).expect("commit accepted");
-    assert!(session.wait_for_commit_handle("1").expect("commit wait"));
+    session.commit_with_context_handle(bytes, context).expect("commit accepted");
+    assert!(session.wait_for_commit_handle(&transaction.to_string()).expect("commit wait"));
 }
 
 fn drain_frame_hash(session: &NativeSession) -> String {
@@ -469,10 +473,16 @@ fn drain_frame_hash(session: &NativeSession) -> String {
 
 /// A rounded mask over the first hit region of the applied commit.
 fn rounded_mask(session: &NativeSession) -> NativeHitTestMask {
+    rounded_mask_over(session, 1)
+}
+
+fn rounded_mask_over(session: &NativeSession, node: u64) -> NativeHitTestMask {
     let state = session.state.lock().expect("state lock");
     let applied = &state.last_applied_commit.as_ref().expect("applied commit").applied;
     let told = applied.geometry.told();
-    let region = told.hit_regions.first().expect("hit region");
+    let mut regions = told.hit_regions.iter();
+    let region = regions.find(|region| region.target.native_node.get() == node);
+    let region = region.expect("hit region");
     let bounds = region.clip_rect.unwrap_or(region.rect);
     let pixels = usize::try_from(bounds.width * bounds.height).expect("mask size");
     NativeHitTestMask {
@@ -530,5 +540,44 @@ fn rounded_masks_set_before_the_drain_leave_one_charged_frame_after_it() {
     let witness = witness_bytes(&session);
     assert_eq!(charged_bytes(&session), witness, "the witness and its host frame are one frame");
     assert!(session.frame_snapshot_handle(&frame_hash).expect("fetch").is_some());
+    session.dispose_handle().expect("dispose");
+}
+
+#[test]
+fn a_mask_is_told_until_the_next_commit_also_over_a_box_out_of_view() {
+    let session = session(6, 3);
+    commit_bound_scene(&session);
+    let masks = |session: &NativeSession| {
+        let applied = session.last_applied_commit_handle().expect("read").expect("applied");
+        let regions = applied.geometry.hit_regions.iter();
+        regions.filter(|region| region.rounded_mask.is_some()).count()
+    };
+    let mask = rounded_mask(&session);
+    assert!(session.set_hit_test_masks_handle(std::slice::from_ref(&mask)).expect("masks"));
+    assert_eq!(masks(&session), 1);
+
+    let mut wrong = mask;
+    wrong.region.generation = crate::NativeId(77);
+    session.set_hit_test_masks_handle(&[wrong]).unwrap_err();
+
+    let style = |name, value| Mutation::SetStyle { handle: handle(1), name: text(name), value };
+    let scrolled = vec![
+        style("height", PropertyValue::Integer(1)),
+        style("overflow", PropertyValue::Text(text("scroll"))),
+        Mutation::SetProperty {
+            handle: handle(1),
+            name: text("offsetRow"),
+            value: PropertyValue::Integer(1),
+        },
+    ];
+    commit_bound(&session, 2, &batch(2, scrolled));
+    assert_eq!(masks(&session), 0);
+    let applied = session.last_applied_commit_handle().expect("read").expect("applied");
+    let mut regions = applied.geometry.hit_regions.iter();
+    let hidden = regions.find(|region| region.target.native_node == "2").expect("first line");
+    assert!(!hidden.visible);
+    let mask = rounded_mask_over(&session, 2);
+    assert!(session.set_hit_test_masks_handle(&[mask]).expect("masks"));
+    assert_eq!(masks(&session), 1);
     session.dispose_handle().expect("dispose");
 }
