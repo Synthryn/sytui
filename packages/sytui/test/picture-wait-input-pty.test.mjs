@@ -8,7 +8,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import test from "node:test";
-import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createProbeResponder } from "../src/testing-kitty-responder.ts";
 import { createVirtualScreen } from "../src/testing-virtual-screen.ts";
@@ -18,10 +17,9 @@ import { until } from "./support/until.mjs";
 
 const CHILD = fileURLToPath(new URL("./picture-wait-input-pty-child.mjs", import.meta.url));
 const SIZE = { cols: 170, rows: 50 };
-/** More than the host reads ahead for a frame that does not wait. */
 const MOVES = 20;
-/** The terminal takes nothing for so long, while the input arrives. A dialog waits for a second. */
-const HOLD_MS = 300;
+/** F5, which the page reports: what was sent before it has been handled then. */
+const READ = "\u001b[15~";
 const MIDDLE = `${SIZE.cols / 2};${SIZE.rows / 2 + 1}`;
 const CLICK = `\u001b[<0;${MIDDLE}M\u001b[<0;${MIDDLE}m`;
 /** A picture put on the screen. One sent ahead has a placement that shows nothing. */
@@ -92,10 +90,22 @@ function start(t) {
   };
 }
 
-for (const [name, input, pressed] of [
-  ["a click while a dialog waits for its pictures is for the page", CLICK, ["page", "page"]],
-  ["Enter while a dialog waits for its pictures presses nothing", "\r", ["page"]],
-  ["Space while a dialog waits for its pictures presses nothing", " ", ["page"]],
+for (const { name, input, pressed } of [
+  {
+    name: "a click while a dialog waits for its pictures is for the page",
+    input: CLICK,
+    pressed: ["page", "page", "read"],
+  },
+  {
+    name: "Enter while a dialog waits for its pictures presses nothing",
+    input: "\r",
+    pressed: ["page", "read"],
+  },
+  {
+    name: "Space while a dialog waits for its pictures presses nothing",
+    input: " ",
+    pressed: ["page", "read"],
+  },
 ])
   test(name, { skip }, async (t) => {
     const app = start(t);
@@ -108,8 +118,8 @@ for (const [name, input, pressed] of [
     assert.ok(!isShown(), "the dialog did not wait for its pictures");
     for (let moved = 1; moved <= MOVES; moved += 1)
       app.terminal.write(`\u001b[<35;${30 + moved};3M`);
-    app.terminal.write(input);
-    await pause(HOLD_MS);
+    app.terminal.write(`${input}${READ}`);
+    await app.until(() => app.presses().includes("read"));
     app.terminal.resume();
     await app.until(isShown);
     await app.settled();

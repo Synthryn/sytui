@@ -20,7 +20,12 @@ function App() {
   };
   return h(
     "div",
-    { className: "flex size-full items-center justify-center bg-background text-foreground" },
+    {
+      className: "flex size-full items-center justify-center bg-background text-foreground",
+      onKeyDownCapture: (event) => {
+        if (event.key === "F5") mark("read");
+      },
+    },
     h(Button, { autoFocus: true, className: "w-40 h-5", onPress: openNext }, "Open"),
     h(
       Modal,
