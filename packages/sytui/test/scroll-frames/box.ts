@@ -29,6 +29,8 @@ export interface Box {
   readonly frame: "none" | "border" | "round";
   readonly shift: readonly [number, number];
   readonly follows: boolean;
+  /** In the middle of its free space, which can leave what it holds on half a row. */
+  readonly centres: boolean;
   readonly isHidden: boolean;
   readonly color: number;
   readonly text: string;
@@ -49,6 +51,7 @@ export const PLAIN: Omit<Box, "id"> = {
   frame: "none",
   shift: [0, 0],
   follows: false,
+  centres: false,
   isHidden: false,
   color: 0,
   text: "",
@@ -126,6 +129,7 @@ function classesOf(box: Box): string {
     box.isHidden ? "hidden" : FLOWS[box.flow],
     SCROLLS[box.scroll],
     box.place === "static" ? "" : box.place,
+    box.centres ? "items-center justify-center" : "",
     "flex-none",
     FRAMES[box.frame],
     COLORS[box.color] ?? "",
