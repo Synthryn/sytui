@@ -339,9 +339,7 @@ function useScrollRequests(
   const feedRef = useRef<Scroller | null>(null);
   useEffect(() => {
     const handle = root.current;
-    const instance = handle === null ? undefined : instanceOfHandle(handle);
-    const host = instance === undefined ? undefined : focusHostOf(instance);
-    if (handle === null || instance === undefined || host === undefined) return undefined;
+    if (handle === null) return undefined;
     feedRef.current = {
       getRect: () => handle.getRect(),
       scrollTo: (to) => {
@@ -350,15 +348,21 @@ function useScrollRequests(
         ownRef.current = false;
       },
     };
-    const stops = [
-      host.subscribeScrollRequest((moves) => {
-        if (!ownRef.current && moves(instance.handle.node)) onOther();
-      }),
-      host.subscribePointer((event) => {
-        if (event.phase === "press" && isPointerOver(root.current, event)) onOther();
-      }),
-      host.subscribeCommit(onShown),
-    ];
+    // A handle from another copy of the library has no host here: the feed still scrolls itself.
+    const instance = instanceOfHandle(handle);
+    const host = instance === undefined ? undefined : focusHostOf(instance);
+    const stops =
+      instance === undefined || host === undefined
+        ? []
+        : [
+            host.subscribeScrollRequest((moves) => {
+              if (!ownRef.current && moves(instance.handle.node)) onOther();
+            }),
+            host.subscribePointer((event) => {
+              if (event.phase === "press" && isPointerOver(root.current, event)) onOther();
+            }),
+            host.subscribeCommit(onShown),
+          ];
     return () => {
       for (const stop of stops) stop();
       feedRef.current = null;
