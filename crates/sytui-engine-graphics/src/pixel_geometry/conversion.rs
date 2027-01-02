@@ -3,7 +3,7 @@ use super::model::{
     PixelGeometryGeneration, PixelGeometryWitness, PixelPlacement, PixelRect,
 };
 use super::validation::viewport_is_valid;
-use crate::{LayoutPlacement, LayoutRect, LayoutResult, LayoutUnits};
+use crate::{LayoutPlacement, LayoutRect, LayoutResult, LayoutUnits, VisitStage, count_visits};
 
 impl PixelGeometry {
     /// Project an existing layout using a current observed geometry witness.
@@ -24,13 +24,13 @@ impl PixelGeometry {
     }
 }
 
-/// Project an existing layout into device pixels when current observed
+/// Project what is in view of an existing layout into device pixels when current observed
 /// geometry is available and consistent with its viewport and generation.
 ///
 /// # Errors
 ///
 /// Returns an error when the layout exceeds the projection bound, or a logical
-/// edge cannot be represented in device pixels.
+/// edge in view cannot be represented in device pixels.
 pub fn map_layout_to_pixels(
     layout: &LayoutResult,
     witness: Option<&PixelGeometryWitness>,
@@ -58,9 +58,12 @@ pub fn map_layout_to_pixels(
     let bounds = PixelBounds { logical, device };
     let (units, solved) =
         layout.placements.exact().unwrap_or((LayoutUnits::CELL, &layout.placements));
+    let in_view = layout.placements.in_view();
+    count_visits(VisitStage::Paint, in_view.len());
     // Exact capacity: collecting through `Result` hides the length and grows by doubling.
-    let mut placements = Vec::with_capacity(layout.placements.len());
-    for (placement, solved) in layout.placements.iter().zip(solved) {
+    let mut placements = Vec::with_capacity(in_view.len());
+    for index in in_view {
+        let (placement, solved) = (&layout.placements[*index], &solved[*index]);
         placements.push(project_placement(placement, (solved, units), witness)?);
     }
     Ok(Some(PixelGeometry {

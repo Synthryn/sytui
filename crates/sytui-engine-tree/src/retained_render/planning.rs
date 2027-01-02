@@ -292,13 +292,11 @@ fn push_record(
     let RecordContext { state, layout, geometry, fallbacks, .. } = context;
     let geometry = *geometry;
     let pixel_placement = match geometry {
-        Some(geometry) => {
-            Some(geometry.placements().get(placement.source_order).ok_or_else(|| {
-                FramePipelineError::Engine(EngineError::internal(
-                    "graphics geometry placement disappeared during retained frame build",
-                ))
-            })?)
-        }
+        Some(geometry) => Some(geometry.placement(placement.source_order).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::internal(
+                "graphics geometry placement disappeared during retained frame build",
+            ))
+        })?),
         None => None,
     };
     let Some(source_id) = placement.paint_source_id() else { return Ok(()) };
