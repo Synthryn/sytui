@@ -89,7 +89,7 @@ function start(t, version, { anchor, shellLines }) {
   terminal.onData((chunk) => {
     written = written.then(() => show(chunk));
   });
-  return { terminal, lines, seen };
+  return { lines, seen };
 }
 
 const times = (lines, text) => lines.filter((line) => line.startsWith(text)).length;
@@ -100,7 +100,7 @@ for (const [name, version] of Object.entries(TERMINALS)) {
       `a reply that moves from the footer to the scrollback in ${name} is always on the screen, footer at the ${place.anchor}`,
       { skip },
       async (t) => {
-        const { terminal, lines, seen } = start(t, version, place);
+        const { lines, seen } = start(t, version, place);
         const settled = async (text) => {
           const shown = () => times(lines(), text) === 1;
           await until(t.signal, shown, () => `no "${text}":\n${lines().join("\n")}`);
@@ -114,8 +114,9 @@ for (const [name, version] of Object.entries(TERMINALS)) {
         };
         await settled("first item");
         await settled("status running");
+        const pid = Number(/status running (\d+)/u.exec(lines().join("\n"))?.[1]);
         seen.length = 0;
-        process.kill(terminal.pid, "SIGUSR2");
+        process.kill(pid, "SIGUSR2");
         await settled("status idle");
         assert.ok(seen.length > 0);
         for (const shown of seen) {

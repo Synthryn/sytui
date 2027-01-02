@@ -19,7 +19,7 @@ function App() {
     { className: "flex flex-col w-full" },
     h(Scrollback, { items }, (item) => h("div", { className: "flex flex-col" }, lines(item))),
     lines(live),
-    h("span", null, live.length > 0 ? "status running" : "status idle"),
+    h("span", null, live.length > 0 ? `status running ${process.pid}` : "status idle"),
     h("span", null, "input"),
   );
 }
