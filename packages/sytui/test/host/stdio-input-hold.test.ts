@@ -214,12 +214,16 @@ describe("what a busy app reads of a full terminal", () => {
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
   });
 
-  it("is nothing once the terminal closed meanwhile", async () => {
+  it("is nothing once the terminal closes, and the read ends with it", async () => {
     const { handle, input } = openHandle();
     const terminal = typeByTurns(input, WHEEL, 8);
     const read = handle.read();
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
-    await expect(read).resolves.toMatchObject({ outcome: "unavailable" });
+    // The host calls a read that is not over by then stuck, and the app would end with an error.
+    const nextTurn = new Promise((resolve) => setImmediate(resolve, "still reading"));
+    await expect(Promise.race([read, nextTurn])).resolves.toMatchObject({
+      outcome: "unavailable",
+    });
     terminal.stop();
   });
 });

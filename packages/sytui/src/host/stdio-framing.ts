@@ -122,6 +122,8 @@ export class StdioInputFraming {
   #handling: { readonly since: number; readonly bytes: number } | null = null;
   readonly #overtaking = new InterruptOvertaking();
   readonly #intake = new InputIntake();
+  /** The read that waits until the intake is done. */
+  #takingIn: PendingRead | null = null;
   /** When the app got its last input. */
   #handedOutAt: number | undefined;
   /** When the last frame was done. */
@@ -178,14 +180,29 @@ export class StdioInputFraming {
     this.#queueFailure ??= reason;
   }
 
-  /** To wait for before the next read, or null if the terminal has nothing more for a busy app. */
-  takeIn(): Promise<void> | null {
+  /**
+   * `read` once a busy app took in what the terminal still has, or null if there is nothing more.
+   * A close ends it like any read that waits, or the host would take it for one that is stuck.
+   */
+  takeInBefore(
+    read: () => Promise<NodeTerminalHandleReadResult>,
+  ): Promise<NodeTerminalHandleReadResult> | null {
     if (this.#queuedReads.length === 0 || !this.#intake.due) return null;
     // This time is not the app's.
     this.#fitMergeLimit();
     const now = this.#arrivalTime();
     const since = this.#handedOutAt;
-    return this.#intake.run(now === undefined || since === undefined ? 0 : now - since);
+    const busyMs = now === undefined || since === undefined ? 0 : now - since;
+    const closed = new Promise<NodeTerminalHandleReadResult>((resolve) => {
+      this.#takingIn = resolve;
+    });
+    const ending = this.#takingIn;
+    const takenIn = this.#intake.run(busyMs).then(() => {
+      if (this.#takingIn !== ending) return closed;
+      this.#takingIn = null;
+      return read();
+    });
+    return Promise.race([closed, takenIn]);
   }
 
   read(state: StdioHandleState): Promise<NodeTerminalHandleReadResult> {
@@ -383,6 +400,8 @@ export class StdioInputFraming {
   }
 
   resolvePending(result: NodeTerminalHandleReadResult): void {
+    this.#takingIn?.(result);
+    this.#takingIn = null;
     while (this.#pendingReads.length > 0) {
       this.#pendingReads.shift()?.(result);
     }

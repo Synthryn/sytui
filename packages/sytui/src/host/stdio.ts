@@ -344,7 +344,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
   read(): Promise<NodeTerminalHandleReadResult> {
     const read = (): Promise<NodeTerminalHandleReadResult> =>
       this.#framing.read(this.#lifecycle.state);
-    return this.#framing.takeIn()?.then(read) ?? read();
+    return this.#framing.takeInBefore(read) ?? read();
   }
 
   keepInput(): void {
