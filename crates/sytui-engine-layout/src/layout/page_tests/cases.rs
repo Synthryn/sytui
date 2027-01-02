@@ -1,7 +1,9 @@
 //! One small page for each fault found in what a solve keeps of the one before.
 
 use super::super::model::{LayoutAlign, LayoutAxis, LayoutInset, LayoutLength, LayoutPosition};
-use super::super::style::{LayoutDisplay, LayoutText, LayoutTextPolicy, LayoutWhiteSpace};
+use super::super::style::{
+    LayoutContentSize, LayoutDisplay, LayoutText, LayoutTextPolicy, LayoutWhiteSpace,
+};
 use super::{FINE, LayoutNode, LayoutOverflow, LayoutUnits, Solves, Step, first_fault};
 
 fn element(id: u64, display: LayoutDisplay, children: Vec<LayoutNode>) -> LayoutNode {
@@ -337,4 +339,36 @@ fn a_cut_line_with_a_box_on_it_stays_as_it_is_until_it_changes() {
         element(1, LayoutDisplay::Block, vec![cut])
     };
     assert_fresh(vec![page(LayoutOverflow::Visible), page(LayoutOverflow::Hidden)]);
+}
+
+#[test]
+fn a_box_on_a_line_that_takes_its_width_from_its_content_has_no_share_of_the_line() {
+    let page = |width| {
+        let mut narrow = element(2, LayoutDisplay::Block, vec![text(3, "a b")]);
+        (narrow.width, narrow.shrink_to_fit) = (width, true);
+        narrow.content_sizes.width = Some(LayoutContentSize::Min);
+        element(1, LayoutDisplay::Block, vec![narrow])
+    };
+    assert_fresh(vec![page(LayoutLength::Auto), page(LayoutLength::Percent(5_000))]);
+}
+
+#[test]
+fn a_box_wider_than_its_line_stays_as_it_is_when_a_box_drawn_from_cells_is_laid_out() {
+    let page = |content| {
+        let fitting = |id, display, held| {
+            let mut fitting = element(id, display, vec![held]);
+            fitting.shrink_to_fit = true;
+            fitting
+        };
+        let held = fitting(6, LayoutDisplay::Flex, text(7, content));
+        let held =
+            [5, 4, 3].into_iter().fold(held, |held, id| fitting(id, LayoutDisplay::Block, held));
+        let mut drawn = element(9, LayoutDisplay::Block, vec![]);
+        drawn.cell_fallback = true;
+        let rest = element(8, LayoutDisplay::Block, vec![drawn]);
+        let mut narrow = element(2, LayoutDisplay::Block, vec![held, rest]);
+        narrow.width = LayoutLength::Fixed(7);
+        element(1, LayoutDisplay::Block, vec![narrow])
+    };
+    assert_fresh(vec![page(""), page("\tzabb "), page("zabb dd ee")]);
 }
