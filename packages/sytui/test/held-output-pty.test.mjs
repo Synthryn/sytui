@@ -471,7 +471,7 @@ for (const [mode, ending] of [
     });
     writeFileSync(run.files.go, "");
     assert.equal(await exitCode(t, run), "7");
-    await seen(t, run, "flood-999-");
+    await seen(t, run, `flood-999-${"x".repeat(150)}-end`);
     // 50 ms away each time: over a second in all.
     assert.ok(away > 20, `the reader was away only ${away} times`);
     for (let line = 0; line < 1000; line += 1) {
