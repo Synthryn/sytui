@@ -8,7 +8,7 @@ use super::super::{
 };
 use crate::types::KeptGeometry;
 use sytui_engine::{
-    ExactArea, HalfRows, IdMap, LayoutResult, NodeSnapshotRef, VisitStage, count_visits,
+    DrawnHit, ExactArea, HalfRows, IdMap, LayoutResult, NodeSnapshotRef, VisitStage, count_visits,
 };
 use sytui_protocol::PropertyValue;
 
@@ -35,7 +35,10 @@ pub(super) fn shown_hit_regions(
     let mut regions = Vec::with_capacity(shown.len());
     for (index, region) in &shown {
         let (mut hit, slop_pixels) = native_hit_region(&mut facts, region, bind_modal_scopes)?;
-        if hit.parts.is_none() {
+        let drawn = kept.drawn_hit(*index).filter(|_| hit.parts.is_none());
+        if let Some(drawn) = drawn {
+            put_where_drawn(engine, kept, &mut hit, &drawn);
+        } else if hit.parts.is_none() {
             hit.exact = kept.shown_at(*index).and_then(|at| exact_area(layout, half_rows, at));
         }
         if let Some(pixels) = slop_pixels {
@@ -46,6 +49,37 @@ pub(super) fn shown_hit_regions(
     Ok(regions)
 }
 
+/// Lets `hit` be where its box is `drawn` by the transforms around it.
+fn put_where_drawn(engine: &Engine, kept: &KeptGeometry, hit: &mut HitRegion, drawn: &DrawnHit) {
+    hit.rect = interaction_rect(drawn.rect);
+    hit.clip_rect = drawn.clipped_rect.map(interaction_rect);
+    hit.visible = drawn.clipped_rect.is_some();
+    let owner = kept.position_of(hit.owner.node().get()).and_then(|owner| kept.drawn_hit(owner));
+    if hit.owner == hit.target {
+        hit.owner_span = hit.clip_rect;
+    } else if let Some(owner) = owner {
+        hit.owner_span = owner.touched.map(interaction_rect);
+    }
+    hit.exact = engine.cell_pixel_metrics().map(|cell| {
+        let [left, top, right, bottom] = drawn.pixels.map(i64::from);
+        ExactArea {
+            left: pixel_edge(left, cell.width()),
+            top: pixel_edge(top, cell.height()),
+            right: pixel_edge(right, cell.width()),
+            bottom: pixel_edge(bottom, cell.height()),
+        }
+    });
+}
+
+fn interaction_rect(rect: sytui_engine::LayoutRect) -> InteractionRect {
+    InteractionRect::new(i64::from(rect.x), i64::from(rect.y), rect.width, rect.height)
+}
+
+/// A pixel in 256ths of a cell of `cell` pixels.
+fn pixel_edge(pixel: i64, cell: u32) -> i64 {
+    (pixel * 256).div_euclid(i64::from(cell.max(1)))
+}
+
 /// The visible part of the box at `index` in the cells of a pointer that reports pixels; `None`
 /// where the box is drawn on its cells.
 fn exact_area(
@@ -54,9 +88,8 @@ fn exact_area(
     index: usize,
 ) -> Option<ExactArea> {
     let placements = &layout.placements;
-    let edge = |pixel: i64, cell: u32| (pixel * 256).div_euclid(i64::from(cell.max(1)));
     let part = |at: i32, size: u32, cell: u32| {
-        (edge(at.into(), cell), edge(i64::from(at) + i64::from(size), cell))
+        (pixel_edge(at.into(), cell), pixel_edge(i64::from(at) + i64::from(size), cell))
     };
     let ((left, right), (top, bottom)) = if let Some(solved) = placements.exact_at(index) {
         let units = placements.units();
@@ -69,7 +102,7 @@ fn exact_area(
         let clip = placement.clipped_rect?;
         let height = half_rows.cell().height();
         let (top, bottom) = half_rows.visible_rows(index, &placement)?;
-        (part(clip.x, clip.width, 1), (edge(top, height), edge(bottom, height)))
+        (part(clip.x, clip.width, 1), (pixel_edge(top, height), pixel_edge(bottom, height)))
     };
     Some(ExactArea { left, top, right, bottom })
 }
@@ -92,7 +125,12 @@ fn hit_slop_area(
     let node = engine.node_ref(hit.target).map_err(|error| {
         BindingError::invalid_input(format!("native hit target style failed: {error}"))
     })?;
-    let bounds = match node.parent_id().and_then(|parent| kept.region_of(parent.get())) {
+    let parent = node.parent_id().map(NodeId::get);
+    let drawn = parent
+        .and_then(|parent| kept.drawn_hit(kept.position_of(parent)?))
+        .and_then(|parent| parent.clipped_rect);
+    let bounds = match parent.and_then(|parent| kept.region_of(parent)) {
+        Some(_) if let Some(shown) = drawn => interaction_rect(shown),
         Some(parent) => {
             let clip_rect = parent.clip_rect.as_ref().map(native_interaction_rect);
             let rect = native_interaction_rect(&parent.rect);

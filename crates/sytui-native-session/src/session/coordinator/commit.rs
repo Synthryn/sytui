@@ -277,7 +277,9 @@ pub(in crate::session) fn apply_pending_commit(
         .flatten();
     // A pointer hits a box where it is drawn.
     let drawn = candidate.drawn_layout(&layout);
-    let geometry = commit_geometry(candidate, pending, drawn.as_ref().unwrap_or(&layout), base)?;
+    let hits = candidate.drawn_hits(&layout);
+    let shown = (drawn.as_ref().unwrap_or(&layout), &*hits);
+    let geometry = commit_geometry(candidate, pending, shown, base)?;
     let (frame, cursor_requires_physical_proof) = commit_frame_for(
         candidate,
         terminal,

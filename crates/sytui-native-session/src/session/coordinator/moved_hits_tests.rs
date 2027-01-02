@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use sytui_engine::{
-    CommittedFrame, Engine, LayoutOverlay, LayoutOverlayAlign, LayoutOverlayRule,
-    LayoutOverlaySide, SHARED_BLOCK, StageVisits, StyleCacheNodeIdentity, StyleLocalVariantContext,
-    StyleStates, take_visits,
+    CommittedFrame, Engine, GraphicsFramePlacement, LayoutOverlay, LayoutOverlayAlign,
+    LayoutOverlayRule, LayoutOverlaySide, SHARED_BLOCK, StageVisits, StyleCacheNodeIdentity,
+    StyleLocalVariantContext, StyleStates, take_visits,
 };
 use sytui_protocol::{Mutation, PropertyValue};
 
@@ -170,13 +170,14 @@ impl Session {
         Some((shown.column, shown.row, shown.width, shown.height))
     }
 
-    /// The pixels the pictures of this size show on: left, top, right and bottom.
+    /// The pixels the picture of this size shows on: left, top, right and bottom.
     fn picture(&self, size: (u32, u32)) -> Option<[i64; 4]> {
+        self.pictures(|held| (held.destination().width, held.destination().height) == size)
+    }
+
+    fn pictures(&self, is: impl Fn(&GraphicsFramePlacement) -> bool) -> Option<[i64; 4]> {
         let plan = self.kept.as_ref().expect("a commit").frame.graphics();
-        let held = plan.placements().iter().find(|held| {
-            let to = held.destination();
-            (to.width, to.height) == size
-        })?;
+        let held = plan.placements().iter().find(|held| is(held))?;
         let shown = held.visible_destination()?;
         let (x, y) = (i64::from(shown.x), i64::from(shown.y));
         Some([x, y, x + i64::from(shown.width), y + i64::from(shown.height)])
@@ -238,7 +239,10 @@ fn a_moved_panel_is_hit_inside_its_scroll_box_only_and_scrolls_along() {
 fn what_is_hit_is_the_picture_to_the_pixel() {
     let mut random = Random::new(7);
     let mut at_an_edge = 0;
-    let mut session = Session::open(true, Vec::new(), page(3, &[("overflow", "hidden")], &rows(0)));
+    let mut scene = page(3, &[("overflow", "hidden")], &rows(0));
+    // Round corners would cut a button that is scaled past the panel.
+    scene.push(style(PANEL, "radius", int(0)));
+    let mut session = Session::open(true, Vec::new(), scene);
     for step in 0..150 {
         let mut number = |most: usize| {
             let steps = i32::try_from(random.below(2 * most + 1)).expect("small number");
@@ -253,8 +257,16 @@ fn what_is_hit_is_the_picture_to_the_pixel() {
             number(200),
             number(4),
         );
-        session.commit(vec![translate(PANEL, &by)]);
-        let (panel, button) = (session.picture((80, 66)), session.picture((40, 22)));
+        let mut scale = || format!("{} {}", number(3).abs() + 0.5, number(3).abs() + 0.5);
+        let scales = if step < 75 { ["1 1".into(), "1 1".into()] } else { [scale(), scale()] };
+        session.commit(vec![
+            translate(PANEL, &by),
+            style(PANEL, "scale", word(&scales[0])),
+            style(BUTTON, "scale", word(&scales[1])),
+        ]);
+        let by = format!("{by}, scaled {scales:?}");
+        // The button is above the panel.
+        let [panel, button] = [0, 1].map(|level| session.pictures(|held| held.z_index() == level));
         let holds = |shown: Option<[i64; 4]>, x: u32, y: u32| {
             shown.is_some_and(|at| {
                 (at[0]..at[2]).contains(&x.into()) && (at[1]..at[3]).contains(&y.into())
@@ -418,5 +430,27 @@ fn a_menu_that_is_not_open_moves_with_its_parent_and_no_box_around_cuts_it() {
                 assert_eq!(session.told(MENU), drawn, "{told}");
             }
         }
+    }
+}
+
+#[test]
+fn a_box_is_hit_in_the_size_a_scale_draws_it_in() {
+    for pixel_layout in [true, false] {
+        // Columns 8 to 16 and rows 2 to 5 at rest.
+        let mut scene = page(2, &[], "0 0 8 0 0 0");
+        scene.push(style(BUTTON, "translate", word("0 0 2 0 0 0")));
+        let mut session = Session::open(pixel_layout, Vec::new(), scene);
+        let places = [(5, 3), (8, 2), (10, 2), (10, 3), (12, 3), (15, 4), (18, 3)];
+        let rest = [None, Some(PANEL), Some(BUTTON), Some(PANEL), Some(PANEL), Some(PANEL), None];
+        assert_eq!(session.hits(places), rest, "{pixel_layout}");
+        let scale = |by: &str| vec![style(PANEL, "scale", word(by))];
+        session.commit(scale("2 1"));
+        // From column 4 to 20, and the button from 8 to 16.
+        let wide = [PANEL, BUTTON, BUTTON, PANEL, PANEL, PANEL, PANEL].map(Some);
+        assert_eq!(session.hits(places), wide, "twice as wide, {pixel_layout}");
+        session.commit(scale("0 0"));
+        assert_eq!(session.hits(places), [None; 7], "gone, {pixel_layout}");
+        session.commit(scale("1 1"));
+        assert_eq!(session.hits(places), rest, "back, {pixel_layout}");
     }
 }

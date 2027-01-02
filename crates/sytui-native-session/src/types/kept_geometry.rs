@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use sytui_engine::{
-    HalfRows, InlineFragment, LayoutPlacement, LayoutPlacements, LayoutRect, LayoutResult,
-    LayoutScrollMargin, LayoutScrollPadding, LocalPlacement,
+    DrawnHit, HalfRows, InlineFragment, LayoutPlacement, LayoutPlacements, LayoutRect,
+    LayoutResult, LayoutScrollMargin, LayoutScrollPadding, LocalPlacement,
 };
 
 use super::{
@@ -50,6 +50,9 @@ pub(crate) struct KeptGeometry {
     cell: Option<(u32, u32)>,
     /// The pixels that boxes of whole cells are drawn below them, by position, of those that show.
     half_rows: Box<[(usize, i32)]>,
+    /// Where a pointer finds the boxes that a transform moves, by position. The host is told of
+    /// `translate` by the placements, and not of `scale`.
+    hits: Box<[DrawnHit]>,
     /// Put on hit regions after the commit, by the position of the placement.
     masks: BTreeMap<usize, NativeGeometryMask>,
 }
@@ -77,6 +80,7 @@ impl KeptGeometry {
             names,
             cell: if units.is_cell() { cell } else { Some(units.cell_pixels()) },
             half_rows: Box::default(),
+            hits: Box::default(),
             masks: BTreeMap::new(),
         };
         if let Some(half_rows) = half_rows.filter(|_| units.is_cell()) {
@@ -84,6 +88,28 @@ impl KeptGeometry {
             kept.half_rows = kept.shown().into_iter().filter_map(below).collect();
         }
         kept
+    }
+
+    pub(crate) fn with_hits(self, hits: &[DrawnHit]) -> Self {
+        Self { hits: hits.into(), ..self }
+    }
+
+    /// Where a pointer finds the placement at `index`, when a transform moves it.
+    pub(crate) fn drawn_hit(&self, index: usize) -> Option<DrawnHit> {
+        let at = self.shown_at(index)?;
+        let held = self.hits.binary_search_by_key(&at, |hit| hit.index).ok()?;
+        let mut hit = *self.hits.get(held)?;
+        if let Some(below) = self.below(index) {
+            hit.pixels[1] += below;
+            hit.pixels[3] += below;
+        }
+        Some(hit)
+    }
+
+    /// How many pixels below its cells the placement at `index` is drawn.
+    fn below(&self, index: usize) -> Option<i32> {
+        let held = self.half_rows.binary_search_by_key(&index, |(index, _)| *index).ok()?;
+        Some(self.half_rows.get(held)?.1)
     }
 
     /// Whether nothing in `other` is placed otherwise or goes by another name, told without a look
@@ -95,6 +121,7 @@ impl KeptGeometry {
             && self.active_conditions == other.active_conditions
             && self.cell == other.cell
             && self.half_rows == other.half_rows
+            && self.hits == other.hits
             && self.masks == other.masks
     }
 
@@ -112,6 +139,11 @@ impl KeptGeometry {
     /// The hit region over the node, wherever an overlay has it, when it is bound.
     pub(crate) fn region_of(&self, node: u64) -> Option<NativeGeometryHitRegion> {
         self.hit_region(self.placements.index_of(node)?)
+    }
+
+    /// Where the placement of the node stands, wherever an overlay has it.
+    pub(crate) fn position_of(&self, node: u64) -> Option<usize> {
+        self.placements.index_of(node)
     }
 
     pub(crate) fn has_masks(&self) -> bool {
@@ -149,7 +181,19 @@ impl KeptGeometry {
     /// The positions, ascending, of the placements that show: those something of is in view, and
     /// those of the nodes that overlays show.
     pub(crate) fn shown(&self) -> Vec<usize> {
-        let in_view = self.placements.in_view();
+        let hit = |index: &usize| {
+            self.hits.binary_search_by_key(index, |hit| hit.index).ok().map(|at| &self.hits[at])
+        };
+        let hides = |index: &usize| hit(index).is_some_and(|hit| hit.clipped_rect.is_none());
+        let mut in_view: Vec<usize> = self.placements.in_view().to_vec();
+        if !self.hits.is_empty() {
+            in_view.retain(|index| !hides(index));
+            in_view.extend(
+                self.hits.iter().filter(|hit| hit.clipped_rect.is_some()).map(|hit| hit.index),
+            );
+            in_view.sort_unstable();
+            in_view.dedup();
+        }
         let mut shown = Vec::with_capacity(in_view.len());
         // Overlays stand behind the boxes of the page.
         let copied = in_view.iter().rev().map_while(|index| {
@@ -160,7 +204,7 @@ impl KeptGeometry {
             let source = source.filter(|source| self.placements.presented(*source) == Some(index));
             self.placements.index_of(source?)
         }));
-        shown.extend_from_slice(in_view);
+        shown.append(&mut in_view);
         shown.sort_unstable();
         shown
     }
@@ -257,10 +301,9 @@ impl KeptGeometry {
         let (cell_width, cell_height) = self.cell?;
         let cells = told.rect;
         let Some(exact) = self.placements.exact_at(at) else {
-            let below = self.half_rows.binary_search_by_key(&index, |(index, _)| *index).ok()?;
             return Some(NativeGeometryPixelBox {
                 left: 0,
-                top: self.half_rows.get(below)?.1,
+                top: self.below(index)?,
                 width: cells.width.saturating_mul(cell_width),
                 height: cells.height.saturating_mul(cell_height),
                 cell_width,
@@ -403,6 +446,7 @@ impl KeptGeometry {
             .resident_bytes()
             .saturating_add(self.names.resident_bytes())
             .saturating_add(size_of_val(&*self.half_rows))
+            .saturating_add(size_of_val(&*self.hits))
             .saturating_add(masks)
     }
 
@@ -420,6 +464,8 @@ impl KeptGeometry {
             Some("names")
         } else if self.cell != fresh.cell || self.half_rows != fresh.half_rows {
             Some("half rows")
+        } else if self.hits != fresh.hits {
+            Some("drawn boxes")
         } else {
             None
         }
