@@ -178,74 +178,6 @@ pub(super) fn validate_plan(plan: &KittyFramePlan) -> Result<(), KittyFramePlanE
     Ok(())
 }
 
-pub(super) fn preflight_output_budget(
-    bridge: &KittyFrameBridge,
-    cell_bytes: &[u8],
-    plan: &KittyFramePlan,
-    maximum_output: usize,
-) -> Result<(), KittyFramePlanError> {
-    let maximum_output = bounded_output_budget(maximum_output);
-    // Uploads are measured once compressed and framed on the candidate bridge; only cells and
-    // command framing can be bounded up front.
-    let mut estimate =
-        if bridge.last_cell_bytes.as_deref() == Some(cell_bytes) { 0 } else { cell_bytes.len() };
-    let resident_resource_keys = plan.resident_resource_keys();
-    let visible_placements =
-        plan.placements.iter().filter(|placement| placement.visible_destination.is_some()).count();
-    let same_route = bridge
-        .generation
-        .as_ref()
-        .is_some_and(|generation| generation.1 == plan.geometry.route_generation);
-    let stale_session = bridge
-        .generation
-        .as_ref()
-        .is_some_and(|generation| same_route && plan.geometry.session_generation > generation.0);
-    // The whole retained set counts as cleanup: a same-id geometry or image change may need
-    // delete-then-create lowering.
-    let placement_cleanup = if same_route { bridge.placement_tokens.len() } else { 0 };
-    let image_cleanup = if stale_session {
-        bridge.images.len()
-    } else if same_route {
-        bridge
-            .images
-            .residencies()
-            .filter(|image| {
-                !resident_resource_keys.iter().any(|pair| {
-                    bridge
-                        .resource_keys
-                        .get(pair)
-                        .is_some_and(|resource| *resource == image.resource())
-                })
-            })
-            .count()
-    } else {
-        0
-    };
-    let placement_bytes = visible_placements
-        .checked_add(placement_cleanup)
-        .and_then(|count| count.checked_add(image_cleanup))
-        .and_then(|count| count.checked_mul(512))
-        .ok_or_else(|| {
-            KittyFramePlanError::new(
-                KittyFramePlanErrorKind::LimitExceeded,
-                "Kitty frame placement byte estimate overflowed",
-            )
-        })?;
-    estimate = estimate.checked_add(placement_bytes).ok_or_else(|| {
-        KittyFramePlanError::new(
-            KittyFramePlanErrorKind::LimitExceeded,
-            "Kitty frame output byte estimate overflowed",
-        )
-    })?;
-    if estimate > maximum_output {
-        return Err(KittyFramePlanError::new(
-            KittyFramePlanErrorKind::LimitExceeded,
-            "Kitty frame output exceeds the terminal output budget",
-        ));
-    }
-    Ok(())
-}
-
 pub(super) fn validate_encoded_budget(maximum: usize) -> Result<(), KittyFramePlanError> {
     if maximum == 0 || maximum > MAX_KITTY_ENCODED_BYTES {
         return Err(KittyFramePlanError::new(
@@ -302,38 +234,6 @@ fn intersects_near_window(destination: ClipRect, geometry: &KittyFrameGeometry) 
         && destination_right > left
         && destination_top < bottom
         && destination_bottom > top
-}
-
-pub(super) fn preflight_cleanup_budget(
-    cell_bytes: &[u8],
-    bridge: &KittyFrameBridge,
-    maximum_output: usize,
-) -> Result<(), KittyFramePlanError> {
-    let identities =
-        bridge.placement_tokens.len().checked_add(bridge.images.len()).ok_or_else(|| {
-            KittyFramePlanError::new(
-                KittyFramePlanErrorKind::LimitExceeded,
-                "Kitty cleanup byte estimate overflowed",
-            )
-        })?;
-    let cells =
-        if bridge.last_cell_bytes.as_deref() == Some(cell_bytes) { 0 } else { cell_bytes.len() };
-    let estimate = identities
-        .checked_mul(512)
-        .and_then(|bytes| bytes.checked_add(cells))
-        .ok_or_else(|| {
-            KittyFramePlanError::new(
-                KittyFramePlanErrorKind::LimitExceeded,
-                "Kitty cleanup byte estimate overflowed",
-            )
-        })?;
-    if estimate > maximum_output {
-        return Err(KittyFramePlanError::new(
-            KittyFramePlanErrorKind::LimitExceeded,
-            "Kitty cleanup exceeds the terminal output budget",
-        ));
-    }
-    Ok(())
 }
 
 fn contains_rect(destination: ClipRect, visible: ClipRect) -> bool {

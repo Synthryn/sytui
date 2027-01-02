@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { accessibilityByNode } from "./host/accessibility-index.ts";
 import type { AbsoluteArtifactSnapshot } from "./host/absolute-artifacts.ts";
 import { DEFAULT_TERMINAL_DIMENSIONS } from "./host/platform-adapter.ts";
@@ -7,6 +8,7 @@ import {
   SLICE_PROTOCOL_REVISION,
   encodeSliceMutationCommit,
   lastWrites,
+  type NativeOverlayPlan,
   type SliceMutation,
 } from "./jsx/index.ts";
 import type { DirectCommit, InteractionDelta, ReactRootCommittedObserver } from "./react/index.ts";
@@ -16,6 +18,7 @@ import type { SytuiRenderContext, SytuiRenderOutput } from "./facade-types.ts";
 import type { DirectFramePayload } from "./host-source.ts";
 import { planDirectOverlays, type DirectOverlays } from "./direct-overlay-plan.ts";
 import type { FrameProfiler } from "./profile/index.ts";
+import { append } from "./runtime/append.ts";
 
 export interface DirectFramePublisherOptions {
   readonly graph: DirectInteractionGraph;
@@ -28,6 +31,11 @@ export interface DirectFramePublisherOptions {
   readonly overlays: () => DirectOverlays;
   /** Asks the host for another frame: mutations of an aborted frame wait for it. */
   readonly requestFrame: () => void;
+  /** Counts what waits: told when a frame is published, and of mutations that come back from one. */
+  readonly counter?: {
+    sent: () => void;
+    returned: (operations: readonly SliceMutation[]) => void;
+  };
 }
 
 function encodeOperations(operations: readonly SliceMutation[]): Uint8Array {
@@ -77,6 +85,7 @@ export class DirectFramePublisher {
   /** Each published frame's mutations (commit last) while it may still be given back. */
   readonly #operations = new WeakMap<DirectFramePayload, readonly SliceMutation[]>();
   #latest: DirectFramePayload | null = null;
+  #overlayPlan: NativeOverlayPlan | null = null;
   #paintedFocus: bigint | null = null;
   #peeked: {
     readonly commit: DirectCommit | null;
@@ -162,11 +171,12 @@ export class DirectFramePublisher {
       encoded,
       changed,
       submitted: false,
-      overlayPlan: settled(() => planDirectOverlays(this.#options.overlays())),
+      overlayPlan: settled(() => this.#planned()),
       restore: () => this.#restore(direct),
     };
     this.#operations.set(direct, operations);
     this.#latest = direct;
+    this.#options.counter?.sent();
     this.#options.profiler?.published(operations, encoded.byteLength);
     return Object.freeze({
       artifacts: published,
@@ -175,6 +185,13 @@ export class DirectFramePublisher {
       direct,
       onAbort: (): void => this.#abandon(direct),
     });
+  }
+
+  /** The last plan itself while the overlays are as they were: what was made by it then holds. */
+  #planned(): NativeOverlayPlan | null {
+    const plan = planDirectOverlays(this.#options.overlays());
+    if (!isDeepStrictEqual(plan, this.#overlayPlan)) this.#overlayPlan = plan;
+    return this.#overlayPlan;
   }
 
   #artifacts(commit: DirectCommit | null, revision: bigint): AbsoluteArtifactSnapshot {
@@ -240,7 +257,9 @@ export class DirectFramePublisher {
       next.changed = true;
       return;
     }
-    this.#lost.push(...own);
+    if (this.#lost.length === 0) this.#lost = own;
+    else append(this.#lost, own);
+    this.#options.counter?.returned(own);
     this.#options.requestFrame();
   }
 }

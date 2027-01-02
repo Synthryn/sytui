@@ -9,8 +9,8 @@ use super::moved_hits_tests::{
 use super::scale_tests::{handle, property, style};
 
 /// The cells where pictures are drawn, in layouts of cells and of pixels, and a terminal of cells.
-fn sessions(scene: &[Mutation]) -> [(&'static str, Session); 3] {
-    [
+fn sessions(scene: &[Mutation]) -> Vec<(&'static str, Session)> {
+    vec![
         ("pixel layout", Session::open(true, Vec::new(), scene.to_vec())),
         ("cell layout", Session::open(false, Vec::new(), scene.to_vec())),
         ("cells", Session::in_cells(scene.to_vec())),

@@ -185,11 +185,11 @@ function parentsFirst(scopes: readonly FocusScopeDefinition[]): readonly FocusSc
 
 /** What a checked geometry says of the next one that differs from it in little. */
 export interface CheckedModalGeometry {
-  /** It holds no modal scope, so a commit that changes a few entries need not recheck all. */
-  readonly noModalScope: boolean;
+  /** The modal scopes its placements and regions name: what changes none is checked alone. */
+  readonly scopeNodes: ReadonlySet<string>;
   /**
-   * It has modal content that shows nowhere and was not checked for that reason alone: with the
-   * same entries in other places it may show.
+   * It has modal content that shows nowhere and was let pass for that reason alone: with the same
+   * entries in other places it may show.
    */
   readonly hidesModal: boolean;
 }
@@ -201,89 +201,97 @@ export function validateNativeModalGeometry(
   index: NativeIdentityIndex,
 ): InteractionResult<CheckedModalGeometry> {
   const geometry = evidence.commit.geometry;
-  if (geometry === undefined) return success({ noModalScope: true, hidesModal: false });
+  const scopeNodes = new Set<string>();
+  if (geometry === undefined) return success({ scopeNodes, hidesModal: false });
   const placements = placementsOf(geometry);
   const regions = regionsOf(geometry);
   try {
-    const scopeNodes = new Set<string>();
     validatePlacementScopes(placements.items.identities(), artifacts, index, scopeNodes);
     validateHitScopes(regions, artifacts, index, scopeNodes);
-    const modal = modalContent(placements, everyPosition(placements), regions, artifacts);
-    if (scopeNodes.size === 0) assertNothingShows(modal);
-    validatePlacementAssignments(modal.placements, artifacts, scopeNodes);
-    validateHitAssignments(modal.regions, artifacts, scopeNodes);
-    return success({ noModalScope: scopeNodes.size === 0, hidesModal: modal.hides });
+    const everyPosition = Array.from({ length: placements.length }, (_, position) => position);
+    const hidesModal = validateAssignments(
+      { placements, positions: everyPosition, regions },
+      artifacts,
+      scopeNodes,
+    );
+    return success({ scopeNodes, hidesModal });
   } catch (cause: unknown) {
     return modalScopeError(cause);
   }
 }
 
 /**
- * [`validateNativeModalGeometry`] for geometry that holds only the placements and hit regions at
- * the given positions beside those of geometry that held no modal scope, which still have their
- * targets: the new entries are checked alone. `undefined` when one names a modal scope, which the
- * caller must then check against the whole geometry.
+ * [`validateNativeModalGeometry`] for geometry that differs from a checked one, whose modal scopes
+ * were `scopeNodes` and still are, in the placements and hit regions at the given positions alone.
  */
 export function validateNativeModalGeometryDelta(
   artifacts: InputInteractionArtifactSnapshot,
   geometry: NativeInteractionGeometry,
   index: NativeIdentityIndex,
-  placementPositions: readonly number[],
+  scopeNodes: ReadonlySet<string>,
+  positions: readonly number[],
   regionPositions: readonly number[],
-): InteractionResult<CheckedModalGeometry> | undefined {
+): InteractionResult<CheckedModalGeometry> {
   const placements = placementsOf(geometry);
-  const changed = placementPositions.flatMap((position) => placements.identityAt(position) ?? []);
+  const changed = positions.flatMap((position) => placements.identityAt(position) ?? []);
   const regions = regionPositions.flatMap((position) => regionsOf(geometry)[position] ?? []);
   try {
-    const scopeNodes = new Set<string>();
-    validatePlacementScopes(changed, artifacts, index, scopeNodes);
-    validateHitScopes(regions, artifacts, index, scopeNodes);
-    if (scopeNodes.size > 0) return undefined;
-    const modal = modalContent(placements, placementPositions, regions, artifacts);
-    assertNothingShows(modal);
-    return success({ noModalScope: true, hidesModal: modal.hides });
+    const named = new Set<string>();
+    validatePlacementScopes(changed, artifacts, index, named);
+    validateHitScopes(regions, artifacts, index, named);
+    const hidesModal = validateAssignments(
+      { placements, positions, regions },
+      artifacts,
+      scopeNodes,
+    );
+    return success({ scopeNodes, hidesModal });
   } catch (cause: unknown) {
     return modalScopeError(cause);
   }
 }
 
-const everyPosition = (placements: PlacementList): Iterable<number> =>
-  Array.from({ length: placements.length }, (_, position) => position);
-
-/** The modal content that shows, and whether there is some that does not. */
-interface ModalContent {
-  readonly placements: readonly NativeGeometryPlacement[];
+/** The placements at `positions` and `regions` of one commit: no other placements are built. */
+interface ModalCandidates {
+  readonly placements: PlacementList;
+  readonly positions: Iterable<number>;
   readonly regions: readonly HitRegionRecord[];
-  readonly hides: boolean;
 }
 
-/** What is modal of the placements at `positions` and of `regions`: no others are built. */
-function modalContent(
-  list: PlacementList,
-  positions: Iterable<number>,
-  regions: readonly HitRegionRecord[],
+/**
+ * Refuses modal content that shows outside its nearest modal scope, which is never routable. The
+ * result is whether there is some that would be refused if it showed.
+ */
+function validateAssignments(
+  { placements, positions, regions }: ModalCandidates,
   artifacts: InputInteractionArtifactSnapshot,
-): ModalContent {
-  const isModal = (node: string): boolean => artifactTarget(artifacts, node)?.layer === "modal";
-  const placements: NativeGeometryPlacement[] = [];
+  scopeNodes: ReadonlySet<string>,
+): boolean {
+  const isStray = (node: string, scope: NativeGeometryTarget | null | undefined): boolean =>
+    artifactTarget(artifacts, node)?.layer === "modal" &&
+    (scope === undefined ||
+      scope === null ||
+      nearestModalScope(node, scopeNodes, artifacts) !== scope.node);
+  const refuse = (content: string): never => {
+    throw new TypeError(
+      scopeNodes.size === 0
+        ? "visible native modal geometry has no current modal scope"
+        : `native modal ${content} is outside its nearest modal scope`,
+    );
+  };
   let hides = false;
   for (const position of positions) {
-    const node = list.identityAt(position)?.node;
-    if (node === undefined || !isModal(node)) continue;
-    const placement = list.at(position);
-    if (placement !== undefined && nativePlacementVisible(placement)) placements.push(placement);
-    else hides = true;
+    const identity = placements.identityAt(position);
+    if (identity === undefined || !isStray(identity.node, identity.modalScope)) continue;
+    const placement = placements.at(position);
+    if (placement !== undefined && nativePlacementVisible(placement)) refuse("placement");
+    hides = true;
   }
-  const modal = regions.filter(({ target }) => isModal(target.node));
-  const shown = modal.filter((region) => nativeRegionVisible(list.boxOf(region)));
-  return { placements, regions: shown, hides: hides || shown.length < modal.length };
-}
-
-/** Visible modal content is only routable when some modal scope claims it. */
-function assertNothingShows({ placements, regions }: ModalContent): void {
-  if (placements.length + regions.length > 0) {
-    throw new TypeError("visible native modal geometry has no current modal scope");
+  for (const region of regions) {
+    if (!isStray(region.target.node, region.modalScope)) continue;
+    if (nativeRegionVisible(placements.boxOf(region))) refuse("hit target");
+    hides = true;
   }
+  return hides;
 }
 
 function validatePlacementScopes(
@@ -346,39 +354,6 @@ function validateHitIdentity(
   }
   if (!artifactOwnerMatches(artifacts, BigInt(region.target.node), BigInt(region.owner.node))) {
     throw new TypeError("native modal hit owner is unrelated to its target");
-  }
-}
-
-/** Whether each of the modal `placements` that show is in its nearest modal scope. */
-function validatePlacementAssignments(
-  placements: readonly NativeGeometryPlacement[],
-  artifacts: InputInteractionArtifactSnapshot,
-  scopeNodes: ReadonlySet<string>,
-): void {
-  for (const placement of placements) {
-    const scope = placement.modalScope;
-    const expected = nearestModalScope(placement.node, scopeNodes, artifacts);
-    if (scope === undefined || scope === null || expected !== scope.node) {
-      throw new TypeError("native modal placement is outside its nearest modal scope");
-    }
-  }
-}
-
-/** Whether each of the modal `regions` that show is in its nearest modal scope. */
-function validateHitAssignments(
-  regions: readonly HitRegionRecord[],
-  artifacts: InputInteractionArtifactSnapshot,
-  scopeNodes: ReadonlySet<string>,
-): void {
-  for (const region of regions) {
-    const expected = nearestModalScope(region.target.node, scopeNodes, artifacts);
-    if (
-      region.modalScope === undefined ||
-      region.modalScope === null ||
-      expected !== region.modalScope.node
-    ) {
-      throw new TypeError("native modal hit target is outside its nearest modal scope");
-    }
   }
 }
 

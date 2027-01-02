@@ -7,6 +7,7 @@ import {
   MAX_WAITING_BYTES,
   ReactHostError,
 } from "../host-props.ts";
+import type { SliceMutation } from "../../jsx/index.ts";
 import type { DirectInstance } from "./contract.ts";
 import { isReserved } from "./props.ts";
 
@@ -59,15 +60,34 @@ function styleCharacters(style: unknown): number {
   return count;
 }
 
-/** What elements take of the limits of an app: as long as they are mounted, and of the next frame. */
-export class Load {
-  elements = 0;
+interface Frame {
+  readonly records: number;
+  readonly sent: number;
+  readonly programs: number;
+}
+const NO_FRAME: Frame = Object.freeze({ records: 0, sent: 0, programs: 0 });
+
+/** How much of each limit something takes. */
+export interface Amounts {
+  readonly elements: number;
   /** Bytes of text, as often as the accessible tree repeats it. */
+  readonly text: number;
+  readonly context: number;
+  /** Of the next frame: its mutations, and their encoded bytes. */
+  readonly records: number;
+  readonly sent: number;
+}
+
+/** What elements take of the limits of an app: as long as they are mounted, and of the next frame. */
+export class Load implements Amounts {
+  elements = 0;
   text = 0;
   context = 0;
-  /** Of the next frame: its mutations, and their encoded bytes. */
   records = 0;
   sent = 0;
+  /** The encoded programs of its `className`s. */
+  programs = 0;
+  #taken: Frame = NO_FRAME;
   /** The `className`s of the next frame. */
   readonly #classes = new Set<unknown>();
 
@@ -92,7 +112,7 @@ export class Load {
         strings += bytes;
         if (arrival !== "mounted" && !this.#classes.has(value)) {
           this.#classes.add(value);
-          this.sent += bytes * CLASS_CHARACTER_BYTES;
+          this.programs += bytes * CLASS_CHARACTER_BYTES;
         }
       } else if (name === "semantics") {
         const bytes = Object.values(value).reduce<number>((sum, part) => sum + bytesOf(part), 0);
@@ -117,52 +137,152 @@ export class Load {
     this.context += sign * context;
     if (arrival === "mounted") return;
     if (arrival === "inserted") {
-      this.records += 1;
-      this.sent += INSERT_BYTES;
+      this.records += sign;
+      this.sent += sign * INSERT_BYTES;
     }
-    this.records += records;
-    this.sent += own + strings + CREATED_BYTES + (records - CREATED_RECORDS) * PROPERTY_BYTES;
+    this.records += sign * records;
+    this.sent +=
+      sign * (own + strings + CREATED_BYTES + (records - CREATED_RECORDS) * PROPERTY_BYTES);
   }
 
-  /** The frame left. */
-  sentFrame(): void {
-    this.records = 0;
-    this.sent = 0;
+  /** Adds `part` of another load, or with a negative one takes it off. */
+  merge(other: Amounts, part: number): void {
+    this.elements += other.elements * part;
+    this.text += other.text * part;
+    this.context += other.context * part;
+    this.records += other.records * part;
+    this.sent += other.sent * part;
+    if (other instanceof Load) this.programs += other.programs * part;
+  }
+
+  become(other: Load): void {
+    this.merge(this, -1);
+    this.merge(other, 1);
+  }
+
+  /** Counts what waits for the next frame by its mutations, beside those taken for it already. */
+  measureFrame(operations: readonly SliceMutation[]): void {
+    this.records = this.#taken.records + operations.length;
+    this.sent = this.#taken.sent + bytesIn(operations);
+  }
+
+  /** What is counted now is taken, and not on its way yet: more may join it. */
+  takeFrame(): void {
+    this.#taken = { records: this.records, sent: this.sent, programs: this.programs };
     this.#classes.clear();
   }
+
+  /** Mutations that were on their way come back: the next frame carries them. */
+  returnFrame(operations: readonly SliceMutation[]): void {
+    const bytes = bytesIn(operations);
+    const { records, sent, programs } = this.#taken;
+    this.records += operations.length;
+    this.sent += bytes;
+    this.#taken = { records: records + operations.length, sent: sent + bytes, programs };
+  }
+
+  /** What was taken is on its way. */
+  sentFrame(): void {
+    this.records -= this.#taken.records;
+    this.sent -= this.#taken.sent;
+    this.programs -= this.#taken.programs;
+    this.#taken = NO_FRAME;
+  }
 }
+
+/** At least the encoded size of a mutation the sink writes. */
+function encodedBytes(operation: SliceMutation): number {
+  const { kind } = operation;
+  if (kind === "create-text" || kind === "set-text") return INSERT_BYTES + bytesOf(operation.text);
+  if (kind === "attach-programs") return INSERT_BYTES + operation.programIds.length * 4;
+  if (kind === "remove-property") return PROPERTY_BYTES + operation.name.length;
+  if (kind !== "set-property") return INSERT_BYTES;
+  const { value } = operation.value;
+  const bytes = value instanceof Uint8Array ? value.byteLength : bytesOf(value);
+  return PROPERTY_BYTES + operation.name.length + bytes;
+}
+
+const bytesIn = (operations: readonly SliceMutation[]): number =>
+  operations.reduce((sum, operation) => sum + encodedBytes(operation), 0);
+
+/** The encoded bytes of the next frame. */
+export const frameBytes = (mounted: Load, built: Load): number =>
+  mounted.sent + built.sent + mounted.programs + built.programs;
 
 /** What the engine holds for a commit with all of this in it. */
 export function waitingBytes(mounted: Load, built: Load): number {
   const records = mounted.records + built.records;
-  return mounted.context + built.context + records * RECORD_BYTES + mounted.sent + built.sent;
+  return mounted.context + built.context + records * RECORD_BYTES + frameBytes(mounted, built);
 }
 
-/** What passes its limit when `mounted` and `built` come together inside `boundaries`, or null. */
-export function excess(mounted: Load, built: Load, boundaries: number): string | null {
-  const share = 1 - boundaries / ELEMENT_RESERVES;
-  const elements = Math.floor(MAX_ELEMENTS * share);
-  if (mounted.elements + built.elements > elements) return `${elements} elements`;
-  const text = MAX_TEXT_BYTES * share;
-  if (mounted.text + built.text > text) return `${Math.floor(text)} bytes of text`;
-  const sent = mounted.sent + built.sent;
-  const frame = (MAX_FRAME_BYTES - FRAME_SLACK) * share;
-  if (sent > frame) return `${Math.floor(frame)} bytes of new content in one frame`;
-  const room = (MAX_WAITING_BYTES - WAITING_SLACK) * share;
-  return waitingBytes(mounted, built) > room
-    ? `${Math.floor(room)} bytes waiting for the engine`
-    : null;
+/** The most shares that content leaves free, of {@link ELEMENT_RESERVES}. */
+export const MOST_SHARES = 20;
+
+/** What is limited. */
+export type Measure = "elements" | "text" | "frame" | "waiting";
+
+const MOST: Readonly<Record<Measure, number>> = {
+  elements: MAX_ELEMENTS,
+  text: MAX_TEXT_BYTES,
+  frame: MAX_FRAME_BYTES - FRAME_SLACK,
+  waiting: MAX_WAITING_BYTES - WAITING_SLACK,
+};
+
+/** What the engine holds for a commit with `more` in it, beside what it holds already. */
+export const waitingFor = (more: Amounts): number =>
+  more.context + more.records * RECORD_BYTES + more.sent;
+
+/** How much there may be of `measure` when `shares` stay free. */
+export const limitOf = (measure: Measure, shares: number): number =>
+  Math.floor(MOST[measure] * (1 - shares / ELEMENT_RESERVES));
+
+/** How much there is of `measure` in both together. */
+function amountOf(measure: Measure, mounted: Load, built: Load): number {
+  if (measure === "frame") return frameBytes(mounted, built);
+  if (measure === "waiting") return waitingBytes(mounted, built);
+  return mounted[measure] + built[measure];
 }
+
+const MEASURES: readonly Measure[] = ["elements", "text", "frame", "waiting"];
+const NAMES: Readonly<Record<Measure, string>> = {
+  elements: "elements",
+  text: "bytes of text",
+  frame: "bytes of new content in one frame",
+  waiting: "bytes waiting for the engine",
+};
+
+/** What passes its limit when `mounted` and `built` come together and `shares` stay free, or null. */
+export function excess(mounted: Load, built: Load, shares: number): Measure | null {
+  for (const measure of MEASURES)
+    if (amountOf(measure, mounted, built) > limitOf(measure, shares)) return measure;
+  return null;
+}
+
+/** Whether less waiting for the next frame would help. */
+export const isOfFrame = (measure: Measure | null): boolean =>
+  measure === "frame" || measure === "waiting";
+
+/** Whether `measure` is passed for changes the terminal has not taken, not for what is new. */
+function isHeldUp(measure: Measure, mounted: Load, built: Load): boolean {
+  if (!isOfFrame(measure)) return false;
+  const held = mounted.sent + mounted.records * RECORD_BYTES;
+  return held > built.sent + built.records * RECORD_BYTES && held > mounted.context;
+}
+
+const MOUNT_LESS =
+  "mount less at once: use VirtualFeed or a Virtualizer, or window long lists so only the visible rows mount";
+const HELD_UP =
+  "what was mounted before still waits for the terminal: mount less until it is shown, or find out what keeps the terminal from reading";
 
 /** An element is one too many, or has too much text, for what one app can hold. */
 export class ElementLimitError extends ReactHostError {
-  /** How much of its error boundary's content React had built, from 0 to 1, by position. */
-  readonly part: number;
-
-  constructor(limit: string, part = 0) {
-    super(
-      `the element tree exceeds ${limit}; mount less at once: use VirtualFeed or a Virtualizer, or window long lists so only the visible rows mount`,
-    );
-    this.part = part;
+  constructor(
+    { measure, shares }: { readonly measure: Measure; readonly shares: number },
+    mounted: Load,
+    built: Load,
+  ) {
+    const limit = `${limitOf(measure, shares)} ${NAMES[measure]}`;
+    const advice = isHeldUp(measure, mounted, built) ? HELD_UP : MOUNT_LESS;
+    super(`the element tree exceeds ${limit}; ${advice}`);
   }
 }

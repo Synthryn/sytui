@@ -21,6 +21,11 @@ export class HeldButtons {
     return this.#held.get(pointer)?.mask ?? 0;
   }
 
+  /** The pointers with a button down. */
+  pointers(): Iterable<number> {
+    return this.#held.keys();
+  }
+
   forget(pointer: number): void {
     this.#held.delete(pointer);
   }
@@ -75,25 +80,31 @@ export class ClickCount {
 }
 
 /** Where elements stand, and which one takes the pointer. */
-export interface PointerGround {
+export class PointerGround {
   readonly place: (node: bigint, point: PointerPoint) => PointerPlace | null;
-  readonly nodeAt: (column: number, row: number) => bigint | null;
-  readonly graph: Pick<DirectInteractionGraph, "resolve">;
-}
+  readonly #nodeAt: ((column: number, row: number) => bigint | null) | undefined;
+  readonly #graph: Pick<DirectInteractionGraph, "resolve">;
 
-/**
- * Whether the pointer is on an element: on its box, or on something in it that reaches out of that.
- * What an overlay in it shows is not. True for an element with no placement yet.
- */
-export function underPointer(
-  { place, nodeAt, graph }: PointerGround,
-  node: bigint,
-  point: PointerPoint & { readonly textColumn?: number | undefined },
-): boolean {
-  const box = place(node, { ...point, column: overColumn(point) });
-  if (box === null || pointerInside(box)) return true;
-  const hit = nodeAt(point.column, point.row);
-  let at: DirectInstance | null = (hit === null ? undefined : graph.resolve(hit)) ?? null;
-  while (at !== null && at.handle.node !== node) at = at.kind === "overlay" ? null : at.parent;
-  return at !== null;
+  constructor(
+    place: (node: bigint, point: PointerPoint) => PointerPlace | null,
+    nodeAt: ((column: number, row: number) => bigint | null) | undefined,
+    graph: Pick<DirectInteractionGraph, "resolve">,
+  ) {
+    this.place = place;
+    this.#nodeAt = nodeAt;
+    this.#graph = graph;
+  }
+
+  /**
+   * Whether the pointer is on an element: on its box, or on something in it that reaches out of
+   * that. What an overlay in it shows is not. True for an element with no placement yet.
+   */
+  under(node: bigint, point: PointerPoint & { readonly textColumn?: number | undefined }): boolean {
+    const box = this.place(node, { ...point, column: overColumn(point) });
+    if (box === null || pointerInside(box)) return true;
+    const hit = this.#nodeAt?.(point.column, point.row) ?? null;
+    let at: DirectInstance | null = (hit === null ? undefined : this.#graph.resolve(hit)) ?? null;
+    while (at !== null && at.handle.node !== node) at = at.kind === "overlay" ? null : at.parent;
+    return at !== null;
+  }
 }

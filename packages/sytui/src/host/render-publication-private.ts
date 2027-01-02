@@ -354,7 +354,12 @@ export function createNativePresentationPreparer(
       baseline.inFlight !== 0
     )
       throw new Error("native presentation has no settled input authority");
-    const checked = validateNativeEvidence(artifacts, request.evidence, session);
+    const checked = validateNativeEvidence(
+      artifacts,
+      request.evidence,
+      session,
+      host.evidenceMemory,
+    );
     if (!checked.ok) throw new Error(checked.error.remedy);
     const candidate = checked.value,
       next = candidate.commit;
@@ -366,7 +371,13 @@ export function createNativePresentationPreparer(
       BigInt(next.rootEpoch) !== baseline.root
     )
       throw new Error("native presentation changed its accepted scene or transaction");
-    const projected = projectNativeEvidence(artifacts, request.evidence, session, candidate);
+    const projected = projectNativeEvidence(
+      artifacts,
+      request.evidence,
+      session,
+      candidate,
+      host.evidenceMemory,
+    );
     if (!samePresentationArtifacts(artifacts, projected))
       throw new Error("native presentation changed interaction artifacts");
     let used = false,
@@ -625,7 +636,12 @@ export async function stageNativeRenderLayout(
     )
       throw new Error("native render layout does not match its host publication");
     const { prepared } = layout;
-    const checked = validateNativeEvidence(prepared, evidence, prepared.sessionGeneration);
+    const checked = validateNativeEvidence(
+      prepared,
+      evidence,
+      prepared.sessionGeneration,
+      host.evidenceMemory,
+    );
     if (!checked.ok) throw new Error(checked.error.remedy);
     layout.rootEpoch = context.rootEpoch;
     const projected = projectNativeEvidence(
@@ -633,6 +649,7 @@ export async function stageNativeRenderLayout(
       evidence,
       prepared.sessionGeneration,
       checked.value,
+      host.evidenceMemory,
     );
     stageRenderProjection(host, projected, evidence);
     layout.resolve({ artifacts: projected, outdated: runRenderLayoutEffects(host, evidence) });

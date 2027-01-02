@@ -1,7 +1,9 @@
+import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
 
 import type {
   InputInteractionArtifactSnapshot,
+  NativeGeometryTarget,
   NativeInteractionEvidence,
 } from "../../src/host/index.ts";
 import type { InteractionTarget } from "../../src/core/interaction-events.ts";
@@ -13,6 +15,7 @@ import {
   validateNativeEvidence,
   type InteractionHitRecord,
 } from "../../src/host/native-interaction-evidence.ts";
+import { NativeEvidenceMemory } from "../../src/host/native-evidence-memory.ts";
 import { projectNativeEvidence } from "../../src/host/native-interaction-projection.ts";
 import { PlacementItems, isStored } from "../../src/host/placement-items.ts";
 import {
@@ -59,15 +62,21 @@ interface Shape {
   readonly port?: number;
   /** Content of a dialog that no scope claims: a commit that shows it is refused. */
   readonly modal?: boolean;
+  /** The dialog it is in, or is itself, and how high that one lies. */
+  readonly scope?: NativeGeometryTarget;
+  readonly zIndex?: number;
 }
 
 const ROOT = 1;
+const NO_CANDIDATES = Object.freeze([]);
+const DIALOG_ROW = 2;
 const ref = (node: number, generation: number) =>
   Object.freeze({ node: `${node}`, generation: `${generation}`, nativeNode: `${1_000 + node}` });
 
 function nodeOf(id: number, parent: number, shape: Shape): Node {
   const { visible = true, focusable = false, disabled = false, generation = 1 } = shape;
-  const { port = 0, frame = 0, content = 1, modal = false } = shape;
+  const { port = 0, frame = 0, content = 1, modal = false, scope, zIndex = 0 } = shape;
+  const scoped = scope === undefined ? {} : { modalScope: scope };
   const height = port === 0 ? 1 : id === ROOT ? 24 : 4;
   const rect = Object.freeze({ column: 0, row: shape.row ?? 0, width: 9, height });
   const owner = parent === 0 ? null : `${parent}`;
@@ -96,10 +105,32 @@ function nodeOf(id: number, parent: number, shape: Shape): Node {
       scrollExtent: Object.freeze({ width: 9, height: content }),
       frame,
       portFrame: port,
+      zIndex,
+      ...scoped,
     }),
     region: Object.freeze({ target: witness, owner: witness, place, paintOrder: id }),
-    geometryRegion: Object.freeze({ target: names, owner: names, place, paintOrder: id }),
+    geometryRegion: Object.freeze({
+      target: names,
+      owner: names,
+      place,
+      paintOrder: id,
+      ...scoped,
+    }),
   };
+}
+
+/** The focus scopes of the dialogs of a scene, in tree order. */
+function dialogScopes(nodes: readonly Node[], focusOrder: readonly bigint[]) {
+  const scopeOf = new Map(
+    nodes.map(({ id, placement }) => [BigInt(id), placement.modalScope?.node] as const),
+  );
+  return nodes
+    .filter(({ id, placement }) => placement.modalScope?.node === `${id}`)
+    .map(({ id }) => ({
+      id: `modal:${id}`,
+      modal: true,
+      nodeIds: focusOrder.filter((node) => scopeOf.get(node) === `${id}`),
+    }));
 }
 
 interface Published {
@@ -122,9 +153,15 @@ class Scene {
   #list: PlacementList | undefined;
   #placed: readonly number[] = [ROOT];
   #last = ROOT;
+  readonly #dialogs: boolean;
+  #focus: Pick<InputInteractionArtifactSnapshot, "focusOrder" | "focusScopes"> = {
+    focusOrder: [],
+    focusScopes: [],
+  };
 
-  constructor(seed: number) {
+  constructor(seed: number, dialogs = false) {
     this.#next = random(seed);
+    this.#dialogs = dialogs;
     for (let at = 0; at < 40; at += 1) this.step();
   }
 
@@ -188,11 +225,11 @@ class Scene {
         const { frame, portFrame: opened } = parent.placement;
         const port = this.#port();
         const shape = { ...this.#newShape(), frame: opened === 0 ? frame : opened };
-        const added = nodeOf(
-          this.#last,
-          parent.id,
-          port === undefined ? shape : { ...shape, port },
-        );
+        const added = nodeOf(this.#last, parent.id, {
+          ...shape,
+          ...(port === undefined ? {} : { port }),
+          ...this.#dialogOf(this.#last, parent),
+        });
         nodes.splice(at, 0, added);
       } else if (roll < 0.65) {
         removed.add(node.id);
@@ -202,14 +239,48 @@ class Scene {
         const generation = Number(node.placement.generation) + Number(roll > 0.95);
         const { frame, portFrame: port } = node.placement;
         const modal = node.target.layer === "modal";
-        const shape = modal ? { visible: true, row: 26 + this.#pick(6) } : this.#shape();
-        const next = nodeOf(node.id, node.parent, { ...shape, modal, generation, frame, port });
+        const scope = node.placement.modalScope ?? undefined;
+        const shape =
+          modal && scope === undefined ? { visible: true, row: 26 + this.#pick(6) } : this.#shape();
+        const next = nodeOf(node.id, node.parent, {
+          ...shape,
+          modal,
+          generation,
+          frame,
+          port,
+          ...this.#levelOf(node, generation),
+        });
         nodes[at] = roll < 0.85 ? { ...next, target: node.target } : next;
         changed.set(node.id, next);
       }
     }
     this.#place(nodes, changed);
     this.#nodes = nodes;
+  }
+
+  /** The dialog a new node of `parent` is in: that of its parent, or now and then its own. */
+  #dialogOf(id: number, parent: Node): Shape {
+    if (!this.#dialogs) return {};
+    const scope = parent.placement.modalScope;
+    if (scope !== undefined && scope !== null) {
+      const modal = this.#next() < 0.5;
+      return { scope, modal, zIndex: parent.placement.zIndex, row: DIALOG_ROW };
+    }
+    return this.#next() < 0.1
+      ? { scope: ref(id, 1), modal: true, zIndex: 1 + this.#pick(3), row: DIALOG_ROW }
+      : {};
+  }
+
+  /** Where a changed node is: a dialog may rise, and what is in one may keep the name it had. */
+  #levelOf({ id, placement }: Node, generation: number): Shape {
+    const { modalScope: scope, zIndex } = placement;
+    if (scope === undefined || scope === null) return {};
+    const isDialog = scope.node === `${id}`;
+    return {
+      scope: isDialog ? ref(id, generation) : scope,
+      zIndex: isDialog && this.#next() < 0.2 ? 1 + this.#pick(3) : zIndex,
+      row: DIALOG_ROW,
+    };
   }
 
   #place(nodes: readonly Node[], changed: ReadonlyMap<number, Node>): void {
@@ -242,6 +313,11 @@ class Scene {
     const targets = nodes.filter(({ id }) => id !== broken).map(({ target }) => target);
     const focusable = targets.filter((target) => target.focusable && !target.disabled);
     const focusOrder = focusable.map(({ nodeId }) => nodeId);
+    const focusScopes = [{ id: "root", nodeIds: focusOrder }, ...dialogScopes(nodes, focusOrder)];
+    // With dialogs as the app does: the lists of the last frame stay while they say the same.
+    if (!this.#dialogs || !isDeepStrictEqual(this.#focus, { focusOrder, focusScopes })) {
+      this.#focus = { focusOrder, focusScopes };
+    }
     const base = baseEvidence();
     const list = this.#list;
     if (list === undefined) throw new Error("the scene made no step");
@@ -250,13 +326,14 @@ class Scene {
       artifacts: {
         ...baseArtifacts(),
         targets,
-        focusOrder,
-        focusScopes: [{ id: "root", nodeIds: focusOrder }],
+        focusOrder: this.#focus.focusOrder,
+        focusScopes: this.#focus.focusScopes,
         hitRegions: [],
         parents: targets.map(({ nodeId, parentId }) => ({ childId: nodeId, parentId })),
       },
       evidence: {
         ...base,
+        focusCandidates: NO_CANDIDATES,
         targets: nodes.map(({ region }) => region.target),
         hitRegions: nodes.map(({ region }) => region),
         commit: {
@@ -272,15 +349,24 @@ class Scene {
   }
 }
 
-function projected(snapshot: InputInteractionArtifactSnapshot, native: NativeInteractionEvidence) {
-  const checked = validateNativeEvidence(snapshot, native, "1");
-  return checked.ok ? projectNativeEvidence(snapshot, native, "1", checked.value) : checked.error;
+function projected(
+  snapshot: InputInteractionArtifactSnapshot,
+  native: NativeInteractionEvidence,
+  memory: NativeEvidenceMemory,
+) {
+  const checked = validateNativeEvidence(snapshot, native, "1", memory);
+  return checked.ok
+    ? projectNativeEvidence(snapshot, native, "1", checked.value, memory)
+    : checked.error;
 }
 
 /** As a frame does: the producer's snapshot is projected, and the host's copy of that again. */
-function publish({ artifacts, evidence }: Omit<Published, "list">) {
-  const first = projected(artifacts, evidence);
-  return "code" in first ? [first] : [first, projected(first, evidence)];
+function publish(
+  { artifacts, evidence }: Omit<Published, "list">,
+  memory = new NativeEvidenceMemory(),
+) {
+  const first = projected(artifacts, evidence, memory);
+  return "code" in first ? [first] : [first, projected(first, evidence, memory)];
 }
 
 type Outcome = ReturnType<typeof publish>;
@@ -326,24 +412,29 @@ function asObjects({ artifacts, evidence, list }: Published): Omit<Published, "l
 }
 
 /** The commits of a few scenes in a row. */
-const frames = (): readonly Published[] =>
+const frames = (dialogs = false): readonly Published[] =>
   [1, 2, 3, 4, 5, 6].flatMap((seed) => {
-    const scene = new Scene(seed);
+    const scene = new Scene(seed, dialogs);
     return Array.from({ length: 200 }, () => {
       scene.step();
       return scene.published();
     });
   });
 
+const hasDialog = (frame: Published | undefined): boolean =>
+  frame !== undefined && frame.artifacts.focusScopes.length > 1;
+
 const scrolledOnly = (published: readonly Published[]): number =>
   published.filter(({ list }, at) => published[at - 1]?.list.items === list.items).length;
 
 /** The snapshots of the commits that were not refused. */
-const accepted = (published: readonly Published[]): readonly InputInteractionArtifactSnapshot[] =>
-  published.flatMap(({ artifacts, evidence }) => {
-    const snapshot = projected(artifacts, evidence);
+const accepted = (published: readonly Published[]): readonly InputInteractionArtifactSnapshot[] => {
+  const memory = new NativeEvidenceMemory();
+  return published.flatMap(({ artifacts, evidence }) => {
+    const snapshot = projected(artifacts, evidence, memory);
     return "code" in snapshot ? [] : [snapshot];
   });
+};
 
 const isHit = (hit: ReturnType<HitTester["hitTest"]>): boolean => hit.ok && hit.value !== null;
 
@@ -361,8 +452,8 @@ const changedOffsets = (
 describe("evidence that differs in a few entries or only in its scroll offsets from the last", () => {
   it("is checked and projected as absolute evidence from scratch is", () => {
     const published = frames();
-    // What the last commits gave is kept, so the warm pass runs alone before the cold copies.
-    const warm = published.map(publish);
+    const memory = new NativeEvidenceMemory();
+    const warm = published.map((frame) => publish(frame, memory));
     const cold = published.map((frame) => publish(asObjects(frame)));
 
     expect(warm.map(readBy)).toEqual(cold.map(readBy));
@@ -370,6 +461,18 @@ describe("evidence that differs in a few entries or only in its scroll offsets f
     expect(warm.filter(isPatched).length).toBeGreaterThan(200);
     expect(warm.filter(isRefused).length).toBeGreaterThan(20);
     expect(refusedByScroll(published, warm)).toBeGreaterThan(5);
+  });
+
+  it("is with dialogs that open, close, rise and change as evidence from scratch is", () => {
+    const published = frames(true);
+    const memory = new NativeEvidenceMemory();
+    const warm = published.map((frame) => publish(frame, memory));
+    const cold = published.map((frame) => publish(asObjects(frame)));
+
+    expect(warm.map(readBy)).toEqual(cold.map(readBy));
+    const open = warm.filter((_, at) => hasDialog(published[at]));
+    expect(open.filter(isPatched).length).toBeGreaterThan(100);
+    expect(open.filter(isRefused).length).toBeGreaterThan(50);
   });
 
   it("hits what it hits with the same regions at absolute places", () => {

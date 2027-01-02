@@ -4,8 +4,8 @@ import { ErrorBoundary, Markdown, run } from "@synthryn/sytui";
 const many = Number(process.env.SYTUI_TEST_MANY);
 const kind = process.env.SYTUI_TEST_CONTENT;
 
-const lines = (count) =>
-  Array.from({ length: count }, (_, index) => `Line ${index} is **bold**.`).join("\n\n");
+const lines = (count, name = "Line") =>
+  Array.from({ length: count }, (_, index) => `${name} ${index} is **bold**.`).join("\n\n");
 
 /** Boxes of a hundred rows, so that the tree is as deep as in an app. */
 function List({ count }) {
@@ -25,11 +25,21 @@ function List({ count }) {
   return h("div", null, boxes);
 }
 
+const messages = (count) =>
+  Array.from({ length: count }, (_, index) =>
+    h(Markdown, { key: index, source: lines(20, `Message ${index} line`), copyable: false }),
+  );
+
+const CONTENT = {
+  list: (count) => h(List, { count }),
+  markdown: (count) => h(Markdown, { source: lines(count), copyable: false }),
+  messages,
+};
+
 function App() {
   const [count, setCount] = useState(5);
   const [typed, setTyped] = useState("");
-  const content =
-    kind === "list" ? h(List, { count }) : h(Markdown, { source: lines(count), copyable: false });
+  const content = CONTENT[kind](count);
   return h(
     "div",
     {

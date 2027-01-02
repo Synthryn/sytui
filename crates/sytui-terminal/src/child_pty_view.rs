@@ -1,6 +1,7 @@
 //! Display projection of a child screen: styled text runs per row with resolved colours.
 //!
-//! The host draws these runs as ordinary text; it never sees a child control byte.
+//! The host draws these runs as ordinary text; it never sees a child control byte, nor what the
+//! child concealed (SGR 8): that may be a password, and arrives as blanks.
 
 use crate::{ChildVtCellRole, ChildVtModel, ChildVtScreenKind, ChildVtStyle};
 
@@ -20,6 +21,8 @@ pub struct ChildScreenStyle {
     pub italic: bool,
     /// Single underline on the cell.
     pub underline: bool,
+    /// Line through the text.
+    pub strikethrough: bool,
     /// Swapped foreground and background.
     pub inverse: bool,
 }
@@ -27,7 +30,8 @@ pub struct ChildScreenStyle {
 /// Adjacent cells of one row that share a style.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ChildScreenRun {
-    /// Display text; an empty cell is a space and a wide grapheme counts once.
+    /// Display text; an empty cell is a space and a wide grapheme counts once. A concealed one is a
+    /// space for each of its cells.
     pub text: String,
     /// Index into [`ChildScreenView::styles`].
     pub style: usize,
@@ -85,7 +89,7 @@ impl ChildScreenView {
             (cursor.visible && cursor_row < frame.rows()).then_some((cursor_row, cursor.column));
         let source = frame.styles();
         let mut styles: Vec<ChildScreenStyle> = Vec::new();
-        // The view's index of each model style it has used so far.
+        // The view's index of each model style it has used so far, and whether that conceals its text.
         let mut shown = vec![None; source.len()];
         let mut lines = Vec::with_capacity(frame.rows());
         for row in 0..frame.rows() {
@@ -95,16 +99,17 @@ impl ChildScreenView {
                 None => history[history.len() - scrolled_rows + row].as_slice(),
             };
             for (column, cell) in cells.iter().enumerate() {
-                let text = match cell.role() {
-                    ChildVtCellRole::Empty => " ",
-                    ChildVtCellRole::Head { .. } => cell.display_text(),
-                    ChildVtCellRole::Continuation { .. } => continue,
-                };
                 let id = cell.style().value();
-                let mut style = *shown[id].get_or_insert_with(|| {
-                    styles.push(resolve_style(&source[id]));
-                    styles.len() - 1
+                let (mut style, concealed) = *shown[id].get_or_insert_with(|| {
+                    let (style, concealed) = resolve_style(&source[id]);
+                    styles.push(style);
+                    (styles.len() - 1, concealed)
                 });
+                let text = match cell.role() {
+                    ChildVtCellRole::Head { .. } if !concealed => cell.display_text(),
+                    ChildVtCellRole::Continuation { .. } if !concealed => continue,
+                    _ => " ",
+                };
                 // The cursor is its cell with colours swapped, in one extra style.
                 if cursor == Some((row, column)) {
                     let mut derived = styles[style].clone();
@@ -184,7 +189,8 @@ fn extended(params: &[u32], index: &mut usize) -> Option<String> {
     }
 }
 
-fn resolve_style(style: &ChildVtStyle) -> ChildScreenStyle {
+/// The style as it is drawn, and whether its text is concealed.
+fn resolve_style(style: &ChildVtStyle) -> (ChildScreenStyle, bool) {
     let mut out = ChildScreenStyle {
         foreground: "default".to_owned(),
         background: "default".to_owned(),
@@ -192,8 +198,10 @@ fn resolve_style(style: &ChildVtStyle) -> ChildScreenStyle {
         dim: false,
         italic: false,
         underline: false,
+        strikethrough: false,
         inverse: false,
     };
+    let mut concealed = false;
     let params = &style.params;
     let mut index = 0;
     while let Some(&parameter) = params.get(index) {
@@ -203,6 +211,8 @@ fn resolve_style(style: &ChildVtStyle) -> ChildScreenStyle {
             3 => out.italic = true,
             4 | 21 => out.underline = true,
             7 => out.inverse = true,
+            8 => concealed = true,
+            9 => out.strikethrough = true,
             30..=37 => out.foreground = ansi(parameter - 30, false),
             90..=97 => out.foreground = ansi(parameter - 90, true),
             40..=47 => out.background = ansi(parameter - 40, false),
@@ -220,7 +230,10 @@ fn resolve_style(style: &ChildVtStyle) -> ChildScreenStyle {
         }
         index += 1;
     }
-    out
+    // A line would show how long the concealed words are.
+    out.underline &= !concealed;
+    out.strikethrough &= !concealed;
+    (out, concealed)
 }
 
 #[cfg(test)]
@@ -305,6 +318,44 @@ mod tests {
         assert!(styles[1].inverse);
         assert_eq!(styles[1].foreground, "red");
         assert_eq!(view.cursor, Some((0, 1)));
+    }
+
+    #[test]
+    fn concealed_text_is_blank_and_never_leaves_the_model() {
+        for end in ["\x1b[28m", "\x1b[0m", "\x1b[m"] {
+            let bytes = format!("\x1b[?25l\x1b[4;9;41m\x1b[8mp\u{6f22}w{end}xy");
+            let view = view(bytes.as_bytes());
+            let row = &view.lines[0];
+            assert_eq!(row[0].text, "    ", "one blank for each cell, after {end:?}");
+            assert_eq!(row[1].text, "xy");
+            let concealed = &view.styles[row[0].style];
+            assert_eq!(concealed.background, "red");
+            assert!(
+                !concealed.underline && !concealed.strikethrough,
+                "a line would show how long each word is"
+            );
+        }
+    }
+
+    #[test]
+    fn crossed_out_text_ends_with_its_own_code_or_a_reset() {
+        for end in ["\x1b[29m", "\x1b[0m"] {
+            let view = view(format!("\x1b[?25l\x1b[9mab{end}cd").as_bytes());
+            let struck: Vec<_> =
+                view.lines[0].iter().map(|run| view.styles[run.style].strikethrough).collect();
+            assert_eq!(struck, [true, false], "{end:?}");
+        }
+    }
+
+    #[test]
+    fn concealed_text_stays_blank_under_the_cursor_and_in_the_history() {
+        let mut model = ChildVtModel::new(6, 2).expect("model");
+        model.apply_feed(parse_child_vt(b"\x1b[8mkey\x1b[3D")).expect("feed");
+        let under = ChildScreenView::of(&model, 0);
+        assert_eq!(row_text(&under, 0), "");
+        assert!(under.styles[under.lines[0][0].style].inverse, "the cursor itself is drawn");
+        model.apply_feed(parse_child_vt(b"\r\n\r\n")).expect("feed");
+        assert_eq!(row_text(&ChildScreenView::of(&model, 1), 0), "");
     }
 
     #[test]

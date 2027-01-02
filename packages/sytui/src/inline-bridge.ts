@@ -7,7 +7,7 @@ import { MAX_HELD_BYTES } from "./host/held-output.ts";
 import { retryWhileNativeBackpressured } from "./host/native-backpressure.ts";
 import { isNativePermanentRefusal } from "./host/native-messages.ts";
 import { settlesWithin } from "./runtime/settle-within.ts";
-import type { InlineScreen, RowsUnderway } from "./host/inline-screen.ts";
+import type { HeldOutFrame, InlineScreen, RowsUnderway } from "./host/inline-screen.ts";
 import type { NativeAppliedCommit, NativeSessionHandle } from "./host/native-public-types.ts";
 import type {
   InlineScrollback,
@@ -15,6 +15,7 @@ import type {
   ScrollbackMark,
   ScrollbackSource,
 } from "./react/index.ts";
+import { append } from "./runtime/append.ts";
 
 /** The host side of an inline app: its terminal controls and the native session that paints. */
 export interface InlineHostLink {
@@ -23,6 +24,8 @@ export interface InlineHostLink {
     NativeSessionHandle,
     "isDisposed" | "paintDetached" | "writeTerminalSequence"
   > | null;
+  /** The app is on another terminal than the process's own, which did not start in this folder. */
+  readonly elsewhere?: boolean;
 }
 
 /** Items a rebuild keeps and replays when `resizeScrollbackLimit` is not given. */
@@ -61,6 +64,8 @@ interface ItemPrint {
   readonly source: ScrollbackSource;
   readonly items: (readonly string[])[];
   claimed: number;
+  /** The last commit that mounted one of them. */
+  transaction: string;
 }
 
 /** `refused`: the session will never take it. `dropped`: it is not wanted any more, or the session is gone. */
@@ -315,21 +320,29 @@ export class InlineBridge implements InlineScrollback {
   onApplied(commit: NativeAppliedCommit | null): void {
     const link = this.#link;
     if (commit === null || !this.#split || link === null) return;
-    const rows = commit.contentRows;
-    if (this.#auto && rows !== undefined && rows !== this.#footerRows) {
-      this.#footerRows = rows;
-      const wanted = (): boolean => this.#footerRows === rows;
-      this.#enqueue(async () => {
-        const resize = () => this.#screen(link).setFooterRows(Math.max(1, rows));
-        if (wanted()) await this.#write(link, wanted, resize);
-      }).catch(reportFailure);
-    }
+    const rows = Math.max(1, commit.contentRows ?? this.#footerRows);
+    const resizes = this.#auto && rows !== this.#footerRows;
+    if (resizes) this.#footerRows = rows;
+    // Items go out in one write with the new height: what they have from the footer is always shown.
+    const together =
+      (this.#columns ?? commit.columns) === commit.columns &&
+      Array.from(this.#sources).some((source) => source.pending().length > 0);
+    if (resizes && !together) this.#resize(link, rows);
     if (!this.#announced) {
       this.#announced = true;
-      this.#announceDirectory();
+      if (link.elsewhere !== true) this.#announceDirectory();
     }
     this.#rebuild(link, commit.columns);
-    this.#flush(link, commit.columns);
+    const printed = this.#flush(link, commit);
+    if (resizes && together && !printed) this.#resize(link, rows);
+  }
+
+  #resize(link: InlineHostLink, rows: number): void {
+    const wanted = (): boolean => this.#footerRows === rows;
+    this.#enqueue(async () => {
+      const resize = () => this.#screen(link).setFooterRows(rows);
+      if (wanted()) await this.#write(link, wanted, resize);
+    }).catch(reportFailure);
   }
 
   /** A width change in rebuild mode: wipe the scrollback and replay the retained items at the new width. */
@@ -349,7 +362,7 @@ export class InlineBridge implements InlineScrollback {
         for (const entry of source.retained()) {
           if (entry.target === null) continue;
           const lines = this.#marked(entry, session.paintDetached(entry.target, columns));
-          replaced.push(...(this.#painted.get(entry.index) ?? []));
+          append(replaced, this.#painted.get(entry.index) ?? []);
           items.push(lines);
           painted.push([entry.index, lines]);
         }
@@ -388,9 +401,11 @@ export class InlineBridge implements InlineScrollback {
     }).catch(reportFailure);
   }
 
-  #flush(link: InlineHostLink, columns: number): void {
+  /** Whether items of `commit` were handed over to be printed. */
+  #flush(link: InlineHostLink, { columns, transaction }: NativeAppliedCommit): boolean {
     const session = link.session();
-    if (session?.paintDetached === undefined) return;
+    if (session?.paintDetached === undefined) return false;
+    let printed = false;
     this.#columns ??= columns;
     const paint = session.paintDetached.bind(session);
     for (const source of this.#sources) {
@@ -411,8 +426,10 @@ export class InlineBridge implements InlineScrollback {
       }
       if (claimed < 0) continue;
       source.claim(claimed);
-      this.#print(link, { source, items, claimed }, first);
+      this.#print(link, { source, items, claimed, transaction }, first);
+      printed = true;
     }
+    return printed;
   }
 
   /**
@@ -424,8 +441,9 @@ export class InlineBridge implements InlineScrollback {
     const { source, items } = print;
     const open = this.#openPrint;
     if (open?.source === source) {
-      open.items.push(...items);
+      append(open.items, items);
       open.claimed = print.claimed;
+      open.transaction = print.transaction;
       return;
     }
     const wanted = this.#untilCleared();
@@ -435,11 +453,21 @@ export class InlineBridge implements InlineScrollback {
       // Rows written before the first item never sit between items.
       let clean = first || screen.disturbances() === this.#undisturbed;
       let seen = screen.disturbances();
-      for (const batch of rowBatches(items)) {
-        const outcome = await this.#write(link, wanted, () => {
-          clean &&= first || screen.disturbances() === seen;
-          const writing = screen.writeAbove(batch);
+      // Items without rows still change the footer they are not in any more.
+      const batches = items.every((rows) => rows.length === 0) ? [[]] : rowBatches(items);
+      let outcome: WriteOutcome = "written";
+      for (const batch of batches) {
+        outcome = await this.#write(link, wanted, () => {
+          const before = screen.disturbances();
+          clean &&= first || before === seen;
+          const writing = screen.writeAbove(
+            batch,
+            undefined,
+            batch === batches.at(-1) ? this.#heldOut(print) : undefined,
+          );
           seen = screen.disturbances();
+          // A footer that got shorter may have left blank rows between items.
+          clean &&= first || seen - before <= 1;
           return writing;
         });
         if (outcome === "dropped") break;
@@ -447,12 +475,19 @@ export class InlineBridge implements InlineScrollback {
         clean &&= outcome === "written";
         if (clean) this.#undisturbed = seen;
       }
+      // The height that was to come with the rows comes without them.
+      if (this.#auto && (outcome === "refused" || !wanted())) this.#resize(link, this.#footerRows);
       this.#written.set(source, print.claimed);
       this.#nextWrite.resolve();
       this.#nextWrite = Promise.withResolvers<void>();
       source.emitted(print.claimed);
     }).catch(reportFailure);
     this.#openPrint = print;
+  }
+
+  /** With the last of the items the footer is drawn as it is without them. */
+  #heldOut({ transaction }: ItemPrint): HeldOutFrame {
+    return { footerRows: this.#footerRows, transaction };
   }
 
   /** Whether the scrollback has not been cleared since now. */

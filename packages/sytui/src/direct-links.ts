@@ -14,7 +14,7 @@ import {
   isPressable,
   propFunction,
 } from "./direct-interaction-props.ts";
-import { underPointer, type PointerGround } from "./direct-pointer-buttons.ts";
+import type { PointerGround } from "./direct-pointer-buttons.ts";
 import { openAddress } from "./terminal-services/open-address.ts";
 
 /** The address this element opens by itself, or null. */
@@ -81,7 +81,7 @@ export class LinkOpening {
     const { link, address } = held;
     // Text that changed under a held button does not open what moved there.
     if (ownAddress(link) !== address || !reachable(link, this.#graph.topModal())) return;
-    if (underPointer(this.#ground, link.handle.node, input)) openAddress(address);
+    if (this.#ground.under(link.handle.node, input)) openAddress(address);
   }
 
   /** Enter on a focused link, unless a key handler took it. */

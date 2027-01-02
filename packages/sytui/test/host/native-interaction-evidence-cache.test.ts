@@ -6,6 +6,7 @@ import type {
   NativeInteractionHitRegion,
   NativeInteractionTarget,
 } from "../../src/host/index.ts";
+import { NativeEvidenceMemory } from "../../src/host/native-evidence-memory.ts";
 import { validateNativeEvidence } from "../../src/host/native-interaction-evidence.ts";
 import { projectNativeEvidence } from "../../src/host/native-interaction-projection.ts";
 import {
@@ -13,6 +14,9 @@ import {
   evidence as baseEvidence,
   target,
 } from "./native-interaction-fixtures.ts";
+
+/** What the commits of one session leave for the next one. */
+const SESSION = new NativeEvidenceMemory();
 
 const NODES = 8;
 
@@ -55,13 +59,13 @@ function outcome<Value>(run: () => Value): { value: Value } | { error: string } 
 }
 
 function publish(snapshot: InputInteractionArtifactSnapshot, native: NativeInteractionEvidence) {
-  const checked = validateNativeEvidence(snapshot, native, "1");
+  const checked = validateNativeEvidence(snapshot, native, "1", SESSION);
   if (!checked.ok) return { checked };
   const { byNode, ...identities } = checked.value;
   return {
     checked: { ok: true, ...identities },
     witnesses: native.targets.map(({ node }) => byNode.get(node.toString(10))),
-    projected: projectNativeEvidence(snapshot, native, "1", checked.value),
+    projected: projectNativeEvidence(snapshot, native, "1", checked.value, SESSION),
   };
 }
 
@@ -204,9 +208,10 @@ function projectOntoPublished(overrides: Partial<NativeInteractionHitRegion>) {
     ],
     focusCandidates: [],
   };
-  const checked = validateNativeEvidence(snapshot, native, "1");
+  const checked = validateNativeEvidence(snapshot, native, "1", SESSION);
   if (!checked.ok) throw new Error(checked.error.remedy);
-  const projected = projectNativeEvidence(snapshot, native, "1", checked.value).hitRegions[0];
+  const projected = projectNativeEvidence(snapshot, native, "1", checked.value, SESSION)
+    .hitRegions[0];
   return { original: snapshot.hitRegions[0], projected };
 }
 

@@ -6,6 +6,7 @@ import {
   unicodeProfileCellWidth,
   type UnicodeProfileId,
 } from "../core/unicode-profile.ts";
+import { append } from "../runtime/append.ts";
 
 export function isIndependentAscii(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
@@ -176,8 +177,8 @@ function spliceLocalMetrics(
     if (boundary !== undefined) nextBoundaries.push(boundary + delta);
   }
   const nextWidths: number[] = previous.widths.slice(0, leftIndex);
-  nextWidths.push(...local.widths);
-  nextWidths.push(...previous.widths.slice(rightIndex));
+  append(nextWidths, local.widths);
+  append(nextWidths, previous.widths.slice(rightIndex));
   return Object.freeze({
     boundaries: Object.freeze(nextBoundaries),
     widths: Object.freeze(nextWidths),

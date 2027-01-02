@@ -27,6 +27,8 @@ interface Opening extends Size {
   readonly root: Box;
   /** As on a terminal that draws pictures. */
   readonly pictures: boolean;
+  /** With lengths between cells and more; see `Mounting`. */
+  readonly odd?: boolean;
   /** The offsets the page starts at; it follows no end then. */
   readonly startAt?: (id: number) => { readonly row: number; readonly column: number } | undefined;
 }
@@ -92,9 +94,9 @@ export async function openPage(engine: Engine, opening: Opening): Promise<PageSe
   let frame: SytuiFrameAccessibility | null = null;
   let session: NativeSessionHandle | null = null;
   const selection = new engine.TextSelectionController({ active: true });
-  const { startAt } = opening;
+  const { startAt, odd = false } = opening;
   const elements = (root: Box) =>
-    elementOf(root, { hold, ...(startAt === undefined ? {} : { startAt }) });
+    elementOf(root, { hold, odd, ...(startAt === undefined ? {} : { startAt }) });
   const assembly = engine.createDirectAppAssembly({
     app: engine.createAppServices({
       exit: () => undefined,

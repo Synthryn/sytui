@@ -18,7 +18,7 @@ import {
   nearestWithHandler,
   pressCommandId,
 } from "./direct-interaction-props.ts";
-import { underPointer, type PointerGround } from "./direct-pointer-buttons.ts";
+import type { PointerGround } from "./direct-pointer-buttons.ts";
 
 export const NO_MODIFIERS: readonly InputModifier[] = Object.freeze([]);
 
@@ -122,7 +122,7 @@ export class PointerPresses {
     const instance = this.#pressed.get(input.pointer);
     if (instance === undefined) return false;
     if (input.target !== null && !captured) return this.#target(input.target) === instance;
-    return underPointer(this.#options.ground, instance.handle.node, input);
+    return this.#options.ground.under(instance.handle.node, input);
   }
 
   /** As in a browser with React Aria: leaving the element ends the press, returning starts it again. */

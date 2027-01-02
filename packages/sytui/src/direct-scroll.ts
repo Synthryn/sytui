@@ -33,6 +33,9 @@ interface ScrollGeometry {
   readonly geometry?: { readonly placements: readonly NativeGeometryPlacement[] } | undefined;
 }
 
+/** What is asked of the engine, before it is stamped with its time and scope. */
+type Gesture = Omit<NativeScrollCommand, "atMillis" | "scope">;
+
 /** A move that shows an element: where one container goes on each axis it has to move. */
 interface RevealMove {
   readonly scroller: bigint;
@@ -45,6 +48,8 @@ export interface DirectScrollOptions {
   /** Asks for the frame that carries queued gestures to Rust, which owns container choice, rows and glides. */
   readonly requestFrame?: () => void;
   readonly feel?: ScrollFeel;
+  /** Told of every scroll as it is asked for, with which containers it may move. */
+  readonly onRequest?: (moves: (container: bigint) => boolean) => void;
 }
 
 /** The clock and constants of the feel of scrolling; Rust applies them, tests inject their own. */
@@ -63,6 +68,11 @@ const MAX_COMMANDS = 1024;
 const NOTCH_GAP_MS = 32;
 /** The most reports one notch sends (Ghostty sends three). */
 const NOTCH_REPORTS = 3;
+/** The engine's `DEFAULT_NOTCH_ROWS`, and the columns it moves for a row. */
+const NOTCH_ROWS = 3;
+const COLUMNS_PER_ROW = 2;
+/** An offset past any end: the engine brings it back to the end of the frame that carries it. */
+const FURTHEST = 2 ** 31 - 1;
 
 export interface DirectScroll {
   /** Records the accepted commit's geometry, the only source of scroll extents and offsets. */
@@ -84,8 +94,10 @@ export interface DirectScroll {
    * innermost first, with where to move it; "unplaced" when the commit did not place `node`.
    */
   reveal(node: bigint, options: DirectScrollIntoViewOptions): readonly RevealMove[] | "unplaced";
-  /** Drops the queued moves of exactly the container `node` along `axis`: a plain `scrollTo` supersedes them. */
-  cancel(node: bigint, axis?: "x"): void;
+  /** A plain `scrollTo` of exactly the container `node` along `axis`: it supersedes the queued moves. */
+  supersede(node: bigint, axis?: "x"): void;
+  /** A plain scroll of exactly the container `node` to its end along `axis`, as the frame that carries it lays it out. */
+  scrollToEnd(node: bigint, axis?: "x"): void;
   /** Hands the queued gestures (and the configured feel) to the next commit context; undefined when there is nothing to say. */
   take(): NativeScrollInput | undefined;
   /** Queues the gestures of a frame that was never sent again, ahead of the ones made since. */
@@ -141,6 +153,7 @@ function keyCommand(key: string): {
 
 class Scroll implements DirectScroll {
   readonly #graph: Pick<DirectInteractionGraph, "topModal">;
+  readonly #onRequest: DirectScrollOptions["onRequest"];
   readonly #requestFrame: (() => void) | undefined;
   readonly #feel: ScrollFeel | undefined;
   readonly #now: () => number;
@@ -157,6 +170,8 @@ class Scroll implements DirectScroll {
    */
   #positions: PositionIndex<PlacementIdentity, string> | null = null;
   #commands: NativeScrollCommand[] = [];
+  /** What went out since the last accepted commit: its geometry does not show that yet. */
+  #sent: readonly NativeScrollCommand[] = [];
   /** When wheel reports were last handed to a commit, and how long the event loop had idled then. */
   #wheeled: { readonly at: number; readonly idle: number } | undefined;
   /** One time for every wheel report routed in the same turn: they were read together. */
@@ -200,6 +215,7 @@ class Scroll implements DirectScroll {
   constructor(options: DirectScrollOptions) {
     this.#graph = options.graph;
     this.#requestFrame = options.requestFrame;
+    this.#onRequest = options.onRequest;
     this.#feel = options.feel;
     this.#now = options.feel?.now ?? (() => performance.now());
     this.#gestureClock = options.feel?.now;
@@ -210,6 +226,7 @@ class Scroll implements DirectScroll {
     this.#scrolled = scrolledNodes(this.#placements, placements);
     this.#keptWidths = keepsWidths(this.#placements.places, placements.places);
     this.#placements = placements;
+    this.#sent = [];
     if (this.#positions !== null) this.#positions = this.#byNode(placements.items);
   }
 
@@ -221,7 +238,28 @@ class Scroll implements DirectScroll {
     return this.#keptWidths;
   }
 
-  cancel(node: bigint, axis?: "x"): void {
+  supersede(node: bigint, axis?: "x"): void {
+    this.#asked({ kind: "to", node: String(node) });
+    this.#dropMoves(node, axis);
+  }
+
+  scrollToEnd(node: bigint, axis?: "x"): void {
+    this.#dropMoves(node, axis);
+    // Queued in the order things were asked: gestures made before it are overridden, later ones win.
+    this.#queue(
+      {
+        kind: "to",
+        node: String(node),
+        amount: FURTHEST,
+        smooth: false,
+        ...(axis === undefined ? {} : { axis }),
+      },
+      undefined,
+      String(node),
+    );
+  }
+
+  #dropMoves(node: bigint, axis: "x" | undefined): void {
     this.#commands = this.#commands.filter(
       (command) => command.kind !== "to" || command.node !== String(node) || command.axis !== axis,
     );
@@ -232,6 +270,7 @@ class Scroll implements DirectScroll {
     if (feel === undefined && this.#commands.length === 0) return undefined;
     const commands = this.#spreadWheel(this.#commands);
     this.#commands = [];
+    this.#sent = [...this.#sent, ...commands];
     return {
       ...(feel === undefined
         ? {}
@@ -246,6 +285,7 @@ class Scroll implements DirectScroll {
   }
 
   giveBack({ commands }: NativeScrollInput): void {
+    this.#sent = [];
     this.#commands = [...commands, ...this.#commands].slice(0, MAX_COMMANDS);
   }
 
@@ -374,8 +414,12 @@ class Scroll implements DirectScroll {
     return page !== undefined && this.key(BigInt(page.nativeNode), key);
   }
 
-  /** Whether `node` is `around` or stands inside it. */
-  #isWithin(node: string, around: string): boolean {
+  /** Whether `node` is `around` or stands inside it, without a box on the way out to it that `stops`. */
+  #isWithin(
+    node: string,
+    around: string,
+    stops?: (box: NativeGeometryPlacement) => boolean,
+  ): boolean {
     const seen = new Set<string>();
     for (
       let at = this.#placed(node);
@@ -383,6 +427,7 @@ class Scroll implements DirectScroll {
       at = at.nativeOwner === null ? undefined : this.#placed(at.nativeOwner)
     ) {
       if (at.nativeNode === around) return true;
+      if (stops?.(at) === true) return false;
       seen.add(at.nativeNode);
     }
     return false;
@@ -394,7 +439,7 @@ class Scroll implements DirectScroll {
     this.#queue({
       kind: "to",
       node: String(node),
-      amount: Math.max(0, offset),
+      amount: Math.min(Math.max(0, offset), FURTHEST),
       smooth,
       ...(axis === undefined ? {} : { axis }),
     });
@@ -440,12 +485,7 @@ class Scroll implements DirectScroll {
       at = at.nativeOwner === null ? undefined : this.#placed(at.nativeOwner)
     ) {
       seen.add(at.nativeNode);
-      const locked = axis === "x" ? at.scrollLocked?.columns : at.scrollLocked?.rows;
-      const max = locked === true ? 0 : reach(at, axis);
-      const offset = axis === "x" ? at.scrollOffset.columns : at.scrollOffset.rows;
-      if (max > 0 && (heading < 0 ? offset > 0 : offset < max)) {
-        return true;
-      }
+      if (roomIn(at, heading, axis) > 0) return true;
       if (modal !== undefined && at.nativeNode === String(modal)) return false;
     }
     return false;
@@ -463,7 +503,49 @@ class Scroll implements DirectScroll {
       atMillis: command.kind === "wheel" ? this.#wheelTime(arrived) : this.#now(),
       ...(within === undefined ? {} : { scope: within }),
     });
+    this.#asked(command);
     this.#requestFrame?.();
+  }
+
+  /**
+   * Tells the observers of scroll requests. A move to an offset names its container; a gesture names
+   * where it starts, and moves a container there or around it: the innermost with room for it.
+   */
+  #asked(command: Gesture): void {
+    this.#onRequest?.((container) => {
+      const around = String(container);
+      return command.kind === "to"
+        ? command.node === around
+        : this.#isWithin(command.node, around, (box) => this.#takesAll(box, command));
+    });
+  }
+
+  /**
+   * Whether `box` is sure to have room for a wheel or a line step, with all that is on its way to
+   * the terminal ahead of it. After a page or an end key it is not: a glide may be bound for the end.
+   */
+  #takesAll(box: NativeGeometryPlacement, { kind, axis, amount = 0 }: Gesture): boolean {
+    if (kind !== "wheel" && kind !== "line") return false;
+    const room = roomIn(box, amount, axis);
+    if (room === 0) return false;
+    const notch = (this.#feel?.notchRows ?? NOTCH_ROWS) * (axis === "x" ? COLUMNS_PER_ROW : 1);
+    const reports = this.#commands.filter((command) => command.kind === "wheel").length;
+    let cells = 0;
+    let wheeled = Number.NEGATIVE_INFINITY;
+    for (const command of [...this.#sent, ...this.#commands]) {
+      if (command.axis !== axis) continue;
+      const step = command.amount ?? 0;
+      if (command.kind === "line") {
+        if (step > 0 === amount > 0) cells += Math.abs(step);
+      } else if (command.kind === "wheel") {
+        // One stream moves a cell a report after its first. More than a notch may yet be spread out.
+        const runs = command.atMillis - wheeled < NOTCH_GAP_MS && reports <= this.#notchReports;
+        const same = step > 0 === amount > 0;
+        wheeled = same ? command.atMillis : Number.NEGATIVE_INFINITY;
+        if (same) cells += Math.abs(step) * (runs ? 1 : notch);
+      } else if (command.kind !== "to" || command.node === box.nativeNode) return false;
+    }
+    return cells <= room;
   }
 
   #modal(): string | undefined {
@@ -639,6 +721,14 @@ function reach(placement: NativeGeometryPlacement, axis: "x" | undefined): numbe
 
 function maxRow(placement: NativeGeometryPlacement): number {
   return Math.max(0, placement.scrollExtent.height - placement.contentRect.height);
+}
+
+/** The cells a container can still be moved toward `heading` by the user. */
+function roomIn(box: NativeGeometryPlacement, heading: number, axis: "x" | undefined): number {
+  const side = axis === "x" ? "columns" : "rows";
+  if (box.scrollLocked?.[side] === true) return 0;
+  const offset = box.scrollOffset[side];
+  return Math.max(0, heading < 0 ? offset : reach(box, axis) - offset);
 }
 
 function scrollArea(placement: NativeGeometryPlacement): TextSelectionScrollArea {
