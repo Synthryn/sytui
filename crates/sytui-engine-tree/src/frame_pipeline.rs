@@ -96,9 +96,8 @@ pub(crate) fn build_composite(
             cell_backend::raster_drawn_text(pixel_paint, graphics, deferred),
             layout
                 .placements
-                .in_view()
-                .iter()
-                .map(|index| &layout.placements[*index])
+                .shown()
+                .map(|(_, placement)| placement)
                 .filter(|placement| {
                     let order = placement.source_order as u64;
                     (graphics.has_raster_coverage(order)
@@ -107,7 +106,7 @@ pub(crate) fn build_composite(
                             && !graphics.opacity_raster_coverage_deferred(order, deferred))
                 })
                 // An overlay placement has a synthetic id; its owner is the retained node.
-                .filter_map(|placement| placement.paint_source_id())
+                .filter_map(crate::LayoutPlacement::paint_source_id)
                 .collect(),
         ),
     };
@@ -131,10 +130,8 @@ pub(crate) fn build_composite(
         },
     )?
     .with_default_cursor_color(state.default_colors[0]);
-    frame.name_covers(|order| {
-        let placement = layout.placements.get(usize::try_from(order).ok()?)?;
-        placement.paint_source_id()
-    });
+    frame
+        .name_covers(|order| layout.placements.at(usize::try_from(order).ok()?)?.paint_source_id());
     Ok(match layer {
         CellLayer::UnderGraphics { pixel_paint, .. } => note_capped_shadows(frame, pixel_paint),
         CellLayer::Complete => frame,
@@ -150,8 +147,7 @@ fn hide_fallbacks(
     sidecar: &mut CellSidecar,
 ) {
     let fallbacks = state.cell_fallback_index();
-    for index in painted.placements.in_view() {
-        let placement = &painted.placements[*index];
+    for (_, placement) in painted.placements.shown() {
         let Some(id) =
             placement.paint_source_id().and_then(|id| sytui_protocol::NodeId::new(id).ok())
         else {

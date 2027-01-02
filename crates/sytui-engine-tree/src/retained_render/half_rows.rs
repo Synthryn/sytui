@@ -12,7 +12,8 @@ use super::model::{LengthScale, contains_rect};
 use super::stacking::keyword;
 use super::transform::device;
 use crate::{
-    EngineState, LayoutPlacement, LayoutRect, LayoutResult, PaintRect, VisitStage, count_visits,
+    EngineState, LayoutPlacement, LayoutRect, LayoutResult, LayoutUnits, PaintRect, VisitStage,
+    count_visits,
 };
 
 /// The placement's `row_shift` in device rows of pixels.
@@ -122,11 +123,14 @@ impl HalfRows<'_> {
     fn overlays(&self) -> &Overlays {
         self.overlays.get_or_init(|| {
             // Overlays stand behind the boxes of the page.
-            let placements = self.layout.placements.iter().enumerate().rev();
-            let mut boxes: Vec<_> = placements
-                .take_while(|(_, placement)| placement.is_overlay)
+            let placements = &self.layout.placements;
+            let overlay =
+                |index: usize| placements.at(index).filter(|placement| placement.is_overlay);
+            let mut boxes: Vec<_> = (0..placements.len())
+                .rev()
+                .map_while(|index| Some((index, overlay(index)?)))
                 .filter(|(_, placement)| paints(placement))
-                .filter_map(|(index, placement)| Some((index, self.node(placement)?)))
+                .filter_map(|(index, placement)| Some((index, self.node(&placement)?)))
                 .collect();
             boxes.reverse();
             let by_node: BTreeMap<_, _> =
@@ -143,29 +147,31 @@ impl HalfRows<'_> {
 
     /// The box around the one at `index`, as painting nests them.
     fn around(&self, index: usize) -> Option<usize> {
-        let placement = &self.layout.placements[index];
+        let placements = &self.layout.placements;
+        let placement = placements.at(index)?;
         if placement.is_overlay {
-            return self.overlays().by_node.get(&self.node(placement)?.1.parent?).copied();
+            return self.overlays().by_node.get(&self.node(&placement)?.1.parent?).copied();
         }
         let owner = self.state.layout_cache.placement_index(placement.owner_id?)?;
-        Some(owner).filter(|owner| paints(&self.layout.placements[*owner]))
+        placements.at(owner).filter(paints).map(|_| owner)
     }
 
-    /// The one box that paints in the box at `index`; `None` for more or fewer.
-    fn only_inside(&self, index: usize) -> Option<&LayoutPlacement> {
+    /// The one box that paints in `outer`, the box at `index`; `None` for more or fewer.
+    fn only_inside(&self, index: usize, outer: &LayoutPlacement) -> Option<LayoutPlacement> {
         let placements = &self.layout.placements;
-        let outer = &placements[index];
         if outer.is_overlay {
             let (_, only) = self.overlays().inside.get(&index).filter(|(count, _)| *count == 1)?;
-            return placements.get(*only);
+            return placements.at(*only);
         }
         let range = |id| self.state.layout_cache.placement_range(id);
         let end = range(outer.id)?.end;
-        let next = |inner: &usize| range(placements[*inner].id).map(|inner| inner.end);
-        let mut inside = std::iter::successors(Some(index + 1), next)
-            .take_while(|inner| *inner < end)
-            .map(|inner| &placements[inner])
-            .filter(|inner| paints(inner));
+        let mut next = index + 1;
+        let mut inside = std::iter::from_fn(|| {
+            let inner = placements.at(next).filter(|_| next < end)?;
+            next = range(inner.id)?.end;
+            Some(inner)
+        })
+        .filter(paints);
         inside.next().filter(|_| inside.next().is_none())
     }
 
@@ -192,8 +198,9 @@ impl HalfRows<'_> {
 
     /// How the box at `index` moves inside a box that moved as `around`.
     fn moved_in(&self, index: usize, around: Option<Moved>) -> Moved {
+        let Some(placement) = self.layout.placements.at(index) else { return Moved::default() };
+        let placement = &placement;
         let scale = LengthScale::new(self.cell.height());
-        let placement = &self.layout.placements[index];
         let node = self.node(placement).map(|(_, node)| node);
         let inherited = match (around, node) {
             (Some(around), Some(node)) if !is_on_the_viewport(node) => {
@@ -212,8 +219,8 @@ impl HalfRows<'_> {
         let clip = if inherited.owner.is_some_and(clips) { inherited.rows } else { 0 };
         let owner = (rows != 0).then(|| inherited.owner.unwrap_or(placement.rect));
         let lift = lift_pixels(scale, placement);
-        let stays =
-            lift == 0 || self.only_inside(index).is_some_and(|inner| follows(placement, inner));
+        let only = || self.only_inside(index, placement);
+        let stays = lift == 0 || only().is_some_and(|inner| follows(placement, &inner));
         let out_of_flow = Move { rows, owner };
         let in_flow = if stays {
             out_of_flow
@@ -235,13 +242,12 @@ pub(crate) fn half_rows<'a>(
     layout: &'a LayoutResult,
 ) -> Option<HalfRows<'a>> {
     // Layout in pixels puts a box on its own pixels, so its cells are never half a row off.
-    if !state.pixel_text || layout.placements.exact().is_some() {
+    let placements = &layout.placements;
+    if !state.pixel_text || placements.units() != LayoutUnits::CELL {
         return None;
     }
-    let shifts =
-        |placement: &LayoutPlacement| placement.row_shift != 0 || placement.paint_lift != 0;
     let cell = state.cell_pixel_metrics?;
-    layout.placements.iter().any(shifts).then(|| HalfRows {
+    placements.have_half_rows().then(|| HalfRows {
         state,
         layout,
         cell,

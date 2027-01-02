@@ -56,15 +56,14 @@ pub fn map_layout_to_pixels(
         LayoutRect { x: 0, y: 0, width: layout.viewport.columns, height: layout.viewport.rows };
     let device = project_rect(logical, LayoutUnits::CELL, witness)?;
     let bounds = PixelBounds { logical, device };
-    let (units, solved) =
-        layout.placements.exact().unwrap_or((LayoutUnits::CELL, &layout.placements));
-    let in_view = layout.placements.in_view();
-    count_visits(VisitStage::Paint, in_view.len());
+    let units = layout.placements.units();
+    let in_view = layout.placements.in_view().len();
+    count_visits(VisitStage::Paint, in_view);
     // Exact capacity: collecting through `Result` hides the length and grows by doubling.
-    let mut placements = Vec::with_capacity(in_view.len());
-    for index in in_view {
-        let (placement, solved) = (&layout.placements[*index], &solved[*index]);
-        placements.push(project_placement(placement, (solved, units), witness)?);
+    let mut placements = Vec::with_capacity(in_view);
+    for (index, placement) in layout.placements.shown() {
+        let solved = layout.placements.exact_at(index).unwrap_or(placement);
+        placements.push(project_placement(&placement, (&solved, units), witness)?);
     }
     Ok(Some(PixelGeometry {
         viewport: layout.viewport,

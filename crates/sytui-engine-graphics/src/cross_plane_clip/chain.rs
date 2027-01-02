@@ -263,12 +263,7 @@ impl CrossPlaneClipChain {
         layout: &LayoutResult,
         placement: &LayoutPlacement,
     ) -> Result<CrossPlaneLogicalVisibility, CrossPlaneClipError> {
-        let Some(candidate) = layout.placements.get(placement.source_order) else {
-            return Err(CrossPlaneClipError::invalid(
-                "cross-plane visibility placement is not in the current layout",
-            ));
-        };
-        if candidate != placement {
+        if layout.placements.at(placement.source_order).as_ref() != Some(placement) {
             return Err(CrossPlaneClipError::invalid(
                 "cross-plane visibility placement is not in the current layout",
             ));
@@ -289,11 +284,9 @@ impl CrossPlaneClipChain {
         layout: &LayoutResult,
     ) -> Result<Vec<Option<CrossPlaneLogicalVisibility>>, CrossPlaneClipError> {
         let mut layout_geometry_hash = None;
-        let in_view = layout.placements.in_view();
-        let mut visibilities = Vec::with_capacity(in_view.len());
-        for index in in_view {
-            let placement = &layout.placements[*index];
-            if placement.source_order != *index {
+        let mut visibilities = Vec::with_capacity(layout.placements.in_view().len());
+        for (index, placement) in layout.placements.shown() {
+            if placement.source_order != index {
                 return Err(CrossPlaneClipError::invalid(
                     "cross-plane layout placement source order is not its index",
                 ));
@@ -304,7 +297,7 @@ impl CrossPlaneClipChain {
                 continue;
             }
             let hash = *layout_geometry_hash.get_or_insert_with(|| layout.geometry_hash());
-            let visibility = self.resolve_placement_with_hash(hash, placement)?;
+            let visibility = self.resolve_placement_with_hash(hash, &placement)?;
             visibilities.push(visibility.is_visible().then_some(visibility));
         }
         Ok(visibilities)

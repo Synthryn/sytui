@@ -108,10 +108,9 @@ pub(crate) fn build_cell_sidecar(
     let metadata_bytes = overlay_metadata_bytes(layout, overlay_plans.len())?;
     let mut sidecar = CellSidecar::default();
     let mut memo = text_frames.borrow_mut().begin();
-    let in_view = layout.placements.in_view();
-    count_visits(VisitStage::Paint, in_view.len());
-    for (&index, visibility) in in_view.iter().zip(&visibilities) {
-        let placement = &layout.placements[index];
+    count_visits(VisitStage::Paint, visibilities.len());
+    for ((index, placement), visibility) in layout.placements.shown().zip(&visibilities) {
+        let placement = &placement;
         if !placement.visible || placement.rect.width == 0 || placement.rect.height == 0 {
             continue;
         }
@@ -151,8 +150,8 @@ pub(crate) fn build_cell_sidecar(
         if placement.is_overlay {
             sidecar.overlay_layers.insert(order, overlay_visual_layer(placement.z_index));
         }
-        let parts = layout.placements.fragments(placement.id);
-        let room = TextRoom::of(placement, OffGrid::of(layout, index));
+        let parts = layout.placements.parts_at(index);
+        let room = TextRoom::of(placement, OffGrid::of(layout, index).as_ref());
         // An edited input needs its caret, selection and scroll offset, and text on shared lines
         // its parts, which the shared overlay frames leave out.
         let is_shared = placement.is_overlay
@@ -182,12 +181,12 @@ pub(crate) fn build_cell_sidecar(
         } else {
             memo.frame(
                 node,
-                (room, parts),
+                (room, parts.as_ref()),
                 (visibility.is_some(), options.profile, proportional),
                 || {
                     text_frame_for_node(
                         node,
-                        (placement, room, parts.map(|parts| &**parts)),
+                        (placement, room, parts.as_deref()),
                         visibility.is_some(),
                         options.profile,
                         proportional,
@@ -562,8 +561,8 @@ fn plan_overlay_paint(
     visibilities: &[Option<crate::CrossPlaneLogicalVisibility>],
 ) -> Result<BTreeMap<OverlayPaintKey, OverlayPaintPlan>, FramePipelineError> {
     let mut plans = BTreeMap::new();
-    for (&index, visibility) in layout.placements.in_view().iter().zip(visibilities) {
-        let placement = &layout.placements[index];
+    for ((index, placement), visibility) in layout.placements.shown().zip(visibilities) {
+        let placement = &placement;
         if !placement.is_overlay {
             continue;
         }
@@ -585,7 +584,7 @@ fn plan_overlay_paint(
         if text.is_empty() {
             continue;
         }
-        let room = TextRoom::of(placement, OffGrid::of(layout, index));
+        let room = TextRoom::of(placement, OffGrid::of(layout, index).as_ref());
         let width = room.width;
         let max_rows = materialization_rows(placement, content_clip)?;
         let key = overlay_paint_key(node, room, profile);

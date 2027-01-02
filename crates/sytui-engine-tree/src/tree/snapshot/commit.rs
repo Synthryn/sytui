@@ -66,16 +66,15 @@ impl Engine {
                 let start = selection.start();
                 let cell = (start.row(), start.column());
                 state.current_layout_for_columns(options.columns).and_then(|layout| {
-                    let in_view = layout.placements.in_view().iter();
-                    let under =
-                        in_view.map(|index| &layout.placements[*index]).filter(|placement| {
-                            placement.clipped_rect.is_some_and(|rect| holds(rect, cell))
-                        });
+                    let under = layout.placements.shown().map(|(_, placement)| placement);
                     under
+                        .filter(|placement| {
+                            placement.clipped_rect.is_some_and(|rect| holds(rect, cell))
+                        })
                         .max_by_key(|placement| {
                             (placement.is_overlay, placement.z_index, placement.source_order)
                         })
-                        .and_then(|placement| placement.paint_source_id())
+                        .and_then(crate::LayoutPlacement::paint_source_id)
                         .and_then(|id| NodeId::new(id).ok())
                 })
             }

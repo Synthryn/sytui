@@ -218,7 +218,7 @@ fn placement_lengths(
         .owner_id
         .filter(|_| !placement.is_overlay)
         .and_then(|owner| state.layout_cache.placement_index(owner))
-        .and_then(|owner| layout.placements.get(owner))
+        .and_then(|owner| layout.placements.at(owner))
         .map_or(viewport, |owner| crate::LayoutSize {
             width: owner.content_rect.width,
             height: owner.content_rect.height,
@@ -366,7 +366,7 @@ fn push_record(
         hidden: is_hidden(&state.nodes, node),
         moved,
         placement: *placement,
-        parts: layout.placements.fragments(placement.id).cloned(),
+        parts: layout.placements.parts_at(placement.source_order),
         cut_corners: [false; 4],
         node_id,
         style,
@@ -474,10 +474,9 @@ pub(crate) fn build_retained_paint(
     let mut records = Records::default();
     let fallbacks = state.cell_fallback_index();
     let context = RecordContext { state, layout, geometry, fallbacks };
-    let in_view = layout.placements.in_view();
-    count_visits(VisitStage::Paint, in_view.len());
-    for index in in_view {
-        push_record(&context, &layout.placements[*index], rich_budget, &mut records)?;
+    count_visits(VisitStage::Paint, layout.placements.in_view().len());
+    for (_, placement) in layout.placements.shown() {
+        push_record(&context, &placement, rich_budget, &mut records)?;
     }
     let mut records = records.list;
     super::stacking::assign_levels(state, &mut records);
@@ -505,7 +504,7 @@ pub(crate) fn build_retained_paint(
             super::transform::apply(state, &mut records, &linked, index, None);
         }
         // Layout in pixels gives a border its own width, so it leaves no gap.
-        if layout.placements.exact().is_none() {
+        if layout.placements.units() == crate::LayoutUnits::CELL {
             met = super::border_gap::close(state, geometry, &mut records, &linked);
         }
     }
@@ -603,7 +602,7 @@ fn page_background(
 /// The one element in the box of the node `root`; `None` beside others, in sight or not.
 fn only_element(state: &EngineState, layout: &LayoutResult, root: u64) -> Option<u64> {
     let all = state.layout_cache.placement_range(root)?;
-    let first = layout.placements.get(all.start + 1)?;
+    let first = layout.placements.at(all.start + 1)?;
     let inside = first.owner_id == Some(root) && !first.is_overlay;
     let own = state.layout_cache.placement_range(first.id).filter(|_| inside)?;
     (own.end == all.end).then_some(first.id)
