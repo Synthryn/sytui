@@ -193,7 +193,7 @@ mod tests {
 
     fn column(before: &[i32], now: &[i32]) -> Delta<u32> {
         assert_eq!(before.len(), now.len());
-        in_place([0..now.len()], |at| moved(&before[at..=at], &now[at..=at]))
+        in_place(std::iter::once(0..now.len()), |at| moved(&before[at..=at], &now[at..=at]))
     }
 
     #[test]

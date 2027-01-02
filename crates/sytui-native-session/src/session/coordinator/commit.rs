@@ -3,23 +3,23 @@
 use super::super::{
     AnsiColorDepth, AuthoritySnapshot, BindingError, BindingResult, CommitContext, Engine,
     HitTestIndex, HostHandle, LayoutResult, Mutation, MutationBatch, NativeEvent,
-    NativeFrameSnapshot, NativeInputDispatcher, NativeInteractionGeometry, NativeTerminal,
-    PendingCommit, SemanticEvent, StyleCacheContext, StyleCapabilityEvidence, StyleCapabilityTier,
-    StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations, StyleMotionEvidence,
-    StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, authority_snapshot,
-    capability_observed_value, keeps_hit_states, keeps_routes, semantic_focusable_node,
-    text_sizing_enabled,
+    NativeFrameSnapshot, NativeInputDispatcher, NativeTerminal, PendingCommit, SemanticEvent,
+    StyleCacheContext, StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth,
+    StyleEnvironment, StyleEnvironmentGenerations, StyleMotionEvidence, StyleMotionPreference,
+    StyleRouteEvidence, StyleRouteKind, authority_snapshot, capability_observed_value,
+    keeps_hit_states, keeps_routes, semantic_focusable_node, text_sizing_enabled,
 };
 use crate::messages::RESIDENT_LIMIT_REFUSAL;
 use sytui_engine::{FramePhase, FramePhaseTrace, StyleStates, uncounted};
 
-use super::geometry::{CommitGeometry, PreviousReceipt, commit_geometry};
+use super::geometry::{PreviousReceipt, commit_geometry};
 use super::output::{
     ansi_color_depth, effective_color_depth_with_fallback, frame_options,
     pixel_geometry_from_trusted, snapshot_cursor_for_current_route,
 };
 use super::reveal::{reveal_focused_node, solve_layout};
 use super::scroll;
+use crate::types::KeptGeometry;
 
 pub(in crate::session) fn commit_transaction(batch: &MutationBatch) -> BindingResult<u64> {
     batch
@@ -169,7 +169,7 @@ pub(in crate::session) type AppliedPendingCommit = (
     HitTestIndex,
     Option<HostHandle>,
     bool,
-    Option<std::sync::Arc<NativeInteractionGeometry>>,
+    std::sync::Arc<KeptGeometry>,
 );
 
 fn prepare_candidate(
@@ -259,7 +259,6 @@ pub(in crate::session) fn apply_pending_commit(
     if let Some(feel) = pending.context.scroll.feel {
         candidate.scroll_feel().configure(feel);
     }
-    let solves_before = candidate.layout_work_stats();
     let mut layout = solve_layout(candidate, pending.viewport, &pending.context)?;
     pending.context.keep_presented_overlays(&layout);
     let pending = &*pending;
@@ -270,18 +269,13 @@ pub(in crate::session) fn apply_pending_commit(
     }
     layout = scroll::link_thumbs(candidate, pending, transaction, layout, rich_budget)?;
     candidate.note_scroll_standing(&layout);
-    let solves_after = candidate.layout_work_stats();
-    let solved_nothing = solves_after.solves > solves_before.solves
-        && solves_after.solves - solves_before.solves
-            == solves_after.no_op_solves - solves_before.no_op_solves;
-    // Such a batch leaves what a pointer hits and the callbacks of the nodes that were there alone,
-    // and the engine reports a restyle that changed the former or the stacking, so the previous
-    // geometry can differ by moves and by nodes that came or went only.
+    // Such a batch leaves what a pointer hits of the nodes that were there alone, and the engine
+    // reports a restyle that changed that or the stacking, so the previous geometry can differ by
+    // moves and by nodes that came or went only.
     let base = (keeps_hit_states(&pending.batch) && candidate.hit_style_revision() == hit_styles)
         .then(|| previous.comparable_geometry(&pending.context))
         .flatten();
-    let CommitGeometry { geometry, shared } =
-        commit_geometry(candidate, pending, transaction, &layout, base, solved_nothing)?;
+    let geometry = commit_geometry(candidate, pending, &layout, base)?;
     let (frame, cursor_requires_physical_proof) = commit_frame_for(
         candidate,
         terminal,
@@ -302,7 +296,7 @@ pub(in crate::session) fn apply_pending_commit(
     event.style_diagnostics = (!style_diagnostics.is_empty()).then_some(style_diagnostics);
     let mut applied = pending.context.applied(
         transaction,
-        geometry,
+        &geometry,
         native_frame,
         frame.ansi().spans(),
         layout.viewport.rows,
@@ -310,10 +304,11 @@ pub(in crate::session) fn apply_pending_commit(
     candidate.set_motion_cell_frames(!terminal.renders_kitty_graphics());
     applied.motion_wake_delay_micros = candidate
         .motion_wake_delay_micros(|node| {
-            layout
-                .placements
-                .iter()
-                .any(|placement| placement.id == node.get() && placement.visible)
+            let placements = &layout.placements;
+            placements
+                .index_of(node.get())
+                .and_then(|index| placements.at(index))
+                .is_some_and(|placement| placement.visible)
         })
         .map(|micros| micros.to_string());
     applied.settled_exits =
@@ -356,7 +351,7 @@ pub(in crate::session) fn apply_pending_commit(
         candidate.hit_test_snapshot(),
         focused_node,
         cursor_requires_physical_proof,
-        shared,
+        geometry,
     ))
 }
 
@@ -711,7 +706,7 @@ mod tests {
             prepare_candidate(&mut candidate, &pending, &terminal, &mut Unlimited, &mut None)
                 .expect("prepared");
             let layout = candidate.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
-            layout.placements.exact().is_some()
+            !layout.placements.units().is_cell()
         };
         assert!(solved_in_pixels(Some(true), true));
         assert!(!solved_in_pixels(Some(true), false));

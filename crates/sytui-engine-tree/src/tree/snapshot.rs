@@ -357,18 +357,14 @@ impl Engine {
         self.state.replace_hit_regions(regions)
     }
 
-    /// Swaps retained hit regions at the given positions, and all from one position on; see
-    /// [`HitTestIndex::edit`].
+    /// Takes the hit regions of a page that only moved; see [`HitTestIndex::move_regions`].
     ///
     /// # Errors
     ///
-    /// Returns an error when a position is absent or a region is invalid; nothing changes.
-    pub fn edit_hit_regions(
-        &mut self,
-        updates: Vec<(usize, HitRegion)>,
-        tail: Option<(usize, Vec<HitRegion>)>,
-    ) -> EngineResult<()> {
-        self.state.hit_test.edit(updates, tail)
+    /// Returns an error when a hit region is invalid or exceeds the retained bound.
+    pub fn move_hit_regions(&mut self, regions: Vec<HitRegion>) -> EngineResult<()> {
+        let eligible = self.state.eligible_hit_regions(regions)?;
+        self.state.hit_test.move_regions(eligible)
     }
 
     /// Resolves a terminal-cell coordinate through the retained hit map.
@@ -500,6 +496,12 @@ impl EngineState {
     }
 
     pub(super) fn replace_hit_regions(&mut self, regions: Vec<HitRegion>) -> EngineResult<bool> {
+        let eligible = self.eligible_hit_regions(regions)?;
+        self.hit_test.replace_owned(eligible)
+    }
+
+    /// `regions` without those of what stands in for a picture on cells.
+    fn eligible_hit_regions(&self, mut regions: Vec<HitRegion>) -> EngineResult<Vec<HitRegion>> {
         for region in &regions {
             self.require_live_handle(region.target)?;
             if region.owner != region.target {
@@ -509,18 +511,11 @@ impl EngineState {
                 self.require_live_handle(scope)?;
             }
         }
-        // One scan of the tree stands in for the walk up every region's ancestors.
-        if !self.has_cell_fallback_node() {
-            return self.hit_test.replace_owned(regions);
-        }
-        let eligible: Vec<_> = regions
-            .into_iter()
-            .filter(|region| {
-                self.cell_fallback_ancestor(region.target.node()).is_none()
-                    && self.cell_fallback_ancestor(region.owner.node()).is_none()
-            })
-            .collect();
-        self.hit_test.replace_owned(eligible)
+        regions.retain(|region| {
+            self.cell_fallback_ancestor(region.target.node()).is_none()
+                && self.cell_fallback_ancestor(region.owner.node()).is_none()
+        });
+        Ok(regions)
     }
 
     pub(super) fn hit_test(&self, column: i64, row: i64) -> EngineResult<Option<HitTestResult>> {

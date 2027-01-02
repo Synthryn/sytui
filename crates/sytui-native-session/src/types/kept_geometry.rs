@@ -24,8 +24,12 @@ use super::{
 mod delta;
 mod names;
 mod packed;
+#[cfg(test)]
+mod packed_tests;
 
 pub(crate) use names::Names;
+#[cfg(test)]
+pub(crate) use packed_tests::Host;
 
 /// What a host must be shown the same of for one geometry to follow another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,12 +86,16 @@ impl KeptGeometry {
         kept
     }
 
-    /// Whether this is the geometry of `layout`, which nothing in was placed anew for.
-    pub(crate) fn is_of(&self, layout: &LayoutResult) -> bool {
-        self.placements.shares_array_with(&layout.placements)
-            && self.active_conditions == layout.active_conditions
-            && (self.scope.columns, self.scope.rows)
-                == (layout.viewport.columns, layout.viewport.rows)
+    /// Whether nothing in `other` is placed otherwise or goes by another name, told without a look
+    /// at its boxes.
+    pub(crate) fn is_the_same_as(&self, other: &Self) -> bool {
+        self.placements.shares_array_with(&other.placements)
+            && Arc::ptr_eq(&self.names, &other.names)
+            && self.scope == other.scope
+            && self.active_conditions == other.active_conditions
+            && self.cell == other.cell
+            && self.half_rows == other.half_rows
+            && self.masks == other.masks
     }
 
     /// The names of the boxes of `placements`, when those place the same nodes as this geometry,
@@ -96,8 +104,14 @@ impl KeptGeometry {
         placements.same_nodes(&self.placements).then(|| Arc::clone(&self.names))
     }
 
-    pub(crate) fn names(&self) -> &Names {
-        &self.names
+    /// The root of the modal scope on top.
+    pub(crate) fn top_scope(&self) -> Option<NativeGeometryTarget> {
+        self.target_at(self.names.top_scope()?)
+    }
+
+    /// The hit region over the node, wherever an overlay has it, when it is bound.
+    pub(crate) fn region_of(&self, node: u64) -> Option<NativeGeometryHitRegion> {
+        self.hit_region(self.placements.index_of(node)?)
     }
 
     pub(crate) fn has_masks(&self) -> bool {
@@ -152,7 +166,7 @@ impl KeptGeometry {
     }
 
     /// Where the placement at `index` shows: where its overlay has a node that is shown by one.
-    fn shown_at(&self, index: usize) -> Option<usize> {
+    pub(crate) fn shown_at(&self, index: usize) -> Option<usize> {
         let own = self.placements.local_at(index)?;
         if own.is_overlay { Some(index) } else { self.placements.presented(own.id) }
     }
@@ -312,6 +326,12 @@ impl KeptGeometry {
         is_bound.then(|| Ends { target, owner: owner.unwrap_or(index) })
     }
 
+    /// The parts of the inline element at `target`, relative to its box, when it is on several
+    /// lines.
+    fn inline_parts(&self, target: usize) -> Option<Arc<[InlineFragment]>> {
+        self.placements.parts_at(self.shown_at(target)?).filter(|parts| parts.len() > 1)
+    }
+
     /// The parts of the region over `rect` for the placement at `target`, when that is an inline
     /// element on several lines: those in the rows of its clip.
     fn region_parts(
@@ -320,10 +340,7 @@ impl KeptGeometry {
         rect: NativeGeometryRect,
         clip: Option<NativeGeometryRect>,
     ) -> Option<Vec<NativeGeometryRect>> {
-        let parts = self.placements.parts_at(self.shown_at(target)?)?;
-        if parts.len() < 2 {
-            return None;
-        }
+        let parts = self.inline_parts(target)?;
         let top = i64::from(rect.row);
         let clip = clip.unwrap_or(rect);
         let rows = i64::from(clip.row)..i64::from(clip.row) + i64::from(clip.height);
@@ -359,6 +376,19 @@ impl KeptGeometry {
             hit_regions: all.filter_map(|index| self.hit_region(index)).collect(),
             ..self.header(witness)
         }
+    }
+
+    /// The object form, for tests that ask for no witness.
+    #[cfg(test)]
+    pub(crate) fn told(&self) -> NativeInteractionGeometry {
+        self.to_native(NativeGeometryWitness {
+            transaction: String::new(),
+            session_generation: self.scope.session_generation.to_string(),
+            scene_revision: String::new(),
+            root_epoch: String::new(),
+            columns: self.scope.columns,
+            rows: self.scope.rows,
+        })
     }
 
     /// The memory of the entries, which other geometries and the engine can share.

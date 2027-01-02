@@ -10,8 +10,8 @@ use super::patched_hits_tests::Random;
 use super::pixel_box_tests::{CELL, COLUMNS, ROWS, node_at, px, terminal};
 use super::scale_tests::{Unlimited, handle, pending, property, style, text};
 use super::{PreviousReceipt, apply_pending_commit};
-use crate::NativeInteractionGeometry;
 use crate::session::{AuthoritySnapshot, CommitContext, NativeInputDispatcher, NativeTerminal};
+use crate::types::{Host, KeptGeometry};
 
 const PAGES: u64 = 8;
 const STEPS: usize = 10;
@@ -120,7 +120,7 @@ impl Page {
 struct Kept {
     authority: AuthoritySnapshot,
     dispatcher: Option<NativeInputDispatcher>,
-    geometry: Arc<NativeInteractionGeometry>,
+    geometry: Arc<KeptGeometry>,
 }
 
 struct Session<'terminal> {
@@ -129,13 +129,15 @@ struct Session<'terminal> {
     engine: Engine,
     transaction: u64,
     kept: Option<Kept>,
+    host: Host,
 }
 
 impl<'terminal> Session<'terminal> {
     fn open(terminal: &'terminal NativeTerminal, page: &Page) -> Self {
         let context = page.context();
         let engine = Engine::new();
-        let mut session = Self { terminal, context, engine, transaction: 0, kept: None };
+        let mut session =
+            Self { terminal, context, engine, transaction: 0, kept: None, host: Host::default() };
         session.commit(page.scene.clone());
         session
     }
@@ -158,8 +160,12 @@ impl<'terminal> Session<'terminal> {
             &mut Unlimited,
             &mut None,
         );
-        let (event, _, authority, dispatcher, _, _, _, shared) = applied.expect("commit");
-        let geometry = shared.unwrap_or_else(|| Arc::new(event.applied.expect("applied").geometry));
+        let (_, _, authority, dispatcher, _, _, _, geometry) = applied.expect("commit");
+        if let Some(before) = &self.kept {
+            self.host.follow(&geometry, &before.geometry);
+        } else {
+            self.host = Host::of(&geometry);
+        }
         self.engine = engine;
         self.kept = Some(Kept { authority, dispatcher, geometry });
     }
@@ -167,7 +173,7 @@ impl<'terminal> Session<'terminal> {
     /// The pixels of every box, and the cells it is scrolled by.
     fn drawn(&self) -> BTreeMap<u64, (Drawn, [i64; 2])> {
         let (across, down) = (i64::from(CELL.0), i64::from(CELL.1));
-        let geometry = &self.kept.as_ref().expect("a commit").geometry;
+        let geometry = self.kept.as_ref().expect("a commit").geometry.told();
         let drawn = geometry.placements.iter().map(|held| {
             let (left, top) = (i64::from(held.rect.column), i64::from(held.rect.row));
             let (left, top) = (left * across, top * down);

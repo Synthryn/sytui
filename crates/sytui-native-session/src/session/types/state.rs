@@ -1,13 +1,13 @@
 //! Mutable state of one session, with the accounting of its pending work.
 
+use crate::types::KeptGeometry;
 use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard};
 
 use super::super::{
     Arc, BTreeMap, BindingError, BindingResult, DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES,
     DEFAULT_ROWS, InputParser, NativeEventObservation, NativeFrameWarning, NativeInputObservation,
-    NativeInteractionGeometry, NativeTerminalObservation, SessionId, TerminalEventAssembler,
-    VecDeque,
+    NativeTerminalObservation, SessionId, TerminalEventAssembler, VecDeque,
 };
 use super::{
     AppliedCommit, CommitContext, CompletedCommit, CompletedInput, DEFAULT_COMPLETED_EVENT_BYTES,
@@ -96,7 +96,7 @@ pub(crate) struct SessionState {
     pub(crate) last_failed_commit_transaction: Option<u64>,
     pub(crate) last_failed_commit_requires_recovery: bool,
     /// Geometry the host last received through the delta drain; later drains send only changes.
-    pub(crate) host_geometry: Option<Arc<NativeInteractionGeometry>>,
+    pub(crate) host_geometry: Option<Arc<KeptGeometry>>,
     /// The newest frames the host drain delivered as headers; the host reads their tables on
     /// demand. Their bytes count toward `maximum_completed_event_bytes` beside the events.
     pub(crate) host_frames: VecDeque<crate::session::commit::HostFrame>,

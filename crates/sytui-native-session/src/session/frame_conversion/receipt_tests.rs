@@ -274,8 +274,7 @@ fn large_geometry_scene(transaction: u64) -> Vec<u8> {
 fn newest_host_geometry_bytes(session: &NativeSession) -> usize {
     let state = session.state.lock().expect("state lock");
     let frame = state.host_frames.back().expect("retained host frame");
-    super::native_interaction_geometry_resident_bytes(&frame.applied.geometry)
-        .expect("geometry bytes")
+    super::kept_geometry_resident_bytes(&frame.applied.geometry).expect("geometry bytes")
 }
 
 #[test]
@@ -472,7 +471,8 @@ fn drain_frame_hash(session: &NativeSession) -> String {
 fn rounded_mask(session: &NativeSession) -> NativeHitTestMask {
     let state = session.state.lock().expect("state lock");
     let applied = &state.last_applied_commit.as_ref().expect("applied commit").applied;
-    let region = applied.geometry.hit_regions.first().expect("hit region");
+    let told = applied.geometry.told();
+    let region = told.hit_regions.first().expect("hit region");
     let bounds = region.clip_rect.unwrap_or(region.rect);
     let pixels = usize::try_from(bounds.width * bounds.height).expect("mask size");
     NativeHitTestMask {

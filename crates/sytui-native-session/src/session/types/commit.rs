@@ -4,16 +4,16 @@ use super::super::{
     AnsiColorDepth, BTreeSet, BindingError, BindingResult, DEFAULT_COLUMNS, DEFAULT_ROWS,
     LayoutOverlay, LayoutResult, LayoutViewport, MAX_STYLE_DATA_STATE_ENTRIES, NativeAnsiSpan,
     NativeAppliedCommit, NativeCapabilitySnapshot, NativeCommitContext, NativeFrameSnapshot,
-    NativeInteractionGeometry, NativeOutputProfile, NativeStyleStateEvidence, NativeTerminalModes,
-    NativeTextSelection, ScreenPoint, ScreenSelection, StyleLocalStateKey,
-    StyleLocalVariantContext, TargetBinding, UnicodeProfile, default_unicode_profile,
-    unicode_profile,
+    NativeOutputProfile, NativeStyleStateEvidence, NativeTerminalModes, NativeTextSelection,
+    ScreenPoint, ScreenSelection, StyleLocalStateKey, StyleLocalVariantContext, TargetBinding,
+    UnicodeProfile, default_unicode_profile, unicode_profile,
 };
 use super::{
     MAX_CAPABILITY_EVIDENCE, MAX_CAPABILITY_FIELD_BYTES, MAX_PROFILE_NAME_BYTES,
     MAX_TARGET_BINDINGS,
 };
 use crate::NativeGeometryWitness;
+use crate::types::KeptGeometry;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use sytui_engine::{ContrastPreference, LayoutOverlayRule, StyleStates};
@@ -264,22 +264,20 @@ impl CommitContext {
 
     /// Forget the overlays a solve left out, so that the rest line up with its placements.
     pub(crate) fn keep_presented_overlays(&mut self, layout: &LayoutResult) {
-        if layout.placements.iter().rev().take_while(|placement| placement.is_overlay).count()
-            == self.overlays.len()
-        {
+        // Overlays stand behind the boxes of the page.
+        let presented: BTreeSet<u64> = (0..layout.placements.len())
+            .rev()
+            .map_while(|index| layout.placements.local_at(index).filter(|own| own.is_overlay))
+            .map(|overlay| overlay.id)
+            .collect();
+        if presented.len() == self.overlays.len() {
             return;
         }
-        let presented = layout
-            .placements
-            .iter()
-            .filter(|placement| placement.is_overlay)
-            .map(|placement| placement.id)
-            .collect::<BTreeSet<_>>();
         self.overlays.retain(|overlay| presented.contains(&overlay.id));
         self.overlay_backdrops.retain(|id| presented.contains(id));
     }
 
-    pub(crate) fn geometry_witness(&self, transaction: u64, rows: u32) -> NativeGeometryWitness {
+    fn geometry_witness(&self, transaction: u64, rows: u32) -> NativeGeometryWitness {
         NativeGeometryWitness {
             transaction: transaction.to_string(),
             session_generation: self.session_generation.to_string(),
@@ -290,28 +288,16 @@ impl CommitContext {
         }
     }
 
-    /// `geometry` is already bound to `target_bindings`; the witness check below
-    /// is the contract that it belongs to this commit.
+    /// The commit that placed `geometry`, with the header of that only: its entries are kept
+    /// apart and told when they are asked for.
     pub(crate) fn applied(
         &self,
         transaction: u64,
-        geometry: NativeInteractionGeometry,
+        geometry: &KeptGeometry,
         native_frame: NativeFrameSnapshot,
         ansi_spans: &[sytui_engine::AnsiFrameSpan],
         content_rows: u32,
     ) -> BindingResult<NativeAppliedCommit> {
-        if !geometry.witness_matches(
-            transaction,
-            self.session_generation,
-            self.scene_revision,
-            self.root_epoch,
-            self.columns,
-            content_rows,
-        ) {
-            return Err(BindingError::internal(
-                "native geometry witness does not match the applied commit",
-            ));
-        }
         Ok(NativeAppliedCommit {
             transaction: transaction.to_string(),
             session_generation: self.session_generation.to_string(),
@@ -322,7 +308,7 @@ impl CommitContext {
             content_rows,
             presented: false,
             frame: self.frame.clone().unwrap_or_else(|| native_frame.frame_hash.clone()),
-            geometry,
+            geometry: geometry.header(self.geometry_witness(transaction, content_rows)),
             native_frame,
             ansi_spans: ansi_spans
                 .iter()

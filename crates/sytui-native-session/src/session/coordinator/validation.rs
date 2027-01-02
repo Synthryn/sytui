@@ -3,132 +3,111 @@
 use super::super::{
     AppliedCommit, BindingError, BindingResult, CrossPlaneClipMask, Engine, HitRegion, HostHandle,
     InteractionRect, NativeGeometryHitRegion, NativeGeometryMask, NativeGeometryTarget,
-    NativeInteractionGeometry, NodeGeneration, NodeId, PaintRect, PointerEvents, ScrollOffset,
-    SessionId, VisualLayer, property_bool,
+    NodeGeneration, NodeId, PaintRect, PointerEvents, ScrollOffset, SessionId, VisualLayer,
+    property_bool,
 };
-use crate::types::presented_at;
+use crate::types::KeptGeometry;
 use sytui_engine::{
-    ExactArea, HalfRows, IdMap, LayoutOverlay, LayoutPlacements, LayoutResult, LayoutUnits,
-    NodeSnapshotRef, VisitStage, count_visits,
+    ExactArea, HalfRows, IdMap, LayoutResult, NodeSnapshotRef, VisitStage, count_visits,
 };
 use sytui_protocol::PropertyValue;
 
-pub(in crate::session) fn native_hit_regions(
+/// The hit regions of what shows of `layout`, whose geometry is `kept`: nothing else can take the
+/// pointer.
+pub(super) fn shown_hit_regions(
     engine: &Engine,
-    geometry: &NativeInteractionGeometry,
-    (layout, overlays, half_rows): (&LayoutResult, &[LayoutOverlay], Option<&HalfRows<'_>>),
-    bind_modal_scopes: bool,
+    kept: &KeptGeometry,
+    layout: &LayoutResult,
+    half_rows: Option<&HalfRows<'_>>,
 ) -> BindingResult<Vec<HitRegion>> {
-    let mut facts = HitNodeFacts::of(engine);
-    let mut slops = Vec::new();
-    let mut regions = Vec::with_capacity(geometry.hit_regions.len());
-    for (index, region) in geometry.hit_regions.iter().enumerate() {
-        let (hit, slop_pixels) = native_hit_region(&mut facts, region, bind_modal_scopes)?;
+    let bind_modal_scopes = kept.top_scope().is_some();
+    let shown: Vec<_> = kept
+        .shown()
+        .into_iter()
+        .filter_map(|index| Some((index, kept.hit_region(index)?)))
+        .collect();
+    let mut facts = HitNodeFacts::around(
+        engine,
+        shown.iter().flat_map(|(_, region)| {
+            [region.target.native_node.get(), region.owner.native_node.get()]
+        }),
+    );
+    let mut regions = Vec::with_capacity(shown.len());
+    for (index, region) in &shown {
+        let (mut hit, slop_pixels) = native_hit_region(&mut facts, region, bind_modal_scopes)?;
+        if hit.parts.is_none() {
+            hit.exact = kept.shown_at(*index).and_then(|at| exact_area(layout, half_rows, at));
+        }
         if let Some(pixels) = slop_pixels {
-            slops.push((index, pixels));
+            hit.slop = Some(hit_slop_area(engine, kept, &hit, pixels)?);
         }
         regions.push(hit);
     }
-    if let Some(areas) = ExactAreas::of(layout, overlays, half_rows) {
-        for region in &mut regions {
-            region.exact = areas.of_region(region);
-        }
-    }
-    apply_hit_slop(engine, regions, &slops)
+    Ok(regions)
 }
 
-/// How the boxes of a layout are drawn off their cells.
-enum Drawn<'a> {
-    /// They were solved in pixels.
-    Solved(LayoutUnits, &'a LayoutPlacements),
-    /// They are half a row off their cells.
-    HalfRows(&'a HalfRows<'a>),
-}
-
-/// Where the boxes of a layout are drawn, for pointers that report pixels; absent where all of
-/// them are drawn on their cells.
-pub(super) struct ExactAreas<'a> {
-    drawn: Drawn<'a>,
-    cells: &'a LayoutPlacements,
-    by_node: IdMap<u64, usize>,
-}
-
-impl<'a> ExactAreas<'a> {
-    pub(super) fn of(
-        layout: &'a LayoutResult,
-        overlays: &[LayoutOverlay],
-        half_rows: Option<&'a HalfRows<'a>>,
-    ) -> Option<Self> {
-        let cells = &layout.placements;
-        let drawn = match cells.exact() {
-            Some((units, solved)) => Drawn::Solved(units, solved),
-            None => Drawn::HalfRows(half_rows?),
-        };
-        let boxes = cells.iter().enumerate().filter(|(_, placement)| !placement.is_overlay);
-        let boxes = boxes.map(|(index, placement)| (placement.id, index));
-        let by_node = boxes.chain(presented_at(cells, overlays)).collect();
-        Some(Self { drawn, cells, by_node })
-    }
-
-    /// The visible part of the box `region` stands for; `None` where the box is on its cells, and
-    /// where the region is something else, such as the lines of an inline element.
-    pub(super) fn of_region(&self, region: &HitRegion) -> Option<ExactArea> {
-        let index = *self.by_node.get(&region.target.node().get())?;
-        let placement = self.cells.get(index)?;
+/// The visible part of the box at `index` in the cells of a pointer that reports pixels; `None`
+/// where the box is drawn on its cells.
+fn exact_area(
+    layout: &LayoutResult,
+    half_rows: Option<&HalfRows<'_>>,
+    index: usize,
+) -> Option<ExactArea> {
+    let placements = &layout.placements;
+    let edge = |pixel: i64, cell: u32| (pixel * 256).div_euclid(i64::from(cell.max(1)));
+    let part = |at: i32, size: u32, cell: u32| {
+        (edge(at.into(), cell), edge(i64::from(at) + i64::from(size), cell))
+    };
+    let ((left, right), (top, bottom)) = if let Some(solved) = placements.exact_at(index) {
+        let units = placements.units();
+        let pixels = units.pixel_rect(solved.clipped_rect?);
+        let (width, height) = units.cell_pixels();
+        (part(pixels.x, pixels.width, width), part(pixels.y, pixels.height, height))
+    } else {
+        let half_rows = half_rows?;
+        let placement = placements.at(index)?;
         let clip = placement.clipped_rect?;
-        let clip = InteractionRect::new(clip.x.into(), clip.y.into(), clip.width, clip.height);
-        if region.parts.is_some() || region.clip_rect != Some(clip) {
-            return None;
-        }
-        let edge = |pixel: i64, cell: u32| (pixel * 256).div_euclid(i64::from(cell.max(1)));
-        let part = |at: i32, size: u32, cell: u32| {
-            (edge(at.into(), cell), edge(i64::from(at) + i64::from(size), cell))
-        };
-        let ((left, right), (top, bottom)) = match &self.drawn {
-            Drawn::Solved(units, solved) => {
-                let pixels = units.pixel_rect(solved.get(index)?.clipped_rect?);
-                let (width, height) = units.cell_pixels();
-                (part(pixels.x, pixels.width, width), part(pixels.y, pixels.height, height))
-            }
-            Drawn::HalfRows(half_rows) => {
-                let height = half_rows.cell().height();
-                let (top, bottom) = half_rows.visible_rows(index, placement)?;
-                let columns = (clip.column * 256, (clip.column + i64::from(clip.width)) * 256);
-                (columns, (edge(top, height), edge(bottom, height)))
-            }
-        };
-        Some(ExactArea { left, top, right, bottom })
-    }
+        let height = half_rows.cell().height();
+        let (top, bottom) = half_rows.visible_rows(index, &placement)?;
+        (part(clip.x, clip.width, 1), (edge(top, height), edge(bottom, height)))
+    };
+    Some(ExactArea { left, top, right, bottom })
 }
 
 /// The cell size that converts pixel hit slop when the terminal reported none (the 8x16 cell route).
 const REFERENCE_CELL: (u32, u32) = (8, 16);
 
-/// Grows every region whose node has a `hitSlop` property to its [`hit_slop_areas`]. `slops` lists
-/// the `(region index, pixels)` of those regions, found while the regions were built.
-fn apply_hit_slop(
+/// The hit area of `hit`, whose node asks for `pixels`: the whole cells covering that many,
+/// clipped to the visible rectangle of the region of its parent, which can be out of view itself.
+fn hit_slop_area(
     engine: &Engine,
-    mut regions: Vec<HitRegion>,
-    slops: &[(usize, u32)],
-) -> BindingResult<Vec<HitRegion>> {
-    let areas = hit_slop_areas(engine, slops, regions.len(), |index| regions.get(index))?;
-    for (index, area) in areas {
-        regions[index].slop = Some(area);
-    }
-    Ok(regions)
-}
-
-pub(super) fn hit_slop_node<'a>(
-    engine: &'a Engine,
-    region: &HitRegion,
-) -> BindingResult<NodeSnapshotRef<'a>> {
-    engine.node_ref(region.target).map_err(|error| {
+    kept: &KeptGeometry,
+    hit: &HitRegion,
+    pixels: u32,
+) -> BindingResult<InteractionRect> {
+    let slop_error =
+        |error| BindingError::invalid_input(format!("native hit slop failed: {error}"));
+    let (cell_width, cell_height) =
+        engine.cell_pixel_metrics().map_or(REFERENCE_CELL, |cell| (cell.width(), cell.height()));
+    let node = engine.node_ref(hit.target).map_err(|error| {
         BindingError::invalid_input(format!("native hit target style failed: {error}"))
-    })
+    })?;
+    let bounds = match node.parent_id().and_then(|parent| kept.region_of(parent.get())) {
+        Some(parent) => {
+            let clip_rect = parent.clip_rect.as_ref().map(native_interaction_rect);
+            let rect = native_interaction_rect(&parent.rect);
+            HitRegion { clip_rect, ..HitRegion::new(hit.target, hit.target, rect) }
+                .visible_bounds()
+                .map_err(slop_error)?
+        }
+        None => hit.rect,
+    };
+    let (columns, rows) = (pixels.div_ceil(cell_width), pixels.div_ceil(cell_height));
+    hit.hit_slop_area(columns, rows, bounds).map_err(slop_error)
 }
 
 /// The minimum hit size in pixels a node asks for.
-pub(super) fn hit_slop_pixels(node: &NodeSnapshotRef<'_>) -> Option<u32> {
+fn hit_slop_pixels(node: &NodeSnapshotRef<'_>) -> Option<u32> {
     match node.properties().get("hitSlop") {
         Some(PropertyValue::Integer(pixels)) => u32::try_from(*pixels).ok(),
         _ => None,
@@ -136,56 +115,8 @@ pub(super) fn hit_slop_pixels(node: &NodeSnapshotRef<'_>) -> Option<u32> {
     .filter(|pixels| *pixels > 0)
 }
 
-/// The hit area of each region in `slops`, `(region index, pixels)`: the whole cells covering that
-/// many pixels, clipped to the parent region's visible rectangle. `region` gives each of the
-/// `count` regions.
-pub(super) fn hit_slop_areas<'r>(
-    engine: &Engine,
-    slops: &[(usize, u32)],
-    count: usize,
-    region: impl Fn(usize) -> Option<&'r HitRegion>,
-) -> BindingResult<Vec<(usize, InteractionRect)>> {
-    if slops.is_empty() {
-        return Ok(Vec::new());
-    }
-    let (cell_width, cell_height) =
-        engine.cell_pixel_metrics().map_or(REFERENCE_CELL, |cell| (cell.width(), cell.height()));
-    let mut grown = Vec::with_capacity(slops.len());
-    // The first region of each parent, the one its visible rectangle is read from.
-    let mut parents = IdMap::<u64, Option<&HitRegion>>::default();
-    for (index, pixels) in slops {
-        let Some(held) = region(*index) else { continue };
-        let parent = hit_slop_node(engine, held)?.parent_id().map(NodeId::get);
-        if let Some(parent) = parent {
-            parents.insert(parent, None);
-        }
-        grown.push((*index, held, *pixels, parent));
-    }
-    for index in 0..count {
-        if let Some(held) = region(index)
-            && let Some(first) = parents.get_mut(&held.target.node().get())
-        {
-            first.get_or_insert(held);
-        }
-    }
-    let slop_error =
-        |error| BindingError::invalid_input(format!("native hit slop failed: {error}"));
-    grown
-        .into_iter()
-        .map(|(index, held, pixels, parent)| {
-            let bounds = match parent.and_then(|parent| parents.get(&parent).copied().flatten()) {
-                Some(parent) => parent.visible_bounds().map_err(slop_error)?,
-                None => held.rect,
-            };
-            let (columns, rows) = (pixels.div_ceil(cell_width), pixels.div_ceil(cell_height));
-            let area = held.hit_slop_area(columns, rows, bounds).map_err(slop_error)?;
-            Ok((index, area))
-        })
-        .collect()
-}
-
 /// The hit region of `region` and the `hitSlop` pixels its node asks for, if any.
-pub(super) fn native_hit_region(
+fn native_hit_region(
     facts: &mut HitNodeFacts,
     region: &NativeGeometryHitRegion,
     bind_modal_scope: bool,
@@ -269,26 +200,16 @@ impl NodeFacts {
     }
 }
 
-/// The facts of every node, read in one pass over the tree, or of those around a few regions, and
-/// whether each is actionable, remembered per node so the regions of one subtree share one walk up
+/// The facts of the nodes around the regions, and whether each is actionable, remembered per node so the regions of one subtree share one walk up
 /// the tree.
-pub(super) struct HitNodeFacts {
+struct HitNodeFacts {
     nodes: IdMap<u64, NodeFacts>,
     actionable: IdMap<u64, bool>,
 }
 
 impl HitNodeFacts {
-    fn of(engine: &Engine) -> Self {
-        let mut nodes = IdMap::default();
-        count_visits(VisitStage::HitRegions, engine.node_count());
-        engine.visit_nodes(|node| {
-            nodes.insert(node.handle().node().get(), NodeFacts::of(&node));
-        });
-        Self { nodes, actionable: IdMap::default() }
-    }
-
     /// The facts of `targets` and everything around them.
-    pub(super) fn around(engine: &Engine, targets: impl Iterator<Item = u64>) -> Self {
+    fn around(engine: &Engine, targets: impl Iterator<Item = u64>) -> Self {
         let mut nodes = IdMap::default();
         for target in targets {
             let mut next = NodeId::new(target).ok();
@@ -375,34 +296,6 @@ impl HitNodeFacts {
     }
 }
 
-pub(in crate::session) fn topmost_modal_scope(
-    engine: &Engine,
-    geometry: &NativeInteractionGeometry,
-) -> BindingResult<Option<HostHandle>> {
-    let scope = geometry
-        .placements
-        .iter()
-        .filter(|placement| placement.is_overlay && !placement.backdrop)
-        .filter_map(|placement| {
-            placement
-                .modal_scope
-                .as_ref()
-                .map(|scope| (placement.z_index, placement.source_order, scope))
-        })
-        .max_by_key(|(z_index, source_order, _)| (*z_index, *source_order));
-    let Some((_, _, scope)) = scope else { return Ok(None) };
-    let session = engine
-        .session()
-        .ok_or_else(|| BindingError::invalid_state("native modal scope has no session"))?;
-    let node = NodeId::new(scope.native_node.get()).map_err(|cause| {
-        BindingError::invalid_input("native modal scope node is invalid").with_source(&cause)
-    })?;
-    let generation = NodeGeneration::new(scope.generation.get()).map_err(|cause| {
-        BindingError::invalid_input("native modal scope generation is invalid").with_source(&cause)
-    })?;
-    Ok(Some(HostHandle::new(session, node, generation)))
-}
-
 pub(in crate::session) fn native_geometry_handle(
     target: &NativeGeometryTarget,
     label: &str,
@@ -425,7 +318,7 @@ pub(in crate::session) fn native_interaction_rect(
     InteractionRect::new(i64::from(rect.column), i64::from(rect.row), rect.width, rect.height)
 }
 
-pub(super) fn native_parts(parts: &[crate::NativeGeometryRect]) -> Vec<InteractionRect> {
+fn native_parts(parts: &[crate::NativeGeometryRect]) -> Vec<InteractionRect> {
     parts.iter().map(native_interaction_rect).collect()
 }
 

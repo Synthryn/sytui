@@ -2,10 +2,10 @@
 
 use super::super::{
     BTreeMap, BTreeSet, BindingError, BindingResult, InputEvent, Key, LayoutOverlay,
-    NativeGeometryHitRegion, NativeGeometryPlacement, NativeInteractionGeometry,
     ProtocolSemanticEvent, TargetBinding, TerminalInputEvent, VecDeque,
 };
 use super::{CommitContext, PendingCommit, PendingInput, PendingWork};
+use crate::types::KeptGeometry;
 use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
 
 pub(crate) fn add_resident_bytes(total: &mut usize, additional: usize) -> BindingResult<()> {
@@ -190,36 +190,15 @@ pub(crate) fn pending_commit_resident_bytes_for(
     Ok(total)
 }
 
-/// Heap bytes a hit region owns beyond its inline size: only a rounded mask holds any.
-pub(crate) fn native_geometry_hit_region_resident_bytes(
-    region: &NativeGeometryHitRegion,
-) -> BindingResult<usize> {
-    let mut total = 0;
-    if let Some(mask) = region.rounded_mask.as_ref() {
-        add_resident_bytes(&mut total, mask.data.capacity())?;
-        add_string_capacity(&mut total, &mask.shape_generation)?;
-    }
-    Ok(total)
-}
-
-pub(crate) fn native_interaction_geometry_resident_bytes(
-    geometry: &NativeInteractionGeometry,
-) -> BindingResult<usize> {
-    let mut total = 0;
+/// What `geometry` holds, part of which other geometries and the engine share.
+pub(crate) fn kept_geometry_resident_bytes(geometry: &KeptGeometry) -> BindingResult<usize> {
+    let mut total = size_of::<KeptGeometry>();
     add_string_capacity(&mut total, &geometry.geometry_hash)?;
-    add_string_capacity(&mut total, &geometry.witness.transaction)?;
-    add_string_capacity(&mut total, &geometry.witness.session_generation)?;
-    add_string_capacity(&mut total, &geometry.witness.scene_revision)?;
-    add_string_capacity(&mut total, &geometry.witness.root_epoch)?;
     add_capacity::<String>(&mut total, geometry.active_conditions.capacity())?;
     for condition in &geometry.active_conditions {
         add_string_capacity(&mut total, condition)?;
     }
-    add_capacity::<NativeGeometryPlacement>(&mut total, geometry.placements.capacity())?;
-    add_capacity::<NativeGeometryHitRegion>(&mut total, geometry.hit_regions.capacity())?;
-    for region in &geometry.hit_regions {
-        add_resident_bytes(&mut total, native_geometry_hit_region_resident_bytes(region)?)?;
-    }
+    add_resident_bytes(&mut total, geometry.entries_resident_bytes())?;
     Ok(total)
 }
 

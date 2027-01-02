@@ -77,7 +77,7 @@ impl Names {
         backdrops: &BTreeSet<u64>,
         paint_levels: &[i32],
     ) -> BindingResult<Self> {
-        count_visits(VisitStage::HitRegions, placements.len());
+        count_visits(VisitStage::Names, placements.len());
         let overlays = Overlays::of(placements);
         let scopes = modal_scopes(placements, &overlays, backdrops)?;
         let mut entries = (0..placements.len())
@@ -278,7 +278,11 @@ fn modal_scopes(
     Ok(scopes)
 }
 
-fn nearest_root(placements: &LayoutPlacements, node: u64, roots: &BTreeSet<usize>) -> Option<usize> {
+fn nearest_root(
+    placements: &LayoutPlacements,
+    node: u64,
+    roots: &BTreeSet<usize>,
+) -> Option<usize> {
     let mut next = placements.index_of(node);
     // A box stands behind the one it is in, so the way up ends.
     while let Some(index) = next {
