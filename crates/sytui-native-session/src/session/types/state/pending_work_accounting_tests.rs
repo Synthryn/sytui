@@ -106,7 +106,7 @@ fn an_oversized_context_is_refused_at_admission_by_the_resident_limit() {
 fn rich_owners_share_the_resident_ceiling_and_the_queue_keeps_its_own_bound() {
     let mut state = SessionState::default();
     let quarter = 1024 * 1024;
-    assert_eq!(state.maximum_resident_work_bytes, 16 * state.maximum_pending_work_bytes);
+    assert_eq!(state.maximum_resident_work_bytes, 24 * state.maximum_pending_work_bytes);
     state.maximum_resident_work_bytes = 4 * quarter;
     state.pending_work_bytes = quarter - 1;
     state.rich_queued_bytes = quarter;
