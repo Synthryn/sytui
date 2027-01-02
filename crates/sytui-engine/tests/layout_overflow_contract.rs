@@ -3,10 +3,10 @@ use layout_common::*;
 use sytui_engine::SaturatingFrom;
 
 use sytui_engine::{
-    LayoutAdapter, LayoutAlign, LayoutAxis, LayoutCondition, LayoutErrorKind, LayoutInset,
-    LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow,
-    LayoutOverlay, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutScroll,
-    LayoutSize, LayoutViewport,
+    LayoutAdapter, LayoutAlign, LayoutAxis, LayoutCondition, LayoutDisplay, LayoutErrorKind,
+    LayoutInset, LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits, LayoutNode,
+    LayoutOverflow, LayoutOverlay, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest,
+    LayoutScroll, LayoutSize, LayoutViewport,
 };
 
 #[test]
@@ -129,6 +129,8 @@ fn a_fixed_box_without_insets_stays_with_the_absolute_box_that_holds_it() {
         let mut pinned = row(2);
         pinned.position = LayoutPosition::Fixed;
         let mut card = column(10, vec![row(3), pinned], 2);
+        // In a flex container it would stand where it is the only item.
+        card.display = LayoutDisplay::Block;
         card.position = LayoutPosition::Absolute;
         card.inset.top = LayoutInset::Fixed(1);
         let mut port = column(1, vec![row(4), row(5), row(6), card], 2);

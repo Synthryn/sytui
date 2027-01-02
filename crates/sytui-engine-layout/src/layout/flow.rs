@@ -2,8 +2,6 @@
 
 use std::rc::Rc;
 
-use taffy::geometry::Point;
-
 use super::context::SolveContext;
 use super::geometry::rect_of;
 use super::helpers::{overflow_escapes, reversed_axes, scroll_axes};
@@ -18,7 +16,7 @@ use super::placements::frames::{
 use super::placements::items::Item;
 use super::reuse::Run;
 use super::scrolling::Standing;
-use super::solver::{LayoutTree, SolvedBox};
+use super::solver::{LayoutTree, Origin, SolvedBox};
 use super::types::{ContainingBlock, NodeBox, NodePlacement, Room, ScrollBounds, ScrollGeometry};
 
 /// The unscrolled absolute boxes of a node's children, in source order, with their extent.
@@ -31,7 +29,7 @@ pub(crate) struct ChildPlans {
     pub(crate) marker: Option<(InlineFragment, (i64, i64))>,
     stacked: Option<StackedChildren>,
     /// The exact place of the container in the runtime tree, where it has one.
-    origin: Option<Point<f32>>,
+    origin: Option<Origin>,
     /// What the cell grid moved the in-flow children by, when they all moved alike.
     pub(crate) row_error: RowError,
     /// The `column_shift` of each text child that has one, by ascending child index.

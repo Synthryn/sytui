@@ -291,7 +291,7 @@ fn a_mask_on_a_scrolled_box_cuts_what_is_hit_at_the_cells_it_is_scrolled_to() {
                         let hit = plain.hit_test(column, row).expect("hit").map(|hit| hit.target());
                         let left = masked.hit_test(column, row).expect("hit");
                         let left = left.map(|hit| hit.target());
-                        let is_cut = (column - i64::from(region.rect.column)) % 2 != 0;
+                        let is_cut = (column - region.rect.column) % 2 != 0;
                         if hit == Some(region.target) && is_cut {
                             assert_ne!(left, hit, "column {column}, row {row} of page {seed}");
                             cut += 1;

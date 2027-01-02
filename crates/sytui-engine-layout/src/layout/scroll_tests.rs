@@ -35,9 +35,9 @@ struct Page {
     roots: Vec<u64>,
 }
 
-fn text(content: &str, inline: bool) -> Option<LayoutText> {
+fn text(content: &str, inline: bool) -> LayoutText {
     let policy = LayoutTextPolicy { inline, ..LayoutTextPolicy::default() };
-    Some(LayoutText { content: Arc::from(content), policy, size: 1, measure: None })
+    LayoutText { content: Arc::from(content), policy, size: 1, measure: None }
 }
 
 impl Page {
@@ -50,7 +50,7 @@ impl Page {
         let mut leaf = self.node();
         if self.rng.chance(50) {
             let words = 1 + self.rng.index(6);
-            leaf.text = text(&vec!["word"; words].join(" "), false);
+            leaf.text = Some(text(&vec!["word"; words].join(" "), false));
         } else {
             leaf.width = LayoutLength::fixed(1 + self.rng.below(9));
             leaf.height = LayoutLength::fixed(self.rng.below(4));
@@ -67,7 +67,7 @@ impl Page {
         for _ in 0..=self.rng.below(2) {
             let mut run = self.node();
             run.display = LayoutDisplay::Inline;
-            run.text = text("some words on lines ", true);
+            run.text = Some(text("some words on lines ", true));
             span.push_child(run);
         }
         if self.rng.chance(20) {

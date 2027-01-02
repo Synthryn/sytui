@@ -23,11 +23,11 @@ pub(super) fn in_view(placements: &LayoutPlacements) -> Box<[usize]> {
             reach_of(start, items, frames)
         });
         stretches += reach.len();
-        let shows = |(frame, region): &(u32, Clip)| {
+        let is_seen = |(frame, region): &(u32, Clip)| {
             let origin = standing(frames, *frame);
             !region.moved(origin.at).intersect(origin.clip).is_nothing()
         };
-        if !reach.iter().any(shows) {
+        if !reach.iter().any(is_seen) {
             continue;
         }
         visited += items.len();

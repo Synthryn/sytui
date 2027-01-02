@@ -346,16 +346,16 @@ fn scroll_into_view_reveals_hidden_owner_before_existing_inner_scroll() {
 }
 
 /// Why directional focus from the first placement is refused, which admits all of them.
-fn refusal(placements: &[LayoutPlacement]) -> FocusGeometryErrorKind {
+fn refusal(placements: &[LayoutPlacement]) -> Option<FocusGeometryErrorKind> {
     let targets = [target(1)];
     let query = FocusQuery::new(placements, &targets, 1, FocusDirection::Right);
-    FocusGeometry::candidates(&query).expect_err("malformed geometry").kind()
+    FocusGeometry::candidates(&query).err().map(|error| error.kind())
 }
 
 #[test]
 fn malformed_focus_geometry_is_rejected_without_partial_results() {
     let duplicate = vec![placement(1, 0, 0, 4, 2, None), placement(1, 0, 0, 4, 2, None)];
-    assert_eq!(refusal(&duplicate), FocusGeometryErrorKind::InvalidInput);
+    assert_eq!(refusal(&duplicate), Some(FocusGeometryErrorKind::InvalidInput));
 
     let mut overflow = placement(2, 0, 0, 4, 2, None);
     overflow.rect.x = i32::MAX;
@@ -374,7 +374,7 @@ fn unrelated_owner_cycles_are_rejected_before_focus_queries() {
     ];
     assert_eq!(
         refusal(&placements),
-        FocusGeometryErrorKind::InvalidInput,
+        Some(FocusGeometryErrorKind::InvalidInput),
         "all admitted owner chains must be acyclic"
     );
 }
@@ -385,7 +385,7 @@ fn clipped_focus_geometry_must_remain_inside_the_border_box() {
     malformed.clipped_rect = Some(LayoutRect { x: 3, y: 0, width: 4, height: 2 });
     assert_eq!(
         refusal(&[malformed]),
-        FocusGeometryErrorKind::InvalidInput,
+        Some(FocusGeometryErrorKind::InvalidInput),
         "clipped geometry outside its placement must be rejected"
     );
 }

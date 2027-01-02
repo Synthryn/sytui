@@ -46,6 +46,9 @@ use refine::Refine;
 pub(crate) use refine::share;
 #[cfg(test)]
 pub(crate) use stack::STACKS_OFF;
+
+/// Where a box of the runtime tree begins, exactly.
+pub(crate) type Origin = taffy::geometry::Point<f32>;
 use stack::{Attach, Stack};
 
 /// Measurement context of one childless runtime node.

@@ -3,8 +3,6 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use taffy::geometry::Point;
-
 use super::context::SolveContext;
 use super::limits::LayoutError;
 use super::model::{LayoutNode, LayoutPosition};
@@ -15,6 +13,7 @@ use super::placements::frames::{
     Frame, FrameKind, Frames, VIEWPORT, drawn_between, narrow, number, of_tree, place, unscrolled,
 };
 use super::placements::items::{Item, moved_rect};
+use super::solver::Origin;
 use super::types::{
     Absolute, ContainingBlock, NodeBox, NodeGeometry, NodePlacement, Rooted, Stands,
 };
@@ -158,9 +157,9 @@ impl SolveContext<'_, '_> {
         let in_flow = !node.cell_fallback
             && !node.is_viewport_rooted()
             && node.position != LayoutPosition::Absolute;
-        let Point { x, y } = match self.around.origin {
+        let Origin { x, y } = match self.around.origin {
             Some(around) if in_flow => {
-                Point { x: around.x + layout.location.x, y: around.y + layout.location.y }
+                Origin { x: around.x + layout.location.x, y: around.y + layout.location.y }
             }
             _ => self.tree.origin(node.id).ok()?,
         };
@@ -239,7 +238,7 @@ impl SolveContext<'_, '_> {
                 || !drawn(VIEWPORT, VIEWPORT)
                 || rooted
                     .iter()
-                    .any(|held| held.stands == Stands::Solved && !self.stands(previous, **held))
+                    .any(|held| held.stands == Stands::Solved && !self.stands(previous, *held))
             {
                 return None;
             }
@@ -308,8 +307,11 @@ impl SolveContext<'_, '_> {
                 if let FrameKind::Escaped { from } = &mut frame.kind {
                     *from = copied.frame(*from);
                 }
-                let (parent, opener) = (copied.frame(old.parent), copied.index(old.opener));
-                self.frames.push(Frame { parent, opener, ..frame });
+                self.frames.push(Frame {
+                    parent: copied.frame(old.parent),
+                    opener: copied.index(old.opener),
+                    ..frame
+                });
             }
         }
         for held in previous.apart.absolute_in(&copied.from) {

@@ -201,7 +201,9 @@ impl Engine {
                 return Ok(result);
             }
             let mut scrolled = self.state.scrolled_nodes();
-            dirty_ids.iter().for_each(|id| _ = scrolled.remove(id));
+            for id in &*dirty_ids {
+                scrolled.remove(id);
+            }
             dirty_ids.extend(scrolled);
         }
         let dirty_ids = &*dirty_ids;
