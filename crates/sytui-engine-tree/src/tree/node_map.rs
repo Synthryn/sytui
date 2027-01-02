@@ -15,6 +15,13 @@ struct DirtySummary {
     layout: InvalidationRevision,
 }
 
+/// Whether a style draws a box elsewhere than layout placed it.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Moving {
+    pub(crate) translate: bool,
+    pub(crate) scale: bool,
+}
+
 /// Computed on first use and dropped when the range is edited.
 #[derive(Clone, Debug, Default)]
 struct RangeFacts {
@@ -22,7 +29,7 @@ struct RangeFacts {
     /// `(resident, clone)` rich-style bytes.
     rich: Cell<Option<(usize, usize)>>,
     stacking: Cell<Option<bool>>,
-    translated: Cell<Option<bool>>,
+    moving: Cell<Option<Moving>>,
     cell_fallback: Cell<Option<bool>>,
     input_selection: Cell<Option<bool>>,
 }
@@ -189,16 +196,19 @@ impl NodeMap {
         })
     }
 
-    /// Whether any node has a `translate`, which moves boxes after layout placed them.
-    pub(crate) fn translates(&self) -> bool {
-        self.0.chunks().any(|range| {
+    /// Whether any node has a `translate`, and whether any has a `scale`.
+    pub(crate) fn moving(&self) -> Moving {
+        self.0.chunks().fold(Moving::default(), |all, range| {
             let facts = range.cache();
-            facts.translated.get().unwrap_or_else(|| {
-                let any =
-                    range.entries().iter().any(|(_, node)| node.styles.contains_key("translate"));
-                facts.translated.set(Some(any));
-                any
-            })
+            let own = facts.moving.get().unwrap_or_else(|| {
+                let any = |key: &str| {
+                    range.entries().iter().any(|(_, node)| node.styles.contains_key(key))
+                };
+                let own = Moving { translate: any("translate"), scale: any("scale") };
+                facts.moving.set(Some(own));
+                own
+            });
+            Moving { translate: all.translate || own.translate, scale: all.scale || own.scale }
         })
     }
 

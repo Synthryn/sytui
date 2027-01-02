@@ -48,7 +48,7 @@ impl Engine {
     /// Moves what the cell route translates; a change of those moves changes what a pointer hits.
     fn translate_cells(&mut self, result: LayoutResult) -> Result<LayoutResult, LayoutError> {
         let offsets = if self.state.frame_route == crate::tree::FrameRoute::Cells {
-            cell_translate::cell_offsets(&self.state, &result)
+            cell_translate::cell_offsets(&self.state, &result, cell_translate::Drawn::Cells)
         } else {
             Vec::new()
         };
