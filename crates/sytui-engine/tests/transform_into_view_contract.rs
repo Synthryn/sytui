@@ -340,6 +340,31 @@ fn an_overlay_slides_in_from_off_screen() {
 }
 
 #[test]
+fn text_half_out_of_sight_at_rest_arrives_with_all_its_lines() {
+    for pixel_layout in [false, true] {
+        for overlay in [false, true] {
+            let note = |top: i64, up: &str| {
+                let place = [("top", int(top)), ("left", int(4)), ("width", int(8))];
+                let mut made = view(5, ROOT, &place);
+                made.push(Mutation::SetProperty {
+                    handle: handle(5),
+                    name: BoundedText::try_from_str("overlay", MAX_TEXT_BYTES).expect("name"),
+                    value: PropertyValue::Bool(overlay),
+                });
+                made.push(style(handle(5), "position", text("absolute")));
+                made.push(style(handle(5), "translate", text(up)));
+                made.extend(label(6, 5, "one\ntwo\nthree\nfour"));
+                made
+            };
+            let far = Page::new(pixel_layout, note(4, "0 0 0 -48 0 0")).frame();
+            let near = Page::new(pixel_layout, note(2, "0 0 0 -16 0 0")).frame();
+            assert_eq!(pictures(&far), pictures(&near), "overlay {overlay}, {pixel_layout}");
+            assert_ne!(pictures(&far), [], "overlay {overlay}, {pixel_layout}");
+        }
+    }
+}
+
+#[test]
 fn a_panel_keeps_its_picture_while_it_slides_past_the_edge() {
     for pixel_layout in [false, true] {
         let mut content = panel(ROOT, 20, &[("translate", "0 0 0 0 0 0"), ("overflow", "hidden")]);
