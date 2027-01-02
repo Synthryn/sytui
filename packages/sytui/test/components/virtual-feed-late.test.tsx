@@ -63,9 +63,13 @@ interface Setup {
   readonly followTail?: boolean;
   /** Only the newest message is measured late. */
   readonly onlyNewest?: boolean;
+  /** The messages there are at first, and the one the reader starts on. */
+  readonly length?: number;
+  readonly from?: number;
 }
 
-async function open(steps: number, { followTail = true, onlyNewest = false }: Setup = {}) {
+async function open(steps: number, setup: Setup = {}) {
+  const { followTail = true, onlyNewest = false, length = NEWEST + 1, from = 2 } = setup;
   const handle = createRef<VirtualFeedHandle>();
   const items = new Map<number, DirectHandle>();
   const app: { setCount?: Dispatch<SetStateAction<number>> } = {};
@@ -78,7 +82,7 @@ async function open(steps: number, { followTail = true, onlyNewest = false }: Se
     act?.();
   };
   const Feed = (): ReactElement => {
-    const [count, setCount] = useState(NEWEST + 1);
+    const [count, setCount] = useState(length);
     app.setCount = setCount;
     return (
       <VirtualFeed
@@ -106,7 +110,7 @@ async function open(steps: number, { followTail = true, onlyNewest = false }: Se
     for (let frame = 0; frame < 60; frame += 1) await result.user.advanceTime(0);
   };
   await settle();
-  handle.current?.scrollToIndex(2, "start");
+  handle.current?.scrollToIndex(from, "start");
   await settle();
   const append = (count: number): void => app.setCount?.(count);
   return { result, handle, items, reader, settle, append };
@@ -156,6 +160,18 @@ describe("VirtualFeed with late heights", () => {
     expect(result.frame()).toContain(lastLine(NEWEST, steps));
     expect(handle.current?.isAtTail()).toBe(true);
   });
+
+  it.each(STEPS)(
+    "reaches the end from the very top of a long feed, measured on the way in %i steps",
+    async (steps) => {
+      const { result, handle, settle } = await open(steps, { length: 2000, from: 0 });
+      expect(result.frame()).toContain("m0.0");
+      handle.current?.jumpToTail();
+      await settle();
+      expect(result.frame()).toContain(lastLine(1999, steps));
+      expect(handle.current?.isAtTail()).toBe(true);
+    },
+  );
 
   it.each(STEPS)("reaches the end when asked at every frame, in %i steps", async (steps) => {
     const { result, handle, settle } = await open(steps);
