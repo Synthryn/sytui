@@ -14,6 +14,7 @@ import tagDoc from "../../../../showcase/src/docs/tag-group/tag.doc.tsx";
 import { checkDoc } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { cellOf, lineOf } from "./grid-support.ts";
+import { boxOf } from "./layout-support.ts";
 import { mount, unmountAll } from "./support.ts";
 
 const docPath = (name: string): string =>
@@ -62,6 +63,31 @@ function spacing(rows: readonly { readonly bounds: Bounds }[]) {
 
 describe("TagGroup", () => {
   afterEach(unmountAll);
+
+  it.each(["cell", "kitty"] as const)(
+    "gives a small tag the height of a small button, on the %s route",
+    async (renderer) => {
+      await mount(
+        h(
+          "div",
+          { className: "flex flex-col items-start" },
+          h(
+            TagGroup,
+            { "aria-label": "Fruit", size: "small" },
+            h(
+              TagList,
+              null,
+              h(Tag, { id: "a", textValue: "Apple" }, h("div", { className: "h-12" })),
+            ),
+          ),
+          h(Button, { size: "small" }, "Go"),
+        ),
+        // A class made by cutting another one apart is no utility, and is refused.
+        { renderer, strictUtilities: true },
+      );
+      expect(boxOf("row").height).toBe(boxOf("button").height);
+    },
+  );
   defineLeafCells({
     doc,
     docFile: docPath("tag-group"),

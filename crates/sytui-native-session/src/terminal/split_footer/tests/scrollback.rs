@@ -12,6 +12,7 @@ use super::{SplitFooterSettings, answer, answer_alternate_screen, footer_of, tel
 use crate::terminal::{NativeTerminal, NativeTerminalBackend};
 
 mod cuts;
+mod hand_over;
 mod joins;
 mod leaving;
 mod overlay;

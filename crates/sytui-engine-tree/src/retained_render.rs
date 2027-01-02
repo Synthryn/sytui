@@ -6,6 +6,7 @@ mod canvas_producer;
 mod caret;
 mod corner_split;
 mod damage;
+mod demand;
 mod flatten;
 mod half_rows;
 mod icon_producer;
@@ -44,6 +45,7 @@ mod stacking_tests;
 #[cfg(test)]
 mod text_promotion_tests;
 
+pub use demand::PictureDemand;
 pub use half_rows::HalfRows;
 pub(crate) use half_rows::half_rows;
 pub(crate) use off_grid::OffGrid;
@@ -57,4 +59,5 @@ pub(crate) use stacking::box_levels;
 pub(crate) use text::{
     LineStyle, ProportionalText, TextFonts, TextRaster, approximates_colors, font_request,
 };
+pub(crate) use transform::{Affine, UNCLIPPED};
 pub(crate) use validation::is_hidden;

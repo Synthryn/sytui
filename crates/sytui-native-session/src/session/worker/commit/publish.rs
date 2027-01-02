@@ -109,6 +109,7 @@ impl CommitExecution<'_> {
             Ok((output, written_bytes)) => {
                 runtime.encoded_as =
                     Some(FrameEncoding::of(&runtime.terminal, &self.pending.context));
+                let deferred_cells = runtime.terminal.owed_uploads(deferred_cells);
                 Some(WrittenFrame { output, written_bytes, deferred_cells, reserved_bytes })
             }
             Err(error) => {

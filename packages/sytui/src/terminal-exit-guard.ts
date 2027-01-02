@@ -4,6 +4,7 @@ import {
   RESET_CHANGES,
   RESTORE_MODES,
   terminalLent,
+  writeRestore,
 } from "./host/held-output.ts";
 import { restoreNativeConsole } from "./host/native-loader.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
@@ -58,10 +59,6 @@ export function guardTerminalUntilExit(
   return () => {
     process.removeListener("exit", restore);
   };
-}
-
-function writeRestore(bytes: string): void {
-  writeWithoutHanging(1, Buffer.from(bytes));
 }
 
 /** Whether the session gave the terminal back. */

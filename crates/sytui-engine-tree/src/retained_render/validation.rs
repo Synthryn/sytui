@@ -300,6 +300,11 @@ fn invalid_style(key: &str, expected: &str) -> FramePipelineError {
 
 /// The clip to paint a node under: none when the body, its content (text may run past the border
 /// box), its shadow and any outline (which paints beyond the border box) all fit inside the inherited clip.
+/// Outlines and extra shadow layers reach past the box without a bound the style knows.
+pub(super) fn reaches_past(node: &crate::node::RetainedNode) -> bool {
+    node.styles.contains_key("outline-width") || node.styles.contains_key(crate::SHADOW_KEYS[1].0)
+}
+
 pub(super) fn style_clip(
     style: &StyleIR,
     bounds: PaintRect,

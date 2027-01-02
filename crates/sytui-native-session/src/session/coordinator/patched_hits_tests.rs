@@ -253,7 +253,7 @@ impl Page {
                 let slop = [0, 32, 80][self.random.below(3)];
                 vec![property(button(row), "hitSlop", PropertyValue::Integer(slop))]
             }
-            12..=17 => {
+            12..=16 => {
                 let over = [None, Some(row), Some(button(row))][self.random.below(3)];
                 self.hover(over)
             }

@@ -124,7 +124,7 @@ pub struct EngineState {
     /// Nodes the running batch took out of the tree and `hit_test` still holds.
     unhittable: Vec<NodeId>,
     intrinsic_measurements: IntrinsicMeasurementCache,
-    layout_cache: LayoutCache,
+    pub(crate) layout_cache: LayoutCache,
     pending_scroll_intents: BTreeSet<LayoutScrollIntent>,
     layout_revision: InvalidationRevision,
     /// The callback token given last; `None` while no node ever got one.

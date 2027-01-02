@@ -31,6 +31,9 @@ pub(super) struct PlacementPaint {
     pub(super) style: StyleIR,
     pub(super) bounds: PaintRect,
     pub(super) content_bounds: PaintRect,
+    /// The clip around the box.
+    pub(super) window: PaintRect,
+    /// The same where it cuts something of the box.
     pub(super) clip: Option<PaintRect>,
     pub(super) scale: LengthScale,
     pub(super) pixel: bool,

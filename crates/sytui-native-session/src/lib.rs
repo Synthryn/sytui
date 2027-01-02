@@ -63,9 +63,10 @@ pub use picture::native_image_error;
 #[cfg(all(feature = "napi", target_os = "linux"))]
 pub use sealed_executable::{NativeSealedExecutable, create_sealed_executable};
 pub use session::{
-    CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
-    NativeMouseModeLeaseCommand, NativeOutputChunkData, NativePresentationCompletion,
-    NativeSession, NativeTerminalControlCompletion, NativeVectorGraphicsEvidence, SplitFooterOp,
+    CommitContext, HandOver, InputDeadlineMetadata, InputDrain, InputFeedAck,
+    NativeHostRouteWitness, NativeMouseModeLeaseCommand, NativeOutputChunkData,
+    NativePresentationCompletion, NativeSession, NativeTerminalControlCompletion,
+    NativeVectorGraphicsEvidence, SplitFooterOp,
 };
 pub use session::{NativeInputParser, NativeInputParserBatch, NativeInputParserOptions};
 pub use session::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};

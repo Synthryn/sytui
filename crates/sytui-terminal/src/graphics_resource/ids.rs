@@ -67,6 +67,8 @@ impl GraphicsContentHash {
 pub struct GraphicsResourceGeneration(NonZeroU64);
 
 impl GraphicsResourceGeneration {
+    pub(crate) const FIRST: Self = Self(NonZeroU64::MIN);
+
     /// Construct a non-zero generation.
     ///
     /// # Errors
