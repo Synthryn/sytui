@@ -434,6 +434,18 @@ fn a_container_out_of_view_is_brought_back_for_a_target_longer_than_it() {
     assert_eq!(revealed(&page, false), Some(vec![(1, 1)]));
 }
 
+#[test]
+fn a_hidden_container_with_no_room_moves_only_the_one_it_is_hidden_in() {
+    let mut inner = container(2, 5, 0, Some(1));
+    (inner.rect.y, inner.content_rect.y) = (3, 3);
+    inner.clipped_rect = Some(LayoutRect { x: 0, y: 3, width: 10, height: 4 });
+    let mut hidden = placement(3, 0, 10, 10, 6, Some(2));
+    (hidden.visible, hidden.clipped_rect) = (false, None);
+    let page = [container(1, 7, 2, None), inner, hidden, placement(9, 0, 10, 10, 1, Some(3))];
+    // The target shows then, so the outer one has no more of the hidden one to bring into view.
+    assert_eq!(revealed(&page, false), Some(vec![(2, 7)]));
+}
+
 /// Why directional focus from the first placement is refused, which admits all of them.
 fn refusal(placements: &[LayoutPlacement]) -> Option<FocusGeometryErrorKind> {
     let targets = [target(1)];

@@ -300,6 +300,8 @@ impl FocusGeometry {
         // A box around the target that is out of view, which comes into view whole if it can:
         // across, and down.
         let mut hidden_box: [Option<Region>; 2] = [None; 2];
+        // Whether `sought` is a container out of view, and not the target in it.
+        let mut stands_in = false;
         let mut inner_id = target_id;
         let mut owner_id = around(&target);
         let mut adjustments = Vec::new();
@@ -325,11 +327,12 @@ impl FocusGeometry {
             if passed_by {
                 continue;
             }
-            let Some(mut viewport) = effective_viewport(&current)? else {
+            let Some(viewport) = effective_viewport(&current)? else {
                 // A clipped-away owner has no viewport to scroll: carry its own box upward. In
                 // place of the target where that owner scrolls, as it moves the target yet.
                 if scrolls {
                     sought = current.rect.into();
+                    stands_in = true;
                 }
                 hidden_box = [Some(current.rect.into()); 2];
                 continue;
@@ -344,21 +347,12 @@ impl FocusGeometry {
                     down.filter(|held| held.bottom - held.top <= f64::from(viewport.height)),
                 ];
             }
-            if target_rect.width > viewport.width || target_rect.height > viewport.height {
-                // The part of the container in view cannot hold the target. Its padding shows more
-                // of it, and the ones around it can bring more of the container into view.
-                let reachable = (scrolls && overlay.is_none()).then_some(placements);
-                let whole = whole_viewport(reachable, &current)?.unwrap_or(viewport);
-                if target_rect.width > viewport.width {
-                    (viewport.x, viewport.width) = (whole.x, whole.width);
-                }
-                if target_rect.height > viewport.height {
-                    (viewport.y, viewport.height) = (whole.y, whole.height);
-                }
-            }
-            let [across, down] = hidden_box.map(|held| held.unwrap_or(sought));
+            let reachable = (scrolls && overlay.is_none()).then_some(placements);
+            let viewport = viewport_for(target_rect, viewport, reachable, &current)?;
+            let [across, down] = hidden_box;
+            let (columns, rows) = (across.unwrap_or(sought), down.unwrap_or(sought));
             let delta = reveal_delta(
-                cells(Region { top: down.top, bottom: down.bottom, ..across })?,
+                cells(Region { top: rows.top, bottom: rows.bottom, ..columns })?,
                 viewport,
             );
             let requested_offset = LayoutScroll {
@@ -382,6 +376,14 @@ impl FocusGeometry {
                 let content = (-applied.columns, -applied.rows);
                 sought = sought.moved(content);
                 hidden_box = hidden_box.map(|held| held.map(|held| held.moved(content)));
+                // Only a part of it is in view now. Whether the target is in that, and what the
+                // containers further out have yet to show of it, the next solve tells.
+                if stands_in
+                    && (applied.columns != 0 && across.is_none()
+                        || applied.rows != 0 && down.is_none())
+                {
+                    break;
+                }
             }
             sought = carried(sought, &current, only_shown);
         }
@@ -501,6 +503,27 @@ fn whole_viewport(
     let whole = reachable.and_then(|all| all.reachable_at(all.index_of(container.id)?));
     let whole = whole.as_ref().map(padded_viewport).transpose()?.flatten();
     Ok(whole.or(padded_viewport(container)?))
+}
+
+/// `viewport`, the part of `container` in view, where it can hold `target`. Else all that can show
+/// of it: the padding shows more, and the ones around it can bring more of it into view.
+fn viewport_for(
+    target: LayoutRect,
+    mut viewport: LayoutRect,
+    reachable: Option<&LayoutPlacements>,
+    container: &LayoutPlacement,
+) -> Result<LayoutRect, GeometryFailure> {
+    let (is_wider, is_taller) = (target.width > viewport.width, target.height > viewport.height);
+    if is_wider || is_taller {
+        let whole = whole_viewport(reachable, container)?.unwrap_or(viewport);
+        if is_wider {
+            (viewport.x, viewport.width) = (whole.x, whole.width);
+        }
+        if is_taller {
+            (viewport.y, viewport.height) = (whole.y, whole.height);
+        }
+    }
+    Ok(viewport)
 }
 
 const fn padding_box(placement: &LayoutPlacement) -> LayoutRect {
