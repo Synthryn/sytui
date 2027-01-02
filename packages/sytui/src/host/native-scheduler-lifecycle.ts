@@ -227,6 +227,7 @@ export class NativeSliceSchedulerLifecycle {
   } {
     const context = this.disposalContext();
     this.#state.closed = true;
+    this.#state.endTurn();
     this.#state.wakePending = false;
     this.#state.pendingAdmissions.clear();
     this.#state.recoveryLineage.clear();
@@ -405,5 +406,6 @@ export class NativeSliceSchedulerLifecycle {
     this.#state.resolveIdle = null;
     this.#state.rejectIdle = null;
     reject?.(this.#state.idleFailure);
+    this.#state.endTurn();
   }
 }

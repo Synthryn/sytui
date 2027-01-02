@@ -33,6 +33,11 @@ function fixture(options: { readonly invalidateWhileRendering: (frame: number) =
     loops,
     frames: () => frames,
     emit: () => source.emit(++revision),
+    /** One wait ends with the frames it knew of, not with a loop that asks for another from each. */
+    untilLoopEnds: async () => {
+      await orchestrator.flush();
+      while (orchestrator.pending) await orchestrator.whenIdle();
+    },
   };
 }
 
@@ -40,8 +45,7 @@ describe("native render feedback loop diagnostic", () => {
   it("reports a render that keeps invalidating its own source, once per streak", async () => {
     // The loop is bounded so the synchronous fake session cannot spin the microtask queue forever.
     const app = fixture({ invalidateWhileRendering: (frame) => frame < 150 });
-    await app.orchestrator.flush();
-    await app.orchestrator.whenIdle();
+    await app.untilLoopEnds();
     expect(app.frames()).toBe(150);
     expect(app.loops).toHaveLength(1);
     expect(app.loops[0]?.consecutiveFrames).toBe(64);
@@ -62,8 +66,7 @@ describe("native render feedback loop diagnostic", () => {
 
   it("does not report a loop shorter than the threshold", async () => {
     const app = fixture({ invalidateWhileRendering: (frame) => frame < 40 });
-    await app.orchestrator.flush();
-    await app.orchestrator.whenIdle();
+    await app.untilLoopEnds();
     expect(app.frames()).toBe(40);
     expect(app.loops).toEqual([]);
     await app.orchestrator.disposeAsync();
