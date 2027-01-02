@@ -162,26 +162,33 @@ fn failure(seed: u64) -> Option<String> {
     })
 }
 
-fn assert_pages(first: u64, last: u64) {
-    let wrong: Vec<String> = thread::scope(|scope| {
+fn failures(first: u64, last: u64) -> Vec<(u64, String)> {
+    let mut wrong: Vec<(u64, String)> = thread::scope(|scope| {
         let mut threads = Vec::new();
         for thread in 0..THREADS {
             let seeds = (first + thread..=last).step_by(THREADS_STEP);
-            threads.push(scope.spawn(move || seeds.filter_map(failure).collect()));
+            let told = |seed| Some((seed, failure(seed)?));
+            threads.push(scope.spawn(move || seeds.filter_map(told).collect()));
         }
-        let wrong: Vec<Vec<String>> =
+        let wrong: Vec<Vec<(u64, String)>> =
             threads.into_iter().map(|thread| thread.join().expect("a checked page")).collect();
         wrong.concat()
     });
-    let shown = wrong.iter().take(SHOWN).map(String::as_str).collect::<Vec<_>>();
-    assert!(wrong.is_empty(), "{} pages are wrong:\n{}", wrong.len(), shown.join("\n"));
+    wrong.sort_unstable_by_key(|(seed, _)| *seed);
+    wrong
 }
 
 #[test]
 fn every_box_is_where_the_scroll_boxes_around_it_put_it() {
     let seed = |seed: &str| seed.parse::<u64>().expect("a seed");
-    for seeds in SEEDS.split(',') {
-        let (first, last) = seeds.split_once('-').unwrap_or((seeds, seeds));
-        assert_pages(seed(first), seed(last));
-    }
+    let wrong: Vec<(u64, String)> = SEEDS
+        .split(',')
+        .flat_map(|seeds| {
+            let (first, last) = seeds.split_once('-').unwrap_or((seeds, seeds));
+            failures(seed(first), seed(last))
+        })
+        .collect();
+    let seeds: Vec<u64> = wrong.iter().map(|(seed, _)| *seed).collect();
+    let shown: Vec<&str> = wrong.iter().take(SHOWN).map(|(_, told)| told.as_str()).collect();
+    assert!(wrong.is_empty(), "wrong pages: {seeds:?}\n{}", shown.join("\n"));
 }

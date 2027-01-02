@@ -177,7 +177,7 @@ impl<'terminal> Session<'terminal> {
                     let (x, y) = (i64::from(pixels.left), i64::from(pixels.top));
                     (left + x, top + y, i64::from(pixels.width), i64::from(pixels.height))
                 });
-            let offset = [held.scroll_offset.column, held.scroll_offset.row].map(i64::from);
+            let offset = [held.scroll_offset.columns, held.scroll_offset.rows].map(i64::from);
             (held.native_node.get(), ([left, top, left + width, top + height], offset))
         });
         drawn.collect()
@@ -236,7 +236,7 @@ fn on_top(page: &Page, boxes: &Boxes, x: i64, y: i64) -> Option<u64> {
 fn assert_hit_where_drawn(page: &Page, session: &Session<'_>, now: &Boxes, told: &str) {
     for y in (3..u32::from(ROWS) * CELL.1).step_by(7) {
         for x in (3..u32::from(COLUMNS) * CELL.0).step_by(13) {
-            let hit = node_at(&session.engine, x, y).map(|hit| hit.node.get());
+            let hit = node_at(&session.engine, x, y).map(|hit| hit.node().get());
             assert_eq!(hit, on_top(page, now, x.into(), y.into()), "pixel {x}, {y} {told}");
         }
     }
@@ -263,7 +263,8 @@ fn a_box_in_scrolled_containers_is_drawn_and_hit_at_its_pixels() {
 
 /// A mask that leaves every other column of a box to what is behind it.
 fn every_other_column(rect: sytui_engine::InteractionRect) -> CrossPlaneClipMask {
-    let bounds = PaintRect::new(rect.column, rect.row, rect.width, rect.height);
+    let at = |cells: i64| i32::try_from(cells).expect("a cell near the screen");
+    let bounds = PaintRect::new(at(rect.column), at(rect.row), rect.width, rect.height);
     let columns = (0..rect.height).flat_map(|_| 0..rect.width);
     let data: Vec<u8> = columns.map(|column| if column % 2 == 0 { u8::MAX } else { 0 }).collect();
     CrossPlaneClipMask::from_binary_data(bounds, 1, 1, &data).expect("mask")
