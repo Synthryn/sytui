@@ -7,7 +7,9 @@ Plays the input method: it is the IBus daemon a real Kitty connects to, composes
 records where Kitty says the caret is, which is where an input method opens its window. Typing,
 moving and changing fields must each move that place to the caret: to its very cell where the field is
 drawn in cells, and to within a cell of the caret in Kitty's own screenshot where it is drawn as a
-picture. Needs Pillow and a display without a window manager (`xvfb-run`).
+picture. A place is read only once the app has written the frame that shows what was typed: a slow
+machine can take longer over it than any pause worth waiting (the first letter no bundled font has
+reads every installed font). Needs Pillow and a display without a window manager (`xvfb-run`).
 """
 import argparse, ctypes, json, os, re, socket, struct, subprocess, sys, tempfile, threading, time
 
@@ -192,10 +194,11 @@ def cell_after(screen, text):
 def check(kitty, out, renderer):
     directory = tempfile.mkdtemp(prefix="sytui-kitty-")
     remote_socket, rects = "unix:" + os.path.join(directory, "s"), os.path.join(directory, "rects.json")
+    state, ready = os.path.join(directory, "state.json"), os.path.join(directory, "ready")
     method = InputMethod(directory)
     method.start()
     env = {k: v for k, v in os.environ.items() if not re.match(r"KITTY_|TMUX|ZELLIJ|STY$|SSH_|REX_|SYTUI_|NO_COLOR|WAYLAND_DISPLAY", k)}
-    env.update(SYTUI_RENDERER=renderer, GLFW_IM_MODULE="ibus", IBUS_ADDRESS=method.address_file)
+    env.update(SYTUI_RENDERER=renderer, GLFW_IM_MODULE="ibus", IBUS_ADDRESS=method.address_file, SYTUI_SETTLED_FD="3")
     options = [
         "allow_remote_control=yes", "font_size=12", "remember_window_size=no",
         f"initial_window_width={COLUMNS}c", f"initial_window_height={ROWS}c", "linux_display_server=x11",
@@ -203,7 +206,8 @@ def check(kitty, out, renderer):
     ]
     terminal = subprocess.Popen(
         [kitty, "--config=NONE", *(a for o in options for a in ("-o", o)), "--listen-on", remote_socket, "--",
-         "node", os.path.join(HERE, "centring-app.mjs"), "typing", rects],
+         # The app says on descriptor 3 when its first screen is final, pictures and all.
+         "sh", "-c", 'exec node "$0" typing "$1" "$2" 3>"$3"', os.path.join(HERE, "centring-app.mjs"), rects, state, ready],
         env=env,
     )
 
@@ -219,6 +223,19 @@ def check(kitty, out, renderer):
             time.sleep(0.05)
         x, y, width, height = method.places[-1]
         return x, x // width, y // height, width
+
+    def written(path):
+        return os.path.exists(path) and os.path.getsize(path)
+
+    def app_shows(field, value, caret):
+        """Wait until the app has written the frame with this value and caret."""
+
+        def shown():
+            if written(state):
+                with open(state) as file:
+                    return json.load(file)[field] == {"value": value, "caret": caret}
+
+        wait_for(f"{renderer}: the app showing {value!r} with the caret at {caret}", shown)
 
     bad = []
 
@@ -247,7 +264,9 @@ def check(kitty, out, renderer):
         return x
 
     try:
-        wait_for("the fields", lambda: os.path.exists(rects) and os.path.getsize(rects))
+        # Before that it may still show cells where pictures follow, and the caret on another row.
+        wait_for("the app's first screen", lambda: written(ready))
+        wait_for("the fields", lambda: written(rects))
         wait_for("Kitty's input context", lambda: method.places)
         with open(rects) as file:
             fields = json.load(file)
@@ -263,20 +282,25 @@ def check(kitty, out, renderer):
         expect("composing more", line, 0, "hello", at_end=False)
         method.compose("")
         method.commit("漢")
+        app_shows("line", "hello漢", 6)
         end = expect("committed", line, 0, "漢")
         # The field is narrower than its text and the caret now, so it scrolls.
         remote("send-text", "ab")
+        app_shows("line", "hello漢ab", 8)
         expect("typed", line, 0, "ab")
         for _ in range(3):
             remote("send-key", "left")
+        app_shows("line", "hello漢ab", 5)
         back = expect("moved left", line, 0, "llo", at_end=False)
         if back >= end:
             bad.append(f"{renderer}: the place did not follow the caret to the left")
         remote("send-key", "tab")
         remote("send-text", "one")
+        app_shows("area", "one", 3)
         expect("next field", area, 0, "one")
         remote("send-key", "enter")
         remote("send-text", "second")
+        app_shows("area", "one\nsecond", 10)
         expect("second line", area, 1, "second")
     finally:
         terminal.kill()
