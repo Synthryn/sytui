@@ -1,3 +1,5 @@
+//! The placements of a layout, and what is asked of them more than once.
+
 use std::sync::{Arc, OnceLock};
 
 use super::helpers::{
@@ -34,6 +36,7 @@ struct Facts {
     digest: OnceLock<u64>,
     in_view: OnceLock<Box<[usize]>>,
     places: OnceLock<IdMap<u64, usize>>,
+    half_rows: OnceLock<bool>,
 }
 
 impl LayoutPlacements {
@@ -46,6 +49,19 @@ impl LayoutPlacements {
                 placement.clipped_rect.is_some().then_some(index)
             };
             self.items.iter().enumerate().filter_map(shown).collect()
+        })
+    }
+
+    /// The placements [`in_view`](Self::in_view), each with its position.
+    pub fn shown(&self) -> impl Iterator<Item = (usize, LayoutPlacement)> + '_ {
+        self.in_view().iter().filter_map(|index| Some((*index, self.at(*index)?)))
+    }
+
+    /// Whether any box stands, or holds its content, half a row off its cells.
+    #[must_use]
+    pub fn have_half_rows(&self) -> bool {
+        *self.facts.half_rows.get_or_init(|| {
+            self.items.iter().any(|item| item.row_shift != 0 || item.paint_lift != 0)
         })
     }
 
