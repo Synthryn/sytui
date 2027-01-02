@@ -20,15 +20,16 @@ import {
 const [page, out, state] = process.argv.slice(2);
 let app;
 const fields = { line: { value: "hello", caret: 5 }, area: { value: "", caret: 0 } };
+const writeOnceShown = async (shown) => {
+  await app.whenIdle();
+  writeFileSync(`${state}.new`, shown);
+  renameSync(`${state}.new`, state);
+};
 const note = (name, change) => {
   Object.assign(fields[name], change);
   const shown = JSON.stringify(fields);
   // A callback cannot wait for the frame itself, so wait for it after this one has returned.
-  setImmediate(async () => {
-    await app.whenIdle();
-    writeFileSync(`${state}.new`, shown);
-    renameSync(`${state}.new`, state);
-  });
+  setImmediate(() => void writeOnceShown(shown));
 };
 const typedIn = (name) => ({
   onSelectionChange: ({ cursor }) => note(name, { caret: cursor }),
