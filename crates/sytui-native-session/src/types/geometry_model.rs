@@ -253,8 +253,6 @@ pub struct NativeGeometryHitRegion {
     pub rect: NativeGeometryRect,
     /// Clip applied to the region, when clipped.
     pub clip_rect: Option<NativeGeometryRect>,
-    /// Span of the owner the region covers, when partial.
-    pub owner_span: Option<NativeGeometryRect>,
     /// Scroll offset applied to the region.
     pub scroll_offset: NativeGeometryScroll,
     /// The rectangles an inline element on several lines covers, relative to `rect`, which spans
@@ -415,12 +413,12 @@ pub struct NativeGeometryPacked {
     /// offset in cells (columns, rows), anchor child (node, generation, native node), intra-child
     /// row, viewport row, one zero word.
     pub frames: Vec<u32>,
-    /// Hit regions, 34 words each: flags (bit 0 owner span, 1 backdrop, 2 modal scope,
-    /// 3 `pointer-events: none`, 4 disabled, 5 rounded mask), target, owner (node, generation,
-    /// native node each), native node of the placement it is over, native node of the placement
-    /// of its owner, rank in the order of painting, modal scope, mask bounds, mask depth, mask
-    /// shape generation, mask byte count, position of the placement it is over, which orders
-    /// regions of one rank, one zero word. Its rectangles are those of the two placements.
+    /// Hit regions, 32 words each: flags (bit 0 backdrop, 1 modal scope,
+    /// 2 `pointer-events: none`, 3 disabled, 4 rounded mask), target, owner (node, generation,
+    /// native node each), native node of the placement it is over, rank in the order of painting,
+    /// modal scope, mask bounds, mask depth, mask shape generation, mask byte count, position of
+    /// the placement it is over, which orders regions of one rank, one zero word. Its rectangles
+    /// are those of the placement.
     pub hit_regions: Vec<u32>,
     /// Parts of the hit regions in view whose inline element is on several lines, seven words
     /// each: native node of the placement the region is over, a rectangle in cells relative to

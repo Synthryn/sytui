@@ -67,11 +67,9 @@ export class CommitPlaces implements HitPlaces {
     const placement = this.placement(place.placement);
     if (placement === undefined) throw new Error("A hit region names a placement the commit lacks");
     const parts = this.frames.view.parts.get(place.placement);
-    const owner = place.owner === null ? undefined : this.placement(place.owner);
     const box = Object.freeze({
       rect: withText(placement),
       clipRect: placement.clippedRect,
-      ownerSpan: owner?.clippedRect ?? null,
       visible: placement.visible,
       ...(parts === undefined ? {} : { parts }),
     });

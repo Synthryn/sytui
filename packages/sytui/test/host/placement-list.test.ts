@@ -55,7 +55,7 @@ const regions = lines.map(({ nativeNode }) =>
   Object.freeze({
     targetId: BigInt(nativeNode),
     ownerId: BigInt(nativeNode),
-    place: Object.freeze({ placement: nativeNode, owner: nativeNode }),
+    place: Object.freeze({ placement: nativeNode }),
     layer: "content" as const,
     paintOrder: Number(nativeNode),
     pointerEvents: "auto" as const,

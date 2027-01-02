@@ -45,7 +45,6 @@ export interface NativeInteractionHitRegion {
   readonly owner: NativeInteractionTarget;
   readonly rect: InteractionRect;
   readonly clipRect?: InteractionRect | null;
-  readonly ownerSpan?: InteractionRect | null;
   /** The rectangles the target covers, relative to `rect`; without them it covers all of it. */
   readonly parts?: readonly InteractionRect[];
   readonly scrollOffset?: Readonly<{ readonly column: number; readonly row: number }>;
@@ -62,7 +61,7 @@ export interface NativeInteractionHitRegion {
   } | null;
 }
 
-/** One that takes its rectangles from placements of its commit, so that a scroll leaves it as it is. */
+/** One that takes its rectangles from a placement of its commit, so that a scroll leaves it as it is. */
 export interface PlacedInteractionHitRegion extends Omit<
   NativeInteractionHitRegion,
   keyof HitBox | "scrollOffset"

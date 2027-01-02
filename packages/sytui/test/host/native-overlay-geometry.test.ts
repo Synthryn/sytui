@@ -46,7 +46,6 @@ function hitRegion(
     owner: target,
     rect,
     clipRect: rect,
-    ownerSpan: rect,
     scrollOffset: { columns: 0, rows: 0 },
     visible: true,
     paintOrder,

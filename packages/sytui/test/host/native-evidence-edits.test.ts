@@ -72,7 +72,7 @@ function nodeOf(id: number, parent: number, shape: Shape): Node {
   const rect = Object.freeze({ column: 0, row: shape.row ?? 0, width: 9, height });
   const owner = parent === 0 ? null : `${parent}`;
   const names = ref(id, generation);
-  const place = Object.freeze({ placement: names.nativeNode, owner: names.nativeNode });
+  const place = Object.freeze({ placement: names.nativeNode });
   const witness = identity(BigInt(id), BigInt(generation));
   return {
     id,

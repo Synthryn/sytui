@@ -33,6 +33,8 @@ interface ElementGeometry {
   rect(node: bigint): DirectRect | null;
   /** The placement beside a pointer, in one measure. */
   place(node: bigint, point: PointerPoint): PointerPlace | null;
+  /** Whether the pointer is on the element, or on something in it that reaches out of its box. */
+  under(node: bigint, point: PointerPoint): boolean;
 }
 
 /** The prop names one propagating event reads: `capture` on the way down, `bubble` on the way up. */
@@ -151,7 +153,7 @@ class Graph implements DirectInteractionGraph {
   #pendingFrom: bigint | null = null;
   /** The focused node when the latest frame was built, while a request is pending; undefined once flushed. */
   #builtFrom: bigint | null | undefined;
-  #geometry: ElementGeometry = { rect: () => null, place: () => null };
+  #geometry: ElementGeometry = { rect: () => null, place: () => null, under: () => false };
   #scrollOf: (node: bigint) => DirectScrollInfo | null = () => null;
   #scrollTo: (instance: DirectInstance, to: DirectScrollPosition, smooth: boolean) => void =
     () => {};
@@ -460,6 +462,7 @@ class Graph implements DirectInteractionGraph {
       focusStaysPut: (): boolean => this.#focusStaysPut(node),
       rect: (): DirectRect | null => this.#geometry.rect(node),
       place: (point) => this.#geometry.place(node, point),
+      under: (point) => this.#geometry.under(node, point),
       scroll: (): DirectScrollInfo | null => this.#scrollOf(node),
       scrollTo: (to: DirectScrollPosition, smooth: boolean): void =>
         this.#scrollTo(instance, to, smooth),

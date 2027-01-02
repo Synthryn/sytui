@@ -7,6 +7,7 @@ import type { Key } from "react-stately";
 import {
   focusHostOf,
   instanceOfHandle,
+  isUnderPointer,
   latestFocusHost,
   pointerInside,
   pointerPlace,
@@ -403,8 +404,9 @@ export class CollectionDnd {
   /** The target under a pointer, or null. */
   targetAt(s: Session, pointer: PointerPoint): DropTarget | null {
     const list = this.targets(s);
-    const place = pointerPlace(this.adapter.root(), pointer);
-    if (list.length === 0 || place === null || !pointerInside(place)) return null;
+    const collection = this.adapter.root();
+    const place = pointerPlace(collection, pointer);
+    if (list.length === 0 || place === null) return null;
     const vertical = this.adapter.orientation === "vertical";
     const point = vertical ? place.row : place.column;
     const find = (key: Key, dropPosition: ItemDropTarget["dropPosition"]): DropTarget | null =>
@@ -423,6 +425,11 @@ export class CollectionDnd {
       ...starts.filter((begin): begin is number => begin !== null && begin > shownAt),
     );
     const shift = Number.isFinite(pushed) ? pushed - shownAt : 0;
+    const unpushed = Math.floor(point >= shownAt ? point + shift : point);
+    const cell = vertical
+      ? { column: pointer.column, row: unpushed }
+      : { column: unpushed, row: pointer.row };
+    if (!pointerInside(place) && !isUnderPointer(collection, cell)) return null;
     const after = (index: number): DropTarget | null => {
       const next = keys[index + 1];
       const key = at(keys, index);
@@ -654,8 +661,12 @@ function setOver(dnd: CollectionDnd, target: DropTarget | null, speak: boolean):
 function pick(s: Session): void {
   let best: { dnd: CollectionDnd; target: DropTarget; area: number } | null = null;
   for (const dnd of droppables) {
-    const place = pointerPlace(dnd.adapter.root(), s.point);
-    if (place === null || !pointerInside(place)) continue;
+    const root = dnd.adapter.root();
+    const place = pointerPlace(root, s.point);
+    if (place === null) continue;
+    // The shown indicator can have pushed the item under the pointer on: `targetAt` knows.
+    const pushes = dnd.indicatorRef.current !== null;
+    if (!pushes && !pointerInside(place) && !isUnderPointer(root, s.point)) continue;
     const target = dnd.targetAt(s, s.point);
     const area = place.rect.width * place.rect.height;
     if (target !== null && (best === null || area < best.area)) best = { dnd, target, area };

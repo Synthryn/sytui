@@ -88,7 +88,6 @@ function hitRegion(node: number, generation: number, column: number): NativeGeom
     owner: ref,
     rect: rect(column),
     clipRect: rect(column),
-    ownerSpan: rect(column),
     scrollOffset: { columns: 0, rows: 0 },
     visible: true,
     paintOrder: node,
@@ -358,7 +357,7 @@ describe("native input boundary record reuse", () => {
     const moved = commitOf(items, [VIEWPORT, portFrame(port, 3)], list.places);
     const regions = [port, ...lines].map(({ node, generation, nativeNode }) => {
       const ref = { node, generation, nativeNode };
-      const place = { placement: nativeNode, owner: nativeNode };
+      const place = { placement: nativeNode };
       return Object.freeze({ target: ref, owner: ref, place, paintOrder: Number(node) });
     });
     const show = (placements: PlacementList) => {

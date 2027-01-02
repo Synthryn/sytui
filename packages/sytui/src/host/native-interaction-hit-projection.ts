@@ -72,7 +72,6 @@ function repeatsOriginal(region: NativeInteractionHitRegion, original: HitRegion
     sameRect(region.rect, original.rect) &&
     sameParts(region.parts, original.parts) &&
     (region.clipRect === undefined || sameRect(region.clipRect, original.clipRect)) &&
-    (region.ownerSpan === undefined || sameRect(region.ownerSpan, original.ownerSpan)) &&
     (region.scrollOffset === undefined ||
       (original.scrollOffset !== undefined &&
         region.scrollOffset.column === original.scrollOffset.column &&
@@ -102,7 +101,7 @@ function withoutPlace(facts: RegionFacts): Omit<PlacedHitRegion, "place"> {
 function projectedPlace(region: PlacedInteractionHitRegion, facts: RegionFacts): PlacedHitRegion {
   const { paintOrder = facts.paintOrder, place } = region;
   const steady = "place" in facts && facts.paintOrder === paintOrder;
-  if (steady && facts.place.placement === place.placement && facts.place.owner === place.owner) {
+  if (steady && facts.place.placement === place.placement) {
     return facts;
   }
   return Object.freeze({ ...withoutPlace(facts), paintOrder, place });
@@ -116,10 +115,9 @@ function projectedBox(
 ): HitRegion {
   // A steady frame: native geometry repeats what the published record says, so nothing is rebuilt.
   if ("rect" in facts && repeatsOriginal(region, facts)) return facts;
-  const { clipRect, ownerSpan, parts, scrollOffset } = region;
+  const { clipRect, parts, scrollOffset } = region;
   const box = "rect" in facts ? facts : undefined;
   const clip = clipRect === undefined ? box?.clipRect : clipRect;
-  const span = ownerSpan === undefined ? box?.ownerSpan : ownerSpan;
   const offset = scrollOffset ?? box?.scrollOffset;
   // The parts go with the rectangle: without new ones the region covers all of it.
   return Object.freeze({
@@ -133,9 +131,6 @@ function projectedBox(
     ...(clip === undefined
       ? {}
       : { clipRect: clip === null ? null : nativeRect(clip, "evidence.hit-region.clipRect") }),
-    ...(span === undefined
-      ? {}
-      : { ownerSpan: span === null ? null : nativeRect(span, "evidence.hit-region.ownerSpan") }),
     ...(offset === undefined ? {} : { scrollOffset: Object.freeze({ ...offset }) }),
     paintOrder: region.paintOrder ?? facts.paintOrder,
     visible: region.visible ?? box?.visible ?? visible,

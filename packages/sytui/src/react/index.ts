@@ -35,6 +35,7 @@ export {
   focusHostOf,
   instanceOfHandle,
   isPointerOver,
+  isUnderPointer,
   latestFocusHost,
   pointerPlace,
   publicInstanceOf,

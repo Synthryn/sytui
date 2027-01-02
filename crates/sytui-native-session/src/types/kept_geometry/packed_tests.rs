@@ -110,7 +110,7 @@ impl Host {
         }
         let mut masks = sent.masks.iter().copied();
         for region in records(&sent.hit_regions, HIT_REGION_WORDS) {
-            let bytes = usize::try_from(region[31]).expect("bytes");
+            let bytes = usize::try_from(region[29]).expect("bytes");
             let mask = masks.by_ref().take(bytes).collect();
             put(&mut self.regions, (region, mask), |(held, _)| region_key(held));
         }
@@ -277,7 +277,6 @@ fn a_hit_region_record_holds_every_field_and_its_mask_bytes_in_order() {
         target: target(1),
         owner: target(2),
         placed: 90,
-        placed_owner: 1,
         paint_rank: 12,
         position: 13,
         backdrop: true,
@@ -296,10 +295,10 @@ fn a_hit_region_record_holds_every_field_and_its_mask_bytes_in_order() {
     pack_region(&mut words, &mut masks, &bare, Some(&mask(vec![3]))).expect("record");
     #[rustfmt::skip]
     let expected = [
-        0b10_0111,
+        0b1_0011,
         1001, 0, 3, 0, 1, 0,
         1002, 0, 3, 0, 2, 0,
-        90, 0, 1, 0,
+        90, 0,
         12,
         1008, 0, 3, 0, 8, 0,
         3, 0xffff_fffc, 7, 9,
@@ -308,8 +307,8 @@ fn a_hit_region_record_holds_every_field_and_its_mask_bytes_in_order() {
     ];
     assert_eq!(words.len(), 3 * HIT_REGION_WORDS);
     assert_eq!(words[..HIT_REGION_WORDS], expected);
-    assert_eq!(words[HIT_REGION_WORDS], 1);
-    assert_eq!(words[HIT_REGION_WORDS + 18..2 * HIT_REGION_WORDS - 2], [0; 14]);
+    assert_eq!(words[HIT_REGION_WORDS], 0);
+    assert_eq!(words[HIT_REGION_WORDS + 16..2 * HIT_REGION_WORDS - 2], [0; 14]);
     assert_eq!(masks, [1, 2, 3]);
 
     let unnumbered = NativeGeometryMask { shape_generation: String::from("x"), ..mask(Vec::new()) };

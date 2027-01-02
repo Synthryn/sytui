@@ -22,11 +22,11 @@ import type {
 import { isRecord } from "../runtime/guards.ts";
 
 // The record layouts are documented on `NativeGeometryPacked` in the native session crate.
-const FORMAT_VERSION = 2;
+const FORMAT_VERSION = 3;
 const HEADER_WORDS = 7;
 const PLACEMENT_WORDS = 37;
 const FRAME_WORDS = 22;
-const HIT_REGION_WORDS = 34;
+const HIT_REGION_WORDS = 32;
 const SHIFT_WORDS = 4;
 const SCROLL_STYLE_WORDS = 11;
 const HIT_REGION_PART_WORDS = 7;
@@ -34,7 +34,7 @@ const HALF_ROW_WORDS = 3;
 
 const ALL_FLAGS = 0xff;
 const FRAME_FLAGS = 0x7;
-const HIT_REGION_FLAGS = 0x3f;
+const HIT_REGION_FLAGS = 0x1f;
 
 /** The entries of one drained geometry, decoded from their packed records. */
 export interface NativeGeometryPackedEntries {
@@ -288,27 +288,24 @@ function roundedMaskAt(
 
 function hitRegionAt(records: PackedRecords, at: number, mask: Uint8Array | null): StoredHitRegion {
   const flags = records.flags(at, HIT_REGION_FLAGS);
-  if (mask === null) records.absent(at + 24, 8);
-  records.unused(at + 33, 1);
-  const pointerEvents: "auto" | "none" = (flags & 8) === 0 ? "auto" : "none";
+  if (mask === null) records.absent(at + 22, 8);
+  records.unused(at + 31, 1);
+  const pointerEvents: "auto" | "none" = (flags & 4) === 0 ? "auto" : "none";
   const region = {
     target: records.target(at + 1),
     owner: records.target(at + 7),
-    place: Object.freeze({
-      placement: records.id(at + 13),
-      owner: (flags & 1) === 0 ? records.absent(at + 15, 2) : records.id(at + 15),
-    }),
-    paintOrder: paintOrderOf(records.word(at + 17), records.word(at + 32)),
-    backdrop: (flags & 2) !== 0,
+    place: Object.freeze({ placement: records.id(at + 13) }),
+    paintOrder: paintOrderOf(records.word(at + 15), records.word(at + 30)),
+    backdrop: (flags & 1) !== 0,
     pointerEvents,
-    disabled: (flags & 16) !== 0,
-    roundedMask: mask === null ? null : roundedMaskAt(records, at + 24, mask),
+    disabled: (flags & 8) !== 0,
+    roundedMask: mask === null ? null : roundedMaskAt(records, at + 22, mask),
   };
-  if ((flags & 4) === 0) {
-    records.absent(at + 18, 6);
+  if ((flags & 2) === 0) {
+    records.absent(at + 16, 6);
     return Object.freeze(region);
   }
-  return Object.freeze({ ...region, modalScope: records.target(at + 18) });
+  return Object.freeze({ ...region, modalScope: records.target(at + 16) });
 }
 
 function hitRegions(
@@ -325,8 +322,8 @@ function hitRegions(
   let maskStart = 0;
   for (let at = 0; at < records.words.length; at += HIT_REGION_WORDS) {
     let mask: Uint8Array | null = null;
-    if ((records.word(at) & 32) !== 0) {
-      const maskEnd = maskStart + records.word(at + 31);
+    if ((records.word(at) & 16) !== 0) {
+      const maskEnd = maskStart + records.word(at + 29);
       if (maskEnd > masks.length) throw records.invalid("hold truncated rounded mask data");
       mask = masks.slice(maskStart, maskEnd);
       maskStart = maskEnd;

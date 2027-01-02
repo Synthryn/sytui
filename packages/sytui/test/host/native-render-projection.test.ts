@@ -288,7 +288,6 @@ function measured(node: bigint, rect: Rect, visible = true): NativeGeometryHitRe
     owner: witness,
     rect,
     clipRect: rect,
-    ownerSpan: rect,
     scrollOffset: Object.freeze({ columns: 0, rows: 0 }),
     visible,
     paintOrder: Number(node),

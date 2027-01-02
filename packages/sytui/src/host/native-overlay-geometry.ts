@@ -157,13 +157,7 @@ function projectionRegion(
       shown.sourceOrder,
     ),
   };
-  if ("place" in region) {
-    const named = isStored(owner) ? owner.named : undefined;
-    const place = { placement: region.place.placement, owner: named ?? owner.nativeNode };
-    return Object.freeze({ ...region, ...names, place: Object.freeze(place) });
-  }
-  const ownerSpan = isStored(owner) ? region.ownerSpan : owner.clippedRect;
-  return Object.freeze({ ...region, ...names, ownerSpan });
+  return Object.freeze({ ...region, ...names });
 }
 
 /** Whether `region` is the one native publishes for the overlay placement `projection`. */

@@ -68,7 +68,12 @@ import { isControlKey } from "./screen-repaint.ts";
 import { ScrollFollow } from "./direct-scroll-follow.ts";
 import type { InputModifier } from "./host/input-types.ts";
 import { Hover } from "./direct-hover.ts";
-import { ClickCount, HeldButtons, underPointer } from "./direct-pointer-buttons.ts";
+import {
+  ClickCount,
+  HeldButtons,
+  underPointer,
+  type PointerGround,
+} from "./direct-pointer-buttons.ts";
 import { LinkOpening } from "./direct-links.ts";
 import { NO_MODIFIERS, PointerPresses } from "./direct-press.ts";
 import { observePointer } from "./direct-pointer-observers.ts";
@@ -96,6 +101,7 @@ class Events implements DirectInputHooks {
   readonly #batch: (run: () => void) => void;
   readonly #presses: PointerPresses;
   readonly #links: LinkOpening;
+  readonly #ground: PointerGround;
   /** The element each pressed pointer is captured by until its release or cancel. */
   readonly #captured = new Map<number, DirectInstance>();
   /** Where each pressed pointer last was, so a cancel carries a position. */
@@ -186,19 +192,26 @@ class Events implements DirectInputHooks {
       receiver: (node, names) => this.#pointerReceiver(node, names),
       batch: this.#batch,
     });
-    this.#links = new LinkOpening(options.openLinks ?? true, this.#graph, (node, point) =>
-      this.#scroll.place(node, point),
-    );
+    this.#ground = {
+      place: (node, point) => this.#scroll.place(node, point),
+      nodeAt: options.nodeAt ?? (() => null),
+      graph: options.graph,
+    };
+    this.#links = new LinkOpening(options.openLinks ?? true, this.#graph, this.#ground);
     this.#presses = new PointerPresses({
       graph: options.graph,
       nodeAt: options.nodeAt,
       field: (node) => this.#input.fieldAt(node),
       link: (hit) => this.#links.at(hit)?.link ?? null,
-      place: (node, point) => this.#scroll.place(node, point),
+      ground: this.#ground,
       fire: (instance, name, type, modifiers) =>
         this.#fire(instance, name, type, "mouse", instance, modifiers),
     });
-    options.graph.bindGeometry(this.#scroll);
+    options.graph.bindGeometry({
+      rect: (node) => this.#scroll.rect(node),
+      place: this.#ground.place,
+      under: (node, point) => underPointer(this.#ground, node, point),
+    });
     options.subscribeCommits?.(() => this.#input.sync());
     const scrollTo = (
       instance: DirectInstance,
@@ -893,7 +906,7 @@ class Events implements DirectInputHooks {
     const receiver = this.#clicked(down.target, name);
     if (receiver === null) return;
     const node = receiver.handle.node;
-    if (!underPointer((at, point) => this.#scroll.place(at, point), node, up)) return;
+    if (!underPointer(this.#ground, node, up)) return;
     this.#sendPointer(receiver, primary ? "dblclick" : "auxclick", name, up);
   }
 

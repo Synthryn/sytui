@@ -338,12 +338,9 @@ function refuseUnplaced(
   refuse: (message: string) => Error,
 ): void {
   for (const region of regions) {
-    if (!("place" in region)) continue;
-    const { placement, owner } = region.place;
-    const missing = [placement, owner].find((node) => node !== null && !places.has(node));
-    if (missing !== undefined) {
-      throw refuse(`the artifact returned a native hit region of unknown placement ${missing}`);
-    }
+    if (!("place" in region) || places.has(region.place.placement)) continue;
+    const { placement } = region.place;
+    throw refuse(`the artifact returned a native hit region of unknown placement ${placement}`);
   }
 }
 
