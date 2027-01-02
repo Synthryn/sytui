@@ -450,15 +450,13 @@ impl NativeSession {
         Ok(state.in_flight > 0 || (!state.output_desynchronized && !state.work.is_empty()))
     }
 
-    /// Whether the next frame is held up while input goes on: a write waits for a terminal that has
-    /// stopped reading, or the frame waits for its pictures.
+    /// Whether a write waits for a terminal that has stopped reading.
     ///
     /// # Errors
     ///
     /// Returns a `BindingError` when the session state is unavailable.
     pub fn output_stopped_handle(&self) -> BindingResult<bool> {
-        let state = lock_state(&self.state)?;
-        Ok(state.output_stopped || state.frame_waits)
+        Ok(lock_state(&self.state)?.output_stopped)
     }
 
     /// Lets frames wait for their pictures, as they do at first, or ends such a wait and allows no

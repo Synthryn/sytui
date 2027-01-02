@@ -69,8 +69,6 @@ pub(crate) struct SessionState {
     pub(crate) startup_probes_in_flight: bool,
     /// A write waits for a terminal that has stopped reading.
     pub(crate) output_stopped: bool,
-    /// A composed frame waits for its pictures, and the one before it stays on the screen.
-    pub(crate) frame_waits: bool,
     /// The host needs every frame at once, with cells for the pictures that are not there.
     pub(crate) picture_wait_refused: bool,
     /// Screen rows above the view, `None` while unknown.
@@ -168,7 +166,6 @@ impl SessionState {
             last_resize: None,
             startup_probes_in_flight: false,
             output_stopped: false,
-            frame_waits: false,
             picture_wait_refused: false,
             pointer_rows_above: None,
             motion_hold: None,

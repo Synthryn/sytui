@@ -194,11 +194,15 @@ describe("focus and pointer faults the testing API did not show", () => {
   });
 
   describe("keys of one read after a handler changed the step in a promise callback", () => {
-    it("delivers every key, each to the step that is current when it arrives", async () => {
+    it("lets Enter press no step before that is on the screen", async () => {
       const log: string[] = [];
       const { user } = await mount(createElement(Steps, { log }));
       await user.keyboard("{Enter}{Enter}{Enter}{Enter}");
-      expect(log).toEqual(["keys", "search", "keys", "keys"]);
+      expect(log).toEqual(["keys"]);
+      await user.advanceTime(1000);
+      await user.keyboard("{Enter}");
+      await user.keyboard("{Enter}");
+      expect(log).toEqual(["keys", "search", "keys"]);
     });
 
     it("types into the field the new step focuses", async () => {

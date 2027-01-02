@@ -75,6 +75,28 @@ jobs:
           path: packages/sytui/dist/native
           if-no-files-found: error
 
+  package-size:
+    name: Package size
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-linux-x64-gnu
+          path: packages/sytui/dist/native
+      - run: node scripts/build/native-packages.mjs notices
+      - run: bash scripts/ci/hermetic.sh pnpm run build
+        env:
+          SYTUI_NATIVE_PREBUILT: "1"
+      - run: node scripts/check/native-size.mjs
+      - run: node scripts/check/installed-size.mjs
+
   tier:
     name: ${{ matrix.shard }}
     needs: [plan, native]

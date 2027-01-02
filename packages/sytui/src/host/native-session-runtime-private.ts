@@ -33,10 +33,7 @@ const LOADED_NATIVE_SESSION_OPTIONAL_INPUT_CAPABILITIES = new WeakMap<
 export const isLoadedNativeSession = (value: unknown): value is NativeSessionHandle =>
   typeof value === "object" && value !== null && LOADED_NATIVE_SESSION_IDENTITIES.has(value);
 
-/**
- * Whether the next frame is held up while input goes on: a write of the session waits for a
- * terminal that has stopped reading, or the frame waits for its pictures.
- */
+/** Whether a write of the session waits for a terminal that has stopped reading. */
 export const isNativeOutputStopped = (session: object): boolean =>
   OUTPUT_STOPPED.get(session)?.() === true;
 
