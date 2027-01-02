@@ -1,3 +1,4 @@
+import type { Environment } from "./env/env.ts";
 import type { SytuiResolvedConfig } from "./config/types.ts";
 import type { SytuiApp } from "./facade-types.ts";
 import type { InlineBridge } from "./inline-bridge.ts";
@@ -6,7 +7,7 @@ import { acceptClipboardReply } from "./terminal-services/clipboard-read.ts";
 import { acceptProgramStatusReply } from "./terminal-services/program-status.ts";
 import { acceptTerminalColorsReply } from "./terminal-services/terminal-colors.ts";
 import {
-  detectEnvironment,
+  detectTerminalEnvironment,
   observedReader,
   stableReader,
 } from "./terminal-services/environment.ts";
@@ -20,6 +21,8 @@ export function createAppServices(request: {
     readonly bell: boolean;
   };
   readonly inline: InlineBridge;
+  /** What describes the terminal when it is not the process's own. */
+  readonly variables?: Environment | undefined;
   /** What the configuration asks of pixels; read once the run has resolved it. */
   readonly pixels?: () => Pick<SytuiResolvedConfig, "text" | "layout">;
 }): AppServices {
@@ -67,7 +70,7 @@ export function createAppServices(request: {
     chordPending: () => (started().interaction.snapshot.keySequence?.pending.length ?? 0) > 0,
     environment: observedReader(
       (listener) => started().capabilities.subscribe(listener),
-      stableReader(() => detectEnvironment({ capabilities: started().capabilities })),
+      stableReader(() => detectTerminalEnvironment(request.variables, started().capabilities)),
     ),
     capabilitySnapshot: stableReader(() => started().capabilities.snapshot),
     capabilities: {

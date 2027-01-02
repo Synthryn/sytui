@@ -19,7 +19,7 @@ import type { OverlayTriggerState } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import type { PlacementSide } from "../../overlay-placement.ts";
 import { useAscii, useDrawing, usePixelLayout } from "../../react/root-context.ts";
-import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
+import { FocusHostContext, focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
 import type { KeyboardEvent, LayoutEvent, StateEvent } from "../shared/events.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
 import { isWithin } from "../shared/list-collection.ts";
@@ -170,6 +170,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
   });
   const scopeProps = useFocusScope(root, { contain: !isNonModal, restoreFocus: true });
   const tabDismiss = useContext(TabDismissContext);
+  const host = useContext(FocusHostContext);
   const onTab = (event: KeyboardEvent): void => {
     if (event.key.toLowerCase() !== "tab") return;
     if (event.modifiers.some((name) => name !== "shift")) return;
@@ -180,7 +181,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
     // Step on once the popup is gone: while it is mounted, Tab stays inside it.
     queueMicrotask(() => {
       const step = forward ? focusNext : focusPrevious;
-      step(undefined, { wrap: true, accept: tabStop });
+      step(host, { wrap: true, accept: tabStop });
     });
   };
   // A popover with nothing to focus holds focus itself, so Escape and Tab still reach it.
@@ -192,7 +193,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
     position.onLayoutChange(event);
     if (!focused.current && !isExiting) {
       focused.current = true;
-      if (!isWithin(getFocused(), root.current)) {
+      if (!isWithin(getFocused(root.current), root.current)) {
         if (manager.focusFirst({ accept: tabStop }) === null && manager.focusFirst() === null) {
           setHoldsFocus(true);
         }

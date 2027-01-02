@@ -49,4 +49,19 @@ describe("inline footer on the host writer", () => {
       await handle.waitUntilExit();
     }
   });
+
+  it.each([
+    ["names the folder of the process on the terminal of the process", { remote: false }, true],
+    ["leaves the folder to the app on a terminal of its own", {}, false],
+  ])("%s", async (_, place, named) => {
+    const output = new AckedOutput();
+    const base = appOptions(new TestInput(), output).advanced;
+    const handle = run(createElement("text", null, "live footer"), {
+      advanced: { ...base, ...place, screenMode: "split-footer", footerHeight: 1 },
+    });
+    await handle.whenIdle();
+    handle.exit();
+    await handle.waitUntilExit();
+    expect(Buffer.from(output.bytes).includes("\u001b]7;file://")).toBe(named);
+  });
 });

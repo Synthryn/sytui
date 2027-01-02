@@ -3,44 +3,47 @@ import { createElement, useState } from "react";
 import { NativeMotionWake } from "../src/native-motion-wake.ts";
 import { useFocusRequest } from "../src/index.ts";
 import { useFocusRing } from "../src/components/shared/focus.ts";
-import { reportTerminalFocus, resetTerminalFocus } from "../src/runtime/terminal-focus.ts";
+import { TerminalFocus } from "../src/runtime/terminal-focus.ts";
 import { detectEnvironment } from "../src/terminal-services/environment.ts";
 import { nativeNotify } from "../src/terminal-services/notify.ts";
 import { render } from "../src/testing.ts";
 
 describe("terminal window focus", () => {
   afterEach(() => {
-    resetTerminalFocus();
     vi.useRealTimers();
   });
 
   it("holds a notification back only while the terminal reports the focus", async () => {
+    const focus = new TerminalFocus();
     const notify = nativeNotify(
       { session: { writeTerminalSequence: () => Promise.resolve() } },
       () => detectEnvironment({ environment: { KITTY_WINDOW_ID: "1" } }),
+      focus,
     );
     // No report yet: a terminal without focus reports must still notify.
     expect(await notify({ title: "a" })).toMatchObject({ emitted: true });
-    reportTerminalFocus(true);
+    focus.report(true);
     expect(await notify({ title: "b" })).toMatchObject({ emitted: false, reason: "focused" });
     expect(await notify({ title: "c", always: true })).toMatchObject({ emitted: true });
-    reportTerminalFocus(false);
+    focus.report(false);
     expect(await notify({ title: "d" })).toMatchObject({ emitted: true });
   });
 
   it("slows motion in a window without the focus and resumes at once", () => {
     vi.useFakeTimers();
+    const focus = new TerminalFocus();
     const wake = vi.fn<() => void>();
     const motion = new NativeMotionWake(
       () => true,
       wake,
       () => false,
+      () => focus,
     );
-    reportTerminalFocus(false);
+    focus.report(false);
     motion.schedule({ motionWakeDelayMicros: "16000" });
     vi.advanceTimersByTime(200);
     expect(wake).not.toHaveBeenCalled();
-    reportTerminalFocus(true);
+    focus.report(true);
     vi.advanceTimersByTime(5);
     expect(wake).toHaveBeenCalledTimes(1);
   });

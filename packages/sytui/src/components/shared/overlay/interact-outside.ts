@@ -1,12 +1,12 @@
-import { useLayoutEffect, type RefObject } from "react";
+import { useContext, useLayoutEffect, type RefObject } from "react";
 import {
   focusHostOf,
   instanceOfHandle,
-  latestFocusHost,
   type DirectFocusHost,
   type DirectHandle,
   type DirectPointerObservation,
 } from "../../../react/index.ts";
+import { FocusHostContext } from "../../../direct-focus.ts";
 import { useEvent } from "../utils.ts";
 import { instanceOf, isTopmost, within, type Layer } from "./layers.ts";
 
@@ -25,11 +25,12 @@ export interface UseInteractOutsideProps {
 export function useInteractOutside(props: UseInteractOutsideProps): void {
   const { ref, isDisabled = false } = props;
   const onInteractOutside = useEvent(props.onInteractOutside);
+  const app = useContext(FocusHostContext);
   useLayoutEffect(() => {
     if (isDisabled) return undefined;
     const handle = ref.current;
     const instance = handle === null ? undefined : instanceOfHandle(handle);
-    const host = (instance === undefined ? undefined : focusHostOf(instance)) ?? latestFocusHost();
+    const host = (instance === undefined ? undefined : focusHostOf(instance)) ?? app;
     if (host === undefined) return undefined;
     const layer: Layer = { ref };
     const layers = stacks.get(host) ?? [];
@@ -46,5 +47,5 @@ export function useInteractOutside(props: UseInteractOutsideProps): void {
       stop();
       layers.splice(layers.indexOf(layer), 1);
     };
-  }, [ref, isDisabled, onInteractOutside]);
+  }, [ref, app, isDisabled, onInteractOutside]);
 }
