@@ -1039,8 +1039,8 @@ ledger, so evidence that arrives after the first render (a graphics probe answer
 component; the app never polls.
 
 Use `value` to choose what to draw, and do not hide or replace content while `confidence` is not
-`observed`: an answer can be open again for a moment while the app reads new input, then
-`confidence` falls back to `inferred` and `value` stays. An app that waits for the first answer
+`observed`: an answer can be open again for a moment after a resize or another reply of the
+terminal, then `confidence` falls back to `inferred` and `value` stays. An app that waits for the first answer
 keeps in state that it came.
 
 ### `usePixelLayout()`
