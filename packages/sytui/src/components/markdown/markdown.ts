@@ -298,7 +298,7 @@ export function Markdown(props: MarkdownProps): ReactElement {
     },
     createElement(
       OpenLinkContext.Provider,
-      { value: onOpenLink === undefined ? undefined : open },
+      { key: fit.edition, value: onOpenLink === undefined ? undefined : open },
       ...elements,
     ),
     share.kind === "whole" || share.kind === "none"

@@ -1,6 +1,7 @@
 // The app under kitty-centring.py and kitty-input-method.py: one page of controls. After the page has drawn it writes each
-// control's cell rectangle, by name (`<size>/<control>`), to the file named on the command line.
-import { writeFileSync } from "node:fs";
+// control's cell rectangle, by name (`<size>/<control>`), to the file named on the command line. The page to type in also
+// writes each field's value and caret to the second file named, once the frame that shows them has been written.
+import { renameSync, writeFileSync } from "node:fs";
 import { createElement as h, useEffect, useRef } from "react";
 import {
   Badge,
@@ -16,7 +17,23 @@ import {
   run,
 } from "@synthryn/sytui";
 
-const [page, out] = process.argv.slice(2);
+const [page, out, state] = process.argv.slice(2);
+let app;
+const fields = { line: { value: "hello", caret: 5 }, area: { value: "", caret: 0 } };
+const writeOnceShown = async (shown) => {
+  await app.whenIdle();
+  writeFileSync(`${state}.new`, shown);
+  renameSync(`${state}.new`, state);
+};
+const note = (name, change) => {
+  Object.assign(fields[name], change);
+  const shown = JSON.stringify(fields);
+  // A callback cannot wait for the frame itself, so wait for it after this one has returned.
+  setImmediate(() => void writeOnceShown(shown));
+};
+const typedIn = (name) => ({
+  onSelectionChange: ({ cursor }) => note(name, { caret: cursor }),
+});
 const handles = new Map();
 const ref = (name) => (handle) => {
   if (handle) handles.set(name, handle);
@@ -52,10 +69,20 @@ const PAGES = {
   typing: () => [
     h(
       TextField,
-      { key: "line", "aria-label": "Line", autoFocus: true, defaultValue: "hello" },
-      h(Input, { ref: ref("line") }),
+      {
+        key: "line",
+        "aria-label": "Line",
+        autoFocus: true,
+        defaultValue: "hello",
+        onChange: (value) => note("line", { value }),
+      },
+      h(Input, { ref: ref("line"), ...typedIn("line") }),
     ),
-    h(TextField, { key: "area", "aria-label": "Area" }, h(TextArea, { rows: 3, ref: ref("area") })),
+    h(
+      TextField,
+      { key: "area", "aria-label": "Area", onChange: (value) => note("area", { value }) },
+      h(TextArea, { rows: 3, ref: ref("area"), ...typedIn("area") }),
+    ),
   ],
   sizes: () => ["small", "default", "large"].map(controls),
   dialog: () => [
@@ -99,4 +126,5 @@ function App() {
   );
 }
 
-await run(h(App)).waitUntilExit();
+app = run(h(App));
+await app.waitUntilExit();

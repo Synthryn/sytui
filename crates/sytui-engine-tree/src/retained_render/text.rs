@@ -334,14 +334,18 @@ impl<'a> TextRaster<'a> {
         )
     }
 
+    fn node(&self, anchor: &NativeTextAnchor) -> Option<&'a crate::node::RetainedNode> {
+        self.state.nodes.get(&NodeId::new(anchor.resource.get()).ok()?).map(|node| &**node)
+    }
+
+    /// The node of `anchor` and where it is, which is worked out on each call.
     fn resolve(
         &self,
         anchor: &NativeTextAnchor,
     ) -> Option<(&'a crate::node::RetainedNode, LayoutPlacement)> {
-        let node = self.state.nodes.get(&NodeId::new(anchor.resource.get()).ok()?)?;
         // A placement's source order is its position.
         let order = usize::try_from(anchor.stacking.order).ok()?;
-        Some((node, self.layout.placements.at(order)?))
+        Some((self.node(anchor)?, self.layout.placements.at(order)?))
     }
 
     /// Whether this entry's text is drawn into a surface: it needs pixels,
@@ -363,8 +367,8 @@ impl<'a> TextRaster<'a> {
             && anchor.policy.allows_raster()
             && anchor.source.is_some()
             && self
-                .resolve(anchor)
-                .is_some_and(|(node, _)| moved || !text_paint(self.state, node).approximate)
+                .node(anchor)
+                .is_some_and(|node| moved || !text_paint(self.state, node).approximate)
     }
 
     /// What the pixels of this anchor's text depend on besides its source: its paint, type size,

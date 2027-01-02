@@ -335,16 +335,25 @@ export class TerminalAppFacade<State, Root> {
     this.#app.invalidateForTerminalRecovery();
   }
 
-  /** Wait for a source-triggered render already queued by the facade. */
+  /**
+   * Waits until what the source has changed by now is shown, and then once more for what showing
+   * it brought up, such as a layout that answers a measured size. A source that changes during
+   * every frame always has a next one, which is not waited for.
+   */
   async whenIdle(): Promise<void> {
     assertInteractionQueueWait(this.#app, "whenIdle");
     await this.#app.whenIdle();
-    while (true) {
-      await this.#source.whenIdle?.();
-      const scheduled = this.#scheduled;
-      if (scheduled === null) return;
-      await scheduled;
-    }
+    await this.changesShown();
+    await this.changesShown();
+  }
+
+  /** The target is fixed when it begins: the frame under way, and the next if one is owed. */
+  private async changesShown(): Promise<void> {
+    await this.#source.whenIdle?.();
+    // The frame under way may have begun before a change that is still pending.
+    const needsNext = this.#pending;
+    await this.#scheduled;
+    if (needsNext) await this.#scheduled;
   }
 
   dispose(): void {

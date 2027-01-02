@@ -25,7 +25,7 @@ pub(in crate::retained_render) struct Caret {
 impl TextRaster<'_> {
     /// Whether `anchor` is the text of the field the caret is in.
     pub(in crate::retained_render) fn is_focused(&self, anchor: &NativeTextAnchor) -> bool {
-        self.resolve(anchor).is_some_and(|(node, _)| {
+        self.node(anchor).is_some_and(|node| {
             node.properties.get("inputFocused") == Some(&PropertyValue::Bool(true))
         })
     }
@@ -35,7 +35,7 @@ impl TextRaster<'_> {
         &self,
         anchor: &NativeTextAnchor,
     ) -> Option<[u8; 3]> {
-        let (node, _) = self.resolve(anchor)?;
+        let node = self.node(anchor)?;
         let [red, green, blue, _] = super::text_paint(self.state, node).color;
         Some([red, green, blue])
     }
