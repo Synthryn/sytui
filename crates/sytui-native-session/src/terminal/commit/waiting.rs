@@ -2,7 +2,7 @@
 
 use std::sync::atomic::AtomicBool;
 
-use sytui_terminal::KittyImagesAhead;
+use sytui_terminal::{KittyFrameBridge, KittyFrameEnvelope, KittyImagesAhead, WriteReceipt};
 
 use super::{CommittedFrameError, NativeTerminal};
 use crate::BindingError;
@@ -81,5 +81,36 @@ impl NativeTerminal {
             self.write_graphics_state(next, &mut envelope, maximum_output, maximum_writes, cancel);
         self.release_graphics_upload();
         written.map(|_| PicturesAhead::Sent)
+    }
+
+    /// Write `envelope`, after which the terminal holds the pictures of `next`.
+    pub(super) fn write_graphics_state(
+        &mut self,
+        next: KittyFrameBridge,
+        envelope: &mut KittyFrameEnvelope,
+        maximum_output: usize,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+    ) -> Result<WriteReceipt, CommittedFrameError> {
+        let failure_cleanup = self
+            .prepare_graphics_failure_cleanup(&next, maximum_output)
+            .map_err(CommittedFrameError::Preparation)?;
+        let receipt = match self.write_frame_after_cleanup(envelope, maximum_writes, cancel) {
+            Ok(receipt) => receipt,
+            Err(error) => {
+                // A one-chunk transfer can fail without setting the session
+                // fence even though the terminal may retain its image id.
+                // Retain a bounded delete candidate for every failed frame;
+                // the next write clears it only after cleanup succeeds.
+                if let Some(cleanup) = failure_cleanup {
+                    self.retain_failed_frame_cleanup(cleanup);
+                }
+                return Err(CommittedFrameError::Output(error));
+            }
+        };
+        let source = std::mem::replace(&mut self.graphics, next);
+        self.retain_runtime_kitty_frame(envelope, source, self.graphics.clone())
+            .map_err(|error| CommittedFrameError::Written(receipt, error))?;
+        Ok(receipt)
     }
 }

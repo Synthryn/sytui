@@ -85,19 +85,44 @@ struct Moved {
 
 static HELD: Mutex<Option<Held>> = Mutex::new(None);
 
-/// The controls that undo what the session has changed on the terminal. Locked before `HELD`.
-static CHANGES: Mutex<String> = Mutex::new(String::new());
+/// The controls that undo what is changed on the terminal. Locked before `HELD`.
+static CHANGES: Mutex<Changes> =
+    Mutex::new(Changes { session: String::new(), progress: String::new() });
+
+struct Changes {
+    /// For what the session changed.
+    session: String,
+    /// For the progress shown on the terminal's tab.
+    progress: String,
+}
 
 /// Has `bytes`, which are controls without a line feed, written after the restore bytes should the
 /// process die, in place of the ones given before.
 pub(crate) fn note_changes(bytes: &[u8]) {
     let mut changes = lock(&CHANGES);
-    *changes = String::from_utf8_lossy(bytes).into_owned();
+    changes.session = String::from_utf8_lossy(bytes).into_owned();
+    tell_watcher(&changes);
+}
+
+/// Has `remove`, as [`note_changes`] has its bytes, take shown progress away; empty for none shown.
+pub fn note_progress(remove: String) {
+    let mut changes = lock(&CHANGES);
+    changes.progress = remove;
+    tell_watcher(&changes);
+}
+
+/// The controls that undo what the session has changed on the terminal and not put back.
+#[must_use]
+pub fn session_changes() -> String {
+    lock(&CHANGES).session.clone()
+}
+
+fn tell_watcher(Changes { session, progress }: &Changes) {
     let mut held = lock(&HELD);
     let drawing = held.as_mut().filter(|held| held.draws);
     if let Some(pipe) = drawing.and_then(|held| held.watcher.stdin.as_mut()) {
         // A watcher that is gone writes nothing either way.
-        drop(pipe.write_all(format!("{changes}\n").as_bytes()));
+        drop(pipe.write_all(format!("{session}{progress}\n").as_bytes()));
     }
 }
 
@@ -113,7 +138,7 @@ pub(crate) fn note_changes(bytes: &[u8]) {
 /// Returns the operating-system error when the file or the watcher cannot be started or the
 /// descriptor moved.
 pub fn hold_stderr(restore: String, draws: bool) -> io::Result<bool> {
-    let changes = lock(&CHANGES);
+    let noted = lock(&CHANGES);
     let mut held = lock(&HELD);
     if let Some(held) = held.as_ref() {
         return Ok(held.stderr.is_some());
@@ -122,9 +147,10 @@ pub fn hold_stderr(restore: String, draws: bool) -> io::Result<bool> {
         return Ok(false);
     }
     let terminal = rustix::io::fcntl_dupfd_cloexec(rustix::stdio::stdout(), 3)?;
+    let changes =
+        if draws { format!("{}{}", noted.session, noted.progress) } else { String::new() };
     if !draws || !stderr_is_output_terminal()? {
-        let changes = if draws { changes.as_str() } else { "" };
-        let watcher = watch(restore, changes, terminal, Stdio::null())?;
+        let watcher = watch(restore, &changes, terminal, Stdio::null())?;
         *held = Some(Held { watcher, draws, stderr: None });
         return Ok(false);
     }

@@ -124,7 +124,7 @@ pub(crate) fn write_commit_output(
             );
             return Err(error);
         }
-        Err(CommittedFrameError::Output(error)) => {
+        Err(CommittedFrameError::Output(error) | CommittedFrameError::Written(_, error)) => {
             #[expect(
                 clippy::let_underscore_must_use,
                 reason = "the outcome is asserted separately; this only drains pending state"

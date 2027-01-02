@@ -317,7 +317,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Starting, ending and errors
 
-- More content than an app can hold (65,536 elements, 4 MiB of text, 48 levels) no longer ends the whole app: the nearest error boundary shows its fallback, and the content comes back once it is shorter. `Markdown` shows the beginning of a text that is too long and says how many lines are shown. A `Markdown` of 9,000 short paragraphs, refused before, now fits, and an app with close to 65,536 elements no longer ends at the next key.
+- More content than an app can hold (65,536 elements, 4 MiB of text, 256 levels) no longer ends the whole app: the nearest error boundary shows its fallback, and the content comes back once it is shorter. `Markdown` shows the beginning of a text that is too long, says how many lines are shown, and shows more once there is room. In a chat of many `Markdown` messages the newest stay readable, also while one streams, and the oldest give way: they show a line that says there is no room. A `Markdown` of 9,000 short paragraphs, refused before, now fits, and an app with close to 65,536 elements no longer ends at the next key.
 - Errors in commands, `useAction` handlers, `onKey` and terminal pane handlers no longer end the app (they go to `onError`), and `ErrorBoundary` reports a failure once.
 - Odd values no longer end the app: control characters or odd ARIA values, many thousands of list items, oversized or very tall boxes and texts (a text over 65,536 bytes is replaced by a notice), a cut emoji, and a `<span>` whose content changes between text and elements.
 - A failed run releases the terminal and its log. After exit, `rerender` does nothing and `whenIdle` resolves; an async `app.interaction` dispatch that finishes after a close was asked rejects.
@@ -340,6 +340,9 @@ Read this first when updating from 0.1.0-alpha.1:
 - An app under load no longer ends by itself with an error while its input queue is full, also when it draws the screen again after a resize or Ctrl+L, stops on Ctrl+Z or was busy for ten seconds. A full redraw that waited for room there is no longer lost when the app changes the screen meanwhile. Titles, progress, clipboard text, the working directory and `clearScrollback` wait for room instead of failing. An app that ends no longer reports an error for a resize that still waited or a frame the terminal never took.
 - A key pressed while a frame is replaced before it is shown is delivered. Before, the app could end without a message.
 - Any number of boxes with backgrounds may lie over one another. Before, an app ended with `compositor background work exceeds ... cells` when cards, rows and menus together covered more than eight times the screen.
+- Content hidden by `Suspense` or `Activity` is given up with the page around it. Before, an app that changed such pages often ended at 65,536 elements although few were mounted.
+- An app whose rows keep changing while its terminal takes no output no longer ends with "commit bytes … exceed limit": only what is still on the page waits.
+- Dragging the window while a very large page appears or goes no longer ends the app with "Maximum call stack size exceeded".
 - Elements can be nested 256 levels deep instead of 48, so an app with many wrappers, or components in components, no longer meets the limit.
 - `capture` says which limit a page went over when it is drawn in cells instead of pictures.
 - A page that shows several long texts at once, a dialog with long texts, and a large screen full of a script such as Hindi or Japanese no longer end the app. Neither does a text just below the limit of 65,536 bytes that wraps, nor, in Kitty, a line of more than 32,768 characters.
@@ -362,7 +365,9 @@ Read this first when updating from 0.1.0-alpha.1:
 - Keys typed while an app closes are no longer lost when another `run()` follows at once, as when a program changes its screen mode, nor are keys typed while `withTerminal` gives the terminal away. The terminal also shows what is typed between two runs for a shorter time.
 - SIGTERM and other signals that arrive while an app gives its terminal back end the program. They were lost.
 - A key held with Hyper no longer ends the app. Key handlers receive it with `hyper` among its modifiers; it runs no command and does not move the focus.
-- An app that is killed leaves the terminal as it was in three more cases: where it switched right-to-left text handling on, under an open menu in a split footer (keys kept arriving in another form), and in linear mode (pastes stayed marked and the line mode raw).
+- An app that is killed leaves the terminal as it was in three more cases: where it switched right-to-left text handling on, under an open menu in a split footer (keys kept arriving in another form), and in linear mode (pastes stayed marked and the line mode raw). It also leaves no progress on the tab and no link open, and right-to-left text handling is switched back where the app could not close properly at `process.exit()`.
+- The showcase keeps its page while a key or the wheel arrives in its first moments. Before, on a slow machine, it could open again at the top without what was typed or scrolled.
+- `supports("images")` stays `true` and `useEnvironment().graphics.renderer` stays `observed` while the user types, points, scrolls or pastes. Before, both changed for a moment with each key, and a component that used them rendered again.
 
 #### Split footer and inline mode
 
@@ -396,6 +401,13 @@ Read this first when updating from 0.1.0-alpha.1:
 - Terminals that fail a picture check or show no pictures get cells laid out for cells; the renderer and image capability say so; the real cell size is used when the terminal answers no query; a terminal that does not answer status queries keeps its pictures.
 - Replies meant for an earlier program are not taken as answers, keys typed ahead are kept, forged terminal replies typed into input are ignored, and an SSH link no longer leaves answers at the prompt on quit.
 - A key typed while the app is starting no longer leaves it on cells in a terminal that draws pictures. The first frame waited for an answer that could not be read while the key waited for that frame.
+- With several apps in one process, each app has its own drag and drop.
+- With several apps in one process, menus, rows with buttons, `FocusScope` and `useFocusManager` use the focus of the app they are in.
+- With several apps in one process, each app follows the focus of its own window for animations and notifications.
+- With several apps in one process, each app has its own clipboard route. An app on a stream of its own runs no clipboard program of the machine; a copy its terminal cannot take settles with `ok: false`.
+- An app on streams of its own, such as an SSH channel, takes `TERM`, colours, the locale and preferences from its options and not from the environment of the process. It leaves signals and uncaught errors to the program that serves it, Ctrl+Z is an ordinary key, and links are left to the person's terminal or to your handler. `remote: false` says that the streams lead to the terminal of the process. It reports a working directory once you call `setWorkingDirectory`.
+- An app that ends unsubscribes from the Tailwind compiler the apps of a process share.
+- `withTerminal` lends the terminal of its own app; the other apps in the process go on. Keys typed before an app ends are dropped with it unless the next app takes them.
 
 #### Keys, mouse, paste, selection and clipboard
 
@@ -417,6 +429,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Copying rendered Markdown keeps the address of a link it refuses to open.
 - A selection drag that starts on the border or bar of a scroll area scrolls it and copies what it passed.
 - A run of bytes that are not UTF-8 in typed or unbracketed input is one input error, not one for every byte.
+- When a terminal loses the release of a click that closed a popover, or changes its size while a button is held, the next click counts again. Before, it did nothing.
 
 #### Terminal panes
 
@@ -451,7 +464,13 @@ Read this first when updating from 0.1.0-alpha.1:
 - On terminals without pictures, chart bars end at an eighth of a row, or of a column in `mode="rows"`, so values such as 70 and 100 no longer look equal in a small chart, and a small value stays visible. Positive and negative bars meet at one line instead of overlapping by a row.
 - `DiffView` reads quoted file names, shows renames, binaries and a changed last line break, marks cut lines and draws long edits faster; `Markdown` keeps streamed tables and links equal to the finished text, wraps long words, keeps columns, stacked rows and right-to-left cells apart, and lets `copy` keep data attributes and `aria-label`.
 - `VirtualFeed` keeps a reader where they scroll. A scroll closes a tooltip that left the view, and arrow keys keep their focus under a resting pointer.
-- `VirtualFeed`: one `jumpToTail()` reaches the very end and stays there while the newest items are still being measured; before, it could stop several items short, above all on a slow machine. A wheel turn, a key or a press on the feed during the jump still wins.
+- `VirtualFeed`: one `jumpToTail()`, or `scrollToIndex` to the end of the newest item, reaches the very end and stays there while the items at the end are still being measured; before, it could stop several items short, above all on a slow machine. It also works while the feed mounts and counts items added in the same update. Any other scroll of the feed (wheel, keys, moving focus out of view, `scrollIntoView`, another call) or a press on it ends it at once; scrolling a small box inside an item does not. With `followTail={false}` it stays at the end of the item that was newest until that has not grown for one second, for three seconds at most, also when the window is resized meanwhile, and never follows later items.
+- A `VirtualFeed` that follows its end no longer takes a reader back who scrolls up by a row or two while an item grows.
+- `scrollTo(Infinity)` on a scrolled element goes to the end of what the next frame lays out, also when its content grows in the same update.
+- `focus()` scrolls to an element also when it is called while a frame is on its way to the terminal, or in a layout effect.
+- Closing a dialog, sheet, popover, menu, hover card or the last toast gives the focus back without scrolling, however it is closed. A page you scrolled meanwhile stays where it is, and a chat at its end goes on following.
+- A control with `autoFocus` in a message that a `VirtualFeed` mounts out of view takes the focus and moves nobody: the wheel goes past it, a reader further up stays, and the feed still opens at its end. This goes for fields, lists, tags and calendars too.
+- `VirtualFeed` with `initialItems={0}` mounts one item instead of staying empty or failing with "Maximum update depth exceeded" on a jump.
 - A list that follows its end, or a box you have scrolled, keeps its place when the terminal reports its cell size or graphics after the app has started, or when they change later.
 - Scrolled boxes keep their place after a frame that could not be written.
 - `scrollToIndex` puts the item where you asked, also near the first and last items a feed has mounted, and fast Page Downs no longer skip to its end.
@@ -459,6 +478,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - The type error for `onClick` on list, menu and tab items, and on a `Breadcrumb`, names what to use instead.
 - `DiffView` keeps its lines inside the block with `layout: "pixels"`, and the grip of a horizontal resize handle is drawn flat.
 - Small tags keep their height of one row where controls are drawn as pictures, also around taller content. Their height class was cut apart with the corner class.
+- In a confirm dialog written before the dialog that opens it, links, the wheel and the page keys work: the dialog that is painted on top is the one that gets the input.
 
 #### Layout, CSS and colours
 

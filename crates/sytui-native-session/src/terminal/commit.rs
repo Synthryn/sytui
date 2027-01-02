@@ -348,7 +348,7 @@ impl NativeTerminal {
         maximum_writes: usize,
         cancel: &AtomicBool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
-        self.write_footer_frame(|terminal| {
+        let written = self.write_footer_frame(|terminal| {
             terminal.write_graphics_frame(
                 FrameCells { bytes: frame.ansi().bytes(), change: Some(change) },
                 Some(frame.graphics()),
@@ -357,7 +357,18 @@ impl NativeTerminal {
                 cancel,
                 false,
             )
-        })
+        });
+        match written {
+            // The lines are printed: they must not be sent again.
+            Err(CommittedFrameError::Written(receipt, error)) => {
+                tracing::debug!(
+                    event = "sytui.terminal.frame-not-followed",
+                    reason = error.message()
+                );
+                Ok(receipt)
+            }
+            written => written,
+        }
     }
 
     fn write_graphics_frame(
@@ -479,43 +490,12 @@ impl NativeTerminal {
             maximum_writes,
             cancel,
         );
-        if result.is_ok() {
+        if matches!(result, Ok(_) | Err(CommittedFrameError::Written(..))) {
             self.note_placed_pictures();
             self.pictures_pending = deferred || self.graphics.owed_images() > 0;
         }
         self.release_graphics_upload();
         result
-    }
-
-    /// Write `envelope`, after which the terminal holds the pictures of `next`.
-    fn write_graphics_state(
-        &mut self,
-        next: KittyFrameBridge,
-        envelope: &mut KittyFrameEnvelope,
-        maximum_output: usize,
-        maximum_writes: usize,
-        cancel: &AtomicBool,
-    ) -> Result<WriteReceipt, CommittedFrameError> {
-        let failure_cleanup = self
-            .prepare_graphics_failure_cleanup(&next, maximum_output)
-            .map_err(CommittedFrameError::Preparation)?;
-        let receipt = match self.write_frame_after_cleanup(envelope, maximum_writes, cancel) {
-            Ok(receipt) => receipt,
-            Err(error) => {
-                // A one-chunk transfer can fail without setting the session
-                // fence even though the terminal may retain its image id.
-                // Retain a bounded delete candidate for every failed frame;
-                // the next write clears it only after cleanup succeeds.
-                if let Some(cleanup) = failure_cleanup {
-                    self.retain_failed_frame_cleanup(cleanup);
-                }
-                return Err(CommittedFrameError::Output(error));
-            }
-        };
-        let source = std::mem::replace(&mut self.graphics, next);
-        self.retain_runtime_kitty_frame(envelope, source, self.graphics.clone())
-            .map_err(CommittedFrameError::Output)?;
-        Ok(receipt)
     }
 
     /// The deletes of every Kitty placement, for a write that takes the screen away from under them, and
@@ -595,7 +575,7 @@ impl NativeTerminal {
         };
         self.graphics = candidate;
         self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
-            .map_err(CommittedFrameError::Output)?;
+            .map_err(|error| CommittedFrameError::Written(receipt, error))?;
         Ok(receipt)
     }
 }

@@ -182,8 +182,10 @@ describe("opening links by press", () => {
   it("selects from the first character of a Markdown link, and opens it on a still click", async () => {
     const selection = new TextSelectionController({ active: true });
     const input = new TestInput();
+    const options = appOptions(input, new TestOutput());
     const app = createHostedApp({
-      ...appOptions(input, new TestOutput()),
+      ...options,
+      advanced: { ...options.advanced, remote: false },
       element: h(Markdown, { source: `[website](${URL_A}) end`, copyable: false }),
       textSelection: selection,
     });

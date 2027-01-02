@@ -38,7 +38,9 @@ use std::sync::{Arc, Mutex};
 pub use sytui_terminal::{
     ChildPty, ChildPtyError, ChildPtyOptions, ChildPtyState, ChildScreenView, TerminalSize,
 };
-use sytui_terminal::{GeometryProbe, KittyFrameBridge, KittyGraphicsProbe, TransferRoute};
+use sytui_terminal::{
+    GeometryProbe, KittyFrameBridge, KittyGraphicsProbe, TransferRoute, WriteReceipt,
+};
 
 use crate::BindingError;
 use crate::config::{self, PixelSettings, Renderer};
@@ -478,11 +480,13 @@ pub(super) struct NativeTerminal {
 /// Failure while assembling or publishing one committed cell/graphics frame.
 ///
 /// Preparation only touches a cloned bridge and has not reached the terminal;
-/// output failures may have left a partial protocol frame that needs recovery.
+/// output failures may have left a partial protocol frame that needs recovery. One that is written
+/// is on the terminal as a whole, and what that answers to it cannot be followed.
 #[derive(Debug)]
 pub(super) enum CommittedFrameError {
     Preparation(BindingError),
     Output(BindingError),
+    Written(WriteReceipt, BindingError),
 }
 
 impl CommittedFrameError {

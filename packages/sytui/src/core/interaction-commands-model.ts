@@ -30,6 +30,7 @@ import {
 } from "./interaction-commands-serialization.ts";
 import { success, failure } from "../runtime/result.ts";
 import { compareOrdinal } from "../runtime/text.ts";
+import { append } from "../runtime/append.ts";
 
 const PREPARED_COMMANDS = new WeakMap<
   readonly CommandDefinition[],
@@ -162,7 +163,7 @@ export class CommandRegistryModel {
       known?.stored ?? freezeStoredCommand(snapshot, keyboard, keyboardSequences, pointer);
     const conflicts = this.#conflictsOf(snapshot, keyboard, pointer);
     if (!conflicts.ok) return conflicts;
-    this.#conflicts.push(...conflicts.value);
+    append(this.#conflicts, conflicts.value);
     if (known === undefined && DEEP_FROZEN.has(definition)) {
       PREPARED_DEFINITIONS.set(definition, {
         snapshot,
@@ -198,7 +199,7 @@ export class CommandRegistryModel {
           pending.push(this.conflict("keyboard", signature, existing.definition, snapshot));
         }
       }
-      pending.push(...this.keyboardPrefixConflicts(existing.definition, snapshot, keyboard));
+      append(pending, this.keyboardPrefixConflicts(existing.definition, snapshot, keyboard));
       for (const signature of new Set(pointer)) {
         if (!existing.pointer.includes(signature)) continue;
         if (equalRank)
@@ -233,7 +234,7 @@ export class CommandRegistryModel {
       (conflict) => conflict.winner !== commandId && conflict.loser !== commandId,
     );
     this.#conflicts.length = 0;
-    this.#conflicts.push(...kept);
+    append(this.#conflicts, kept);
     this.#source = null;
     this.#revision += 1;
     return success(true);
@@ -253,7 +254,7 @@ export class CommandRegistryModel {
     this.#bindingCount = candidate.#bindingCount;
     this.#sharedRoutes = candidate.#sharedRoutes;
     this.#conflicts.length = 0;
-    this.#conflicts.push(...candidate.#conflicts);
+    append(this.#conflicts, candidate.#conflicts);
     this.#source = DEEP_FROZEN.has(definitions) ? definitions : null;
     this.#revision += 1;
     return success(true);
@@ -275,7 +276,7 @@ export class CommandRegistryModel {
       prepared.maxCommands === this.#maxCommands
     ) {
       for (const command of prepared.commands) candidate.commit(command.definition.id, command);
-      candidate.#conflicts.push(...prepared.conflicts);
+      append(candidate.#conflicts, prepared.conflicts);
       return success(candidate);
     }
     replacementValidations.commands += 1;

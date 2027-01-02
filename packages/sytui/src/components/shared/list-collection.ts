@@ -14,6 +14,7 @@ import {
 import { useListState } from "./lazy-stately.ts";
 import type { Key, ListState, Node, Selection } from "react-stately";
 import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
+import { focusedAheadOfView } from "../../react/direct/public-instance.ts";
 import {
   ListKeyboardDelegate,
   assertUniqueKeys,
@@ -193,6 +194,7 @@ export function useListBehavior<Item>(
   const { collectionProps, tabStopKey } = useSelectableCollection({
     selectionManager: state.selectionManager,
     keyboardDelegate: delegate,
+    root,
     autoFocus: options.autoFocus,
     shouldFocusWrap: options.shouldFocusWrap,
     escapeKeyBehavior: options.escapeKeyBehavior,
@@ -217,7 +219,7 @@ export function useListBehavior<Item>(
     pendingReveal.current = false;
     // A list that shows all of itself may sit in a box that scrolls, such as its popover.
     if (scrolled.extent.height <= box.height) {
-      item?.scrollIntoView({ block: "nearest" });
+      if (!focusedAheadOfView(item ?? null)) item?.scrollIntoView({ block: "nearest" });
       return;
     }
     // Positions inside the scrolled content: a key press ahead of the last frame still lands the row.

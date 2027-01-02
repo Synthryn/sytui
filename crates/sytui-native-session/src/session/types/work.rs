@@ -59,6 +59,20 @@ pub(crate) struct PendingInput {
 }
 
 impl PendingInput {
+    /// Whether the terminal may take its graphics answer back with this input. What a user types,
+    /// points at or pastes says nothing about it.
+    pub(crate) fn may_answer(&self) -> bool {
+        !matches!(
+            self.record.event,
+            InputEvent::Text(_)
+                | InputEvent::Key(_)
+                | InputEvent::Paste(_)
+                | InputEvent::Mouse(_)
+                | InputEvent::Focus(_)
+                | InputEvent::Composition { .. }
+        )
+    }
+
     /// Where in its cell a pointer record points, in 256ths across and down.
     pub(crate) fn cell_offset(&self) -> (u8, u8) {
         match &self.record.event {

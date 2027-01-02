@@ -40,7 +40,9 @@ export interface HoverCardTriggerProps extends OverlayTriggerProps {
 /** Why the card is wanted: it closes once none of these holds. */
 type Hold = "trigger-hover" | "trigger-focus" | "card-hover" | "card-focus";
 
-const focusHandle = (ref: RefObject<DirectHandle | null>): void => ref.current?.focus();
+/** Gives a card's focus back; the page stays where it is. */
+const returnFocus = (ref: RefObject<DirectHandle | null>): void =>
+  ref.current?.focus({ preventScroll: true });
 
 /**
  * Shows the `HoverCard` beside its trigger while the trigger or the card is pointed at or has
@@ -88,7 +90,7 @@ export function HoverCardTrigger(given: HoverCardTriggerProps): ReactElement {
     timer.current?.cancel();
     if (holds.current.has("card-focus")) {
       returning.current = true;
-      focusHandle(triggerRef);
+      returnFocus(triggerRef);
     }
     dropCardHolds();
     open.close();

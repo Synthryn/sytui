@@ -151,7 +151,7 @@ function doubleClickProps(
 ): { onDoubleClick: () => void } {
   return {
     onDoubleClick: () => {
-      if (handle === null || getFocused() === handle.current) act();
+      if (handle === null || getFocused(handle.current) === handle.current) act();
     },
   };
 }

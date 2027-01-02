@@ -1,5 +1,6 @@
 import { tuneHeapForApp } from "./process-memory.ts";
-import { environmentValue } from "./env/env.ts";
+import { processEnvironment } from "./env/env.ts";
+import { terminalVariables } from "./host/process-terminal.ts";
 import {
   applySytuiRunSignal,
   cleanupRunHandlers,
@@ -7,6 +8,7 @@ import {
   installInterruptHandlers,
   installProcessFailureHandlers,
   resolveRunProcessBoundary,
+  withServedInterrupts,
 } from "./app-process-boundary.ts";
 import { escalateProcessSignal } from "./app-process-hooks.ts";
 import { createSourceAppInternal } from "./host-app.ts";
@@ -24,7 +26,10 @@ function logAppStart<State>(options: SourceAppOptions<State>): void {
   logEvent("info", "sytui.app.start", {
     columns: output.columns ?? null,
     rows: output.rows ?? null,
-    term: options.advanced?.environment?.term ?? environmentValue("TERM") ?? null,
+    term:
+      options.advanced?.environment?.term ??
+      (terminalVariables(options.advanced) ?? processEnvironment()).TERM ??
+      null,
   });
 }
 
@@ -59,10 +64,11 @@ async function arrivedSignals(): Promise<void> {
 
 /** Run a source-backed app with process-owned signals, failures and cleanup until exit. Internal: see `run`. */
 export async function runSourceApp<State>(
-  options: SourceAppOptions<State>,
+  given: SourceAppOptions<State>,
   onCreated?: (app: SytuiApp<State>) => void,
 ): Promise<SytuiRunReceipt> {
   tuneHeapForApp();
+  const options = withServedInterrupts(given);
   const interrupts = options.advanced?.interrupts;
   let processBoundary: ReturnType<typeof resolveRunProcessBoundary>;
   try {

@@ -7,6 +7,7 @@ import {
   type DirectRect,
   type DirectScrollInfo,
 } from "./react/index.ts";
+import { append } from "./runtime/append.ts";
 
 /** Fires `onLayoutChange`, `onScroll` and `onExitSettled` on the elements that watch for them. */
 export class LayoutWatch {
@@ -32,7 +33,7 @@ export class LayoutWatch {
 
   /** Takes in an accepted commit; `settled` names the nodes the engine has nothing left to play on. */
   accept(settled: readonly string[] = []): void {
-    (this.#settled ??= []).push(...settled);
+    append((this.#settled ??= []), settled);
   }
 
   /**

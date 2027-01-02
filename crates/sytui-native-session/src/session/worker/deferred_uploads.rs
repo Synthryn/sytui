@@ -320,7 +320,7 @@ pub(super) fn draw_committed_scene(
             guard.last_graphics = Some(frame.graphics().clone());
         }
         rich_budget.retain_candidate(guard, runtime, candidate, retained, false);
-    })?;
+    });
     Ok(runtime.terminal.owed_uploads(composed_deferred))
 }
 
@@ -335,7 +335,7 @@ fn written_output(
     match written {
         Ok(_) => runtime.terminal.take_output(usize::MAX).map_err(Undrawn::Output),
         Err(CommittedFrameError::Preparation(_)) => Err(Undrawn::Later),
-        Err(CommittedFrameError::Output(error)) => {
+        Err(CommittedFrameError::Output(error) | CommittedFrameError::Written(_, error)) => {
             #[expect(
                 clippy::let_underscore_must_use,
                 reason = "the outcome is asserted separately; this only drains pending state"
@@ -350,7 +350,7 @@ fn written_output(
     }
 }
 
-/// Queue `output` and note in the session what came with it, unless that is gone.
+/// Queue `output` and note in the session what came with it, unless that is gone. It is written either way.
 fn publish_output(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -358,11 +358,11 @@ fn publish_output(
     drawn: &DeferredUploads,
     output: Vec<u8>,
     note: impl FnOnce(&mut SessionState),
-) -> Result<(), Undrawn> {
+) {
     let _dispatch = crate::lock::lock(&notifier.dispatch);
     let mut guard = crate::lock::lock(state);
     if guard.disposed {
-        return Err(Undrawn::Never);
+        return;
     }
     if !output.is_empty() {
         guard.output.push_back(drawn.record(output));
@@ -375,7 +375,6 @@ fn publish_output(
         reason = "best-effort wake notification after the outcome is already recorded"
     )]
     let _ = notifier.dispatch_held();
-    Ok(())
 }
 
 /// The committed scene drawn again by `candidate`, or `None` when it cannot be drawn now.

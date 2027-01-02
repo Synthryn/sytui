@@ -56,6 +56,8 @@ export interface ClipboardReaderDeps {
   readonly helper?: ClipboardHelper;
   /** Another program has the terminal, so no reply can arrive. */
   readonly lent?: () => boolean;
+  /** The person is at another terminal than the process's own: this machine is not theirs. */
+  readonly served?: boolean;
   /** Shown in the terminal's permission prompt. */
   readonly appName?: () => string | undefined;
 }
@@ -101,8 +103,10 @@ export class ClipboardReader {
 
   async receivePaste(text: string, options: SytuiPasteOptions = {}): Promise<SytuiPasteReceipt> {
     // `?? undefined` sends an untyped caller's `null` to the default limit.
-    const paths = parsePastedPaths(text, options.maxFiles ?? undefined, existsSync);
-    const files = await Promise.all(paths.map(pathFile));
+    const served = this.#deps.served === true;
+    const exists = served ? undefined : existsSync;
+    const paths = parsePastedPaths(text, options.maxFiles ?? undefined, exists);
+    const files = served ? paths.map(remoteFile) : await Promise.all(paths.map(pathFile));
     // Ordinary text never asks the terminal, which may prompt the user.
     if (files.length === 0 && text.trim() !== "") {
       return Object.freeze({ ok: true, source: "text", files });
@@ -169,7 +173,8 @@ export class ClipboardReader {
     }
     const environment = this.#deps.environment();
     // A helper reads the machine the app runs on, which is the user's only without SSH or Mosh.
-    const local = options.localHelper === true && !environment.ssh.value && !environment.mosh.value;
+    const here = this.#deps.served !== true && !environment.ssh.value && !environment.mosh.value;
+    const local = options.localHelper === true && here;
     if (environment.mosh.value) {
       return failure("SYTUI_CLIPBOARD_UNSUPPORTED", "Mosh drops clipboard protocol sequences");
     }
@@ -304,6 +309,11 @@ export class ClipboardReader {
     this.#draining = abandoned ? id : null;
     return outcome;
   }
+}
+
+/** A path on the person's machine, which this process does not look up. */
+function remoteFile(path: string): SytuiReceivedFile {
+  return Object.freeze({ kind: "path", path, mime: mimeForPath(path), local: false });
 }
 
 async function pathFile(path: string): Promise<SytuiReceivedFile> {

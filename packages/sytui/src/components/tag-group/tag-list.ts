@@ -43,6 +43,7 @@ import { useHandleRef, useMergedRefs } from "../shared/utils.ts";
 import { TagGroupContext, type TagGroupValue } from "./tag-group.ts";
 import { TAG_CLASS_NAME, type TagProps } from "./tag.ts";
 import { focusRing, useControl, type ControlSize } from "../shared/control.ts";
+import { createParent } from "../shared/create-parent.ts";
 
 export interface TagListRenderProps extends RenderValues {
   isEmpty: boolean;
@@ -99,7 +100,7 @@ function TagRow(props: {
     onFocusedLayout: props.onFocusedLayout,
     // Focus already on the remove button stays there.
     focus: () => {
-      if (!isWithin(getFocused(), row.current)) row.current?.focus();
+      if (!isWithin(getFocused(row.current), row.current)) row.current?.focus();
     },
     defaultClassName: `${TAG_CLASS_NAME} ${focusRing(control)} ${control.box.replace(` ${control.radius}`, "")} ${control.padding} rounded-full${lost ? ` relative ${LOST_HOVER} data-[selected]:data-[disabled]:inverse` : ""}`,
   });
@@ -269,7 +270,7 @@ function TagListView<T>(props: {
       ),
     );
   }
-  return createElement(
+  return createParent(
     "div",
     toIntrinsicProps({
       ...group.naming,
@@ -282,7 +283,7 @@ function TagListView<T>(props: {
       role: "grid",
       ref: rootRef,
     }),
-    ...tags,
+    tags,
   );
 }
 

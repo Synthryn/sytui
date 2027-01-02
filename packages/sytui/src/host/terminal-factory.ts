@@ -11,6 +11,7 @@ import {
   type TerminalAppFacadeOptions,
 } from "./facade.ts";
 import type { TerminalAppHostEnvironment } from "./facade-style-environment.ts";
+import { onProcessTerminal } from "./process-terminal.ts";
 import {
   assembleNodeTerminalApp,
   type NodeTerminalApp,
@@ -137,6 +138,12 @@ function resolveNodeEnvironment<State, Root>(
     input !== process.stdin || output !== process.stdout,
   );
   const hostEnvironment = resolveHostEnvironment(options.environment, input, output, !remote);
+  const ownTerminal = onProcessTerminal({
+    input,
+    output,
+    remote: options.remote,
+    environment: options.environment,
+  });
   const inputSupportsRawMode = hasRawMode(input);
   const requestedRawMode: unknown = options.environment?.rawModeAvailable;
   const route = hostEnvironment.route;
@@ -162,6 +169,7 @@ function resolveNodeEnvironment<State, Root>(
     rawModeAvailable:
       (requestedRawMode === undefined || requestedRawMode === true) && inputSupportsRawMode,
     remote,
+    ...(ownTerminal ? {} : { processTerminal: false }),
     ...(resizeSource === undefined ? {} : { resizeSource }),
     ...(hostEnvironment.capabilities === undefined
       ? {}

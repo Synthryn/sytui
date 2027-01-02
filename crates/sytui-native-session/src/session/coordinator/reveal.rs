@@ -31,17 +31,19 @@ pub(in crate::session) fn solve_layout(
     .map_err(|error| BindingError::invalid_input(format!("native layout assembly failed: {error}")))
 }
 
-/// Every scroll owner above the target moves just far enough to contain it, nearest first. An
-/// outer owner can hide an inner one, so the solve repeats until nothing needs to move.
+/// Where the commit is to show the focus, every scroll owner above it moves just far enough to
+/// contain it, nearest first. An outer owner can hide an inner one, so the solve repeats until
+/// nothing needs to move. Also returns the owners that moved.
 pub(super) fn reveal_focused_node(
     candidate: &mut Engine,
     pending: &PendingCommit,
     transaction: u64,
     mut layout: LayoutResult,
     rich_budget: &mut dyn RichStyleBudget,
-) -> BindingResult<LayoutResult> {
-    let Some(target) = focused_node(&pending.context) else {
-        return Ok(layout);
+) -> BindingResult<(LayoutResult, Vec<String>)> {
+    let Some(target) = focused_node(&pending.context).filter(|_| pending.context.reveal_focus)
+    else {
+        return Ok((layout, Vec::new()));
     };
     let mut moved: Vec<ScrollRevealMove> = Vec::new();
     let mut ports = Vec::new();
@@ -102,7 +104,7 @@ pub(super) fn reveal_focused_node(
     {
         layout = super::scroll::step_glides(candidate, pending, transaction, layout, rich_budget)?;
     }
-    Ok(layout)
+    Ok((layout, moved.iter().map(|movement| movement.container.to_string()).collect()))
 }
 
 /// Keeps the row a container first stood on and the last one the reveal sent it to.

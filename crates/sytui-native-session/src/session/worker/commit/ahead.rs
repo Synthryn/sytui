@@ -82,7 +82,9 @@ impl CommitExecution<'_> {
                 | Err(CommittedFrameError::Preparation(_)) => {
                     return self.compose_with_cells(runtime);
                 }
-                Err(CommittedFrameError::Output(error)) => {
+                Err(
+                    CommittedFrameError::Output(error) | CommittedFrameError::Written(_, error),
+                ) => {
                     #[expect(
                         clippy::let_underscore_must_use,
                         reason = "the failure is published below; this only drains pending state"
