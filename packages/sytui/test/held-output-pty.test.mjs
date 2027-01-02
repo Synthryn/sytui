@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import test from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { ptySupport, toolSkip } from "./pty/node-pty-test-helper.mjs";
@@ -366,3 +367,112 @@ test("a crash gives the terminal back while a child still runs", { skip }, async
   assert.ok(process.kill(pid, 0), "the child ended first, so this proves nothing");
   process.kill(pid, "SIGKILL");
 });
+
+/**
+ * Starts an app that has about 170 kB to print as it ends. The shell writes the app's exit code to a
+ * file, which needs no reader of the terminal.
+ */
+async function startFlood(t, mode, redirect = "") {
+  assert.ok(nodePty, "node-pty is required");
+  const directory = mkdtempSync(join(tmpdir(), "sytui-held-output-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const files = Object.fromEntries(
+    ["go", "code", "errors", "log"].map((name) => [name, join(directory, name)]),
+  );
+  const terminal = nodePty.spawn(
+    "/bin/sh",
+    ["-c", `"$0" "$@" ${redirect}; echo $? > "$CODE"`, process.execPath, CHILD],
+    {
+      cols: 100,
+      rows: 24,
+      cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+      env: {
+        ...process.env,
+        TERM: "xterm-256color",
+        SYTUI_TEST_HELD: mode,
+        SYTUI_TEST_HELD_GO: files.go,
+        SYTUI_LOG: `warn,file=${files.log}`,
+        CODE: files.code,
+        ERRORS: files.errors,
+      },
+      name: "xterm-256color",
+    },
+  );
+  const run = { output: "", terminal, files };
+  terminal.onData((chunk) => {
+    run.output += chunk;
+  });
+  t.after(() => terminal.kill("SIGKILL"));
+  await seen(t, run, "page-up");
+  return run;
+}
+
+async function exitCode(t, run) {
+  return until(
+    t.signal,
+    () => existsSync(run.files.code) && readFileSync(run.files.code, "utf8").trim(),
+    () => "the app never ended",
+  );
+}
+
+const read = (file) => (existsSync(file) ? readFileSync(file, "utf8") : "");
+
+for (const [mode, ending] of [
+  ["flood-exit", "process.exit()"],
+  ["flood-close", "a normal exit with held stderr"],
+  ["flood-close-log", "a normal exit with held console.log"],
+]) {
+  test(`a terminal that stopped reading does not hold up ${ending}`, { skip }, async (t) => {
+    const run = await startFlood(t, mode);
+    run.terminal.pause();
+    writeFileSync(run.files.go, "");
+    assert.equal(await exitCode(t, run), "7");
+    assert.match(read(run.files.log), /terminal\.held_output_lost/);
+  });
+}
+
+test(
+  "the app says once how much held output a stopped terminal did not get",
+  { skip },
+  async (t) => {
+    // Standard error goes elsewhere, so the notice does not meet the stopped terminal.
+    const run = await startFlood(t, "flood-exit", '2> "$ERRORS"');
+    run.terminal.pause();
+    writeFileSync(run.files.go, "");
+    assert.equal(await exitCode(t, run), "7");
+    const notices = [
+      ...read(run.files.errors).matchAll(/sytui: (\d+) bytes of held output were not printed/g),
+    ];
+    assert.equal(notices.length, 1, read(run.files.errors));
+    const lost = Number(notices[0][1]);
+    assert.ok(lost > 0 && lost < 200_000, `lost ${lost} bytes`);
+  },
+);
+
+for (const [mode, ending] of [
+  ["flood-exit", "process.exit()"],
+  ["flood-close", "a normal exit with held stderr"],
+  ["flood-close-log", "a normal exit with held console.log"],
+]) {
+  test(`a slow terminal gets all held output at ${ending}`, { skip }, async (t) => {
+    const run = await startFlood(t, mode);
+    // One piece of output, then the reader is away for a moment: far longer in all than the
+    // app waits for a terminal that takes nothing.
+    let away = 0;
+    run.terminal.onData(() => {
+      away += 1;
+      run.terminal.pause();
+      // lint-tests-allow no-real-sleep: how long the reader stays away is what is tested
+      void pause(20).then(() => run.terminal.resume());
+    });
+    writeFileSync(run.files.go, "");
+    assert.equal(await exitCode(t, run), "7");
+    await seen(t, run, "flood-999-");
+    // 20 ms away each time: over a second in all.
+    assert.ok(away > 50, `the reader was away only ${away} times`);
+    for (let line = 0; line < 1000; line += 1) {
+      assert.ok(run.output.includes(`flood-${line}-${"x".repeat(150)}-end`), `line ${line}`);
+    }
+    assert.ok(!read(run.files.log).includes("terminal.held_output_lost"));
+  });
+}
