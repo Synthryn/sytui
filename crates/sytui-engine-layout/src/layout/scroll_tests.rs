@@ -7,6 +7,8 @@ use std::sync::Arc;
 
 use super::*;
 
+mod local;
+
 struct Rng(u64);
 
 impl Rng {
@@ -347,11 +349,12 @@ fn assert_like_fresh(label: &str, kept: &LayoutResult, fresh: &LayoutResult, roo
         (0..held.len()).filter(|at| held.at(*at).is_some_and(|told| told.visible)).collect();
     assert_eq!(held.in_view(), shown, "{label}");
     assert_eq!(held.scroll_anchors(), anchors_by_hand(root, held), "{label}");
+    local::assert_told_as_kept(label, held);
 }
 
 #[test]
 fn a_scrolled_page_is_the_page_a_fresh_solve_finds() {
-    let (mut moved, mut declined, mut edited) = (0, 0, 0);
+    let (mut moved, mut declined, mut edited, mut alike) = (0, 0, 0, 0);
     for seed in 1..=150_u64 {
         let (mut page, mut request) = page(seed);
         let adapter = LayoutAdapter::new();
@@ -412,8 +415,12 @@ fn a_scrolled_page_is_the_page_a_fresh_solve_finds() {
                 ..result.clone()
             };
             assert_like_fresh(&label, &drawn(&kept), &drawn(&fresh), &request.root);
+            let same = local::assert_changes_told(&label, &kept.placements, &before.placements);
+            alike += usize::from(same);
+            local::assert_changes_told(&label, &drawn(&kept).placements, &kept.placements);
             before = kept;
         }
     }
+    assert!(alike > 500, "{alike} kept their nodes");
     assert!(moved > 500, "{moved} scrolled, {declined} declined, {edited} edited");
 }
