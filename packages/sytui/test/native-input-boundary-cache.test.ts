@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { PlacementList, geometryOf } from "../src/host/placement-list.ts";
+import { GeometryFrames } from "../src/host/geometry-frames.ts";
+import { PlacementItems } from "../src/host/placement-items.ts";
+import { geometryOf, type PlacementList } from "../src/host/placement-list.ts";
+import { VIEWPORT, commitOf, portFrame, storedPlacement } from "./host/stored-geometry-fixtures.ts";
 import { patchStep } from "../src/runtime/array-patch.ts";
 import { createAccessibilitySnapshot } from "../src/core/accessibility.ts";
 import type {
@@ -348,9 +351,15 @@ describe("native input boundary record reuse", () => {
 
   it("binds a scroll without building the placements it moved", () => {
     const input = scene();
-    const list = PlacementList.of(input.placements);
-    const moved = list.revised([{ start: 1, count: 2, columns: 0, rows: -3 }], {
-      replaced: new Map(),
+    const port = storedPlacement(1, 5, { portFrame: 1 });
+    const lines = [2, 3].map((node) => storedPlacement(node, node, { frame: 1 }));
+    const items = PlacementItems.of(Object.freeze([port, ...lines]));
+    const list = commitOf(items, [VIEWPORT, portFrame(port, 0)]);
+    const moved = commitOf(items, [VIEWPORT, portFrame(port, 3)], list.places);
+    const regions = [port, ...lines].map(({ node, generation, nativeNode }) => {
+      const ref = { node, generation, nativeNode };
+      const place = { placement: nativeNode, owner: nativeNode };
+      return Object.freeze({ target: ref, owner: ref, place, paintOrder: Number(node) });
     });
     const show = (placements: PlacementList) => {
       step += 1;
@@ -363,14 +372,15 @@ describe("native input boundary record reuse", () => {
         viewport: { columns: 80, rows: 24 },
       };
       const envelope = { geometryHash: String(step), witness: witnessFor(commit) };
-      const geometry = geometryOf(envelope, placements, input.hitRegions);
+      const geometry = geometryOf(envelope, placements, regions);
       const artifacts = { ...baseArtifacts(), targets: input.targets };
-      return nativeEvidence(commit, artifacts, geometry, input.bindings).commit.geometry;
+      const renamed = Object.freeze({ publicNode: "2", nativeNode: "1002", generation: "1" });
+      return nativeEvidence(commit, artifacts, geometry, [renamed]).commit.geometry;
     };
     const before = show(list);
-    using whole = vi.spyOn(PlacementList.prototype, "toArray");
+    using built = vi.spyOn(GeometryFrames.prototype, "placement");
     const after = show(moved);
-    expect(whole).not.toHaveBeenCalled();
+    expect(built).not.toHaveBeenCalled();
     expect(after?.placements.map((entry) => [entry.node, entry.rect.row])).toEqual(
       before?.placements.map((entry, at) => [entry.node, entry.rect.row - 3 * Math.sign(at)]),
     );
@@ -410,7 +420,7 @@ describe("native input boundary record reuse", () => {
     expect(second.targets).toBe(first.targets);
     expect(second.focusCandidates).toBe(first.focusCandidates);
     expect(second.hitRegions?.[0]).toBe(first.hitRegions?.[0]);
-    expect(second.hitRegions?.[1]?.rect).toEqual(wider);
+    expect(second.hitRegions?.[1]).toMatchObject({ rect: wider });
     expect(second.hitRegions).toEqual(derive(structuredClone(grown)).hitRegions);
   });
 

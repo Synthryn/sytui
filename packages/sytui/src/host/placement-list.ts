@@ -1,271 +1,98 @@
-import { recordArrayPatch, type Entries, type PositionShift } from "../runtime/array-patch.ts";
-import {
-  carried,
-  editedList,
-  revisionEdit,
-  type ListEdit,
-  type ListRevision,
-} from "../runtime/list-edit.ts";
-import { shiftPlacement } from "./geometry-translation.ts";
-import { isOffScreen, type ScreenSize } from "./native-interaction-reveal.ts";
+import type { HitBox } from "../core/interaction-pointer.ts";
+import type { Entries } from "../runtime/array-patch.ts";
+import { CommitPlaces } from "./commit-places.ts";
+import { GeometryFrames, type StoredHitRegion } from "./geometry-frames.ts";
 import type {
   NativeGeometryHitRegion,
   NativeGeometryPlacement,
   NativeInteractionGeometry,
 } from "./native-geometry-model.ts";
+import { PlacementItems, type PlacementIdentity } from "./placement-items.ts";
 
-/** The most replaced placements and the most moves a list keeps beside the array it stands on. */
-const MAX_REPLACED = 256;
-const MAX_MOVES = 32;
+/** A hit region as it is kept: by its placements, or as the object it was read as. */
+export type HitRegionRecord = StoredHitRegion | NativeGeometryHitRegion;
 
-/** What a move leaves as it is. */
-export type PlacementIdentity = Omit<
-  NativeGeometryPlacement,
-  "rect" | "contentRect" | "clippedRect" | "pixelBox"
->;
-
-type PlacementRevision = Pick<ListRevision<NativeGeometryPlacement>, "replaced"> &
-  Partial<ListRevision<NativeGeometryPlacement>>;
-
-const LISTS = new WeakMap<object, PlacementList>();
+const ABSOLUTE = new WeakMap<PlacementItems, PlacementList>();
 
 /**
- * The placements of one geometry, where those a scroll moved are built when somebody reads them.
- *
- * It stands on an array of placements and keeps, beside it, by how much runs of them moved since
- * and which ones were replaced. The next list of a scroll then costs its runs, not its placements.
- * A placement that was read once stays the same object.
+ * The placements of one commit, absolute and in cells. Each is built when somebody reads it, from
+ * the kept records and the frames of exactly this commit: a list that outlives its commit still
+ * gives the positions of it, and never one that mixes two scroll offsets.
  */
 export class PlacementList implements Entries<NativeGeometryPlacement> {
-  readonly length: number;
-  readonly #settled: readonly NativeGeometryPlacement[];
-  /** Ordered and disjoint. A placement in `#replaced` already stands where its move leads. */
-  readonly #moves: readonly PositionShift[];
-  readonly #replaced: ReadonlyMap<number, NativeGeometryPlacement>;
-  /** The moved placements built so far; lists with the same moves share them. */
-  readonly #read: Map<number, NativeGeometryPlacement>;
+  /** What is kept of them: the same object for every commit that only scrolled. */
+  readonly items: PlacementItems;
+  readonly places: CommitPlaces;
   #array: readonly NativeGeometryPlacement[] | undefined;
 
-  private constructor(
-    settled: readonly NativeGeometryPlacement[],
-    moves: readonly PositionShift[],
-    replaced: ReadonlyMap<number, NativeGeometryPlacement>,
-    read = new Map<number, NativeGeometryPlacement>(),
-  ) {
-    this.length = settled.length;
-    this.#settled = settled;
-    this.#moves = moves;
-    this.#replaced = replaced;
-    this.#read = read;
-    if (moves.length === 0 && replaced.size === 0) this.#array = settled;
+  constructor(items: PlacementItems, places: CommitPlaces) {
+    this.items = items;
+    this.places = places;
   }
 
-  /** The list of `placements`, the same one for the same array. */
+  /** The list of placements that were read as objects, the same one for the same array. */
   static of(placements: readonly NativeGeometryPlacement[]): PlacementList {
-    const known = LISTS.get(placements);
-    if (known !== undefined) return known;
-    const list = new PlacementList(placements, [], new Map());
-    LISTS.set(placements, list);
+    const list = PlacementList.#absolute(PlacementItems.of(placements));
+    list.#array ??= placements;
     return list;
+  }
+
+  /** The list of records that say themselves where they are: no commit makes another one of them. */
+  static #absolute(items: PlacementItems): PlacementList {
+    const known = ABSOLUTE.get(items);
+    if (known !== undefined) return known;
+    const list = new PlacementList(items, new CommitPlaces(items, GeometryFrames.NONE));
+    ABSOLUTE.set(items, list);
+    return list;
+  }
+
+  /** The placements `items` of the same commit: bound to other nodes, or without some. */
+  with(items: PlacementItems): PlacementList {
+    if (items === this.items) return this;
+    return this.places.frames === GeometryFrames.NONE
+      ? PlacementList.#absolute(items)
+      : new PlacementList(items, this.places);
+  }
+
+  get length(): number {
+    return this.items.length;
   }
 
   at(position: number): NativeGeometryPlacement | undefined {
     if (this.#array !== undefined) return this.#array[position];
-    const known = this.#replaced.get(position) ?? this.#read.get(position);
-    if (known !== undefined) return known;
-    const placement = this.#settled[position];
-    const move = this.#moves.find(({ start, count }) => position < start + count);
-    if (placement === undefined || move === undefined || position < move.start) return placement;
-    const moved = shiftPlacement(placement, move.columns, move.rows);
-    this.#read.set(position, moved);
-    return moved;
+    const record = this.items.at(position);
+    return record === undefined ? undefined : this.places.absolute(record);
   }
 
-  /**
-   * The placement at `position` with everything but its rectangles, which may be those from before
-   * it moved: for who reads which node it is, a moved one need not be built.
-   */
   identityAt(position: number): PlacementIdentity | undefined {
-    return this.#replaced.get(position) ?? this.#settled[position];
+    return this.items.identityAt(position);
   }
 
-  /**
-   * The nodes among those `run` moved to where they are in this list that show nowhere and came
-   * onto the screen or left it by that, found without building a placement.
-   */
-  crossedScreen(run: PositionShift, screen: ScreenSize): readonly string[] {
-    const crossed: string[] = [];
-    const moved = (by: ScreenSize): ScreenSize => ({
-      columns: by.columns - run.columns,
-      rows: by.rows - run.rows,
-    });
-    const replacedBefore = moved(STILL);
-    let at = 0;
-    let [move, before] = [this.#moves[0], moved(this.#moves[0] ?? STILL)];
-    for (let position = run.start; position < run.start + run.count; position += 1) {
-      const replaced = this.#replaced.get(position);
-      const placement = replaced ?? this.#settled[position];
-      if (placement === undefined || placement.visible) continue;
-      while (position >= endOf(move)) {
-        at += 1;
-        move = this.#moves[at];
-        before = moved(move ?? STILL);
-      }
-      const stands = replaced !== undefined || move === undefined || position < move.start;
-      const by = stands ? STILL : move;
-      if (
-        isOffScreen(placement.rect, screen, by) !==
-        isOffScreen(placement.rect, screen, stands ? replacedBefore : before)
-      ) {
-        crossed.push(placement.node);
-      }
-    }
-    return crossed;
-  }
-
-  /** Every placement in order, as one array. */
+  /** Every placement in order, as one array: for who reads a whole commit, not for each frame. */
   toArray(): readonly NativeGeometryPlacement[] {
-    if (this.#array !== undefined) return this.#array;
-    const placements = [...this.#settled];
-    for (const { start, count } of this.#moves) {
-      for (let position = start; position < start + count; position += 1) {
-        const placement = this.at(position);
-        if (placement !== undefined) placements[position] = placement;
-      }
-    }
-    for (const [position, placement] of this.#replaced) placements[position] = placement;
-    this.#array = Object.freeze(placements);
+    this.#array ??= Object.freeze(
+      this.items.toArray().map((record) => this.places.absolute(record)),
+    );
     return this.#array;
   }
 
-  /**
-   * This list with the placements of `runs` moved and then `revision` applied, recorded as a patch
-   * of this one.
-   */
-  revised(
-    runs: readonly PositionShift[],
-    { replaced, removed = [], added = [] }: PlacementRevision,
-  ): PlacementList {
-    // An array somebody already asked for is the better one to stand on.
-    const from = this.#array === undefined ? this : PlacementList.of(this.#array);
-    const list = from.#after(runs, replaced);
-    const { edit } = revisionEdit(this.length, { replaced, removed, added });
-    if (removed.length === 0 && added.length === 0) {
-      recordArrayPatch(list, this, edit.fresh, runs);
-      return list;
-    }
-    const spliced = list.#spliced(removed, added);
-    recordArrayPatch(spliced, this, edit.fresh, carriedRuns(runs, removed), edit.gone);
-    return spliced;
-  }
-
-  /** This list without the placements at `removed` and with `added` at its end. */
-  #spliced(removed: readonly number[], added: readonly NativeGeometryPlacement[]): PlacementList {
-    const end = this.length - removed.length;
-    const edit: ListEdit = { gone: removed, fresh: added.map((_, at) => end + at) };
-    return new PlacementList(
-      Object.freeze(editedList(this.#settled, edit, added)),
-      carriedRuns(this.#moves, removed),
-      carriedEntries(this.#replaced, removed),
-      carriedEntries(this.#read, removed),
-    );
-  }
-
-  #after(
-    runs: readonly PositionShift[],
-    replaced: ReadonlyMap<number, NativeGeometryPlacement>,
-  ): PlacementList {
-    const kept = new Map<number, NativeGeometryPlacement>();
-    for (const [position, placement] of this.#replaced) {
-      const run = runs.find(({ start, count }) => position >= start && position < start + count);
-      kept.set(
-        position,
-        run === undefined || replaced.has(position)
-          ? placement
-          : shiftPlacement(placement, run.columns, run.rows),
-      );
-    }
-    for (const [position, placement] of replaced) kept.set(position, placement);
-    const moves = runs.length === 0 ? this.#moves : addedMoves(this.#moves, runs);
-    const next = new PlacementList(
-      this.#settled,
-      moves,
-      kept,
-      runs.length === 0 ? this.#read : undefined,
-    );
-    return kept.size > MAX_REPLACED || moves.length > MAX_MOVES
-      ? PlacementList.of(next.toArray())
-      : next;
+  /** Where `region` of this commit is. */
+  boxOf(region: HitRegionRecord): HitBox {
+    return "place" in region ? this.places.boxOf(region.place) : region;
   }
 }
 
-const STILL = Object.freeze({ columns: 0, rows: 0 });
-
-const endOf = (move: PositionShift | undefined): number =>
-  move === undefined ? Infinity : move.start + move.count;
-
-/** What an entry at each of `removed` leaves of `entries`, at the positions they then have. */
-function carriedEntries(
-  entries: ReadonlyMap<number, NativeGeometryPlacement>,
-  removed: readonly number[],
-): Map<number, NativeGeometryPlacement> {
-  if (removed.length === 0) return new Map(entries);
-  const gone = new Set(removed);
-  const kept = [...entries]
-    .filter(([position]) => !gone.has(position))
-    .toSorted(([a], [b]) => a - b);
-  const positions = carried(
-    kept.map(([position]) => position),
-    removed,
-    [],
-  );
-  return new Map(kept.map(([old, entry], at) => [positions[at] ?? old, entry]));
+interface CommitRecords {
+  readonly placements: PlacementList;
+  readonly regions: readonly HitRegionRecord[];
 }
 
-/** `runs` once the entries at `removed` are out of the list. */
-function carriedRuns(
-  runs: readonly PositionShift[],
-  removed: readonly number[],
-): readonly PositionShift[] {
-  if (removed.length === 0) return runs;
-  const before = (end: number): number => removed.filter((position) => position < end).length;
-  return runs.flatMap((run) => {
-    const start = run.start - before(run.start);
-    const count = run.start + run.count - before(run.start + run.count) - start;
-    return count > 0 ? [{ ...run, start, count }] : [];
-  });
-}
+const RECORDS = new WeakMap<object, CommitRecords>();
 
-/** The moves that lead where `first` and then `second` do. */
-function addedMoves(
-  first: readonly PositionShift[],
-  second: readonly PositionShift[],
-): readonly PositionShift[] {
-  // Each run adds its offset where it starts and takes it away where it ends.
-  const turns = new Map<number, { columns: number; rows: number }>();
-  const turn = (position: number, columns: number, rows: number): void => {
-    const at = turns.get(position) ?? { columns: 0, rows: 0 };
-    turns.set(position, { columns: at.columns + columns, rows: at.rows + rows });
-  };
-  for (const { start, count, columns, rows } of [...first, ...second]) {
-    turn(start, columns, rows);
-    turn(start + count, -columns, -rows);
-  }
-  const moves: PositionShift[] = [];
-  let [columns, rows, from] = [0, 0, 0];
-  for (const [position, by] of [...turns].toSorted(([a], [b]) => a - b)) {
-    if (by.columns === 0 && by.rows === 0) continue;
-    if (columns !== 0 || rows !== 0) {
-      moves.push({ start: from, count: position - from, columns, rows });
-    }
-    columns += by.columns;
-    rows += by.rows;
-    from = position;
-  }
-  return moves;
-}
-
-/** The placements of `geometry`, without building those that only moved. */
+/**
+ * The placements of `geometry`, without building those nobody reads. A geometry belongs to one
+ * commit, and so does its list: a later scroll gives a new list and never changes this one.
+ */
 export function placementsOf(geometry: {
   readonly placements: readonly NativeGeometryPlacement[];
 }): PlacementList;
@@ -277,16 +104,69 @@ export function placementsOf(
 ): PlacementList | undefined {
   return geometry === undefined
     ? undefined
-    : (LISTS.get(geometry) ?? PlacementList.of(geometry.placements));
+    : (RECORDS.get(geometry)?.placements ?? PlacementList.of(geometry.placements));
 }
 
-/** The geometry of `envelope` with these entries; its `placements` are built when they are read. */
+/**
+ * The hit regions of `geometry` as they are kept, in the order of the commit. They do not say where
+ * they are: the list of the same commit does, with `boxOf`.
+ */
+export function regionsOf(
+  geometry: Pick<NativeInteractionGeometry, "hitRegions">,
+): readonly HitRegionRecord[];
+export function regionsOf(
+  geometry: Pick<NativeInteractionGeometry, "hitRegions"> | undefined,
+): readonly HitRegionRecord[] | undefined;
+export function regionsOf(
+  geometry: Pick<NativeInteractionGeometry, "hitRegions"> | undefined,
+): readonly HitRegionRecord[] | undefined {
+  return geometry === undefined
+    ? undefined
+    : (RECORDS.get(geometry)?.regions ?? geometry.hitRegions);
+}
+
+const NO_SCROLL = Object.freeze({ columns: 0, rows: 0 });
+
+const readAsObjects = (
+  regions: readonly HitRegionRecord[],
+): regions is readonly NativeGeometryHitRegion[] => !regions.some((region) => "place" in region);
+
+function absoluteRegions(
+  regions: readonly HitRegionRecord[],
+  places: CommitPlaces,
+): readonly NativeGeometryHitRegion[] {
+  return readAsObjects(regions)
+    ? regions
+    : Object.freeze(regions.map((region) => absoluteRegion(region, places)));
+}
+
+function absoluteRegion(record: HitRegionRecord, places: CommitPlaces): NativeGeometryHitRegion {
+  if (!("place" in record)) return record;
+  const { place, ...region } = record;
+  const { rect, clipRect, ownerSpan, parts, visible } = places.boxOf(place);
+  return Object.freeze({
+    ...region,
+    rect,
+    clipRect: clipRect ?? null,
+    ownerSpan: ownerSpan ?? null,
+    ...(parts === undefined ? {} : { parts }),
+    // Placements already stand where every scroll moved them.
+    scrollOffset: NO_SCROLL,
+    visible,
+  });
+}
+
+/**
+ * The geometry of `envelope` with these entries. Its `placements` and `hitRegions` are the absolute
+ * ones of this commit, built when they are first read.
+ */
 export function geometryOf(
   envelope: Omit<NativeInteractionGeometry, "placements" | "hitRegions">,
   placements: PlacementList,
-  hitRegions: readonly NativeGeometryHitRegion[],
+  regions: readonly HitRegionRecord[],
 ): NativeInteractionGeometry {
   const { geometryHash, witness, activeConditions } = envelope;
+  let hitRegions: readonly NativeGeometryHitRegion[] | undefined;
   const geometry: NativeInteractionGeometry = Object.freeze({
     geometryHash,
     witness,
@@ -294,8 +174,11 @@ export function geometryOf(
     get placements() {
       return placements.toArray();
     },
-    hitRegions,
+    get hitRegions() {
+      hitRegions ??= absoluteRegions(regions, placements.places);
+      return hitRegions;
+    },
   });
-  LISTS.set(geometry, placements);
+  RECORDS.set(geometry, { placements, regions });
   return geometry;
 }

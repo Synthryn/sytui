@@ -258,7 +258,7 @@ fn follow_up_frame(
         }
     };
 
-    let _dispatch = crate::lock::lock(&notifier.dispatch);
+    let dispatch = crate::lock::lock(&notifier.dispatch);
     let mut guard = crate::lock::lock(state);
     if guard.disposed {
         return Step::End;
@@ -271,7 +271,7 @@ fn follow_up_frame(
     {
         guard.last_graphics = Some(frame.graphics().clone());
     }
-    rich_budget.retain_candidate(&mut guard, runtime, candidate, charge, false);
+    let replaced = rich_budget.retain_candidate(&mut guard, runtime, candidate, charge, false);
     drop(guard);
     signal.notify_all();
     #[expect(
@@ -279,6 +279,8 @@ fn follow_up_frame(
         reason = "best-effort wake notification after the outcome is already recorded"
     )]
     let _ = notifier.dispatch_held();
+    drop(dispatch);
+    drop(replaced);
     Step::Wrote(composed_deferred)
 }
 

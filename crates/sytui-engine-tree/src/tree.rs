@@ -124,7 +124,7 @@ pub struct EngineState {
     /// Nodes the running batch took out of the tree and `hit_test` still holds.
     unhittable: Vec<NodeId>,
     intrinsic_measurements: IntrinsicMeasurementCache,
-    layout_cache: LayoutCache,
+    pub(crate) layout_cache: LayoutCache,
     pending_scroll_intents: BTreeSet<LayoutScrollIntent>,
     layout_revision: InvalidationRevision,
     /// The callback token given last; `None` while no node ever got one.
@@ -148,6 +148,9 @@ pub struct EngineState {
     render_cache: RenderCache,
     last_composite: Option<crate::CompositeFrame>,
     last_graphics: Option<GraphicsFramePlan>,
+    /// The nodes of which only a transform brings something into view, in the last frame that
+    /// graphics drew.
+    brought_in: BTreeSet<NodeId>,
     pub(crate) native_text_sources: native_text_cache::NativeTextSourceCache,
     pub(crate) decoded_images: crate::retained_render::image_producer::ImageCache,
     last_transaction: Option<sytui_protocol::TransactionId>,
@@ -175,9 +178,7 @@ pub struct EngineState {
     /// Counts restyles that moved what a pointer hits: stacking, visibility or `pointer-events`.
     hit_style_revision: u64,
     /// How the cell route moved the placements of the last solve for `translate`.
-    cell_offsets: Vec<snapshot::CellOffset>,
-    /// The scroll anchors of the moved boxes; empty while nothing is moved.
-    cell_anchors: Vec<LayoutVisibleChildAnchor>,
+    translated: Option<snapshot::Translated>,
     style_theme: StyleTheme,
     style_capture: Option<style_capture::StyleCaptureState>,
     #[cfg(feature = "unsent-mutations")]

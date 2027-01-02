@@ -36,6 +36,7 @@ import {
   arrow,
   admitted,
 } from "./native-interaction-bridge-support.ts";
+import { hitRegionsOf } from "../support/hit-regions.ts";
 
 const at12 = <T extends object>(receipt: T) => ({
   ...receipt,
@@ -75,7 +76,7 @@ describe("native interaction route bridge", () => {
   it("projects native geometry while preserving TypeScript command semantics", () => {
     const { bridge, commandsSeen, host } = bridgeFixture();
     expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
-    expect(host.artifacts?.hitRegions[0]?.rect).toEqual({
+    expect(hitRegionsOf(host.artifacts)[0]?.rect).toEqual({
       column: 1,
       row: 1,
       width: 5,
