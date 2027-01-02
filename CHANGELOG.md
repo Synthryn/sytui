@@ -364,6 +364,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Keys typed while an app closes are no longer lost when another `run()` follows at once, as when a program changes its screen mode, nor are keys typed while `withTerminal` gives the terminal away. The terminal also shows what is typed between two runs for a shorter time.
 - SIGTERM and other signals that arrive while an app gives its terminal back end the program. They were lost.
 - A key held with Hyper no longer ends the app. Key handlers receive it with `hyper` among its modifiers; it runs no command and does not move the focus.
+- An app that is killed leaves the terminal as it was in three more cases: where it switched right-to-left text handling on, under an open menu in a split footer (keys kept arriving in another form), and in linear mode (pastes stayed marked and the line mode raw).
 
 #### Split footer and inline mode
 
@@ -422,6 +423,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - `TerminalSurface` behaves more like Kitty and xterm (scrollback of short panes and regions, alternate screen, soft reset, alignment pattern, unknown style codes, bursts of short lines) and draws all 16 ANSI colours readably.
 - It receives Ctrl+C, queues input, keeps colours after many styles, cuts long titles, logs refused clipboard text, and closes without hanging.
 - Bad or hostile output (C1 bytes, malformed UTF-8, stray high bytes, endless combining marks, terminal queries, repeated clears) no longer stalls, ends or blanks the pane, and resizing near the memory limit drops the oldest history instead of failing.
+- Text that the program in a `TerminalSurface` conceals, such as a password it prints with SGR 8, is blank. It was shown in clear. Selecting and copying it gives spaces.
+- Text that the program in a `TerminalSurface` crosses out (SGR 9) is crossed out.
 
 #### Forms and fields
 
@@ -445,6 +448,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Toasts close on time, keep focus and count the rest; long tooltips wrap, stay while hovered and close on Escape; a `Sheet` slides with motion variables and takes `autoFocus`; `initialFocus` yields to `autoFocus`; a page key or Escape no longer lights a focus ring at start.
 - Live regions speak once when they change; toggle buttons report whether they are pressed; a `Button` joins labels across `false` and `null`; a `Group` in a picker popover no longer ends the app.
 - Charts start bars and areas at zero, place series side by side, hang negative bars, label ticks evenly and no longer paint over axes; series differ in colour and mark on cells.
+- On terminals without pictures, chart bars end at an eighth of a row, or of a column in `mode="rows"`, so values such as 70 and 100 no longer look equal in a small chart, and a small value stays visible. Positive and negative bars meet at one line instead of overlapping by a row.
 - `DiffView` reads quoted file names, shows renames, binaries and a changed last line break, marks cut lines and draws long edits faster; `Markdown` keeps streamed tables and links equal to the finished text, wraps long words, keeps columns, stacked rows and right-to-left cells apart, and lets `copy` keep data attributes and `aria-label`.
 - `VirtualFeed` keeps a reader where they scroll. A scroll closes a tooltip that left the view, and arrow keys keep their focus under a resting pointer.
 - `VirtualFeed`: one `jumpToTail()` reaches the very end and stays there while the newest items are still being measured; before, it could stop several items short, above all on a slow machine. A wheel turn, a key or a press on the feed during the jump still wins.
@@ -454,6 +458,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `followEnd` takes effect from the frame after it is set.
 - The type error for `onClick` on list, menu and tab items, and on a `Breadcrumb`, names what to use instead.
 - `DiffView` keeps its lines inside the block with `layout: "pixels"`, and the grip of a horizontal resize handle is drawn flat.
+- Small tags keep their height of one row where controls are drawn as pictures, also around taller content. Their height class was cut apart with the corner class.
 
 #### Layout, CSS and colours
 
@@ -470,6 +475,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - With a `colorDepth` of `"monochrome"` or `styleEnvironment.noColor`, the app is drawn in cells as under `NO_COLOR`, so fields keep their edge.
 - In 16 colours the scrim of a dialog dims a light page to grey, not to black, and in 16 and 256 colours the corners of a rounded box match the rest of it.
 - In cells a box with a gradient keeps its border.
+- Moving, wrapping or removing parts of a page no longer ends the app, and no longer leaves a box at its old place or size until something else changes.
 
 #### Text and languages
 
@@ -481,7 +487,9 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Drawing with pictures
 
+- Over SSH, a large window no longer turns to cells for up to a second when a dialog or palette opens, or with each letter typed or arrow key pressed in it. The page stays until the pictures of what is new are there, and a letter in such a palette sends about 20 kB, not 190.
 - Text no longer disappears where a box moved by `translate` was laid out, such as code beside a sheet while it slides in or out.
+- A box drawn elsewhere or in another size by `translate` and `scale`, such as the fill of a `ProgressBar`, hides the text under the place it is drawn and no other. It also moves with a parent that has no size or is out of view, stays inside a parent that hides its overflow, and a parent with `overflow: hidden` scaled to nothing no longer stops the app from drawing.
 - Pictures stay in place when overlays open over them, only what changed is sent, large ones spread over frames, scrolled fields redraw, translucent ones keep their opacity, photos stand upright, a picture that cannot be decoded says why and calls `onError`, and resize, tmux reattach and late pictures are handled.
 - Text and controls keep their place: labels level with values, short text centred, carets exact between letters, fields level with buttons, rows not half a row off, filled children meet rounded borders, popover arrows point from outside, `ProgressBar` and `Meter` fill from the start, braille draws as dots, and the pointer reaches the whole of a control.
 - The margin takes the page's background, opaque boxes stay opaque on translucent terminals, a plain fill hides text under it, and a cell inside a coloured box is always painted.

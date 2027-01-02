@@ -106,12 +106,13 @@ function checkedStyle(raw: unknown): ChildScreenStyle | undefined {
     typeof raw.dim !== "boolean" ||
     typeof raw.italic !== "boolean" ||
     typeof raw.underline !== "boolean" ||
+    typeof raw.strikethrough !== "boolean" ||
     typeof raw.inverse !== "boolean"
   ) {
     return undefined;
   }
-  const { foreground, background, bold, dim, italic, underline, inverse } = raw;
-  return { foreground, background, bold, dim, italic, underline, inverse };
+  const { foreground, background, bold, dim, italic, underline, strikethrough, inverse } = raw;
+  return { foreground, background, bold, dim, italic, underline, strikethrough, inverse };
 }
 
 function checkedRun(raw: unknown, styles: number): ChildScreenRun | undefined {

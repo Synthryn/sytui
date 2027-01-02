@@ -410,6 +410,12 @@ jobs:
           xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24"
           python3 scripts/qualification/kitty-centring.py
           --kitty "$RUNNER_TEMP/kitty/bin/kitty" --out "$RUNNER_TEMP/kitty-centring"
+      - name: Check that the letters beside pictures stay
+        if: ${{ !cancelled() }}
+        run: >-
+          xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24"
+          python3 scripts/qualification/kitty-letters.py
+          --kitty "$RUNNER_TEMP/kitty/bin/kitty" --out "$RUNNER_TEMP/kitty-letters"
       - name: Check that the window of an input method stays at the caret
         if: ${{ !cancelled() }}
         run: >-

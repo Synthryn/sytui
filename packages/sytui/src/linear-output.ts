@@ -1,5 +1,6 @@
 import { environmentValue } from "./env/env.ts";
 import { fieldEcho, type LinearFieldSource } from "./linear-echo.ts";
+import { releaseStderr, watchTerminal } from "./host/held-output.ts";
 import type { SytuiFrameAccessibility, SytuiOutputStream } from "./facade-types.ts";
 import {
   describeNode,
@@ -170,7 +171,12 @@ function pasteModeFollower(
   terminal: SytuiOutputStream,
   released: () => void,
 ): (bytes: Uint8Array | string) => void {
-  const off = (): void => void terminal.write(PASTE_MODE_OFF);
+  // The line mode, which a killed process leaves raw, is put back with it.
+  const watched = terminal === process.stdout;
+  const off = (): void => {
+    terminal.write(PASTE_MODE_OFF);
+    if (watched) releaseStderr();
+  };
   return (bytes) => {
     const written =
       typeof bytes === "string"
@@ -180,6 +186,7 @@ function pasteModeFollower(
     if (written.includes(PASTE_MODE_OFF)) released();
     if (terminal.isTTY !== true) return;
     if (written.includes(PASTE_MODE_ON)) {
+      if (watched) watchTerminal(PASTE_MODE_OFF);
       terminal.write(PASTE_MODE_ON);
       process.on("exit", off);
     }

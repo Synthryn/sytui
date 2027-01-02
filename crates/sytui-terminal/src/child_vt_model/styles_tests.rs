@@ -21,11 +21,10 @@ fn write_colours(model: &mut ChildVtModel, first: usize, count: usize) {
 
 #[test]
 fn new_colours_stay_cheap_when_every_cell_of_the_largest_pane_has_its_own() {
-    // Both screens together are every cell a model may keep; under Miri just more colours than the
-    // table holds before it looks for unused ones.
-    let (columns, rows) = (amount(512, 64), amount(256, 40));
+    // Both screens together are every cell a model may keep.
+    let (columns, rows) = (512, 256);
     let screen = columns * rows;
-    assert_eq!(screen * 2, amount(MAX_CHILD_VT_CELLS, 5_120));
+    assert_eq!(screen * 2, MAX_CHILD_VT_CELLS);
     let mut model = ChildVtModel::new(columns, rows).expect("model");
     model.apply_feed(parse_child_vt(b"\x1b[?1049h")).expect("alternate screen");
     write_colours(&mut model, 1, screen);
@@ -35,7 +34,7 @@ fn new_colours_stay_cheap_when_every_cell_of_the_largest_pane_has_its_own() {
     // As many as the longest poll can bring, 256 KiB of the shortest colour codes, and as many again.
     COMPACTIONS.set(0);
     model.apply_feed(parse_child_vt(b"\x1b[H")).expect("home");
-    write_colours(&mut model, 1 + 2 * screen, amount(30_000, 5_000));
+    write_colours(&mut model, 1 + 2 * screen, 30_000);
     assert!(COMPACTIONS.get() <= 1, "went through every cell {} times", COMPACTIONS.get());
     let last = model.style_at(rows - 1, columns - 1).expect("the last cell");
     assert_eq!(last.params[..2], [38, 2], "the screen keeps its colours");

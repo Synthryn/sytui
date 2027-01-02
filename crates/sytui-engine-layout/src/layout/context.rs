@@ -16,15 +16,15 @@ use super::limits::LayoutLimits;
 use super::measurement::IntrinsicMeasurementCache;
 use super::model::{
     LayoutCondition, LayoutInset, LayoutInsets, LayoutLength, LayoutNode, LayoutPlacement,
-    LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutScrollAxes, LayoutViewport,
-    MAX_FLEX_WEIGHT, MAX_PERCENT_BASIS_POINTS,
+    LayoutPosition, LayoutPositionInsets, LayoutScrollAxes, LayoutViewport, MAX_FLEX_WEIGHT,
+    MAX_PERCENT_BASIS_POINTS,
 };
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
 use super::paths::ChildPairs;
 use super::placements::Fragments;
-use super::solver::LayoutTree;
+use super::solver::{LayoutTree, Origin};
 use super::style::{LayoutGridBound, LayoutGridLine, MAX_LAYOUT_GRID_TRACKS};
-use super::types::{ContainingBlock, Fractions, NodeBox, SolveWork};
+use super::types::{ContainingBlock, Fractions, Inherited, NodeBox, SolveWork};
 use super::units::LayoutUnits;
 use super::work::LayoutSnapshot;
 
@@ -111,9 +111,15 @@ pub(crate) struct Around {
     /// Whether an ancestor is not displayed: the runtime tree does not keep the layouts there, and
     /// every box is empty.
     pub(crate) hidden: bool,
-    /// Whether the parent lays out its children in another way than in the previous solve; see
-    /// [`SolveContext::reframes`].
+    /// Whether a box around the node sizes what is in it in another way than in the previous
+    /// solve; see [`SolveContext::reframes`].
     pub(crate) reframed: bool,
+    /// Whether the box the node is laid out in may give it another width to fit in than in the
+    /// previous solve; see [`SolveContext::rerooms`].
+    pub(crate) reroomed: bool,
+    /// Where the runtime tree has the box the node is laid out in, exactly; `None` where the
+    /// node has to ask for its own place.
+    pub(crate) origin: Option<Origin>,
 }
 
 pub(crate) struct SolveContext<'cache, 'previous> {
@@ -154,7 +160,7 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) skipping: bool,
     /// The nodes of the previous solve that are gone from a skipping one, by id and generation.
     pub(crate) departed: &'previous [(u64, u64)],
-    pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
+    pub(crate) inherited_clips: IdMap<u64, Inherited>,
     pub(crate) containing_blocks: IdMap<u64, Option<ContainingBlock>>,
     pub(crate) seen: IdSet<u64>,
     pub(crate) node_count: usize,
