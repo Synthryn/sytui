@@ -17,11 +17,11 @@ use crate::error::{BindingError, BindingResult};
 use crate::types::{NativeGeometryPacked, NativeGeometryRect, NativeGeometrySides};
 
 /// The number of the format, which a reader checks before anything else.
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 
 pub(super) const PLACEMENT_WORDS: usize = 37;
 pub(super) const FRAME_WORDS: usize = 22;
-pub(super) const HIT_REGION_WORDS: usize = 34;
+pub(super) const HIT_REGION_WORDS: usize = 32;
 
 /// What a record says of a placement.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,9 +41,8 @@ pub(super) struct PlacementFacts {
 pub(super) struct RegionFacts {
     pub(super) target: NativeGeometryTarget,
     pub(super) owner: NativeGeometryTarget,
-    /// The native nodes of the placement it is over and of the one that owns it.
+    /// The native node of the placement it is over.
     pub(super) placed: u64,
-    pub(super) placed_owner: u64,
     /// Its rank in the order of painting, in which its position follows.
     pub(super) paint_rank: u32,
     pub(super) position: usize,
@@ -231,7 +230,6 @@ impl KeptGeometry {
             target,
             owner: if self.is_bound(owner_at) { self.target_at(owner_at)? } else { target },
             placed: own.id,
-            placed_owner: self.placements.local_at(owner_at)?.id,
             paint_rank: self.names.paint_rank(&self.placements, index),
             position: index,
             backdrop: self.names.is_backdrop(&own),
@@ -391,18 +389,14 @@ pub(super) fn pack_region(
     facts: &RegionFacts,
     mask: Option<&NativeGeometryMask>,
 ) -> BindingResult<()> {
-    // Bits 3 and 4, for a region that takes no pointer and a disabled one, are never set: what
+    // Bits 2 and 3, for a region that takes no pointer and a disabled one, are never set: what
     // takes the pointer is decided here, and the host is not asked.
     words.push(
-        flag(0, true)
-            | flag(1, facts.backdrop)
-            | flag(2, facts.modal_scope.is_some())
-            | flag(5, mask.is_some()),
+        flag(0, facts.backdrop) | flag(1, facts.modal_scope.is_some()) | flag(4, mask.is_some()),
     );
     push_target(words, Some(&facts.target));
     push_target(words, Some(&facts.owner));
     words.extend(id(facts.placed));
-    words.extend(id(facts.placed_owner));
     words.push(facts.paint_rank);
     push_target(words, facts.modal_scope.as_ref());
     push_rect(words, mask.map(|mask| &mask.bounds));

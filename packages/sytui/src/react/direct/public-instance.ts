@@ -220,6 +220,7 @@ export interface DirectFocusTarget {
   focusedAtMount(): boolean;
   rect(): DirectRect | null;
   place(point: PointerPoint): PointerPlace | null;
+  under(point: PointerPoint): boolean;
   scroll(): DirectScrollInfo | null;
   scrollTo(to: DirectScrollPosition, smooth: boolean): void;
   scrollIntoView(options: DirectScrollIntoViewOptions): void;
@@ -274,6 +275,13 @@ export function pointerPlace(
 ): PointerPlace | null {
   const instance = handle === null || handle === undefined ? undefined : instances.get(handle);
   return instance === undefined ? null : (focusTargets.get(instance)?.place(point) ?? null);
+}
+
+/** Whether the pointer is on the placed element of a handle, or on something in it that reaches out of its box. */
+export function isUnderPointer(handle: DirectHandle | null, point: PointerPoint): boolean {
+  const instance = handle === null ? undefined : instances.get(handle);
+  const target = instance === undefined ? undefined : focusTargets.get(instance);
+  return target !== undefined && target.place(point) !== null && target.under(point);
 }
 
 /**

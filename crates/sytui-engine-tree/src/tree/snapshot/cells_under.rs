@@ -62,8 +62,6 @@ pub struct DrawnHit {
     pub rect: LayoutRect,
     /// Those that show; `None` when nothing of it does.
     pub clipped_rect: Option<LayoutRect>,
-    /// Every cell with something of it that shows, which is more where it ends inside one.
-    pub touched: Option<LayoutRect>,
     /// The device pixels that show: left, top, right and bottom.
     pub pixels: [i32; 4],
 }
@@ -96,9 +94,9 @@ impl Engine {
             let held = grid.holding(&placement, &at, keeps, None);
             let pixels = grid.shown(&placement, &at);
             // A sliver at the edge of its clip can round out of it, and still shows.
-            let touched = grid.touched(pixels).filter(|_| !at.hidden);
-            let clipped_rect = held.clipped_rect.or(touched);
-            Some(DrawnHit { index, rect: held.rect, clipped_rect, touched, pixels })
+            let touched = || grid.touched(pixels).filter(|_| !at.hidden);
+            let clipped_rect = held.clipped_rect.or_else(touched);
+            Some(DrawnHit { index, rect: held.rect, clipped_rect, pixels })
         };
         looked_at.into_iter().filter_map(hit).collect()
     }

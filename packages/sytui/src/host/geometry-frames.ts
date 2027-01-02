@@ -64,13 +64,13 @@ export const paintOrderOf = (rank: number, sourceOrder: number): number =>
 /** The rank `order` was made of. */
 export const paintRankOf = (order: number): number => Math.floor(order / PAINT_RANK_STEP);
 
-/** A hit region as it is sent and kept: its rectangles are those of two placements. */
+/** A hit region as it is sent and kept: its rectangles are those of a placement. */
 export interface StoredHitRegion extends Omit<
   NativeGeometryHitRegion,
-  "rect" | "clipRect" | "ownerSpan" | "parts" | "visible" | "scrollOffset"
+  "rect" | "clipRect" | "parts" | "visible" | "scrollOffset"
 > {
-  /** Native nodes of the placement it covers and of the one of its owner, if that has one. */
-  readonly place: { readonly placement: string; readonly owner: string | null };
+  /** Native node of the placement it covers. */
+  readonly place: { readonly placement: string };
 }
 
 /** What a message tells of the placements in view, and replaces whole. */

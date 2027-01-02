@@ -37,7 +37,7 @@ pub(super) fn shown_hit_regions(
         let (mut hit, slop_pixels) = native_hit_region(&mut facts, region, bind_modal_scopes)?;
         let drawn = kept.drawn_hit(*index).filter(|_| hit.parts.is_none());
         if let Some(drawn) = drawn {
-            put_where_drawn(engine, kept, &mut hit, &drawn);
+            put_where_drawn(engine, &mut hit, &drawn);
         } else if hit.parts.is_none() {
             hit.exact = kept.shown_at(*index).and_then(|at| exact_area(layout, half_rows, at));
         }
@@ -50,16 +50,10 @@ pub(super) fn shown_hit_regions(
 }
 
 /// Lets `hit` be where its box is `drawn` by the transforms around it.
-fn put_where_drawn(engine: &Engine, kept: &KeptGeometry, hit: &mut HitRegion, drawn: &DrawnHit) {
+fn put_where_drawn(engine: &Engine, hit: &mut HitRegion, drawn: &DrawnHit) {
     hit.rect = interaction_rect(drawn.rect);
     hit.clip_rect = drawn.clipped_rect.map(interaction_rect);
     hit.visible = drawn.clipped_rect.is_some();
-    let owner = kept.position_of(hit.owner.node().get()).and_then(|owner| kept.drawn_hit(owner));
-    if hit.owner == hit.target {
-        hit.owner_span = hit.clip_rect;
-    } else if let Some(owner) = owner {
-        hit.owner_span = owner.touched.map(interaction_rect);
-    }
     hit.exact = engine.cell_pixel_metrics().map(|cell| {
         let [left, top, right, bottom] = drawn.pixels.map(i64::from);
         ExactArea {
@@ -163,7 +157,6 @@ fn native_hit_region(
     let owner = native_geometry_handle(&region.owner, "native hit owner")?;
     let mut hit = HitRegion::new(target, owner, native_interaction_rect(&region.rect));
     hit.clip_rect = region.clip_rect.as_ref().map(native_interaction_rect);
-    hit.owner_span = region.owner_span.as_ref().map(native_interaction_rect);
     hit.parts = region.parts.as_deref().map(native_parts);
     hit.scroll_offset = Some(ScrollOffset::new(
         i64::from(region.scroll_offset.columns),

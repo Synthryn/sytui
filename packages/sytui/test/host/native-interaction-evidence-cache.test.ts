@@ -228,7 +228,6 @@ describe("native region over a published region", () => {
     ["a resized rect", { rect: { column: 0, row: 0, width: 4, height: 3 } }],
     ["an absent clip stated as null", { clipRect: null }],
     ["a clip", { clipRect: { column: 0, row: 0, width: 2, height: 2 } }],
-    ["an owner span", { ownerSpan: { column: 0, row: 0, width: 4, height: 2 } }],
     ["a scroll offset", { scrollOffset: { column: 0, row: 3 } }],
     ["another paint order", { paintOrder: 7 }],
     ["hidden", { visible: false }],

@@ -103,7 +103,7 @@ type Tables = Partial<
 
 /** The numbers of frames a record can hold are all below this one. */
 const FRAME_COUNT = 1000;
-const HEADER = [2, 1, 1, 1, 10, 20, FRAME_COUNT];
+const HEADER = [3, 1, 1, 1, 10, 20, FRAME_COUNT];
 
 function decode(tables: Tables, header: readonly number[] = HEADER) {
   const words = (name: keyof Tables): Uint32Array => Uint32Array.from(tables[name] ?? []);
@@ -130,7 +130,7 @@ function decode(tables: Tables, header: readonly number[] = HEADER) {
 const RECORDS = [
   { name: "placement", mask: "", flags: 8 },
   { name: "frame", mask: "", flags: 3 },
-  { name: "hitRegion", mask: "roundedMask", flags: 6 },
+  { name: "hitRegion", mask: "roundedMask", flags: 5 },
 ] as const;
 
 function decodeRecord(
@@ -223,7 +223,7 @@ describe("native slice manifest packed geometry layout", () => {
   it("decodes a header written from the manifest layout", () => {
     const { words, expected } = encode(layout("header"), 0);
     expect(words).toHaveLength(Number(at(contract, "header.words")));
-    const { frames } = decode({}, [2, 1, ...words.slice(2)]);
+    const { frames } = decode({}, [3, 1, ...words.slice(2)]);
     for (const path of ["units.columns", "units.rows", "cell.width", "cell.height", "frameCount"]) {
       expect(at(frames, path), path).toBe(expected.get(path));
     }

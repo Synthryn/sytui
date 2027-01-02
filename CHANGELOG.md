@@ -533,6 +533,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A card with a shadow shows one border from its first frame, not two.
 - In terminals with Kitty graphics, a panel that waits off screen and slides or grows into view is drawn on its way in and when it has arrived, with all that is in it, however far away it waited. One that slides out of a scroll box is cut at the edge of that box.
 - In terminals with Kitty graphics, a box moved by `translate` or `scale` is clicked and hovered where it is drawn, no longer where it was laid out, and a popup opens beside a button where `translate` has it.
+- The part of an element that reaches out of its parent's box takes clicks, hover and the wheel, as in a browser, unless an `overflow` cuts it; hit regions no longer have an `ownerSpan`.
 - In terminals with Kitty graphics, a box that stands half a row off the cells keeps its first or last half row at the edge of a scroll box while it or the scroll box is moved by `translate`.
 - A `SharedElement` whose move is interrupted starts again from where it was drawn.
 

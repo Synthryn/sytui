@@ -53,7 +53,6 @@ export interface HitRegion {
   readonly ownerId: NodeId;
   readonly rect: InteractionRect;
   readonly clipRect?: InteractionRect | null;
-  readonly ownerSpan?: InteractionRect | null;
   /**
    * The rectangles an inline element on several lines covers, relative to `rect`, which spans them
    * all. A point between them is outside the region.
@@ -68,14 +67,13 @@ export interface HitRegion {
   readonly roundedMask?: RoundedHitMask | null;
 }
 
-/** The placements a hit region takes its rectangles from, by their names in the native message. */
+/** The placement a hit region takes its rectangles from, by its name in the native message. */
 export interface HitPlace {
   readonly placement: string;
-  readonly owner: string | null;
 }
 
 /** Where a hit region is, which a scroll changes, as opposed to what it is. */
-export type HitBox = Pick<HitRegion, "rect" | "clipRect" | "ownerSpan" | "parts" | "visible">;
+export type HitBox = Pick<HitRegion, "rect" | "clipRect" | "parts" | "visible">;
 
 /** Where the placements of one commit stand. Another commit, were it only a scroll, has another. */
 export interface HitPlaces {
@@ -214,17 +212,13 @@ function contains(rect: InteractionRect, column: number, row: number): boolean {
 }
 
 function visibleRegionRect(region: HitRegion): InteractionRect {
-  let rect =
+  const rect =
     region.scrollOffset === undefined
       ? region.rect
       : translateRect(region.rect, region.scrollOffset);
-  if (region.clipRect !== null && region.clipRect !== undefined) {
-    rect = intersectRect(rect, region.clipRect);
-  }
-  if (region.ownerSpan !== null && region.ownerSpan !== undefined) {
-    rect = intersectRect(rect, region.ownerSpan);
-  }
-  return rect;
+  return region.clipRect === null || region.clipRect === undefined
+    ? rect
+    : intersectRect(rect, region.clipRect);
 }
 
 /** Whether a point in the rectangle of `region` is on one of its parts, when it has any. */
@@ -308,11 +302,6 @@ function checkHitBox(region: HitRegion): InteractionResult<Omit<HitBox, "visible
       ? null
       : quantizeInteractionRect(region.clipRect);
   if (clip !== null && !clip.ok) return clip;
-  const ownerSpan =
-    region.ownerSpan === undefined || region.ownerSpan === null
-      ? null
-      : quantizeInteractionRect(region.ownerSpan);
-  if (ownerSpan !== null && !ownerSpan.ok) return ownerSpan;
   const parts = region.parts === undefined ? undefined : quantizeParts(region.parts);
   if (parts !== undefined && !parts.ok) return parts;
   if (
@@ -333,7 +322,6 @@ function checkHitBox(region: HitRegion): InteractionResult<Omit<HitBox, "visible
     Object.freeze({
       rect: rect.value,
       clipRect: clip === null ? null : clip.value,
-      ownerSpan: ownerSpan === null ? null : ownerSpan.value,
       ...(parts === undefined ? {} : { parts: parts.value }),
       ...(region.scrollOffset === undefined
         ? {}
