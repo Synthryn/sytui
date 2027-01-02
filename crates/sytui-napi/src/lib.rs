@@ -108,6 +108,29 @@ pub fn release_stderr() -> napi::Result<Option<String>> {
     }
 }
 
+/// Has `remove` take the progress off the terminal's tab if the process dies; empty for none shown.
+#[napi(catch_unwind)]
+pub fn note_progress(remove: String) {
+    #[cfg(unix)]
+    core::held_stderr::note_progress(remove);
+    #[cfg(not(unix))]
+    drop(remove);
+}
+
+/// The controls that undo what the session has changed on the terminal and not put back.
+#[napi(catch_unwind)]
+#[must_use]
+pub fn session_changes() -> String {
+    #[cfg(unix)]
+    {
+        core::held_stderr::session_changes()
+    }
+    #[cfg(not(unix))]
+    {
+        String::new()
+    }
+}
+
 /// Counts the physical rows of one wrapped text without materializing rows.
 ///
 /// # Errors
