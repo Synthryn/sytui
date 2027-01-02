@@ -58,7 +58,7 @@ export interface VirtualFeedProps<T> {
   overscan?: number;
   /** Rows assumed for an item that has not been laid out yet. Default 4. */
   estimatedItemHeight?: number;
-  /** Items mounted before the viewport is measured. Default 24. */
+  /** Items mounted before the viewport is measured, at least one. Default 24. */
   initialItems?: number;
   /** `"tail"` opens at the newest item, `"head"` at the oldest. Default `"tail"`. */
   initialPosition?: "head" | "tail";
