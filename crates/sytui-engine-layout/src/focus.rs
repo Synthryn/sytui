@@ -365,8 +365,7 @@ fn visible_rect(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, Geome
 }
 
 fn effective_viewport(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, GeometryFailure> {
-    Ok(visible_rect(placement)?
-        .and_then(|visible| intersect(Some(placement.content_rect), visible)))
+    Ok(visible_rect(placement)?.and_then(|visible| intersect(placement.content_rect, visible)))
 }
 
 /// Primary and secondary distance to `candidate`, or `None` when it does not lie in `direction`.

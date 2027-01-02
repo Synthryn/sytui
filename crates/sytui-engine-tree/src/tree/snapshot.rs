@@ -18,7 +18,7 @@ mod computed;
 mod detached;
 mod layout;
 
-pub(crate) use cell_translate::CellOffset;
+pub(crate) use cell_translate::Translated;
 pub use computed::{ComputedLength, ComputedValue};
 
 /// The retained record of a presented frame, see [`Engine::frame_baseline`].
@@ -488,7 +488,15 @@ impl EngineState {
         (self.layout_revision == self.revision)
             .then(|| self.layout_cache.result_for_columns(columns))
             .flatten()
-            .map(|result| cell_translate::moved(result, &self.cell_offsets))
+            .map(|result| self.as_drawn(result))
+    }
+
+    /// The last solve, which `result` is, with its boxes where the cell route draws them.
+    fn as_drawn(&self, result: LayoutResult) -> LayoutResult {
+        match &self.translated {
+            Some(drawn) => LayoutResult { placements: drawn.moved().clone(), ..result },
+            None => result,
+        }
     }
 
     pub(super) fn replace_hit_regions(&mut self, regions: Vec<HitRegion>) -> EngineResult<bool> {

@@ -11,7 +11,8 @@ use sytui_engine_css::style_css::{Rgba, css_color};
 use sytui_protocol::NodeId;
 
 use crate::{
-    LayoutRect, PictureCaret, ROOT_THEME_SCOPE, SelectionColors, ThemeScopeId, ansi_text_color,
+    LayoutRect, LayoutResult, PictureCaret, ROOT_THEME_SCOPE, SelectionColors, ThemeScopeId,
+    ansi_text_color,
 };
 
 const SELECTION: &str = "--color-selection";
@@ -386,15 +387,21 @@ impl Engine {
         self.diagnostics.enter(crate::FramePhase::Style);
         // A picture takes the letters under it, so the cells hold a translated box where that
         // is drawn, as the cell route does.
-        let offsets = if under_graphics {
-            cell_translate::cell_offsets(&self.state, layout)
+        let steps = if under_graphics {
+            cell_translate::cell_steps(&self.state, layout)
         } else {
             Vec::new()
         };
-        let layout = if offsets.is_empty() {
+        let layout = if steps.is_empty() {
             Cow::Borrowed(layout)
         } else {
-            Cow::Owned(cell_translate::moved(layout.clone(), &offsets))
+            Cow::Owned(LayoutResult {
+                placements: layout
+                    .placements
+                    .moved(&steps)
+                    .map_err(|error| EngineError::invalid_state(error.message()))?,
+                ..layout.clone()
+            })
         };
         let cell_paint =
             crate::retained_render::build_retained_paint(&self.state, &layout, None, &mut None)?;

@@ -330,8 +330,7 @@ impl EngineState {
             style_context_changed: false,
             style_state_changed: false,
             hit_style_revision: 0,
-            cell_offsets: Vec::new(),
-            cell_anchors: Vec::new(),
+            translated: None,
             style_theme: StyleTheme::tailwind_palette(),
             style_capture: None,
             #[cfg(feature = "unsent-mutations")]
