@@ -47,7 +47,7 @@ function Screen() {
       spawnSync("sh", ["-c", "echo held-$((6 * 7))-child >&2"], { stdio: "inherit" });
       if (mode === "suspend") return suspendAndResume(app);
       if (mode === "abort") process.abort();
-      if (mode === "kill" || mode === "split-kill") process.kill(process.pid, "SIGKILL");
+      if (mode.endsWith("kill")) process.kill(process.pid, "SIGKILL");
       if (mode === "exit") process.exit(0);
       setTimeout(() => {
         process.stdout.write("");
@@ -85,6 +85,7 @@ const options = {
   split: { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   "split-kill": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   "split-exit": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
+  "linear-kill": { linear: true },
   suspend: { advanced: { interrupts: { jobControl: true, jobControlStop } } },
 };
 const handle = run(createElement(Screen), options[mode] ?? {});
