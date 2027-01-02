@@ -42,8 +42,9 @@ describe("a line written above the footer", () => {
 function handOver(options: {
   /** Runs when the terminal has the rows, before the app hears of it. */
   readonly printed?: (app: { lend: () => void; repaintFails: () => void }) => void;
-  /** How the session ends a write, where that is not as it should. */
-  readonly failure?: (attempt: number) => Error | null;
+  /** What the session ends a write with that is not as it should, and the attempts it does so for. */
+  readonly failure?: Error;
+  readonly failures?: number;
   /** Whether the rows are on the terminal although the write failed. */
   readonly printsAnyway?: boolean;
 }) {
@@ -86,8 +87,9 @@ function handOver(options: {
     wroteAbove: (ticket) => tickets.has(ticket),
     writeAbove: async (lines, ticket, height) => {
       attempts += 1;
-      const failure = options.failure?.(attempts) ?? null;
-      if (failure === null || options.printsAnyway === true) {
+      const failure =
+        attempts > (options.failures ?? Number.POSITIVE_INFINITY) ? undefined : options.failure;
+      if (failure === undefined || options.printsAnyway === true) {
         rows.push(...lines);
         if (height !== undefined) heights.push(height);
         if (ticket !== undefined) tickets.add(ticket);
@@ -101,7 +103,7 @@ function handOver(options: {
           repaintFails = true;
         },
       });
-      if (failure !== null) throw failure;
+      if (failure !== undefined) throw failure;
     },
   });
   const bridge = new InlineBridge();
@@ -159,7 +161,7 @@ describe("a reply that moves from the footer to the scrollback", () => {
 
   it("is printed once when the session fails after the terminal has taken it", async () => {
     const { emitted, finish, rows } = handOver({
-      failure: () => new Error("native terminal control was cancelled"),
+      failure: new Error("native terminal control was cancelled"),
       printsAnyway: true,
     });
     finish();
@@ -169,7 +171,8 @@ describe("a reply that moves from the footer to the scrollback", () => {
 
   it("is printed after all when the session refuses it at first, and the footer is drawn in full", async () => {
     const { emitted, finish, heights, repaintInFull, rows } = handOver({
-      failure: (attempt) => (attempt === 1 ? new Error("queue is full") : null),
+      failure: new Error("queue is full"),
+      failures: 1,
     });
     finish();
     await vi.waitFor(() => expect(emitted).toHaveBeenCalledWith(1));
@@ -180,7 +183,7 @@ describe("a reply that moves from the footer to the scrollback", () => {
 
   it("leaves the footer its new height when it can never be printed", async () => {
     const { bridge, finish, heights, rows } = handOver({
-      failure: () => new Error("SYTUI_NAPI_INVALID_INPUT: too large"),
+      failure: new Error("SYTUI_NAPI_INVALID_INPUT: too large"),
     });
     finish();
     await bridge.finishOutput();

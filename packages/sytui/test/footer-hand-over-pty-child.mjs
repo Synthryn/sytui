@@ -42,6 +42,9 @@ process.on("SIGUSR2", () => {
   finish();
   const { THEN, AFTER_MS } = process.env;
   if (THEN === undefined) return;
-  setTimeout(() => void (THEN === "loan" ? lender.withTerminal(editor) : app.exit()), Number(AFTER_MS));
+  setTimeout(
+    () => void (THEN === "loan" ? lender.withTerminal(editor) : app.exit()),
+    Number(AFTER_MS),
+  );
 });
 process.on("SIGTERM", () => app.exit());

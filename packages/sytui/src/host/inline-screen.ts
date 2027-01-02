@@ -92,6 +92,20 @@ function canOutgrow(row: string, room: number, columns: number): boolean {
   return row.length > characters && stripVTControlCharacters(row).length > characters;
 }
 
+/**
+ * The terminal has the rows: whatever fails from here on, the caller must not take the write for a
+ * failed one and send them again.
+ */
+function afterWrite(draw: () => void): void {
+  try {
+    draw();
+  } catch (cause: unknown) {
+    logEvent("warn", "sytui.inline.not-redrawn", {
+      message: cause instanceof Error ? cause.message : String(cause),
+    });
+  }
+}
+
 export function createInlineScreen(
   app: Pick<TerminalAppFacade<unknown, unknown>, "repaintInFull">,
   session: Pick<TerminalSession, "setFooterHeight" | "invalidateBaseline"> & {
@@ -108,19 +122,6 @@ export function createInlineScreen(
   let tickets = 0;
   /** The footer has another height than the last complete frame. */
   let resized = false;
-  /**
-   * The terminal has the rows: whatever fails from here on, the caller must not take the write for
-   * a failed one and send them again.
-   */
-  const afterWrite = (draw: () => void): void => {
-    try {
-      draw();
-    } catch (cause: unknown) {
-      logEvent("warn", "sytui.inline.not-redrawn", {
-        message: cause instanceof Error ? cause.message : String(cause),
-      });
-    }
-  };
   const redraw = (): void => {
     session.invalidateBaseline();
     app.repaintInFull();
