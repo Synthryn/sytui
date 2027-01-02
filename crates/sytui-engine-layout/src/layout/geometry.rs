@@ -176,9 +176,20 @@ impl SolveContext<'_, '_> {
             self.past_block = Some(past_block.unwrap_or_default());
         }
         let scrolls_columns = self.scrolls_columns;
+        // The scrollports that move this box: for one out of flow, those of its containing block.
+        let block_ports = self.block_ports;
+        let moving = match node.position {
+            _ if node.is_viewport_rooted() => 0,
+            LayoutPosition::Absolute => block_ports,
+            _ => self.scrollports.len(),
+        };
+        let apart = self.scrollports.split_off(moving);
         if is_port {
             self.scrolls_columns = axes.columns;
             self.scrollports.push(geometry.content);
+        }
+        if node.position != LayoutPosition::Static || containing_block.is_none() {
+            self.block_ports = self.scrollports.len();
         }
         let placed =
             self.place_children(node, node_box, &geometry, child_clip, absolute_containing_block);
@@ -188,6 +199,8 @@ impl SolveContext<'_, '_> {
         if is_port {
             self.scrollports.pop();
         }
+        self.scrollports.extend(apart);
+        self.block_ports = block_ports;
         let (scroll_geometry, mut paint_lift) = placed?;
         if paint_lift == 0 {
             paint_lift = self.filling_child_lift(node.id, source_order);
