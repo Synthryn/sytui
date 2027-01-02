@@ -1,3 +1,4 @@
+import { AsyncResource } from "node:async_hooks";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { useEffect, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +12,8 @@ const STEP_MS = 80;
 const CHAIN = 6;
 /** Turns of the event loop after which a wait is taken to have no end. */
 const ENDLESS = 1_000;
+/** A wait that took the steps of an interval for effects would see more of them than this. */
+const FOLLOWED = 100;
 
 let view: RenderResult | undefined;
 
@@ -41,6 +44,34 @@ function ImportScreen(): ReactElement {
   );
 }
 
+/** Steps as an interval does, its callback always under the same timer. */
+class TestInterval extends AsyncResource {
+  steps = 0;
+
+  constructor() {
+    super("Timeout");
+  }
+
+  /** As on a timer of Node. */
+  refresh(): this {
+    return this;
+  }
+
+  step(run: () => void): void {
+    this.steps += 1;
+    this.runInAsyncScope(run);
+  }
+}
+
+/** On a slow machine: by the time a frame is drawn the next step is due. */
+function OwnClock({ interval }: { readonly interval: TestInterval }): ReactElement {
+  const [steps, setSteps] = useState(0);
+  useEffect(() => {
+    queueMicrotask(() => interval.step(() => setSteps(steps + 1)));
+  }, [interval, steps]);
+  return <div>{`steps ${steps}`}</div>;
+}
+
 /** Waits on a slow machine: at every turn of the event loop the spinners have a next step due. */
 async function onSlowMachine(call: Promise<void>): Promise<string> {
   const returns: string[] = [];
@@ -62,11 +93,29 @@ describe("user.keyboard while something keeps drawing", () => {
   it("returns with what the key caused on the screen while buttons are pending", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     view = await render(<ImportScreen />);
-    await expect(onSlowMachine(view.user.keyboard("{Enter}"))).resolves.toBe("returned");
+    const pressed = view.user.keyboard("{Enter}");
+
+    await expect(onSlowMachine(pressed)).resolves.toBe("returned");
     expect(view.frame()).toContain(`link ${CHAIN}`);
   });
 
-  it("returns while an app draws on a clock of its own", async () => {
+  it("does not follow the steps of an app's own interval", async () => {
+    const interval = new TestInterval();
+    view = await render(
+      <div className="flex flex-col">
+        <OwnClock interval={interval} />
+        <ImportScreen />
+      </div>,
+    );
+    const before = interval.steps;
+
+    await view.user.keyboard("{Enter}");
+
+    expect(interval.steps - before).toBeLessThan(FOLLOWED);
+    expect(view.frame()).toContain(`link ${CHAIN}`);
+  });
+
+  it("returns while an app keeps drawing for no known reason", async () => {
     let framesWritten = 0;
     await settle({
       get snapshot() {

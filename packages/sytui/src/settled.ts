@@ -5,6 +5,7 @@ import { logSuppressedFailure } from "./core/logging.ts";
 import { environmentValue } from "./env/env.ts";
 import type { SytuiApp } from "./facade-types.ts";
 import type { NativeTerminalObservation } from "./host/native-public-types.ts";
+import { watchUpdates } from "./runtime/update-origin.ts";
 import { waitFor } from "./testing-wait.ts";
 
 const QUIET_TURNS = 3;
@@ -13,12 +14,13 @@ const TURN_LIMIT = 64;
 /**
  * Resolves once everything asked for by now is on the screen, and so is what showing it caused: a
  * state an effect of the first commit sets, a layout that answers a measured size, a promise either
- * of them resolved. That is over when no frame is written for a few event-loop turns. Spinners and
- * other motion of SyTUI stand still meanwhile; an app that draws on an interval of its own is
- * followed for a fixed number of turns, so it always resolves.
+ * of them resolved. That is over when no frame is written for a few event-loop turns, but those a
+ * repeating timer asked for: its steps are new work. Spinners and other motion of SyTUI stand still
+ * meanwhile. An app that keeps drawing by other means is followed for a fixed number of turns.
  */
 export async function settle(app: Pick<SytuiApp<unknown>, "snapshot" | "whenIdle">): Promise<void> {
   const release = holdMotion();
+  const updates = watchUpdates();
   try {
     let written = app.snapshot.framesWritten;
     let quiet = 0;
@@ -26,10 +28,11 @@ export async function settle(app: Pick<SytuiApp<unknown>, "snapshot" | "whenIdle
       await setImmediate();
       await app.whenIdle();
       const now = app.snapshot.framesWritten;
-      quiet = now === written ? quiet + 1 : 0;
+      quiet = updates.onlyClocks() || now === written ? quiet + 1 : 0;
       written = now;
     }
   } finally {
+    updates.end();
     release();
   }
 }
