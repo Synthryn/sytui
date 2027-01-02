@@ -34,7 +34,7 @@ use sytui_protocol::PropertyValue;
 
 use super::half_rows;
 use super::model::{LengthScale, Moved, PlacementPaint, contains_rect};
-use super::moved_clip::{Going, Movers};
+use super::moved_clip::{Going, Movers, Passed, Way};
 use crate::{FramePipelineError, PaintRect};
 
 const TRANSLATE_NUMBERS: usize = 6;
@@ -62,6 +62,11 @@ impl Affine {
             tx: self.sx * inner.tx + self.tx,
             ty: self.sy * inner.ty + self.ty,
         }
+    }
+
+    /// The same without `grid` of its move.
+    pub(super) fn without(self, grid: (f64, f64)) -> Self {
+        Self { tx: self.tx - grid.0, ty: self.ty - grid.1, ..self }
     }
 
     pub(super) fn rect(self, rect: PaintRect) -> PaintRect {
@@ -210,12 +215,14 @@ fn narrow(value: f64) -> f32 {
 /// transformed ancestor, whose overflow clip moves with it.
 #[derive(Clone, Copy)]
 pub(super) struct Inherited {
-    affine: Affine,
+    way: Way,
     owner: PaintRect,
     /// An ancestor is a surface: a box inside it is one too, or that surface covers its cells.
     moved: bool,
     /// Only half rows moved the ancestors, so a half row of the box's own adds to theirs.
     half_rows: bool,
+    /// The clip around the box that goes with the same frame.
+    clip: Option<Passed>,
     /// The number of the frame the innermost ancestor with a transform moves.
     mover: Option<usize>,
 }
@@ -323,6 +330,24 @@ pub(super) struct Forest<'a> {
     pub(super) window: PaintRect,
 }
 
+/// How the transform of `node` moves the box of `record`, in a cell so many pixels wide.
+fn own_of(node: &crate::node::RetainedNode, record: &PlacementPaint, cell: u32) -> Affine {
+    let PaintRect { x, y, width, height } = record.bounds;
+    let bounds = ((f64::from(x), f64::from(y)), (f64::from(width), f64::from(height)));
+    let (pixel, column) = (record.scale.device(1.0), f64::from(cell));
+    own(node, bounds, (pixel, pixel), (column, column))
+}
+
+/// A zero scale collapses a box, and some have no size but hold others: keep one pixel for admission
+/// and paint nothing.
+fn hide_when_empty(record: &mut PlacementPaint) {
+    if record.bounds.width == 0 || record.bounds.height == 0 {
+        record.hidden = true;
+        record.bounds.width = record.bounds.width.max(1);
+        record.bounds.height = record.bounds.height.max(1);
+    }
+}
+
 /// Apply every transform in the subtree at `index` to the placement records.
 pub(super) fn apply(
     forest: Forest<'_>,
@@ -335,27 +360,23 @@ pub(super) fn apply(
     let Some(record) = records.get(index) else { return Ok(()) };
     let Some(node) = state.nodes.get(&record.node_id) else { return Ok(()) };
     let cell = state.cell_pixel_metrics.map_or((8, 16), |cell| (cell.width(), cell.height()));
-    let original = record.bounds;
+    let (original, at_rest_content) = (record.bounds, record.content_bounds);
     let transformed = is_transformed(node);
-    let local = if transformed {
-        let bounds = (
-            (f64::from(original.x), f64::from(original.y)),
-            (f64::from(original.width), f64::from(original.height)),
-        );
-        let (pixel, column) = (record.scale.device(1.0), f64::from(cell.0));
-        own(node, bounds, (pixel, pixel), (column, column))
-    } else {
-        Affine::IDENTITY
-    };
+    let local = if transformed { own_of(node, record, cell.0) } else { Affine::IDENTITY };
     // What is placed on the viewport ignores the half rows of the page around it.
     let inherited =
         inherited.filter(|inherited| !(inherited.half_rows && half_rows::is_on_the_viewport(node)));
-    let mut outer = inherited.map_or(Affine::IDENTITY, |inherited| inherited.affine);
-    outer.ty += outer.sy * f64::from(row_pixels(state, record));
+    let around = inherited.map_or(Way::STAYS, |inherited| inherited.way);
+    let mut outer = around.affine;
+    let rows = outer.sy * f64::from(row_pixels(state, record));
+    let columns = outer.sx * column_pixels(state, record, cell.0);
+    let grid = (around.grid.0 + columns, around.grid.1 + rows);
+    outer.ty += rows;
     let mut total = outer.after(local);
-    total.tx += outer.sx * column_pixels(state, record, cell.0);
+    total.tx += columns;
     let bounds = total.rect(original);
-    let content_bounds = total.rect(record.content_bounds);
+    let own = Way { affine: total, grid };
+    let content_bounds = total.rect(at_rest_content);
     // What counts is the device grid: a transform that leaves every pixel of the box where
     // layout put it (a 0.3 px translate) keeps a flat box cells.
     let moved = inherited.is_some_and(|inherited| inherited.moved)
@@ -373,24 +394,28 @@ pub(super) fn apply(
         .as_ref()
         .and_then(|clips| clips.moves)
         .or_else(|| inherited.and_then(|inherited| inherited.mover));
-    let at_rest = (total != Affine::IDENTITY).then(|| Inherited {
-        affine: total,
-        owner: if transformed {
-            original
-        } else {
-            inherited.map_or(original, |inherited| inherited.owner)
-        },
-        moved,
-        half_rows,
-        mover: moved_by,
+    let around = |clip: PaintRect, goes_with: Option<usize>| {
+        // A clip between the box and the innermost transform around it goes as the box it is of
+        // would; one outside all transforms only follows the half rows of its own box.
+        let inherited = inherited.filter(|inherited| inherited.mover == goes_with)?;
+        (goes_with.is_some() || contains_rect(inherited.owner, clip))
+            .then(|| Passed::way_of(inherited.clip, clip, inherited.way))
+    };
+    let clips = record.moved_clips.as_ref();
+    let clip = clips.and_then(|clips| clips.with(moved_by)).and_then(|clip| {
+        let itself = clips.is_some_and(|clips| clips.moves.is_some());
+        let way = if itself { own } else { around(clip, moved_by)? };
+        Some(Passed::new(clip, way))
     });
+    let owner = inherited.filter(|_| !transformed).map_or(original, |inherited| inherited.owner);
+    let held = Inherited { way: own, owner, moved, half_rows, mover: moved_by, clip };
+    let at_rest = (total != Affine::IDENTITY).then_some(held);
     let dropped = (drop != 0).then(|| Inherited {
-        affine: Affine { ty: total.ty + total.sy * f64::from(drop), ..total },
+        way: own.dropped(total.sy * f64::from(drop)),
         // The overflow clip of a box a transform moves goes with everything inside it.
         owner: at_rest.filter(|_| !half_rows).map_or(original, |moving| moving.owner),
         moved: true,
-        half_rows,
-        mover: moved_by,
+        ..held
     });
     if (moved || lift != 0)
         && let Some(record) = records.get_mut(index)
@@ -403,26 +428,14 @@ pub(super) fn apply(
         if let (Some(clip), Some(inherited)) = (record.clip, inherited)
             && contains_rect(inherited.owner, clip)
         {
-            record.clip = Some(inherited.affine.rect(clip));
+            record.clip = Some(inherited.way.affine.rect(clip));
         }
     }
     if let Some(record) = records.get_mut(index) {
-        // A clip between the box and the innermost transform around it goes as the box itself
-        // would; one outside all transforms only follows the half rows of its own box.
-        let around = |clip: PaintRect, goes_with: Option<usize>| {
-            let inherited = inherited.filter(|inherited| inherited.mover == goes_with)?;
-            (goes_with.is_some() || contains_rect(inherited.owner, clip))
-                .then_some(inherited.affine)
-        };
-        let content = dropped.or(at_rest).map_or(total, |content| content.affine);
-        movers.settle(record, node, window, &Going { own: total, content, around: &around })?;
-        // A zero scale collapses the box, and some have no size but hold others: keep one pixel
-        // for admission and paint nothing.
-        if record.bounds.width == 0 || record.bounds.height == 0 {
-            record.hidden = true;
-            record.bounds.width = record.bounds.width.max(1);
-            record.bounds.height = record.bounds.height.max(1);
-        }
+        let content = dropped.or(at_rest).map_or(own, |content| content.way);
+        let at_rest = (original, at_rest_content);
+        movers.settle(record, node, window, &Going { at_rest, own, content, around: &around })?;
+        hide_when_empty(record);
     }
     for child in child_indices {
         let out_of_flow = records

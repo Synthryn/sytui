@@ -140,8 +140,8 @@ impl Grid {
         let shows = !drawn.hidden && (letters || rect_of(common(window, pixels)).is_some());
         let clipped_rect = inherited_clip.filter(|_| shows).and_then(|clip| {
             let told = LayoutPlacement { rect, content_rect, ..*placement };
-            let shown = if placement.is_overlay { rect } else { told.shown_rect() };
-            rect_of(common(edges(clip), edges(shown)))
+            let reach = if placement.is_overlay { rect } else { told.shown_rect() };
+            rect_of(common(edges(clip), edges(reach)))
         });
         LayoutPlacement {
             rect,
