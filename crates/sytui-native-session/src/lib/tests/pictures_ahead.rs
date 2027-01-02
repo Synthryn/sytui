@@ -115,19 +115,19 @@ fn enter(session: &NativeSession) -> Option<String> {
     drain_ready_input(session, 1).events[0].target.as_ref().map(|target| target.node.clone())
 }
 
-/// Take the output as a terminal does until the commit is told of. Returns what came before that.
-fn take_until_shown(session: &NativeSession, transaction: &str) -> String {
-    let mut ahead = String::new();
+/// Take the output as a terminal does until the commit is told of. Returns what came before that,
+/// and what came with it.
+fn take_until_shown(session: &NativeSession, transaction: &str) -> (String, String) {
+    let (mut ahead, mut with) = (String::new(), String::new());
     let shown = worker_settles(|| {
-        let ready = session.pending_ready_events_handle().assert_value("events") > 0;
-        if !ready {
-            ahead.push_str(&written(session));
-        }
-        ready
+        ahead.push_str(&std::mem::take(&mut with));
+        with = written(session);
+        session.pending_ready_events_handle().assert_value("events") > 0
     });
     assert!(shown, "the dialog never came");
     assert_eq!(drain_ready_events(session, 1)[0].transaction, transaction);
-    ahead
+    with.push_str(&written(session));
+    (ahead, with)
 }
 
 fn assert_dialog_is_there(session: &NativeSession) {
@@ -149,10 +149,10 @@ fn a_click_and_enter_are_for_the_page_until_the_dialog_is_shown() {
     let hit = session.hit_test_handle(4, 0, None).assert_value("query").assert_value("hit");
     assert_eq!(hit.target.node, BUTTON.to_string());
 
-    let ahead = take_until_shown(&session, "2");
+    let (ahead, frame) = take_until_shown(&session, "2");
     assert!(ahead.contains("a=t"), "its pictures went ahead");
     assert!(!ahead.contains("a=p") && !ahead.contains("a=d"), "nothing on the screen changed");
-    assert!(written(&session).contains("a=p"), "the frame places them");
+    assert!(frame.contains("a=p"), "the frame places them");
     assert_dialog_is_there(&session);
     session.dispose_handle().assert_value("dispose");
 }
