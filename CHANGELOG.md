@@ -489,6 +489,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 - Over SSH, a large window no longer turns to cells for up to a second when a dialog or palette opens, or with each letter typed or arrow key pressed in it. The page stays until the pictures of what is new are there, and a letter in such a palette sends about 20 kB, not 190.
 - Over SSH and on slow machines, a page keeps moving while you scroll it, and a list while you filter it. Before, it could stand still for a second or more until all new pictures were there. Cells stand in for the missing ones, and the pictures follow as soon as you stop.
+- Pictures that were still on their way when an update of the page failed now arrive. Before, they stayed away until the next change.
 - A dialog or palette opens faster over a page with a chart or with fixed-width text on a picture: the pictures of the page stay, and only the dialog is sent. In a window of 200 by 55 cells that is about 28 kB, not 160.
 - A page that asks for more pictures than a limit allows no longer flickers between pictures and cells. It stays in cells, and the change that makes it clearly smaller brings the pictures back at once.
 - A large terminal full of coloured code, and pages with thousands of small texts in a proportional font, keep their pictures. Before, they were over a limit and drawn in cells.
