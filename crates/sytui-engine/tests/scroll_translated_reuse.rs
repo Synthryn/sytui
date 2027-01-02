@@ -81,7 +81,7 @@ fn followed_growth_copies_the_shifted_blocks_with_the_geometry_of_a_full_solve()
     for kind in [Block::Rigid, Block::Filled] {
         let (partial, full, reused) = grown(kind);
         assert_eq!(partial, full);
-        assert_eq!(partial.placements[0].scroll_offset.rows, BLOCKS * 2 + 1 - 4);
+        assert_eq!(partial.placements.all()[0].scroll_offset.rows, BLOCKS * 2 + 1 - 4);
         let copied = usize::try_from(BLOCKS - 1).expect("block count") * NODES_PER_BLOCK;
         assert!(reused >= copied, "reused {reused} of {copied} shifted placements");
     }

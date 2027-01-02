@@ -86,7 +86,7 @@ export function applyArtifactRegistries(
     }
     const ordered = orderModals(registries.focus, artifacts, previousFocusedNodeId);
     if (!ordered.ok) return ordered;
-    const hits = registries.hitTester.replace(artifacts.hitRegions);
+    const hits = registries.hitTester.replace(artifacts.hitRegions, artifacts.places);
     if (!hits.ok) return hits;
     const modalScopeIds = registries.focus.state.modalScopeIds;
     const modalStackChanged =

@@ -11,7 +11,7 @@ use super::{
     BindingError, BindingResult, CompositionPhase, HitTestResult, HostHandle, InputControlKind,
     InputErrorClass, InputErrorCode, InputEvent, InputParser, InputReplyKind, Key, MouseAction,
     MouseButton, NativeHitTestReceipt, NativeInputEvent, NativeInputTarget, NativeResizeAck,
-    NativeSession, Ordering, ProtocolSemanticEvent, TargetBinding, TerminalInputEvent,
+    NativeSession, Ordering, ProtocolSemanticEvent, TargetBindings, TerminalInputEvent,
     TerminalSignal, VisualLayer, assemble_input,
 };
 use crate::session::types::lock_state;

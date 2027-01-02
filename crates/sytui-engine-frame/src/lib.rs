@@ -38,8 +38,8 @@ pub use committed_frame::{
     Redraw, SentText, finish_frame,
 };
 pub use compositor::{
-    CompositeClip, CompositeFrame, CompositorError, DefaultColors, Fade,
-    MAX_COMPOSITE_BACKGROUND_OVERDRAW, PaintSurface, Veil, compose,
+    CompositeClip, CompositeFrame, CompositorError, DefaultColors, Fade, PaintSurface, Veil,
+    compose,
 };
 pub use frame_diff::{
     DiffOperation, FrameDiff, FrameDiffError, MAX_FRAME_DIFF_OPERATIONS, SpanPatch,
@@ -67,8 +67,7 @@ pub use render_cache::{
     RenderCacheKey, RenderCacheStats,
 };
 pub use screen::{
-    CoveredGlyph, MAX_COVERED_TEXT_BYTES, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS,
-    MAX_SCREEN_GLYPH_BYTES, MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS,
-    ScreenBuffer, ScreenBufferError, ScreenCell, ScreenGlyph, ScreenPoint, ScreenSelection,
-    WordCells,
+    CoveredGlyph, MAX_COVERED_TEXT_BYTES, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPHS,
+    MAX_SCREEN_ROWS, ScreenBuffer, ScreenBufferError, ScreenCell, ScreenGlyph, ScreenPoint,
+    ScreenSelection, WordCells,
 };

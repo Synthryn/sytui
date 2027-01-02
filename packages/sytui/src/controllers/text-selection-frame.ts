@@ -1,5 +1,4 @@
 import { isUnicodeProfileId, type UnicodeProfileId } from "../core/unicode-profile.ts";
-import { utf8ByteLength } from "../runtime/text.ts";
 
 export interface TextSelectionFrame {
   readonly unicodeProfile: UnicodeProfileId;
@@ -48,8 +47,6 @@ const MAX_SELECTION_COLUMNS = 32_768;
 const MAX_SELECTION_ROWS = 1_000_000;
 const MAX_SELECTION_CELLS = 1_000_000;
 const MAX_SELECTION_SPANS = MAX_SELECTION_CELLS;
-const MAX_SELECTION_TEXT_BYTES = 65_536;
-const MAX_SELECTION_TEXT_UNITS = 1_000_000;
 const EMPTY_CELL: TextSelectionCell = Object.freeze({
   kind: "empty",
   spanId: null,
@@ -78,7 +75,7 @@ export function normalizeFrame(frame: TextSelectionFrame | null): TextSelectionF
   if (frame.spans.length > MAX_SELECTION_SPANS) {
     throw new RangeError("text selection frame exceeds the native span limit");
   }
-  const budget: SelectionFrameBudget = { textBytes: 0, textUnits: 0, spanCells: 0 };
+  const budget: SelectionFrameBudget = { spanCells: 0 };
   for (let index = 0; index < frame.spans.length; index += 1) {
     const span = frame.spans[index];
     if (span === undefined) {
@@ -108,7 +105,7 @@ export function normalizeFrame(frame: TextSelectionFrame | null): TextSelectionF
 function normalizeCovered(frame: TextSelectionFrame): readonly TextSelectionCoveredSpan[] {
   const covered = frame.covered ?? [];
   if (covered.length === 0) return [];
-  const budget: SelectionFrameBudget = { textBytes: 0, textUnits: 0, spanCells: 0 };
+  const budget: SelectionFrameBudget = { spanCells: 0 };
   for (const [index, span] of covered.entries())
     validateSpanBudget(span, index, frame.columns, frame.rows, budget);
   return Object.freeze(
@@ -136,8 +133,6 @@ function boundedFrameShape(frame: TextSelectionFrame): boolean {
 }
 
 interface SelectionFrameBudget {
-  textBytes: number;
-  textUnits: number;
   spanCells: number;
 }
 
@@ -151,19 +146,9 @@ function validateSpanBudget(
   if (!validSpanShape(span, columns, rows)) {
     throw new RangeError(`text selection span ${String(index)} is outside its frame`);
   }
-  const textUnits = span.text.length;
-  const textBytes = utf8ByteLength(span.text);
-  if (budget.textBytes > MAX_SELECTION_TEXT_BYTES - textBytes) {
-    throw new RangeError("text selection frame exceeds the native text limit");
-  }
-  if (budget.textUnits > MAX_SELECTION_TEXT_UNITS - textUnits) {
-    throw new RangeError("text selection frame exceeds the native text-unit limit");
-  }
   if (budget.spanCells > MAX_SELECTION_CELLS - span.width) {
     throw new RangeError("text selection frame exceeds the native cell limit");
   }
-  budget.textBytes += textBytes;
-  budget.textUnits += textUnits;
   budget.spanCells += span.width;
 }
 

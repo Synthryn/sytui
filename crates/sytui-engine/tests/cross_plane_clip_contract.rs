@@ -25,7 +25,7 @@ fn placement() -> LayoutPlacement {
         owner_id: None,
         rect: LayoutRect { x: 1, y: 1, width: 4, height: 2 },
         content_rect: LayoutRect { x: 1, y: 1, width: 4, height: 2 },
-        clipped_rect: Some(LayoutRect { x: 0, y: 0, width: 8, height: 4 }),
+        clipped_rect: Some(LayoutRect { x: 1, y: 1, width: 4, height: 2 }),
         inherited_clip: Some(LayoutRect { x: 0, y: 0, width: 8, height: 4 }),
         scroll_extent: LayoutSize { width: 4, height: 2 },
         scroll_offset: LayoutScroll::default(),

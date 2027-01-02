@@ -470,7 +470,7 @@ pub(crate) fn applied_witness(applied: &AppliedCommit) -> InspectionWitness {
     }
 }
 
-fn witness_wire(witness: InspectionWitness) -> NativeStyleInspectionWitness {
+pub(crate) fn witness_wire(witness: InspectionWitness) -> NativeStyleInspectionWitness {
     NativeStyleInspectionWitness {
         transaction: witness.transaction.to_string(),
         session_generation: witness.session_generation.to_string(),
@@ -647,21 +647,20 @@ impl NativeSession {
                 let bindings = state
                     .last_applied_commit
                     .as_ref()
-                    .map_or(&[][..], |applied| applied.context.target_bindings.as_slice());
-                let native_node = if bindings.is_empty() {
-                    node
-                } else {
+                    .map(|applied| &applied.context.target_bindings)
+                    .filter(|bindings| !bindings.is_empty());
+                let native_node = if let Some(bindings) = bindings {
                     bindings
-                        .iter()
-                        .find(|binding| {
-                            binding.public_node == node && binding.generation == generation
-                        })
+                        .of_public(node)
+                        .filter(|binding| binding.generation == generation)
                         .map(|binding| binding.native_node)
                         .ok_or_else(|| {
                             BindingError::invalid_input(
                                 "style inspection target is not bound to a native node",
                             )
                         })?
+                } else {
+                    node
                 };
                 Some(Selection {
                     public: (session, node, generation),
