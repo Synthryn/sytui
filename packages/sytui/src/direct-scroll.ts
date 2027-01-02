@@ -5,8 +5,8 @@ import type {
 } from "./host/index.ts";
 import { framesChanged } from "./host/commit-places.ts";
 import {
+  overflowingPlacements,
   portsByFrame,
-  scrollPorts,
   type PlacementIdentity,
   type PlacementItems,
 } from "./host/placement-items.ts";
@@ -166,12 +166,11 @@ class Scroll implements DirectScroll {
   readonly selectionScroller: TextSelectionScroller = {
     // The smallest scrollable box under the cell is the innermost one; its border and bar are of it.
     at: ({ column, row }) =>
-      this.#ports()
+      this.#overflowing()
         .filter((placement) => {
           const box = placement.clippedRect;
           return (
             box !== null &&
-            maxRow(placement) > 0 &&
             column >= box.column &&
             column < box.column + box.width &&
             row >= box.row &&
@@ -357,9 +356,9 @@ class Scroll implements DirectScroll {
     const modal = this.#graph.topModal()?.handle.node;
     let page: NativeGeometryPlacement | undefined;
     let largest = 0;
-    for (const placement of this.#ports()) {
+    for (const placement of this.#overflowing()) {
       const area = placement.contentRect.width * placement.contentRect.height;
-      if (area <= largest || maxRow(placement) === 0) continue;
+      if (area <= largest) continue;
       if (modal !== undefined && !this.#isWithin(placement.nativeNode, String(modal))) continue;
       page = placement;
       largest = area;
@@ -479,9 +478,11 @@ class Scroll implements DirectScroll {
     return this.#readAt;
   }
 
-  /** The placements that can scroll, in order. */
-  #ports(): readonly NativeGeometryPlacement[] {
-    return portPositions(this.#placements.items).flatMap((at) => this.#placements.at(at) ?? []);
+  /** The placements with rows to scroll to, in order. */
+  #overflowing(): readonly NativeGeometryPlacement[] {
+    return [...overflowingPlacements(this.#placements.items).positions()]
+      .toSorted((a, b) => a - b)
+      .flatMap((at) => this.#placements.at(at) ?? []);
   }
 
   #placed(node: string): NativeGeometryPlacement | undefined {
@@ -490,9 +491,6 @@ class Scroll implements DirectScroll {
     return position === undefined ? undefined : this.#placements.at(position);
   }
 }
-
-const portPositions = (items: PlacementItems): readonly number[] =>
-  [...scrollPorts(items).positions()].toSorted((a, b) => a - b);
 
 /**
  * The nodes of placements present in both commits whose scroll offset changed. One whose record is

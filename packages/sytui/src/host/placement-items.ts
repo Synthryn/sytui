@@ -116,6 +116,17 @@ export class PlacementItems implements Entries<PlacementRecord> {
     return record !== undefined && isStored(record) && record.portFrame === 0 ? undefined : record;
   }
 
+  /**
+   * The placement at `position` where its content is higher than its content box, scroll port or
+   * not. Both heights are the box's own, so no frame has a say in it.
+   */
+  overflowingAt(position: number): PlacementIdentity | undefined {
+    const record = this.#unmoved(position);
+    return record !== undefined && record.scrollExtent.height > record.contentRect.height
+      ? record
+      : undefined;
+  }
+
   /** The frame the placement at `position` opened as a scroll port; 0 where it opened none. */
   portFrameAt(position: number): number {
     const record = this.#unmoved(position);
@@ -295,6 +306,13 @@ export const placedByNativeNode = positionIndex(
 /** Where the scroll ports stand, by native node: all that has an offset or reveals what it clips. */
 export const scrollPorts = positionIndex(
   (items: PlacementItems, position) => items.portAt(position),
+  (placement) => placement.nativeNode,
+  true,
+);
+
+/** Where the boxes with rows beyond their content box stand, by native node. */
+export const overflowingPlacements = positionIndex(
+  (items: PlacementItems, position) => items.overflowingAt(position),
   (placement) => placement.nativeNode,
   true,
 );
