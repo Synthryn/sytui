@@ -1,10 +1,12 @@
 //! Follow-up frames for graphics uploads the per-frame budget deferred.
 //!
-//! A commit uploads only as many image bytes as one frame admits and paints the
-//! deferred surfaces with cells, or leaves the earlier frame on the screen. Nothing else wakes a static screen, so the
-//! worker re-renders the committed scene on its own until every image is
-//! resident. The follow-up is bounded, yields to any queued work, waits for the
-//! host to drain the previous frame, and ends with the session.
+//! A commit uploads only as many image bytes as one frame admits. It paints the
+//! deferred surfaces with cells, or leaves the earlier frame on the screen.
+//! Nothing else wakes a static screen, so the worker goes on by itself until
+//! every image is resident: it sends more of a frame that waits, and renders
+//! the committed scene again otherwise. The follow-up is bounded, yields to any
+//! queued work, waits for the host to drain the previous frame, and ends with
+//! the session.
 //!
 //! Lines printed under an open menu clear its rows, and nothing in the app may change after that, so
 //! the same frame draws the menu again.
@@ -28,9 +30,9 @@ use crate::BindingError;
 
 /// Pause between follow-up frames: about one display frame.
 const DEFERRED_UPLOAD_DELAY: Duration = Duration::from_millis(16);
-/// Every follow-up admits at least one more image, and a frame carries at least half of what it
-/// may send while more is owed: enough for the most pixels the terminal budget holds.
-const MAX_DEFERRED_UPLOAD_FRAMES: u32 = 384;
+/// Every follow-up sends at least 32 KiB of images while more is owed: enough for the most pixels
+/// the terminal budget holds.
+const MAX_DEFERRED_UPLOAD_FRAMES: u32 = 2048;
 
 pub(crate) struct DeferredUploads {
     context: CommitContext,

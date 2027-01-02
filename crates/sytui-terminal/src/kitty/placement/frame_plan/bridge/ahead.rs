@@ -386,7 +386,7 @@ impl KittyFrameBridge {
         Ok(true)
     }
 
-    /// The images a frame is shown with, once it no longer waits.
+    /// The images a frame is shown with, once what it waited for is there.
     pub(super) fn admit_whole(
         &mut self,
         plan: &KittyFramePlan,
@@ -414,7 +414,7 @@ impl KittyFrameBridge {
         self.progress = Progress::shown(true, self.owed_late(plan, late));
     }
 
-    /// Forget images sent ahead for a frame that will not be shown any more.
+    /// Forget images sent ahead for a frame that another one took the place of.
     fn release_replaced(
         &mut self,
         plan: &KittyFramePlan,
