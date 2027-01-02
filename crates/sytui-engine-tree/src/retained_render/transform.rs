@@ -153,7 +153,7 @@ fn own(
     Affine { sx, sy, tx: cx - sx * cx + tx, ty: cy - sy * cy + ty }
 }
 
-fn is_transformed(node: &crate::node::RetainedNode) -> bool {
+pub(super) fn is_transformed(node: &crate::node::RetainedNode) -> bool {
     node.styles.contains_key("translate") || node.styles.contains_key("scale")
 }
 
@@ -273,8 +273,8 @@ fn half_row_of(
 
 /// `bounds` of the box at `index` moved by `lift`. A box that rises stops at what something above
 /// it in the page already takes, and keeps its height: it does not paint over the text of a label.
-/// One of twice its own height, by its `scale`, is already over what was above it: it rises by all
-/// of its row.
+/// One drawn twice as high or more is not below what was above it any more: its half row is a row,
+/// and it rises by all of that.
 fn lifted(
     state: &crate::EngineState,
     records: &[PlacementPaint],
@@ -404,7 +404,7 @@ pub(super) fn apply(
         && outer.rect(record.content_bounds) == content_bounds;
     let child_indices = children.get(&record.placement.id).cloned().unwrap_or_default();
     let (lift, drop) = half_row_of(state, records, children, index);
-    let risen = (device(total.sy * f64::from(lift)), local.sy);
+    let risen = (device(total.sy * f64::from(lift)), total.sy);
     let bounds = lifted(state, records, index, bounds, risen);
     let moved_by = record
         .moved_clips
