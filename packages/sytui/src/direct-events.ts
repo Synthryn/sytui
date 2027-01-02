@@ -60,6 +60,7 @@ import {
   takesValueKeys,
 } from "./direct-key-strokes.ts";
 import { isControlKey } from "./screen-repaint.ts";
+import { KeyGuard } from "./direct-key-guard.ts";
 import { ScrollFollow } from "./direct-scroll-follow.ts";
 import type { InputModifier } from "./host/input-types.ts";
 import { Hover } from "./direct-hover.ts";
@@ -106,6 +107,7 @@ class Events implements DirectInputHooks {
   readonly #onReply: DirectEventsOptions["onReply"];
   readonly #notify: DirectEventsOptions["notify"];
   readonly #chordPending: () => boolean;
+  readonly #guard: KeyGuard;
   readonly #requestFrame: (() => void) | undefined;
   #focused: bigint | null;
   #coveringModal: DirectInstance | undefined;
@@ -162,6 +164,10 @@ class Events implements DirectInputHooks {
       onRequest: (moves) => options.graph.observeScrollRequest(moves, "scroll"),
       ...(options.requestFrame === undefined ? {} : { requestFrame: options.requestFrame }),
       ...(options.scrollFeel === undefined ? {} : { feel: options.scrollFeel }),
+    });
+    this.#guard = new KeyGuard({
+      isShown: (target) => this.#isShown(target),
+      now: options.now ?? (() => performance.now()),
     });
     this.#layouts = new LayoutWatch(options.graph, this.#scroll, this.#batch);
     this.#follow = new ScrollFollow({
@@ -586,9 +592,22 @@ class Events implements DirectInputHooks {
       this.#follow.afterKey = true;
       this.#commitPending();
     }
+    const target = input === null ? undefined : this.#focusTarget();
+    if (input !== null && target !== undefined && this.#guard.refuses(input, target)) return true;
     const consumed = this.#routeKey(input, insertText, run);
     this.#announceKeyboardFocus();
     return consumed;
+  }
+
+  /** False for an element whose focus waits for its frame, and for one that the next frame covers. */
+  #isShown(target: DirectInstance): boolean {
+    const isPlaced = ({ handle }: DirectInstance): boolean =>
+      this.#scroll.rect(handle.node) !== null;
+    const { node } = target.handle;
+    if (this.#graph.pendingFocusTarget() === node) return isPlaced(target);
+    if (this.#graph.focusedNode() !== node) return true;
+    const modal = this.#graph.topModal();
+    return modal === undefined || reachable(target, modal) || isPlaced(modal);
   }
 
   get fields(): LinearFieldSource {
@@ -650,6 +669,7 @@ class Events implements DirectInputHooks {
       target?.props.rawPaste === true
         ? event.text
         : normalizePaste(event.text, this.#input.singleLine());
+    if (target !== undefined) this.#guard.typed(target);
     const offer = offerPaste(target, text, this.#batch);
     if (offer === "taken") {
       this.syncFocus();
@@ -692,6 +712,8 @@ class Events implements DirectInputHooks {
    * `preventDefault()` drops that character. IME composition is not key input and goes straight to the input.
    */
   #text(event: InputTextEvent): boolean {
+    const target = this.#focusTarget();
+    if (target !== undefined && this.#guard.refusesText(event.text, target)) return true;
     const consumed = this.#routeText(event);
     this.#announceKeyboardFocus();
     return consumed;
