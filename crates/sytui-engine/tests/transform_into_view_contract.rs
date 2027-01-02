@@ -415,3 +415,37 @@ fn bringing_a_panel_in_costs_the_same_however_long_the_page_is() {
         }
     }
 }
+
+#[test]
+fn what_is_in_a_moved_box_is_cut_where_it_is_at_rest_beside_a_border() {
+    let shown = |move_by: (&'static str, PropertyValue)| {
+        let border = [
+            ("border", text("truecolor:ff0000")),
+            ("borderWidth", int(1)),
+            ("direction", text("column")),
+        ];
+        let middle = [
+            ("height", int(3)),
+            ("overflow", text("clip")),
+            ("direction", text("row")),
+            ("align-items", text("center")),
+        ];
+        let mut made = view(10, ROOT, &border);
+        made.extend(view(11, 10, &middle));
+        made.extend(label(12, 11, "before"));
+        let tall =
+            [("position", text("relative")), ("height", int(4)), ("direction", text("column"))];
+        made.extend(view(13, 11, &[&tall[..], &[move_by]].concat()));
+        made.extend(label(14, 13, "one"));
+        made.extend(view(15, 13, &border));
+        made.extend(label(16, 15, "two"));
+        made.extend(label(17, 15, "three"));
+        let frame = Page::new(false, made).frame();
+        let placements = frame.graphics().placements().iter();
+        placements.filter_map(|placement| placement.visible_destination()).collect::<Vec<_>>()
+    };
+    let at_rest = shown(("left", int(-2)));
+    // The box and its last line end at the clip, 15 pixels above the line of the border.
+    assert_eq!(at_rest.iter().filter(|rect| rect.y + rect.height.cast_signed() == 64).count(), 2);
+    assert_eq!(shown(("translate", text("-16 0 0 0 0 0"))), at_rest);
+}
