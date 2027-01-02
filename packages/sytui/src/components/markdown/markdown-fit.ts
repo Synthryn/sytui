@@ -1,5 +1,13 @@
 import { Component, type ReactNode } from "react";
-import { rest, times, isWithin } from "../../react/direct/amounts.ts";
+import {
+  each,
+  isSameAmount,
+  isWithin,
+  NONE,
+  rest,
+  sum,
+  times,
+} from "../../react/direct/amounts.ts";
 import { isFiber, sharesAround } from "../../react/direct/fiber.ts";
 import { ElementLimitError, MOST_SHARES, type Amounts } from "../../react/direct/load.ts";
 import type { DirectHandle } from "../../react/direct/public-instance.ts";
@@ -7,8 +15,8 @@ import type { Drawn, RoomSharing, Share, Sharer } from "../../react/direct/room-
 
 /** A new text is whole at once while this many shares stay free; beyond, it waits for what the others need. */
 const SHARES_FOR_NEW = 32;
-/** How often in a row a text is refused before it is left alone. */
-const MAX_REFUSALS = 8;
+/** How often a text that stays the same is tried again with less, or with more, before it is left alone. */
+const MAX_RETRIES = 8;
 
 /** How much of its source one `Markdown` draws: what the sharing of the app gives it. */
 export class MarkdownFit implements Sharer {
@@ -20,11 +28,20 @@ export class MarkdownFit implements Sharer {
   isRefused = false;
   /** Counts what it was given, so that the frame draws again. */
   round = 0;
+  /** Another one mounts the blocks anew, without what a reader opened in them. */
+  edition = 0;
   #given: Share | null = null;
-  /** How many times more than thought the text takes: 1 unless a part of it grew by itself. */
-  #factor = 1;
+  /** The last render, by the estimate alone. */
+  #last: Drawn | null = null;
+  /** What is mounted beyond the estimate, such as the lines of code that a reader opened. */
+  #extra = NONE;
+  /** The same when the blocks were chosen. */
+  #chosenExtra = NONE;
+  /** How often `#extra` fell while the text stayed the same. */
+  #falls = 0;
   #refusals = 0;
-  #cost: Amounts | null = null;
+  /** More than 1 once a text that stays the same was refused again. */
+  #margin = 1;
 
   constructor(sharing: RoomSharing, redraw: () => void) {
     this.#sharing = sharing;
@@ -36,9 +53,13 @@ export class MarkdownFit implements Sharer {
     return () => this.#sharing.delete(this);
   }
 
+  get isStale(): boolean {
+    return this.#last?.share.kind === "part" && !isSameAmount(this.#extra, this.#chosenExtra);
+  }
+
   /** What to draw of a text that takes `cost`, when `note` says that it is cut. */
   choose(cost: Amounts, note: Amounts): Share {
-    const need = times(cost, this.#factor);
+    const need = this.#corrected(cost);
     const given = this.#given;
     if (given === null) {
       if (this.#sharing.fits(need, SHARES_FOR_NEW)) return { kind: "whole", upTo: need };
@@ -56,44 +77,77 @@ export class MarkdownFit implements Sharer {
 
   /** How much of `cost` the blocks of a part may take. */
   within(most: Amounts): Amounts {
-    return times(most, 1 / this.#factor);
+    return rest(times(most, 1 / this.#margin), this.#extra);
   }
 
   /** The last render is on the screen. */
   drew(share: Share, cost: Amounts, held: Amounts, note: Amounts): void {
-    const factor = this.#factor;
-    this.drawn = { share, need: times(cost, factor), held: times(held, factor), note };
-    if (!this.isRefused || this.#cost?.elements !== cost.elements) this.#refusals = 0;
-    this.#cost = cost;
+    const isOther = this.#last === null || !isSameAmount(this.#last.need, cost);
+    if (isOther) this.#falls = 0;
+    if (isOther || !this.isRefused) this.#refusals = 0;
+    if (isOther || (share.kind === "whole" && !this.isRefused)) this.#margin = 1;
+    this.#last = { share, need: cost, held, note };
+    this.#chosenExtra = this.#extra;
     if (share.kind === "whole") this.#given = share;
-    else {
+    this.#describe();
+    if (share.kind !== "whole") {
       this.#given ??= share;
       this.#sharing.strain();
     }
   }
 
   give(share: Share): void {
-    if (this.#refusals > MAX_REFUSALS) return;
+    if (this.#refusals > MAX_RETRIES) return;
     this.#given = share;
     this.isRefused = false;
     this.round += 1;
     this.#redraw();
   }
 
-  correct(factor: number): void {
-    if (factor <= 1 || this.drawn === null) return;
-    this.#factor *= factor;
-    const { need, held } = this.drawn;
-    this.drawn = { ...this.drawn, need: times(need, factor), held: times(held, factor) };
-    if (this.#given?.kind === "whole")
-      this.#given = { kind: "whole", upTo: times(this.#given.upTo, factor) };
+  correct(inside: Amounts): void {
+    if (this.#last === null) return;
+    const more = each(inside, this.#last.held, (now, thought) =>
+      Math.max(0, Math.round(now - thought)),
+    );
+    const extra = { ...more, records: 0, sent: 0 };
+    if (isSameAmount(extra, this.#extra)) return;
+    if (!isWithin(this.#extra, extra)) {
+      if (this.#falls >= MAX_RETRIES) return;
+      this.#falls += 1;
+      // The cut went through what was opened. Shown again, it would take the same room again.
+      if (this.#last.share.kind === "part") {
+        this.edition += 1;
+        this.#extra = NONE;
+        this.#describe();
+        return;
+      }
+    }
+    this.#extra = extra;
+    this.#describe();
+  }
+
+  #corrected(amounts: Amounts): Amounts {
+    return times(sum(amounts, this.#extra), this.#margin);
+  }
+
+  /** Says what was drawn, with all that is known by now. */
+  #describe(): void {
+    if (this.#last === null) return;
+    const { share, need, held, note } = this.#last;
+    const all = this.#corrected(need);
+    const now: Share = share.kind === "whole" ? { kind: "whole", upTo: all } : share;
+    this.drawn = { share: now, need: all, held: this.#corrected(held), note };
+    if (now.kind === "whole" && this.#given?.kind === "whole") this.#given = now;
   }
 
   /** What was drawn had no room after all: other content took it at once, or the text takes more than thought. */
   refuse(): void {
     this.isRefused = true;
     this.#refusals += 1;
-    if (this.#refusals > 1) this.correct(2);
+    // Nothing of it is mounted any more.
+    this.#extra = NONE;
+    if (this.#refusals > 1) this.#margin *= 2;
+    this.#describe();
     this.#sharing.strain();
   }
 }

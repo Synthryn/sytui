@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import { MAX_ELEMENTS, MAX_TEXT_BYTES, MAX_WAITING_BYTES } from "../host-props.ts";
-import { each, isWithin, least, NONE, rest, sum, times } from "./amounts.ts";
+import { each, isSameAmount, isWithin, least, NONE, rest, sum, times } from "./amounts.ts";
 import type { DirectInstance } from "./contract.ts";
 import { hostElementOf } from "./html.ts";
 import { kindOfType } from "./instance.ts";
@@ -37,9 +37,11 @@ export interface Sharer {
   readonly drawn: Drawn | null;
   /** It took more than there was, and draws nothing until it is given a share. */
   readonly isRefused: boolean;
+  /** A part whose blocks were chosen before it was known what they take. */
+  readonly isStale: boolean;
   give(share: Share): void;
-  /** What is mounted takes `factor` times what the text was thought to take. */
-  correct(factor: number): void;
+  /** Its blocks take `inside` now, which can be more than thought. */
+  correct(inside: Amounts): void;
 }
 
 /** All texts together take at most this much of what the other content leaves. */
@@ -87,9 +89,7 @@ const isLess = (share: Share, { share: now }: Drawn): boolean =>
 
 const isSame = (share: Share, { share: now }: Drawn): boolean =>
   share.kind === now.kind &&
-  (share.kind !== "part" ||
-    now.kind !== "part" ||
-    (isWithin(share.most, now.most) && isWithin(now.most, share.most)));
+  (share.kind !== "part" || now.kind !== "part" || isSameAmount(share.most, now.most));
 
 /** The blocks that `share` lets a text draw. */
 function blocksOf(share: Share, need: Amounts): Amounts {
@@ -102,6 +102,10 @@ interface Claim extends Drawn {
   /** What its own element takes, which is there always. */
   readonly base: Amounts;
 }
+
+/** Whether the blocks of a part grew past what it may take, as code does that a reader opens. */
+const isOver = (share: Share, { text, held }: Claim): boolean =>
+  share.kind === "part" && text.isStale && !isWithin(held, share.most);
 
 /**
  * Divides the room for elements among the texts of one app. One pass goes from the newest text,
@@ -181,7 +185,12 @@ export class RoomSharing {
     let isGiving = false;
     claims.forEach((claim, index) => {
       const share = shares[index];
-      if (share === undefined || claim.text.isRefused || !isLess(share, claim)) return;
+      if (
+        share === undefined ||
+        claim.text.isRefused ||
+        !(isLess(share, claim) || isOver(share, claim))
+      )
+        return;
       isGiving = true;
       claim.text.give(share);
     });
@@ -214,16 +223,9 @@ export class RoomSharing {
       }
       const base = new Load();
       base.add(instance, "mounted");
-      const { note, held, share } = drawn;
+      const { note, share } = drawn;
       const isNoted = share.kind === "part" || share.kind === "note";
-      const inside = rest(this.#sink.weights.of(instance), isNoted ? sum(base, note) : base);
-      text.correct(
-        Math.max(
-          inside.elements / Math.max(held.elements, 1),
-          inside.text / Math.max(held.text, 1),
-          inside.context / Math.max(held.context, 1),
-        ),
-      );
+      text.correct(rest(this.#sink.weights.of(instance), isNoted ? sum(base, note) : base));
       claims.push({ text, ...(text.drawn ?? drawn), base });
     }
     return claims;
@@ -316,7 +318,9 @@ export class RoomSharing {
     const growing = claims.flatMap((claim, index) => {
       const goal = shares[index];
       if (goal === undefined) return [];
-      const isDone = claim.text.isRefused ? goal.kind === "none" : isSame(goal, claim);
+      const isDone = claim.text.isRefused
+        ? goal.kind === "none"
+        : isSame(goal, claim) && !claim.text.isStale;
       return isDone ? [] : [{ ...claim, goal }];
     });
     if (growing.length === 0) return;
