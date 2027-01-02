@@ -195,6 +195,27 @@ fn a_dialog_whose_last_picture_never_comes_is_shown_with_cells() {
 }
 
 #[test]
+fn the_host_is_told_to_read_on_during_the_wait() {
+    let session = page(LONG);
+    assert!(!session.output_stopped_handle().assert_value("state"));
+    open_dialog(&session);
+    assert!(session.output_stopped_handle().assert_value("state"));
+    take_until_shown(&session, "2");
+    assert!(!session.output_stopped_handle().assert_value("state"));
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[test]
+fn a_host_that_needs_the_frame_ends_the_wait() {
+    let session = page(LONG);
+    open_dialog(&session);
+    session.allow_picture_wait_handle(false).assert_value("end the wait");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "2");
+    assert!(written(&session).contains("Image"), "cells stand in for the dialog");
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[test]
 fn closing_during_the_wait_does_not_take_it_out() {
     let session = page(LONG);
     open_dialog(&session);

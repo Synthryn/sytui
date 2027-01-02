@@ -56,6 +56,16 @@ describe("withTerminal", () => {
     expect(loan.lent).toBe(false);
   });
 
+  it("takes the last frame without waiting for its pictures, until the terminal is back", async () => {
+    const { events, loan } = setup();
+    loan.allowPictureWait = (allowed) => void events.push(`wait ${String(allowed)}`);
+
+    await loan.withTerminal(() => events.push("work"));
+
+    expect(events.slice(0, 2)).toEqual(["wait false", "hold"]);
+    expect(events.indexOf("wait true")).toBeGreaterThan(events.indexOf("end"));
+  });
+
   it("rejects with the very error the work threw, after taking the terminal back", async () => {
     const { events, loan } = setup();
     const failure = new Error("editor failed");

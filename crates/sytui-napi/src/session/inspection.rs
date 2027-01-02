@@ -187,7 +187,8 @@ impl NativeSession {
         self.inner.worker_has_work_handle().map_err(Into::into)
     }
 
-    /// Reports whether a write waits for a terminal that has stopped reading.
+    /// Reports whether the next frame is held up while input goes on: a write waits for a terminal
+    /// that has stopped reading, or the frame waits for its pictures.
     ///
     /// # Errors
     ///
@@ -195,6 +196,17 @@ impl NativeSession {
     #[napi(catch_unwind)]
     pub fn output_stopped(&self) -> napi::Result<bool> {
         self.inner.output_stopped_handle().map_err(Into::into)
+    }
+
+    /// Lets frames wait for their pictures, as they do at first, or ends such a wait and allows no
+    /// other.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be changed.
+    #[napi(catch_unwind)]
+    pub fn allow_picture_wait(&self, allowed: bool) -> napi::Result<()> {
+        self.inner.allow_picture_wait_handle(allowed).map_err(Into::into)
     }
 
     /// Waits for the exact commit transaction to become drainable, using the
