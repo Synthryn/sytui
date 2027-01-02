@@ -1038,6 +1038,11 @@ hook returns the same object while nothing detected has changed. It subscribes t
 ledger, so evidence that arrives after the first render (a graphics probe answer) re-renders the
 component; the app never polls.
 
+Use `value` to choose what to draw, and do not hide or replace content while `confidence` is not
+`observed`: an answer can be open again for a moment while the app reads new input, then
+`confidence` falls back to `inferred` and `value` stays. An app that waits for the first answer
+keeps in state that it came.
+
 ### `usePixelLayout()`
 
 `true` where the app runs with `layout: "pixels"` and pixels draw its text, so boxes stand at their
@@ -1050,6 +1055,7 @@ Returns the live capability inspection (`snapshot`, `pointer`, `get(feature)`, `
 `subscribe(listener)`). The component re-renders whenever evidence changes (a probe reply, a new route
 or epoch, a native session that can now prove images), and the returned object is new for each
 change, so a memoized child sees it. `subscribe` is the same signal for code outside React.
+The same holds here: `supports("images")` can be `false` for a moment after it was `true`.
 
 | Field               | Values                                                                                                                                 | Rules                                                                                                                                                                                                                                                       |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
