@@ -180,6 +180,7 @@ export class NativeGeometryAssembler {
       : framesAfter(GeometryFrames.NONE, packed.frames, refuse);
     this.#place(new CommitPlaces(items, frames, before));
     this.#validateAnchors(undefined, refuse);
+    refuseUnplaced(packed.hitRegions, this.#list.places, refuse);
     // A repeated key cannot be addressed by a delta; native never sends one for it.
     this.#primed = this.#regionPositions(this.#hitRegions).size === this.#hitRegions.length;
   }
@@ -234,6 +235,7 @@ export class NativeGeometryAssembler {
     refuse: (message: string) => Error,
   ): void {
     if (changed.length === 0 && removed.length === 0) return;
+    refuseUnplaced(changed, this.#list.places, refuse);
     const previous = this.#hitRegions;
     const revision = revisionOf(
       previous,
@@ -327,6 +329,22 @@ function revisionOf<Entry>(
     else replaced.set(position, entry);
   }
   return { replaced, removed: removed.toSorted((a, b) => a - b), added };
+}
+
+/** Refuses hit regions of placements the commit does not hold: they would be nowhere. */
+function refuseUnplaced(
+  regions: readonly HitRegionRecord[],
+  places: CommitPlaces,
+  refuse: (message: string) => Error,
+): void {
+  for (const region of regions) {
+    if (!("place" in region)) continue;
+    const { placement, owner } = region.place;
+    const missing = [placement, owner].find((node) => node !== null && !places.has(node));
+    if (missing !== undefined) {
+      throw refuse(`the artifact returned a native hit region of unknown placement ${missing}`);
+    }
+  }
 }
 
 /** Refuses placements of which two name the same node or native node. */

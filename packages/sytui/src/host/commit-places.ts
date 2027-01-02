@@ -51,6 +51,11 @@ export class CommitPlaces implements HitPlaces {
     return record === undefined ? undefined : this.absolute(record);
   }
 
+  /** Whether the message placed `nativeNode`. */
+  has(nativeNode: string): boolean {
+    return placedInMessage(this.items).has(nativeNode);
+  }
+
   /** The names in the message of the placements of which something shows. */
   get inView(): readonly string[] {
     return this.frames.view.inView;
