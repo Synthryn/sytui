@@ -250,6 +250,16 @@ impl LayoutPlacements {
         self.at(self.index_of(id)?)
     }
 
+    /// The whole columns and rows that the content box of the node `id` holds. Told in cells its
+    /// edges are rounded, so it can seem to hold one more.
+    pub(crate) fn whole_cells_in(&self, id: u64) -> Option<super::model::LayoutSize> {
+        let content = self.solved_at(self.index_of(id)?)?.content_rect;
+        Some(super::model::LayoutSize {
+            width: self.units.whole_columns(content.width),
+            height: self.units.whole_rows(content.height),
+        })
+    }
+
     /// The boxes that snap or are snapped to, among the node `id` and what is in it.
     pub(crate) fn snapping(
         &self,
@@ -500,7 +510,7 @@ fn from_elsewhere(placement: &LayoutPlacement, port: u32) -> Item {
         cell_fallback: placement.cell_fallback,
         hidden: !placement.visible,
         can_anchor: false,
-        scrolls_columns: false,
+        scrolls: LayoutScrollAxes::default(),
     }
 }
 

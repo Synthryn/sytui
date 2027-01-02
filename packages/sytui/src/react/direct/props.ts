@@ -257,7 +257,8 @@ export function samePropertyValue(left: SlicePropertyValue, right: SliceProperty
   return left.kind === right.kind && Object.is(left.value, right.value);
 }
 
-function isReserved(kind: DirectKind, name: string): boolean {
+/** Props that are not sent as properties under their own name. */
+export function isReserved(kind: DirectKind, name: string): boolean {
   return NOT_PROPERTIES.has(name) || ((kind === "text" || kind === "input") && name === "text");
 }
 

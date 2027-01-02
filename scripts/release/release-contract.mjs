@@ -270,7 +270,7 @@ const NATIVE_REVISION_HISTORY = Object.freeze([
     specRevision: "0.16",
     protocolRevision: Object.freeze({ major: 0, minor: 7 }),
     manifest: NATIVE_SPEC_MANIFEST,
-    manifestDigest: "fb6ccd44ec01799dbed554354351e905916f1c9bb511b1846e72dca434dbb353",
+    manifestDigest: "e902a95c081881e6d0a85d3063205b34819766946de89630fa87c9f549264241",
   }),
 ]);
 const CORE_MANIFEST_KEYS = Object.freeze([

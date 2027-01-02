@@ -395,7 +395,14 @@ impl ScrollFeel {
         let base = if smooth { gliding.unwrap_or(current) } else { current };
         let page = i64::from(axis.port(placement).saturating_sub(1).max(1));
         let wanted = match command.intent {
-            ScrollIntent::Wheel(_) | ScrollIntent::Line(_) => i64::from(base) + i64::from(delta),
+            ScrollIntent::Wheel(reports) => {
+                // A longer step would pass over cells that nobody has seen.
+                let seen = scene.placements.whole_cells_in(placement.id);
+                let seen = i64::from(seen.map_or(1, |cells| axis.along(cells)).max(1));
+                let most = seen * i64::from(reports.unsigned_abs());
+                i64::from(base) + i64::from(delta).clamp(-most, most)
+            }
+            ScrollIntent::Line(_) => i64::from(base) + i64::from(delta),
             ScrollIntent::Page(pages) => i64::from(base) + page * i64::from(pages),
             ScrollIntent::Edge { end } => i64::from(if end { reach } else { 0 }),
             ScrollIntent::To { offset, .. } => i64::from(offset),

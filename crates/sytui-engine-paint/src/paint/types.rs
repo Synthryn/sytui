@@ -35,10 +35,6 @@ pub const MAX_PAINT_TEXT_BYTES: usize = crate::MAX_UNICODE_INPUT_BYTES;
 pub const MAX_PAINT_TEXT_RANGES: usize = crate::MAX_UNICODE_CLUSTERS;
 /// Maximum UTF-8 bytes across display, semantic, copy, and search text channels.
 pub const MAX_PAINT_TEXT_METADATA_BYTES: usize = MAX_PAINT_TEXT_BYTES.saturating_mul(4);
-/// Maximum cumulative native-text metadata bytes admitted by one paint list.
-pub const MAX_PAINT_TEXT_LIST_BYTES: usize = MAX_PAINT_TEXT_METADATA_BYTES;
-/// Maximum cumulative native-text source ranges admitted by one paint list.
-pub const MAX_PAINT_TEXT_LIST_RANGES: usize = MAX_PAINT_TEXT_RANGES;
 /// Maximum distinct reasons attached to one promoted text anchor.
 pub const MAX_PAINT_PROMOTION_REASONS: usize = 5;
 

@@ -50,8 +50,8 @@ pub(crate) struct Item {
     pub(crate) row_shift: i32,
     pub(crate) z_index: i32,
     pub(crate) frame: u32,
-    /// Whether it is in a box that scrolls sideways, where long lines of text count in full.
-    pub(crate) scrolls_columns: bool,
+    /// The axes on which the box around it scrolls, where text counts in full.
+    pub(crate) scrolls: LayoutScrollAxes,
     /// The frame it opened as a scroll container; the viewport for any other box.
     pub(crate) port: u32,
     pub(crate) scroll_axes: LayoutScrollAxes,
@@ -105,7 +105,7 @@ impl Item {
             is_overlay: false,
             cell_fallback: false,
             hidden: false,
-            scrolls_columns: false,
+            scrolls: LayoutScrollAxes::default(),
             can_anchor: node.is_in_flow()
                 && node.position != LayoutPosition::Sticky
                 && !node.scroll_style.unanchored,

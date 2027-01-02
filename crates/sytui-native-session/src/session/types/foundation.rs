@@ -113,11 +113,15 @@ pub(crate) const MAX_COMPLETION_RECEIPTS: usize = 256;
 /// Byte bound on queued work; completed payloads are budgeted separately.
 pub(crate) const DEFAULT_PENDING_WORK_BYTES: usize = DEFAULT_OUTPUT_BYTES;
 /// Ceiling on queued payloads plus engine clones. A lone commit may exceed the queue bound:
-/// 5,000 list rows need ~22 MiB queued plus clones, hence 16x.
-pub(crate) const DEFAULT_RESIDENT_WORK_BYTES: usize = 16 * DEFAULT_PENDING_WORK_BYTES;
-/// Geometry grows with node count: a 5,000-row list completes with ~14 MiB although its
-/// terminal output stays within `DEFAULT_OUTPUT_BYTES`.
-pub(crate) const DEFAULT_COMPLETED_EVENT_BYTES: usize = 16 * DEFAULT_OUTPUT_BYTES;
+/// one that mounts all the nodes the engine holds needs ~77 MiB, hence 24x. Nothing is reserved.
+pub(crate) const DEFAULT_RESIDENT_WORK_BYTES: usize = 24 * DEFAULT_PENDING_WORK_BYTES;
+/// What a completed frame holds of each node.
+const FRAME_NODE_BYTES: usize =
+    size_of::<crate::NativeGeometryPlacement>() + size_of::<crate::NativeGeometryHitRegion>();
+/// Ceiling on completed frames: one of all the nodes the engine holds and the one before it, which
+/// stays as the witness, each with its screen and output. Nothing is reserved.
+pub(crate) const DEFAULT_COMPLETED_EVENT_BYTES: usize =
+    2 * (sytui_engine::MAX_LAYOUT_NODES * FRAME_NODE_BYTES + 2 * DEFAULT_OUTPUT_BYTES);
 /// Maximum owned text retained by one native authority snapshot.
 pub(crate) const MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES: usize = DEFAULT_OUTPUT_BYTES;
 pub(crate) const MAX_TARGET_BINDINGS: usize = 65_536;

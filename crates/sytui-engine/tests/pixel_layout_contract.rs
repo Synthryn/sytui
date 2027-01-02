@@ -16,7 +16,8 @@ use std::collections::BTreeMap;
 use sytui_engine::{
     CommittedFrame, ComputedValue, Engine, FocusDirection, FocusGeometry, FocusQuery, FocusTarget,
     FramePipelineOptions, HitRegion, InteractionRect, LayoutRect, LayoutResult, LayoutViewport,
-    NoGraphicsDeferral, PixelDimensions, ScreenPoint, ScreenSelection,
+    NoGraphicsDeferral, PixelDimensions, ScreenPoint, ScreenSelection, ScrollAxis, ScrollCommand,
+    ScrollIntent,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -406,5 +407,39 @@ fn content_growing_above_a_scrolled_view_leaves_what_it_shows_on_its_pixels() {
         engine.apply_batch(&batch).expect("batch applies");
         let after: Vec<i32> = tops(&engine.layout(viewport()).expect("layout"));
         assert_eq!(after, before, "the first row is {height} CSS pixels high");
+    }
+}
+
+/// A wheel report passes over no row: a box 1.6 rows high is told as two, and shows one whole.
+#[test]
+fn a_wheel_report_moves_no_further_than_the_whole_rows_a_box_shows() {
+    for (height, told, step) in [(16, 1, 1), (26, 2, 1), (32, 2, 2), (48, 3, 3), (160, 10, 3)] {
+        let (port, content) = (handle(2), handle(3));
+        let mut mutations = root(&[]);
+        mutations.extend([
+            Mutation::CreateView { handle: port, parent: handle(1) },
+            style(port, "height", px(height)),
+            style(port, "flex-shrink", PropertyValue::Integer(0)),
+            style(port, "overflow-y", text("scroll")),
+            Mutation::Append { parent: handle(1), child: port },
+            Mutation::CreateView { handle: content, parent: port },
+            style(content, "height", px(960)),
+            style(content, "flex-shrink", PropertyValue::Integer(0)),
+            Mutation::Append { parent: port, child: content },
+        ]);
+        let mut engine = engine(mutations, true);
+        let layout = engine.layout(viewport()).expect("layout");
+        let placed = layout.placements.of_node(2).expect("placed");
+        assert_eq!(placed.content_rect.height, told, "{height} CSS pixels in cells");
+        let report = ScrollCommand {
+            node: 3,
+            axis: ScrollAxis::Rows,
+            intent: ScrollIntent::Wheel(1),
+            at_micros: 0,
+            scope: None,
+        };
+        let moved = engine.run_scroll_commands(&[report], &layout, true);
+        let offsets: Vec<u32> = moved.iter().map(|request| request.offset).collect();
+        assert_eq!(offsets, [step], "{height} CSS pixels");
     }
 }

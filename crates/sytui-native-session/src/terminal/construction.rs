@@ -321,6 +321,8 @@ impl NativeTerminal {
             graphics_loss: super::loss::GraphicsLoss::default(),
             pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
             pending_hid_fallbacks: std::cell::Cell::new(false),
+            frame_clears: std::cell::Cell::new(false),
+            waiting_frame: None,
             frame_without_pictures: std::cell::Cell::new(None),
             graphics_evidence_closed: false,
             #[cfg(test)]
