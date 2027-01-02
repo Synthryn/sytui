@@ -21,6 +21,8 @@ pub struct ChildScreenStyle {
     pub italic: bool,
     /// Single underline on the cell.
     pub underline: bool,
+    /// Line through the text.
+    pub strikethrough: bool,
     /// Swapped foreground and background.
     pub inverse: bool,
 }
@@ -196,6 +198,7 @@ fn resolve_style(style: &ChildVtStyle) -> (ChildScreenStyle, bool) {
         dim: false,
         italic: false,
         underline: false,
+        strikethrough: false,
         inverse: false,
     };
     let mut concealed = false;
@@ -209,6 +212,7 @@ fn resolve_style(style: &ChildVtStyle) -> (ChildScreenStyle, bool) {
             4 | 21 => out.underline = true,
             7 => out.inverse = true,
             8 => concealed = true,
+            9 => out.strikethrough = true,
             30..=37 => out.foreground = ansi(parameter - 30, false),
             90..=97 => out.foreground = ansi(parameter - 90, true),
             40..=47 => out.background = ansi(parameter - 40, false),
@@ -228,6 +232,7 @@ fn resolve_style(style: &ChildVtStyle) -> (ChildScreenStyle, bool) {
     }
     // A line would show how long the concealed words are.
     out.underline &= !concealed;
+    out.strikethrough &= !concealed;
     (out, concealed)
 }
 
@@ -318,14 +323,27 @@ mod tests {
     #[test]
     fn concealed_text_is_blank_and_never_leaves_the_model() {
         for end in ["\x1b[28m", "\x1b[0m", "\x1b[m"] {
-            let bytes = format!("\x1b[?25l\x1b[4;41m\x1b[8mp\u{6f22}w{end}xy");
+            let bytes = format!("\x1b[?25l\x1b[4;9;41m\x1b[8mp\u{6f22}w{end}xy");
             let view = view(bytes.as_bytes());
             let row = &view.lines[0];
             assert_eq!(row[0].text, "    ", "one blank for each cell, after {end:?}");
             assert_eq!(row[1].text, "xy");
             let concealed = &view.styles[row[0].style];
             assert_eq!(concealed.background, "red");
-            assert!(!concealed.underline, "a line would show how long each word is");
+            assert!(
+                !concealed.underline && !concealed.strikethrough,
+                "a line would show how long each word is"
+            );
+        }
+    }
+
+    #[test]
+    fn crossed_out_text_ends_with_its_own_code_or_a_reset() {
+        for end in ["\x1b[29m", "\x1b[0m"] {
+            let view = view(format!("\x1b[?25l\x1b[9mab{end}cd").as_bytes());
+            let struck: Vec<_> =
+                view.lines[0].iter().map(|run| view.styles[run.style].strikethrough).collect();
+            assert_eq!(struck, [true, false], "{end:?}");
         }
     }
 
