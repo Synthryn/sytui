@@ -480,6 +480,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Drawing with pictures
 
+- Over SSH, a large window no longer turns to cells for up to a second when a dialog or palette opens, or with each letter typed or arrow key pressed in it. The page stays until the pictures of what is new are there, and a letter in such a palette sends about 20 kB, not 190.
 - Text no longer disappears where a box moved by `translate` was laid out, such as code beside a sheet while it slides in or out.
 - Pictures stay in place when overlays open over them, only what changed is sent, large ones spread over frames, scrolled fields redraw, translucent ones keep their opacity, photos stand upright, a picture that cannot be decoded says why and calls `onError`, and resize, tmux reattach and late pictures are handled.
 - Text and controls keep their place: labels level with values, short text centred, carets exact between letters, fields level with buttons, rows not half a row off, filled children meet rounded borders, popover arrows point from outside, `ProgressBar` and `Meter` fill from the start, braille draws as dots, and the pointer reaches the whole of a control.
