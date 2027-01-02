@@ -31,6 +31,7 @@ import {
 import { useLocale } from "../shared/i18n.ts";
 import { useAscii, usePixelLayout } from "../../react/root-context.ts";
 import { asciiText } from "../shared/ascii.ts";
+import { createParent } from "../shared/create-parent.ts";
 
 /** A line or an inclusive range of lines, numbered from 1 as the gutter shows them. */
 export type CodeBlockLineSelector = number | readonly [first: number, last: number];
@@ -142,14 +143,14 @@ function codeLine(
 ): ReactElement {
   // An empty line still takes a row: its single blank run is trimmed when the selection is copied.
   const runs = tokens.length === 0 ? [{ text: " ", class: "plain" as const }] : tokens;
-  return createElement(
+  return createParent(
     "div",
     {
       key,
       className: `${classes.code} ${clipped ? classes.codeClipped : classes.codeWrapped}`,
       "data-text-line": "",
     },
-    ...runs.map((token, index) =>
+    runs.map((token, index) =>
       createElement(
         "span",
         {
@@ -270,8 +271,7 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
   };
   const named = showLanguage && result.language !== "";
   const isMarked = marked(merged.highlightLines);
-  const lastNumber = firstLineNumber + first + drawn.length - 1;
-  const width = String(Math.max(lastNumber, 1)).length;
+  const width = String(Math.max(firstLineNumber + first + drawn.length - 1, 1)).length;
   const look = JSON.stringify([merged.classes, wrap, lineNumbers, firstLineNumber, width, tabSize]);
   const lines = cache.lines(look, drawn, first, merged.highlightLines, (tokens, index) => {
     const number = firstLineNumber + first + index;
@@ -302,31 +302,32 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
   const moreLabel = useMoreNote(merged.moreLabel);
   const hidden =
     merged.range === undefined ? Math.max(0, result.totalLines - first - drawn.length) : 0;
-  const rootClass = cn(classes.root, merged.className);
-  return createElement(
+  return createParent(
     "div",
     {
       ...forwardedAttributes(merged),
       ...(merged.id === undefined ? {} : { id: merged.id }),
       "aria-label": merged["aria-label"],
       ref,
-      className: rootClass,
+      className: cn(classes.root, merged.className),
       "data-code-block": result.language === "" ? "plain" : result.language,
     },
-    named || copyButton
-      ? codeHeader(
-          classes,
-          named ? result.language : "",
-          copyButton ? copyControl(copyLabel(copied, locale), copyIcon(copied), copy) : null,
-        )
-      : null,
-    ...lines,
-    hidden > 0
-      ? createElement(
-          Button,
-          { key: "more", look: classes.more, onPress: openMore },
-          moreLabel(hidden, locale),
-        )
-      : null,
+    [
+      named || copyButton
+        ? codeHeader(
+            classes,
+            named ? result.language : "",
+            copyButton ? copyControl(copyLabel(copied, locale), copyIcon(copied), copy) : null,
+          )
+        : null,
+      ...lines,
+      hidden > 0
+        ? createElement(
+            Button,
+            { key: "more", look: classes.more, onPress: openMore },
+            moreLabel(hidden, locale),
+          )
+        : null,
+    ],
   );
 }

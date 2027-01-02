@@ -16,6 +16,7 @@ import type { SytuiRenderContext, SytuiRenderOutput } from "./facade-types.ts";
 import type { DirectFramePayload } from "./host-source.ts";
 import { planDirectOverlays, type DirectOverlays } from "./direct-overlay-plan.ts";
 import type { FrameProfiler } from "./profile/index.ts";
+import { append } from "./runtime/append.ts";
 
 export interface DirectFramePublisherOptions {
   readonly graph: DirectInteractionGraph;
@@ -28,6 +29,11 @@ export interface DirectFramePublisherOptions {
   readonly overlays: () => DirectOverlays;
   /** Asks the host for another frame: mutations of an aborted frame wait for it. */
   readonly requestFrame: () => void;
+  /** Counts what waits: told when a frame is published, and of mutations that come back from one. */
+  readonly counter?: {
+    sent: () => void;
+    returned: (operations: readonly SliceMutation[]) => void;
+  };
 }
 
 function encodeOperations(operations: readonly SliceMutation[]): Uint8Array {
@@ -167,6 +173,7 @@ export class DirectFramePublisher {
     };
     this.#operations.set(direct, operations);
     this.#latest = direct;
+    this.#options.counter?.sent();
     this.#options.profiler?.published(operations, encoded.byteLength);
     return Object.freeze({
       artifacts: published,
@@ -240,7 +247,9 @@ export class DirectFramePublisher {
       next.changed = true;
       return;
     }
-    this.#lost.push(...own);
+    if (this.#lost.length === 0) this.#lost = own;
+    else append(this.#lost, own);
+    this.#options.counter?.returned(own);
     this.#options.requestFrame();
   }
 }

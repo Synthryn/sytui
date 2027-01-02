@@ -6,6 +6,7 @@ use super::super::types::{PendingCommit, SessionState};
 use super::super::{CommittedFrameError, DEFAULT_OUTPUT_BYTES, KittyFrameEnvelope};
 use super::clocks::NativeWorkerCompletionReceipt;
 use super::dispatch::WakeNotifier;
+use super::hand_over::mounts_lines;
 use super::input::{publish_terminal_observation, refresh_native_graphics_evidence};
 use super::outcome::{
     WorkerOutcome, commit_is_stale, publish_output_failure, publish_worker_outcome,
@@ -32,6 +33,8 @@ pub(crate) fn execute_commit(
     let rich_budget = RichExecutionBudget::new(state, pending.rich_resident_bytes);
     let mut pending = pending;
     runtime.deferred_uploads = None;
+    let hands_over = runtime.terminal.footer_region().is_some() && mounts_lines(&pending.batch);
+    let held = runtime.terminal.holds_frame(pending.transaction, hands_over);
     let written_otherwise = runtime.last_frame_needs_rewriting(&pending.context);
     if runtime.terminal.needs_positioned_repaint()
         || runtime.terminal.split_footer_needs_repaint()
@@ -67,7 +70,9 @@ pub(crate) fn execute_commit(
     }
 
     // Before the frame is composed: it uploads again what this deletes.
-    runtime.terminal.retire_moved_footer_graphics(cancel);
+    if !held {
+        runtime.terminal.retire_moved_footer_graphics(cancel);
+    }
     runtime.detached_context = Some(pending.context.clone());
     runtime.committed_viewport = Some(pending.viewport);
     runtime.committed_transaction = pending.transaction;

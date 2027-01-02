@@ -702,9 +702,9 @@ export class InputInteractionHost {
     return this.synchronously(() => this.#operations.focusNode(nodeId, undefined, true));
   }
 
-  /** Focus `nodeId` at the next publication commit if eligible; safe during dispatch. */
-  requestFocusOnPublication(nodeId: bigint): void {
-    this.#publication.requestFocusOnPublication(nodeId);
+  /** Focus `nodeId` at the next publication commit if eligible; safe during dispatch. `atMount` is an `autoFocus`. */
+  requestFocusOnPublication(nodeId: bigint, atMount = false): void {
+    this.#publication.requestFocusOnPublication(nodeId, atMount);
   }
 
   takeFocusReveal = (id: bigint | null): boolean => this.#publication.takeFocusReveal(id);

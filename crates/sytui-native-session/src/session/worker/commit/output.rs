@@ -42,7 +42,6 @@ fn submit_frame(
     let force_failure = runtime.should_fail_output();
     #[cfg(not(test))]
     let force_failure = false;
-    runtime.terminal.give_up_graphics_for_frame_without_pictures();
     if force_failure {
         (
             Err(CommittedFrameError::Output(BindingError::invalid_state(
@@ -97,6 +96,10 @@ pub(crate) fn write_commit_output(
     cancel: &Arc<AtomicBool>,
     context: CommitOutputContext,
 ) -> Result<(Vec<u8>, usize), BindingError> {
+    if runtime.terminal.is_holding_frame() {
+        runtime.terminal.discard_prepared_uploads();
+        return Ok((Vec::new(), 0));
+    }
     let route = runtime.terminal.graphics_route();
     let (write_result, expected_bytes) = submit_frame(runtime, frame, cancel, context);
     // A failed margin write is cleaned up like a failed frame write, so it is reported as one.
@@ -124,7 +127,7 @@ pub(crate) fn write_commit_output(
             );
             return Err(error);
         }
-        Err(CommittedFrameError::Output(error)) => {
+        Err(CommittedFrameError::Output(error) | CommittedFrameError::Written(_, error)) => {
             #[expect(
                 clippy::let_underscore_must_use,
                 reason = "the outcome is asserted separately; this only drains pending state"

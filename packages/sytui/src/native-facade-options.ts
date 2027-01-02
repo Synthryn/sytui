@@ -1,3 +1,4 @@
+import type { Environment } from "./env/env.ts";
 import type { NativeSelectionPaintTicket } from "./selection-paint.ts";
 import type {
   InputInteractionHost,
@@ -27,6 +28,8 @@ export type NativeInputIngressHost = {
 
 export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputContext {
   readonly source: FrameSource<State>;
+  /** What describes the terminal of an app that is not on the process's own. */
+  readonly variables?: Environment;
   readonly viewport: UIViewport;
   readonly rootCommitSource: NativeRootCommitSource;
   readonly interaction?: InputInteractionHost;

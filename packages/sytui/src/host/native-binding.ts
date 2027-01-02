@@ -370,16 +370,27 @@ function loadedNativeMotionAuthoring(
 function heldStderrProvider(candidate: {
   readonly holdStderr?: unknown;
   readonly releaseStderr?: unknown;
+  readonly noteProgress?: unknown;
+  readonly sessionChanges?: unknown;
 }): Pick<NativeBinding, "heldStderr"> {
-  const { holdStderr, releaseStderr } = candidate;
-  if (typeof holdStderr !== "function" || typeof releaseStderr !== "function") return {};
+  const { holdStderr, releaseStderr, noteProgress, sessionChanges } = candidate;
+  if (
+    typeof holdStderr !== "function" ||
+    typeof releaseStderr !== "function" ||
+    typeof noteProgress !== "function" ||
+    typeof sessionChanges !== "function"
+  ) {
+    return {};
+  }
   return {
     heldStderr: {
-      hold: (restore: string): boolean => Reflect.apply(holdStderr, undefined, [restore]) === true,
+      hold: (restore, draws) => Reflect.apply(holdStderr, undefined, [restore, draws]) === true,
       release: (): string | null => {
         const held: unknown = Reflect.apply(releaseStderr, undefined, []);
         return typeof held === "string" ? held : null;
       },
+      noteProgress: (remove) => void Reflect.apply(noteProgress, undefined, [remove]),
+      changes: () => String(Reflect.apply(sessionChanges, undefined, [])),
     },
   };
 }
@@ -545,7 +556,9 @@ export function asNativeBinding(
       ) {
         throw new RangeError("standaloneEscapeTimeoutMs must be a positive uint32");
       }
-      const renderer = options?.renderer ?? rendererSetting();
+      // A headless session draws for a terminal the setting may know nothing of.
+      const renderer =
+        options?.renderer ?? (options?.headless === true ? undefined : rendererSetting());
       const log = options?.log ?? logSetting();
       const escapeTimeout = timeoutMs ?? escapeTimeoutSetting();
       const nativeOptions: NativeSessionOptions = {

@@ -423,6 +423,10 @@ impl ScrollFeel {
             offset = nearest(&rests, placement, axis, offset, heading);
         }
         if offset == base {
+            // A plain scroll to where the container stands still ends a glide away from there.
+            if matches!(command.intent, ScrollIntent::To { smooth: false, .. }) {
+                self.glides.remove(&port);
+            }
             return false;
         }
         let animate = smooth && self.animates(scene.reduced_motion);

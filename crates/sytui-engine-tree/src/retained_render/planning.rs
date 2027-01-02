@@ -748,9 +748,8 @@ fn promotion_context_admitted(
     order: &PaintOrder<'_>,
     text: &TextRaster<'_>,
 ) -> bool {
-    !context.source_orders().iter().any(|source_order| {
-        promotion.fallbacks().iter().any(|fallback| fallback.source_order() == *source_order)
-    }) && context_has_raster_output(context, order, text)
+    !context.source_orders().iter().any(|order| promotion.falls_back(*order))
+        && context_has_raster_output(context, order, text)
 }
 
 pub(super) fn graphics_node_bounds(

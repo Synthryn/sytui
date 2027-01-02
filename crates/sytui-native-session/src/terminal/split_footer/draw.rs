@@ -14,6 +14,7 @@ use sytui_protocol::KeyPhase;
 use sytui_terminal::{InputEvent, Key, MouseAction};
 
 use super::bytes::{self, Cell, PaintedRow};
+use super::hand_over::{FooterChange, Held};
 use super::place::Reflow;
 use super::{
     AUTOWRAP, BEGIN_SYNCHRONIZED, CLEAR_SCREEN, END_SYNCHRONIZED, NO_AUTOWRAP, SplitFooter,
@@ -59,6 +60,11 @@ pub(super) struct Together {
     pub(super) printed_ms: Option<u64>,
     pub(super) looks: Looks,
     pub(super) waiting: Option<Waiting>,
+    /// Frames that wait for lines they have taken out of the footer.
+    pub(super) held: Option<Held>,
+    /// Lines have not kept up with the frames: the last one that took some out. Until its lines are
+    /// printed every frame is drawn at once.
+    pub(super) behind: Option<u64>,
     /// Something was typed since the last frame.
     typed: bool,
     /// A key or a button was pressed since the footer's height changed last.
@@ -130,6 +136,14 @@ pub(super) fn after_clear(frame: &[u8]) -> Option<&[u8]> {
 }
 
 impl SplitFooter {
+    /// A frame goes out with `change`. With a new height alone it asks as one that has waited does, unless it may
+    /// show what was typed. With lines it does not: the next ones would wait for the answers.
+    pub(super) fn note_frame_with_change(&mut self, change: &FooterChange<'_>) {
+        if !std::mem::take(&mut self.together.typed) && change.lines.is_empty() {
+            self.check.note_idle_frame();
+        }
+    }
+
     /// The frame drawn on the footer's rows. A complete frame opens by clearing the screen; on the
     /// footer that clear covers its rows only, so the rows above keep what was written there.
     pub(super) fn frame(&mut self, size: (u16, u16), frame: &[u8]) -> Vec<u8> {

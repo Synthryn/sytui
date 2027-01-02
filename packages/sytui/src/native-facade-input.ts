@@ -22,6 +22,7 @@ import {
   routeNativeInputRecordsInOrder,
   tolerateNativeRouteRejection,
 } from "./native-facade-input-records.ts";
+import { append } from "./runtime/append.ts";
 
 interface NativeInputAdmissionContext {
   readonly transaction: string;
@@ -112,7 +113,10 @@ export async function routeNativeInput(
     );
     await routeNativeInputInOrder(state, routeBridge, batch, resolvedAdmissions, work);
     if (pendingAtStart !== null && !pendingAtStart.settled) {
-      pendingAtStart.queued.push(...work.pendingEntries.map((entry) => Object.freeze(entry)));
+      append(
+        pendingAtStart.queued,
+        work.pendingEntries.map((entry) => Object.freeze(entry)),
+      );
       settleNativeInput(state, pendingAtStart);
     }
   } catch (error: unknown) {
@@ -207,7 +211,10 @@ export async function routeNativeInputRecords(
         segmentWork,
       );
       if (pendingAtStart !== null && !pendingAtStart.settled) {
-        pendingAtStart.queued.push(...segmentEntries.map((entry) => Object.freeze(entry)));
+        append(
+          pendingAtStart.queued,
+          segmentEntries.map((entry) => Object.freeze(entry)),
+        );
         settleNativeInput(state, pendingAtStart);
       }
       start = end;
