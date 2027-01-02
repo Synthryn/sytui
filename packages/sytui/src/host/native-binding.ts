@@ -545,7 +545,9 @@ export function asNativeBinding(
       ) {
         throw new RangeError("standaloneEscapeTimeoutMs must be a positive uint32");
       }
-      const renderer = options?.renderer ?? rendererSetting();
+      // A headless session draws for a terminal the setting may know nothing of.
+      const renderer =
+        options?.renderer ?? (options?.headless === true ? undefined : rendererSetting());
       const log = options?.log ?? logSetting();
       const escapeTimeout = timeoutMs ?? escapeTimeoutSetting();
       const nativeOptions: NativeSessionOptions = {

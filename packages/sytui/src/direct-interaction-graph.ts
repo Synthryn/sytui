@@ -21,6 +21,7 @@ import {
 import { hasHandler, isDisabled, isFocusable, propFunction } from "./direct-interaction-props.ts";
 import { watchHandlerResult } from "./runtime/handler-result.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
+import { TerminalFocus } from "./runtime/terminal-focus.ts";
 import { hasArea, reachable, topModal, topModalScopeId } from "./direct-focus.ts";
 import { buildSnapshot, type SnapshotMemo } from "./direct-interaction-snapshot.ts";
 
@@ -138,6 +139,7 @@ export interface DirectInteractionGraph
 const FOCUS_FLUSH_ATTEMPTS = 8;
 
 class Graph implements DirectInteractionGraph {
+  readonly terminalFocus = new TerminalFocus();
   readonly #options: DirectInteractionGraphOptions;
   readonly #mounted = new Map<bigint, DirectInstance>();
   /** The previous build: untouched subtrees are copied from it, unchanged records reused by identity. */

@@ -1,17 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { detectEnvironment } from "../../src/terminal-services/environment.ts";
 import { nativeNotify, UNAVAILABLE_NOTIFY } from "../../src/terminal-services/notify.ts";
-import {
-  noteTerminalInput,
-  reportTerminalFocus,
-  resetTerminalFocus,
-} from "../../src/runtime/terminal-focus.ts";
+import { TerminalFocus } from "../../src/runtime/terminal-focus.ts";
 import type { SytuiNotifyOptions } from "../../src/capabilities.ts";
 
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString("utf8");
 
 function notifier(environment: Record<string, string>, failure?: string) {
   const written: string[] = [];
+  const focus = new TerminalFocus();
   const notify = nativeNotify(
     {
       session: {
@@ -22,8 +19,9 @@ function notifier(environment: Record<string, string>, failure?: string) {
       },
     },
     () => detectEnvironment({ environment }),
+    focus,
   );
-  return { notify, written };
+  return { notify, written, focus };
 }
 
 const message: SytuiNotifyOptions = { title: "Build", body: "done", id: "n1" };
@@ -155,14 +153,13 @@ describe("notify routes", () => {
 
 describe("notify while the person is here", () => {
   it("counts a recent key press as focus where the terminal reports none", async () => {
-    const { notify, written } = notifier({ KITTY_WINDOW_ID: "1" });
-    noteTerminalInput();
+    const { notify, written, focus } = notifier({ KITTY_WINDOW_ID: "1" });
+    focus.noteInput();
     await expect(notify(message)).resolves.toMatchObject({ emitted: false, reason: "focused" });
     await expect(notify({ ...message, always: true })).resolves.toMatchObject({ emitted: true });
     expect(written[0]).not.toContain("o=unfocused");
-    reportTerminalFocus(false);
+    focus.report(false);
     await expect(notify(message)).resolves.toMatchObject({ emitted: true });
-    resetTerminalFocus();
   });
 });
 
@@ -219,7 +216,11 @@ describe("notify failures", () => {
   it("reports a refused write as failed, and a missing session as unavailable", async () => {
     const failing = notifier({ KITTY_WINDOW_ID: "1" }, "SYTUI_NAPI_INVALID_STATE: disposed");
     expect(await failing.notify(message)).toMatchObject({ emitted: false, reason: "failed" });
-    const none = nativeNotify({ session: null }, () => detectEnvironment({ environment: {} }));
+    const none = nativeNotify(
+      { session: null },
+      () => detectEnvironment({ environment: {} }),
+      new TerminalFocus(),
+    );
     expect(await none(message)).toMatchObject({ emitted: false, reason: "unavailable" });
     expect(await UNAVAILABLE_NOTIFY(message)).toMatchObject({
       emitted: false,

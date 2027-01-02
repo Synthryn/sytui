@@ -20,7 +20,7 @@ import {
   encodeClipboardRead,
 } from "../../src/terminal-services/clipboard-protocol.ts";
 import { parsePastedPaths } from "../../src/terminal-services/pasted-paths.ts";
-import { nativeClipboard } from "../../src/terminal-services/clipboard.ts";
+import { nativeClipboard, UNAVAILABLE_CLIPBOARD } from "../../src/terminal-services/clipboard.ts";
 
 function must<Value>(value: Value | null | undefined): Value {
   if (value === null || value === undefined) throw new Error("expected a value");
@@ -263,6 +263,17 @@ describe("ClipboardReader.read", () => {
     expect(receipt).toMatchObject({ ok: false, code: "SYTUI_CLIPBOARD_DENIED" });
     expect(asked).toEqual([["image/png"]]);
     expect(sent).toEqual([]);
+  });
+
+  it("answers each app without a terminal by itself", async () => {
+    const answer = Promise.withResolvers<boolean>();
+    const asked = UNAVAILABLE_CLIPBOARD.read({ consent: () => answer.promise });
+    const order: string[] = [];
+    const other = UNAVAILABLE_CLIPBOARD.read().then(() => order.push("other"));
+    setImmediate(() => answer.resolve(false));
+    await asked.then(() => order.push("asked"));
+    await other;
+    expect(order).toEqual(["other", "asked"]);
   });
 
   it("times out when the terminal never answers the read", async () => {

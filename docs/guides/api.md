@@ -510,8 +510,9 @@ the same way. On Windows only writes through `process.stderr` are held, so nativ
 process restores the terminal and prints the held text. A child program's standard output is not held: pipe
 it, or run the program inside `useApp().withTerminal`.
 [Serve an app over SSH](serving-over-ssh.md) describes what injected streams need.
-Custom streams can set `advanced.remote` to avoid inheriting local terminal
-environment hints and must call the returned app's resize path when their
+An app whose input and output are both custom streams takes nothing from the terminal, environment or
+signals of the process, unless `advanced.remote: false` says that they lead to that terminal. Custom
+streams must call the returned app's resize path when their
 dimensions change.
 
 ### Native session ownership
@@ -598,7 +599,8 @@ Before an
 owned fatal signal or uncaught process failure is re-raised, SyTUI closes the
 app and restores modes owned by the app. Borrowed native modes remain
 caller-owned and require explicit native-session disposal after app cleanup.
-Use `signalPolicy: "caller"` when an embedding process owns those policies.
+Use `signalPolicy: "caller"` when an embedding process owns those policies; an app that is not on the
+terminal of the process has it by default.
 An owned signal received during startup waits for the initial publication and
 run handoff before retiring native output and restoring the terminal.
 
