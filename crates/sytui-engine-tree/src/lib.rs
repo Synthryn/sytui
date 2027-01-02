@@ -132,7 +132,7 @@ use sytui_engine_text::{
 };
 
 pub use node::{NodeKind, NodeSnapshot, NodeSnapshotRef};
-pub use retained_render::{HalfRows, PixelCacheStats, RasterCacheStats};
+pub use retained_render::{HalfRows, PictureDemand, PixelCacheStats, RasterCacheStats};
 pub use rich_media_diagnostics::RichMediaDiagnostic;
 pub use scroll_thumb::ScrollThumbEdit;
 pub use sytui_engine_text::CacheCounters;

@@ -18,6 +18,7 @@ use super::output::{
     ansi_color_depth, effective_color_depth_with_fallback, frame_options,
     pixel_geometry_from_trusted, snapshot_cursor_for_current_route,
 };
+use super::picture_limit;
 use super::reveal::{reveal_focused_node, solve_layout};
 use super::scroll;
 
@@ -172,6 +173,13 @@ pub(in crate::session) type AppliedPendingCommit = (
     Option<std::sync::Arc<NativeInteractionGeometry>>,
 );
 
+/// Lays the candidate out for what the terminal draws now.
+pub(in crate::session) fn take_route(candidate: &mut Engine, terminal: &NativeTerminal) {
+    candidate.set_pixel_text(terminal.draws_pixel_text());
+    candidate.set_pixel_layout(terminal.lays_out_in_pixels());
+    candidate.set_pixel_route(terminal.lays_out_for_pictures());
+}
+
 fn prepare_candidate(
     candidate: &mut Engine,
     pending: &PendingCommit,
@@ -186,9 +194,7 @@ fn prepare_candidate(
     candidate.set_reported_cell_size(terminal.reported_cell_pixels());
     let (foreground, background) = terminal.default_colors();
     candidate.set_default_colors(foreground, background);
-    candidate.set_pixel_text(terminal.draws_pixel_text());
-    candidate.set_pixel_layout(terminal.lays_out_in_pixels());
-    candidate.set_pixel_route(terminal.lays_out_for_pictures());
+    take_route(candidate, terminal);
     candidate
         .set_text_sizing(terminal.draws_scaled_text() && text_sizing_enabled(&pending.context));
     candidate.set_program_environment(sytui_engine::ProgramEnvironment {
@@ -262,13 +268,15 @@ pub(in crate::session) fn apply_pending_commit(
     let solves_before = candidate.layout_work_stats();
     let mut layout = solve_layout(candidate, pending.viewport, &pending.context)?;
     pending.context.keep_presented_overlays(&layout);
-    let pending = &*pending;
     layout = scroll::run_gestures(candidate, pending, transaction, layout, rich_budget)?;
     layout = scroll::step_glides(candidate, pending, transaction, layout, rich_budget)?;
     if pending.context.reveal_focus {
         layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
     }
     layout = scroll::link_thumbs(candidate, pending, transaction, layout, rich_budget)?;
+    let (frame, cursor_requires_physical_proof, layout) =
+        picture_limit::compose(candidate, terminal, pending, layout, rich_budget)?;
+    let pending = &*pending;
     candidate.note_scroll_standing(&layout);
     let solves_after = candidate.layout_work_stats();
     let solved_nothing = solves_after.solves > solves_before.solves
@@ -282,14 +290,6 @@ pub(in crate::session) fn apply_pending_commit(
         .flatten();
     let CommitGeometry { geometry, shared } =
         commit_geometry(candidate, pending, transaction, &layout, base, solved_nothing)?;
-    let (frame, cursor_requires_physical_proof) = commit_frame_for(
-        candidate,
-        terminal,
-        pending.viewport.columns,
-        &pending.context,
-        &layout,
-        rich_budget,
-    )?;
     // Pictures are decoded while the frame is painted.
     style_diagnostics.extend(candidate.take_image_failures().into_iter().map(image_diagnostic));
     candidate.enter_frame_phase(FramePhase::Receipt);
@@ -307,7 +307,7 @@ pub(in crate::session) fn apply_pending_commit(
         frame.ansi().spans(),
         layout.viewport.rows,
     )?;
-    candidate.set_motion_cell_frames(!terminal.renders_kitty_graphics());
+    candidate.set_motion_cell_frames(!terminal.draws_pictures());
     applied.motion_wake_delay_micros = candidate
         .motion_wake_delay_micros(|node| {
             layout
@@ -394,7 +394,7 @@ pub(in crate::session) fn commit_frame_for(
     // Pixel text is laid out for a route whose placement is proven; a frame lowered to
     // cells beside it would hold concealed text no surface draws.
     let pixel_geometry = terminal
-        .renders_kitty_graphics()
+        .draws_pictures()
         .then(|| terminal.layout_graphics_geometry())
         .flatten()
         .and_then(|trusted| pixel_geometry_from_trusted(layout, &trusted).ok().flatten());

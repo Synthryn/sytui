@@ -42,7 +42,6 @@ fn submit_frame(
     let force_failure = runtime.should_fail_output();
     #[cfg(not(test))]
     let force_failure = false;
-    runtime.terminal.give_up_graphics_for_frame_without_pictures();
     if force_failure {
         (
             Err(CommittedFrameError::Output(BindingError::invalid_state(

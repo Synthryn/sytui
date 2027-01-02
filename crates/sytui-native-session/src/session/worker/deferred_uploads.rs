@@ -18,7 +18,7 @@ use sytui_engine::{CommittedFrame, Engine, RichStyleBudget};
 use super::super::types::{OutputRecord, PendingCommit, SessionState, ViewportSnapshot};
 use super::super::{
     CommitContext, CommittedFrameError, DEFAULT_OUTPUT_BYTES, commit_frame_for, solve_layout,
-    text_sizing_enabled,
+    take_route, text_sizing_enabled,
 };
 use super::dispatch::WakeNotifier;
 use super::input::{publish_terminal_observation, refresh_native_graphics_evidence};
@@ -214,7 +214,7 @@ fn follow_up_frame(
         Some((frame, rich_budget.prepare_candidate(&guard, &candidate).ok()?))
     });
     // The screen shows pictures that such a frame would take away.
-    if runtime.terminal.composed_without_pictures() {
+    if runtime.terminal.composed_without_pictures().is_some() {
         runtime.engine.reclaim_layout(candidate);
         return Step::End;
     }
@@ -290,9 +290,7 @@ pub(super) fn compose_committed_scene(
     viewport: ViewportSnapshot,
     rich_budget: &mut dyn RichStyleBudget,
 ) -> Option<CommittedFrame> {
-    candidate.set_pixel_text(runtime.terminal.draws_pixel_text());
-    candidate.set_pixel_layout(runtime.terminal.lays_out_in_pixels());
-    candidate.set_pixel_route(runtime.terminal.lays_out_for_pictures());
+    take_route(candidate, &runtime.terminal);
     candidate.set_text_sizing(runtime.terminal.draws_scaled_text() && text_sizing_enabled(context));
     let layout = solve_layout(candidate, viewport, context).ok()?;
     let (frame, _) = commit_frame_for(

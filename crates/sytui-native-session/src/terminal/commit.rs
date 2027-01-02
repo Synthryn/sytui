@@ -399,7 +399,7 @@ impl NativeTerminal {
                 if error.kind() == sytui_terminal::KittyFramePlanErrorKind::LimitExceeded =>
             {
                 self.release_graphics_upload();
-                self.give_up_graphics_for_frame("native Kitty frame exceeded the output limit");
+                self.leave_pictures_for_page("native Kitty frame exceeded the output limit");
                 return self.write_graphics_cleanup_frame(
                     cell_bytes,
                     maximum_output,
@@ -530,15 +530,18 @@ fn resident_graphics_resources(
     plan: &KittyFramePlan,
 ) -> Vec<KittyFrameResource> {
     let resident_resource_keys = plan.resident_resource_keys();
+    let shown = graphics
+        .placements()
+        .iter()
+        .filter(|source| graphics.admits_placement_source_order(source.source_order()))
+        .map(|source| source.id())
+        .collect::<std::collections::BTreeSet<_>>();
     let resident_resources = plan
         .placements
         .iter()
         .filter(|placement| {
             resident_resource_keys.contains(&(placement.resource_id, placement.resource_generation))
-                && graphics.placements().iter().any(|source| {
-                    source.id() == placement.id
-                        && graphics.admits_placement_source_order(source.source_order())
-                })
+                && shown.contains(&placement.id)
         })
         .map(|placement| (placement.resource_id, placement.resource_generation))
         .collect::<std::collections::BTreeSet<_>>();
