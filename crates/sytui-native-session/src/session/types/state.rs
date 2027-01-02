@@ -1,6 +1,5 @@
 //! Mutable state of one session, with the accounting of its pending work.
 
-use crate::types::KeptGeometry;
 use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard};
 
@@ -19,6 +18,7 @@ use super::{
     queued_rich_bytes,
 };
 use crate::messages::{QUEUE_FULL_REFUSAL, RESIDENT_LIMIT_REFUSAL};
+use crate::types::KeptGeometry;
 use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
 
 #[cfg(test)]
