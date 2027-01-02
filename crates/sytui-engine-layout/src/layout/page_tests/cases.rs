@@ -141,3 +141,13 @@ fn a_box_that_was_wrapped_can_go() {
     let wrapped = wrapping(vec![flexed(None)], vec![]);
     assert_fresh(vec![apart, wrapped, wrapping(vec![], vec![])]);
 }
+
+#[test]
+fn a_box_drawn_from_cells_takes_its_own_size_again_afterwards() {
+    let page = |cell_fallback| {
+        let mut drawn = element(2, LayoutDisplay::Block, vec![text(3, "a")]);
+        drawn.cell_fallback = cell_fallback;
+        element(1, LayoutDisplay::Block, vec![drawn])
+    };
+    assert_fresh(vec![page(false), page(true), page(false)]);
+}

@@ -102,6 +102,8 @@ struct Entry {
     overlays: Vec<NodeId>,
     /// See [`LayoutTree::reaches_out`].
     reaches_out: bool,
+    /// Whether the runtime has the style of [`LayoutTree::compute_filling`] instead of `style`.
+    filled: bool,
     /// What the last walk of this node learned of its children, when it has many.
     kid_cache: Option<KidCache>,
     /// The solved children of this node, when it is a long plain column.
@@ -610,7 +612,9 @@ impl LayoutTree {
             entry.overlays.extend_from_slice(&self.overlays[overlays_before..]);
             entry.reaches_out = reaches_out;
             entry.kid_cache = kid_cache;
-            if refines_anew || entry.style != style {
+            let emptied = entry.filled && !node.cell_fallback;
+            if refines_anew || emptied || entry.style != style {
+                entry.filled = false;
                 Self::runtime(self.tree.set_style(entry.node, style.clone()))?;
                 entry.style = style;
             }
@@ -654,6 +658,7 @@ impl LayoutTree {
                 reaches_out,
                 kid_cache,
                 stack: None,
+                filled: false,
             },
         );
         Ok(created)
@@ -728,9 +733,10 @@ impl LayoutTree {
         height: u32,
         cache: &mut IntrinsicMeasurementCache,
     ) -> Result<usize, LayoutError> {
-        let Some(entry) = self.entries.get(&id) else {
+        let Some(entry) = self.entries.get_mut(&id) else {
             return Err(LayoutError::invalid("layout node is not mirrored"));
         };
+        entry.filled = true;
         let node = entry.node;
         let mut style = entry.style.clone();
         style.position = Position::Relative;
