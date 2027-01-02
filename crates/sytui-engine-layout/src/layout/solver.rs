@@ -44,6 +44,7 @@ use lower::lower_style;
 use measure::Measure;
 use refine::Refine;
 pub(crate) use refine::share;
+pub(crate) use solved::Origin;
 #[cfg(test)]
 pub(crate) use stack::STACKS_OFF;
 use stack::{Attach, Stack};

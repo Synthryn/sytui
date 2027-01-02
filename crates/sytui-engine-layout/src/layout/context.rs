@@ -4,8 +4,6 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use taffy::geometry::Point;
-
 use super::helpers::{
     IdMap, IdSet, fingerprint_bool, fingerprint_hashed, fingerprint_i32, fingerprint_insets,
     fingerprint_layout_align, fingerprint_layout_axis, fingerprint_layout_justify,
@@ -24,7 +22,7 @@ use super::model::{
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
 use super::paths::ChildPairs;
 use super::placements::Fragments;
-use super::solver::LayoutTree;
+use super::solver::{LayoutTree, Origin};
 use super::style::{LayoutGridBound, LayoutGridLine, MAX_LAYOUT_GRID_TRACKS};
 use super::types::{ContainingBlock, Fractions, Inherited, NodeBox, SolveWork};
 use super::units::LayoutUnits;
@@ -118,7 +116,7 @@ pub(crate) struct Around {
     pub(crate) reframed: bool,
     /// Where the runtime tree has the box the node is laid out in, exactly; `None` where the
     /// node has to ask for its own place.
-    pub(crate) origin: Option<Point<f32>>,
+    pub(crate) origin: Option<Origin>,
 }
 
 pub(crate) struct SolveContext<'cache, 'previous> {

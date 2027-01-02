@@ -3,8 +3,6 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use taffy::geometry::Point;
-
 use super::context::SolveContext;
 use super::helpers::{intersect, is_visible, shown_rect};
 use super::inline::{Level, level};
@@ -131,12 +129,10 @@ impl SolveContext<'_, '_> {
         let in_flow = !node.cell_fallback
             && !node.is_viewport_rooted()
             && node.position != LayoutPosition::Absolute;
-        let Point { x, y } = match self.around.origin {
-            _ if node.children.is_empty() => Point::ZERO,
-            Some(around) if in_flow => {
-                Point { x: around.x + layout.location.x, y: around.y + layout.location.y }
-            }
-            _ => self.tree.origin(node.id).ok()?,
+        let (x, y) = match self.around.origin {
+            _ if node.children.is_empty() => (0.0, 0.0),
+            Some(around) if in_flow => (around.x + layout.location.x, around.y + layout.location.y),
+            _ => self.tree.origin(node.id).ok().map(|origin| (origin.x, origin.y))?,
         };
         let size = layout.size;
         let exact = [size.width, size.height, x - x.floor(), y - y.floor()];
