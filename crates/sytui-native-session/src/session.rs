@@ -138,7 +138,7 @@ use crate::{
     NativeHitTestReceipt, NativeHitTestReleaseRequest, NativeInputAdmission, NativeInputEvent,
     NativeInputObservation, NativeInputTarget, NativeOutputProfile, NativeResizeAck,
     NativeStyleStateEvidence, NativeTerminalModes, NativeTerminalObservation, NativeTextSelection,
-    TargetBinding,
+    TargetBinding, TargetBindings,
 };
 #[cfg(feature = "napi")]
 use crate::{

@@ -57,7 +57,8 @@ pub(crate) use planning::{
 pub(crate) use raster_cache::RasterCache;
 pub use raster_cache::{PixelCacheStats, RasterCacheStats};
 pub(crate) use rasterize::RasterResources;
-pub(crate) use stacking::box_levels;
+pub use stacking::PaintLevels;
+pub(crate) use stacking::paint_levels;
 pub(crate) use text::{
     LineStyle, ProportionalText, TextFonts, TextRaster, approximates_colors, font_request,
 };

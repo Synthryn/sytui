@@ -44,6 +44,7 @@ export function storedPlacement(
     sourceOrder: node,
     frame: 0,
     portFrame: 0,
+    paintRank: 0,
     ...more,
   });
 }

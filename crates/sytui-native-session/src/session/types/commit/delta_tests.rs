@@ -92,7 +92,7 @@ fn delta(
 }
 
 fn sorted(context: &CommitContext) -> (Vec<TargetBinding>, Vec<(u64, StyleLocalVariantContext)>) {
-    let mut targets = context.target_bindings.to_vec();
+    let mut targets = context.target_bindings.iter().copied().collect::<Vec<_>>();
     targets.sort_by_key(|binding| binding.public_node);
     let styles = context
         .style_states

@@ -103,16 +103,16 @@ pub(super) fn assert_changes_told(
             .map(|own| (own.id, own.generation, own.owner_id, own.z_index, own.is_overlay))
             .collect()
     };
-    let same_nodes = now.same_nodes(before);
-    if same_nodes {
-        assert_eq!(named(now), named(before), "{label}");
-        let changed: BTreeSet<usize> =
-            now.stretches_changed_from(before).into_iter().flatten().collect();
-        for index in (0..now.len()).filter(|index| !changed.contains(index)) {
-            assert_eq!(now.local_at(index), before.local_at(index), "{label}, box {index}");
-        }
+    let (same_nodes, head) = (now.same_nodes(before), now.same_nodes_until(before));
+    let (named_now, named_before) = (named(now), named(before));
+    assert_eq!(named_now[..head], named_before[..head], "{label}");
+    assert!(!same_nodes || named_now == named_before, "{label}");
+    let changed: BTreeSet<usize> =
+        now.stretches_changed_from(before).into_iter().flatten().collect();
+    for index in (0..head).filter(|index| !changed.contains(index)) {
+        assert_eq!(now.local_at(index), before.local_at(index), "{label}, box {index}");
     }
-    let changed = now.frames_changed_from(before, same_nodes);
+    let changed = now.frames_changed_from(before, head);
     assert!(changed.is_sorted(), "{label}");
     for number in (0..now.frame_count()).filter(|number| !changed.contains(number)) {
         assert_eq!(now.local_frame(number), before.local_frame(number), "{label}, {number}");

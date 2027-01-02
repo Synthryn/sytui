@@ -357,7 +357,7 @@
             "sourceOrder:u32",
             "modalScope:target",
             "portFrame:u32",
-            "unused:zero",
+            "paintRank:u32",
             "unused:zero"
           ]
         },
@@ -400,13 +400,13 @@
             "owner:target",
             "place.placement:u64",
             "place.owner:u64",
-            "paintOrder:u32",
+            "paintOrder.rank:u32",
             "modalScope:target",
             "roundedMask.bounds:rect",
             "roundedMask.depth:u32",
             "roundedMask.shapeGeneration:u64",
             "roundedMask.data:maskByteCount",
-            "unused:zero",
+            "paintOrder.position:u32",
             "unused:zero"
           ]
         },

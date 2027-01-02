@@ -20,7 +20,7 @@ use super::super::{
     EventSequence, Rc, RefCell, SemanticDispatcher, ViewId, property_bounded_text, property_text,
 };
 use super::input::bound_target_handle;
-use crate::{BindingError, BindingResult, TargetBinding};
+use crate::{BindingError, BindingResult, TargetBindings};
 use sytui_engine::{Engine, VisitStage, count_visits};
 use sytui_protocol::{HostHandle, SemanticEvent as ProtocolSemanticEvent};
 
@@ -121,7 +121,7 @@ pub(crate) struct NativeInputDispatcher {
     pub(crate) dispatcher: SemanticDispatcher,
     pub(crate) emitted: Rc<RefCell<VecDeque<EmittedCommand>>>,
     pub(crate) routes: BTreeMap<CallbackToken, RegisteredInputRoute>,
-    target_bindings: std::sync::Arc<Vec<TargetBinding>>,
+    target_bindings: std::sync::Arc<TargetBindings>,
 }
 
 impl NativeInputDispatcher {
@@ -134,14 +134,14 @@ impl NativeInputDispatcher {
         }
     }
 
-    /// An unchanged binding list is the shared `Arc`, so this usually costs a pointer comparison.
-    pub(crate) fn bound_under(&self, target_bindings: &std::sync::Arc<Vec<TargetBinding>>) -> bool {
-        self.target_bindings == *target_bindings
+    /// Unchanged bindings are the shared `Arc`, so this usually costs a pointer comparison.
+    pub(crate) fn bound_under(&self, target_bindings: &std::sync::Arc<TargetBindings>) -> bool {
+        self.target_bindings.are_those_of(target_bindings)
     }
 
     pub(crate) fn from_engine(
         engine: &Engine,
-        target_bindings: &std::sync::Arc<Vec<TargetBinding>>,
+        target_bindings: &std::sync::Arc<TargetBindings>,
     ) -> BindingResult<Self> {
         let mut native = Self::new();
         native.target_bindings = std::sync::Arc::clone(target_bindings);

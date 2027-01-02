@@ -132,7 +132,7 @@ const hitRegions: readonly Wire[] = [
     target: { node: String(WIDE), generation: String(WIDE + 1), nativeNode: String(WIDE + 2) },
     owner: target(10),
     place: { placement: String(WIDE + 2), owner: null },
-    paintOrder: 9,
+    paintOrder: 9 * 2 ** 20 + 3,
     backdrop: true,
     modalScope: target(10),
     pointerEvents: "none",

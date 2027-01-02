@@ -2,7 +2,7 @@
 
 use super::super::{
     BTreeMap, BTreeSet, BindingError, BindingResult, InputEvent, Key, LayoutOverlay,
-    ProtocolSemanticEvent, TargetBinding, TerminalInputEvent, VecDeque,
+    ProtocolSemanticEvent, TerminalInputEvent, VecDeque,
 };
 use super::{CommitContext, InFlightWork, PendingCommit, PendingInput, PendingWork};
 use crate::types::KeptGeometry;
@@ -75,7 +75,7 @@ pub(crate) fn add_btree_set_resident_bytes<T>(
 pub(crate) fn commit_context_allocated_bytes(context: &CommitContext) -> BindingResult<usize> {
     let mut total = 0;
     add_optional_string_capacity(&mut total, context.frame.as_ref())?;
-    add_capacity::<TargetBinding>(&mut total, context.target_bindings.capacity())?;
+    add_resident_bytes(&mut total, context.target_bindings.resident_bytes())?;
     add_capacity::<LayoutOverlay>(&mut total, context.overlays.capacity())?;
     add_capacity::<sytui_engine::ScrollCommand>(&mut total, context.scroll.commands.capacity())?;
     add_btree_set_resident_bytes(&mut total, &context.overlay_backdrops)?;

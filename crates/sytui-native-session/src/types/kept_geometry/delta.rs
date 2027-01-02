@@ -93,42 +93,34 @@ impl<K> Builder<K> {
     }
 }
 
-/// The delta between two lists that hold the same keys at every position, of which only those in
-/// `stretches` can differ.
-pub(super) fn in_place<K>(
-    stretches: impl IntoIterator<Item = Range<usize>>,
-    change: impl Fn(usize) -> Change,
-) -> Delta<K> {
-    let mut delta = Builder::new();
-    for index in stretches.into_iter().flatten() {
-        delta.push(index, index, change(index));
-    }
-    delta.finish()
-}
-
-/// The delta from `before`, whose keys are distinct, to `now`; `change` compares the entry at the
-/// first position, in `before`, with that at the second, in `now`.
+/// The delta between two lists, the baseline with distinct keys, that hold the same keys up to
+/// `head`. Of those only the ones in `stretches`, ascending, can differ; `tails` are the keys from
+/// there on, of the baseline and now. `change` compares the entry at the first position, in the
+/// baseline, with that at the second.
 ///
 /// Entries keep their place up to the first one that is new or out of order. From there on all
 /// are sent again: those the baseline holds count as removed and new. `None` when that is most of
-/// the list, or when `now` repeats a key.
-pub(super) fn by_key<K: Copy + Eq + Hash + Ord>(
-    before: &[K],
-    now: &[K],
+/// the list, or when a key repeats.
+pub(super) fn from_head<K: Copy + Eq + Hash + Ord>(
+    head: usize,
+    stretches: impl IntoIterator<Item = Range<usize>>,
+    (before, now): (&[K], &[K]),
     change: impl Fn(usize, usize) -> Change,
 ) -> Option<Delta<K>> {
-    let head = before.iter().zip(now).take_while(|(old, new)| old == new).count();
-    let previous: HashMap<K, usize> =
-        before.iter().enumerate().skip(head).map(|(from, old)| (*old, from)).collect();
-
     let mut delta = Builder::new();
+    for index in stretches.into_iter().flatten() {
+        delta.push(index, index, change(index, index));
+    }
+    let shared = before.iter().zip(now).take_while(|(old, new)| old == new).count();
+    let previous: HashMap<K, usize> =
+        before.iter().enumerate().skip(shared).map(|(from, old)| (*old, from)).collect();
     let mut stays = vec![false; before.len()];
     let mut next = 0;
     let mut kept = 0;
     for (to, new) in now.iter().enumerate() {
-        let from = if to < head { Some(to) } else { previous.get(new).copied() };
+        let from = if to < shared { Some(to) } else { previous.get(new).copied() };
         let Some(from) = from.filter(|from| *from >= next) else { break };
-        delta.push(from, to, change(from, to));
+        delta.push(head + from, head + to, change(head + from, head + to));
         *stays.get_mut(from)? = true;
         next = from + 1;
         kept = to + 1;
@@ -142,9 +134,9 @@ pub(super) fn by_key<K: Copy + Eq + Hash + Ord>(
             return None;
         }
         again += usize::from(previous.contains_key(new));
-        delta.changed.push(to);
+        delta.changed.push(head + to);
     }
-    if again * 2 > now.len() || now.iter().take(kept).any(|new| sent.contains(new)) {
+    if again * 2 > head + now.len() || now.iter().take(kept).any(|new| sent.contains(new)) {
         return None;
     }
     let gone = before.iter().zip(&stays).filter(|(_, stays)| !**stays);
@@ -165,7 +157,7 @@ mod tests {
         let change = |from: usize, to: usize| {
             if before[from] == now[to] { Change::Same } else { Change::Other }
         };
-        let found = by_key(&keys(before), &keys(now), change)?;
+        let found = from_head(0, [], (&keys(before), &keys(now)), change)?;
         assert_eq!(found.runs, []);
         Some((found.changed.iter().map(|at| now[*at]).collect(), found.removed))
     }
@@ -191,9 +183,11 @@ mod tests {
         }
     }
 
-    fn column(before: &[i32], now: &[i32]) -> Delta<u32> {
+    fn within(stretches: &[(usize, usize)], before: &[i32], now: &[i32]) -> Delta<u32> {
         assert_eq!(before.len(), now.len());
-        in_place(std::iter::once(0..now.len()), |at| moved(&before[at..=at], &now[at..=at]))
+        let change = |from: usize, to: usize| moved(&before[from..=from], &now[to..=to]);
+        from_head(now.len(), stretches.iter().map(|(from, to)| *from..*to), (&[], &[]), change)
+            .expect("delta")
     }
 
     #[test]
@@ -229,7 +223,8 @@ mod tests {
         let mut now = before.clone();
         now.remove(20);
         now.insert(57, 99);
-        let found = by_key(&before, &now, |_, _| Change::Moved((0, -2))).expect("delta");
+        let found =
+            from_head(0, [], (&before, &now), |_, _| Change::Moved((0, -2))).expect("delta");
         let runs = found.runs.iter().map(|run| (run.start, run.count, run.by));
         assert_eq!(runs.collect::<Vec<_>>(), [(0, 20, (0, -2)), (21, 37, (0, -2))]);
         let sent: Vec<u32> = found.changed.iter().map(|at| now[*at]).collect();
@@ -238,11 +233,23 @@ mod tests {
     }
 
     #[test]
+    fn what_follows_a_shared_head_is_told_by_its_place_in_the_whole_list() {
+        let (before, now) = ([30_u32, 31, 32], [30, 99, 31, 32]);
+        let change = |from: usize, to: usize| match (from, to) {
+            (4, 4) | (30, 30) => Change::Other,
+            _ => Change::Same,
+        };
+        let found = from_head(30, std::iter::once(3..6), (&before, &now), change).expect("delta");
+        assert_eq!(found.changed, [4, 30, 31, 32, 33]);
+        assert_eq!(found.removed, [31, 32]);
+    }
+
+    #[test]
     fn a_long_uniform_run_is_one_record_and_the_rest_is_sent_whole() {
         let before: Vec<i32> = (0..40).collect();
         let mut now: Vec<i32> = (0..40).map(|row| row - 1).collect();
         now[11] = 11;
-        let found = column(&before, &now);
+        let found = within(&[(0, 40)], &before, &now);
         assert_eq!(found.runs, [ShiftRun { start: 12, count: 28, by: (0, -1) }]);
         // Entry 11 did not change, and the eleven before it are too few.
         assert_eq!(found.changed, (0..11).collect::<Vec<_>>());
@@ -252,8 +259,7 @@ mod tests {
     fn runs_break_at_a_different_offset_and_between_stretches() {
         let before: Vec<i32> = (0..60).collect();
         let now: Vec<i32> = (0..60).map(|row| if row < 20 { row + 1 } else { row + 2 }).collect();
-        let found: Delta<u32> =
-            in_place([0..40, 44..60], |at| moved(&before[at..=at], &now[at..=at]));
+        let found = within(&[(0, 40), (44, 60)], &before, &now);
         assert_eq!(
             found.runs,
             [

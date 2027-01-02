@@ -7,7 +7,7 @@ use sytui_engine_core::SHARED_BLOCK;
 
 use super::LayoutPlacements;
 use super::clip::Clip;
-use super::frames::{FrameKind, VIEWPORT, place, port_of};
+use super::frames::{Frame, FrameKind, VIEWPORT, place, port_of};
 use super::items::Item;
 use crate::layout::model::{LayoutRect, LayoutScroll, LayoutScrollAxes, LayoutSize};
 use crate::layout::scroll_style::LayoutScrollStyle;
@@ -176,7 +176,7 @@ impl LayoutPlacements {
     }
 
     /// The positions whose placements, as they are kept, can differ from those of `before`, a
-    /// layout of as many: all but those of the stretches both share.
+    /// layout: all but those of the stretches both share, as far as both reach.
     #[must_use]
     pub fn stretches_changed_from(&self, before: &Self) -> Vec<Range<usize>> {
         if self.same_items(before) && self.copies == before.copies {
@@ -201,28 +201,81 @@ impl LayoutPlacements {
     /// layer.
     #[must_use]
     pub fn same_nodes(&self, before: &Self) -> bool {
+        self.len() == before.len()
+            && self.copies == before.copies
+            && self.same_nodes_until(before) == self.len()
+    }
+
+    /// The first position where the two do not place the same node in the same one and on the same
+    /// layer. What both share is not looked at.
+    #[must_use]
+    pub fn same_nodes_until(&self, before: &Self) -> usize {
         let named = |item: &Item| {
             (item.id, item.generation, item.owner_id, item.z_index, item.is_overlay, item.hidden)
         };
-        self.len() == before.len()
-            && self.copies == before.copies
-            && self
-                .stretches_changed_from(before)
-                .into_iter()
-                .flatten()
-                .all(|index| self.items.get(index).map(named) == before.items.get(index).map(named))
+        for ((start, held, _), (_, was, _)) in self.items.blocks().zip(before.items.blocks()) {
+            if std::ptr::eq(held, was) {
+                continue;
+            }
+            let same = held.iter().zip(was).take_while(|(now, was)| named(now) == named(was));
+            let same = same.count();
+            if same < held.len().max(was.len()) {
+                return start + same;
+            }
+        }
+        self.len().min(before.len())
     }
 
-    /// The numbers, ascending, of the frames that are not as in `before`. `same_nodes` says that
-    /// both place the [same nodes](Self::same_nodes).
+    /// The positions of the overlays, which stand behind the boxes of the page.
     #[must_use]
-    pub fn frames_changed_from(&self, before: &Self, same_nodes: bool) -> Vec<usize> {
+    pub fn overlays(&self) -> Range<usize> {
+        let end = self.items.len();
+        let count = (0..end)
+            .rev()
+            .take_while(|index| self.items.get(*index).is_some_and(|item| item.is_overlay))
+            .count();
+        end - count..end
+    }
+
+    /// The positions of the box of the node `id` and of all in it.
+    #[must_use]
+    pub fn subtree(&self, id: u64) -> Option<Range<usize>> {
+        if let Some(places) = &self.places {
+            return places.range(id);
+        }
+        let start = self.index_of(id)?;
+        let is_inside = |index: &usize| {
+            !self.items.get(*index).is_some_and(|item| item.is_overlay)
+                && self.around(*index).is_some_and(|around| (start..*index).contains(&around))
+        };
+        let inside = (start + 1..self.items.len()).take_while(is_inside).count();
+        Some(start..start + 1 + inside)
+    }
+
+    /// The number of the node or overlay whose box is at `index`.
+    #[must_use]
+    pub fn node_at(&self, index: usize) -> Option<u64> {
+        self.items.get(index).map(|item| item.id)
+    }
+
+    /// The position of the box that the one at `index` is in.
+    #[must_use]
+    pub fn around(&self, index: usize) -> Option<usize> {
+        self.index_of(self.items.get(index)?.owner_id?)
+    }
+
+    /// The numbers, ascending, of the frames that are not as in `before`. Both place the same
+    /// nodes [up to](Self::same_nodes_until) `head`.
+    #[must_use]
+    pub fn frames_changed_from(&self, before: &Self, head: usize) -> Vec<usize> {
         let known = before.frames.len();
         let mut changed = Vec::new();
         let mut was = before.frames.blocks();
         for (start, held, _) in self.frames.blocks() {
             let was = was.next().map(|(_, was, _)| was);
-            if same_nodes && was.is_some_and(|was| std::ptr::eq(held, was)) {
+            // A frame tells the node that opened it.
+            let is_known = |frame: &Frame| place(frame.opener) < head;
+            if was.is_some_and(|was| std::ptr::eq(held, was)) && held.iter().all(is_known) {
                 continue;
             }
             changed.extend((start..start + held.len()).filter(|index| {

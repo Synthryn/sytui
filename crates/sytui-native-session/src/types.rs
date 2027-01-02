@@ -1,5 +1,6 @@
 //! Shared native boundary records and frame projections.
 
+mod bindings;
 mod computed;
 mod frame_inspection;
 #[cfg(feature = "napi")]
@@ -17,6 +18,7 @@ mod validation;
 pub(crate) use kept_geometry::Host;
 pub(crate) use kept_geometry::{KeptGeometry, Names};
 
+pub(crate) use bindings::TargetBindings;
 pub use computed::{NativeComputedStyleProperty, NativeComputedStyleValue};
 pub use frame_inspection::{
     NativeFrameCompactObservation, NativeFrameEncoderObservation, NativeFrameInspectionQuery,

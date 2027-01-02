@@ -136,7 +136,7 @@ fn native_hit_region(
     } else {
         VisualLayer::Content
     };
-    hit.paint_order = u64::from(region.paint_order);
+    hit.paint_order = region.paint_order.cast_unsigned();
     hit.visible = region.visible;
     let node = facts.target(target)?;
     let slop_pixels = node.slop_pixels;

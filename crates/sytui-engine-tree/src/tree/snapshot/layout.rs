@@ -319,8 +319,8 @@ impl Engine {
     /// Sorted by `(level, source order)` the placements run bottom first, as the painter
     /// stacks them once CSS `z-index` and stacking contexts are resolved.
     #[must_use]
-    pub fn placement_paint_levels(&self, layout: &LayoutResult) -> Vec<i32> {
-        crate::retained_render::box_levels(&self.state, layout)
+    pub fn placement_paint_levels(&self, layout: &LayoutResult) -> crate::PaintLevels {
+        crate::retained_render::paint_levels(&self.state, layout)
     }
 
     /// Clone this engine for a fallible commit, moving the retained layout

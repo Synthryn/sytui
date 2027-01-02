@@ -48,9 +48,21 @@ export interface StoredPlacement extends Omit<NativeGeometryPlacement, FramedFie
   readonly localClip: StoredClip;
   /** The frame this box opened as a scroll port; 0 for any other box. */
   readonly portFrame: number;
+  /** Where it ranks in the order of painting; those of one rank are painted in source order. */
+  readonly paintRank: number;
   /** The native node the message named it by, where the host gave it that of the node it shows. */
   readonly named?: string;
 }
+
+/** Far more than a commit has placements. */
+const PAINT_RANK_STEP = 2 ** 20;
+
+/** Where the placement at `sourceOrder` with the rank `rank` is painted among all others. */
+export const paintOrderOf = (rank: number, sourceOrder: number): number =>
+  rank * PAINT_RANK_STEP + sourceOrder;
+
+/** The rank `order` was made of. */
+export const paintRankOf = (order: number): number => Math.floor(order / PAINT_RANK_STEP);
 
 /** A hit region as it is sent and kept: its rectangles are those of two placements. */
 export interface StoredHitRegion extends Omit<

@@ -274,7 +274,9 @@ fn bound_geometry(
     layout: &LayoutResult,
     bindings: &[crate::TargetBinding],
 ) -> crate::BindingResult<crate::NativeInteractionGeometry> {
-    let names = crate::types::Names::of(&layout.placements, bindings, &BTreeSet::new(), &[])?;
+    let bindings = std::sync::Arc::new(bindings.iter().copied().collect());
+    let levels = sytui_engine::PaintLevels::default();
+    let names = crate::types::Names::of(&layout.placements, &bindings, &BTreeSet::new(), &levels)?;
     Ok(crate::types::KeptGeometry::of(layout, None, std::sync::Arc::new(names), 9).told())
 }
 

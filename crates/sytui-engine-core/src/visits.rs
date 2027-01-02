@@ -6,7 +6,7 @@ use std::cell::Cell;
 /// A commit stage that can walk every node.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum VisitStage {
-    /// The scan of tree shape, cell fallbacks and media residency after a batch.
+    /// Looking through the cell fallbacks after a batch.
     Invariants,
     /// Reading hover, focus and attribute evidence for style conditions.
     Evidence,
@@ -14,8 +14,10 @@ pub enum VisitStage {
     Containers,
     /// Assembling hit regions and what a pointer may hit.
     HitRegions,
-    /// Naming and ranking the boxes of a layout that places other nodes than the one before.
+    /// Ranking what a layout stacks apart when it places other nodes than the one before.
     Names,
+    /// Comparing and naming what a host is told of the boxes and hit regions.
+    Told,
     /// The scene, focus and semantic snapshot of a commit.
     Observables,
     /// The callback routes of a commit.
@@ -40,6 +42,8 @@ pub struct StageVisits {
     pub hit_regions: usize,
     /// Of [`VisitStage::Names`].
     pub names: usize,
+    /// Of [`VisitStage::Told`].
+    pub told: usize,
     /// Of [`VisitStage::Observables`].
     pub observables: usize,
     /// Of [`VisitStage::Routes`].
@@ -57,6 +61,7 @@ std::thread_local! {
         containers: 0,
         hit_regions: 0,
         names: 0,
+        told: 0,
         observables: 0,
         routes: 0,
         paint: 0,
@@ -74,6 +79,7 @@ pub fn count_visits(stage: VisitStage, nodes: usize) {
             VisitStage::Containers => &mut next.containers,
             VisitStage::HitRegions => &mut next.hit_regions,
             VisitStage::Names => &mut next.names,
+            VisitStage::Told => &mut next.told,
             VisitStage::Observables => &mut next.observables,
             VisitStage::Routes => &mut next.routes,
             VisitStage::Paint => &mut next.paint,

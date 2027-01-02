@@ -6,7 +6,7 @@ use super::super::{
     NativeAppliedCommit, NativeCapabilitySnapshot, NativeCommitContext, NativeFrameSnapshot,
     NativeOutputProfile, NativeStyleStateEvidence, NativeTerminalModes, NativeTextSelection,
     ScreenPoint, ScreenSelection, StyleLocalStateKey, StyleLocalVariantContext, TargetBinding,
-    UnicodeProfile, default_unicode_profile, unicode_profile,
+    TargetBindings, UnicodeProfile, default_unicode_profile, unicode_profile,
 };
 use super::{
     MAX_CAPABILITY_EVIDENCE, MAX_CAPABILITY_FIELD_BYTES, MAX_PROFILE_NAME_BYTES,
@@ -47,7 +47,7 @@ pub struct CommitContext {
     pub(crate) columns: u16,
     pub(crate) rows: u16,
     pub(crate) frame: Option<String>,
-    pub(crate) target_bindings: Arc<Vec<TargetBinding>>,
+    pub(crate) target_bindings: Arc<TargetBindings>,
     pub(crate) overlays: Vec<LayoutOverlay>,
     pub(crate) overlay_backdrops: BTreeSet<u64>,
     pub(crate) color_depth: Option<AnsiColorDepth>,
@@ -156,10 +156,6 @@ impl CommitContext {
     pub(crate) fn shrink_to_fit(&mut self) {
         if let Some(frame) = self.frame.as_mut() {
             frame.shrink_to_fit();
-        }
-        // Lists shared with the context base are charged as they are.
-        if let Some(bindings) = Arc::get_mut(&mut self.target_bindings) {
-            bindings.shrink_to_fit();
         }
         self.overlays.shrink_to_fit();
         self.scroll.commands.shrink_to_fit();
@@ -325,59 +321,8 @@ impl CommitContext {
 #[derive(Debug, Default)]
 pub(crate) struct ContextBase {
     serial: Option<u64>,
-    target_bindings: Arc<Vec<TargetBinding>>,
+    target_bindings: Arc<TargetBindings>,
     style_states: Arc<StyleStates>,
-}
-
-/// Applies `upserts` and `removed` to `base`, keeping the position of every surviving entry.
-/// New entries follow in input order; a delta that changes nothing shares `base`.
-fn merge_keyed<T: Clone>(
-    base: &Arc<Vec<T>>,
-    key: impl Fn(&T) -> u64,
-    upserts: Vec<T>,
-    removed: &[u64],
-    label: &str,
-) -> BindingResult<Arc<Vec<T>>> {
-    if upserts.is_empty() && removed.is_empty() {
-        return Ok(Arc::clone(base));
-    }
-    let removed_set = removed.iter().copied().collect::<std::collections::HashSet<_>>();
-    if removed_set.len() != removed.len() {
-        return Err(BindingError::invalid_input(format!(
-            "commit context removes a {label} more than once"
-        )));
-    }
-    let mut slots = upserts.into_iter().map(Some).collect::<Vec<_>>();
-    let mut slot_of = std::collections::HashMap::with_capacity(slots.len());
-    for (slot, item) in slots.iter().enumerate() {
-        if let Some(item) = item {
-            slot_of.insert(key(item), slot);
-        }
-    }
-    if removed_set.iter().any(|node| slot_of.contains_key(node)) {
-        return Err(BindingError::invalid_input(format!(
-            "commit context both removes and changes a {label}"
-        )));
-    }
-    let mut merged = Vec::with_capacity(base.len() + slots.len());
-    let mut removed_found = 0_usize;
-    for item in base.iter() {
-        let node = key(item);
-        if removed_set.contains(&node) {
-            removed_found += 1;
-        } else if let Some(slot) = slot_of.get(&node) {
-            merged.extend(slots[*slot].take());
-        } else {
-            merged.push(item.clone());
-        }
-    }
-    if removed_found != removed_set.len() {
-        return Err(BindingError::invalid_input(format!(
-            "commit context removes a {label} that is not in the base"
-        )));
-    }
-    merged.extend(slots.into_iter().flatten());
-    Ok(Arc::new(merged))
 }
 
 /// `base` with `removed` dropped and `upserts` set; a delta that changes nothing shares it.
@@ -429,7 +374,7 @@ fn non_empty_context_frame(frame: Option<String>) -> BindingResult<Option<String
     }
 }
 
-type ContextEvidence = (Arc<Vec<TargetBinding>>, Arc<StyleStates>, Option<u64>);
+type ContextEvidence = (Arc<TargetBindings>, Arc<StyleStates>, Option<u64>);
 
 fn resolve_context_evidence(
     delta: Option<&crate::NativeCommitContextDelta>,
@@ -473,21 +418,8 @@ fn resolve_context_evidence(
     let target_bindings = parse_context_target_bindings(target_bindings)?;
     let (target_bindings, style_states) = if delta_base.is_some() {
         let style_states = parse_style_states(style_states)?;
-        let targets = merge_keyed(
-            &base.target_bindings,
-            |binding| binding.public_node,
-            target_bindings,
-            &removed_targets,
-            "target binding",
-        )?;
-        let mut native_nodes = std::collections::HashSet::with_capacity(targets.len());
-        if !Arc::ptr_eq(&targets, &base.target_bindings)
-            && !targets.iter().all(|binding| native_nodes.insert(binding.native_node))
-        {
-            return Err(BindingError::invalid_input(
-                "commit context target bindings contain duplicate native nodes",
-            ));
-        }
+        let targets =
+            TargetBindings::merged(&base.target_bindings, target_bindings, &removed_targets)?;
         let styles = merge_style_states(&base.style_states, style_states, &removed_styles)?;
         (targets, styles)
     } else {
@@ -495,7 +427,7 @@ fn resolve_context_evidence(
         for (node, generation, state) in parse_style_states(style_states)? {
             states.insert(node, generation, state);
         }
-        (Arc::new(target_bindings), Arc::new(states))
+        (TargetBindings::merged(&Arc::default(), target_bindings, &[])?, Arc::new(states))
     };
     if target_bindings.len() > MAX_TARGET_BINDINGS {
         return Err(BindingError::invalid_input(

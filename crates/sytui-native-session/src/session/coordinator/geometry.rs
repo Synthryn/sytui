@@ -34,7 +34,7 @@ impl<'a> PreviousReceipt<'a> {
         let (previous, geometry) = self.geometry?;
         (previous.session_generation == context.session_generation
             && previous.overlay_backdrops == context.overlay_backdrops
-            && previous.target_bindings == context.target_bindings
+            && previous.target_bindings.are_those_of(&context.target_bindings)
             && !geometry.has_masks())
         .then_some(geometry)
     }

@@ -1,6 +1,12 @@
 //! Packs kept geometry into the fixed-width records of [`NativeGeometryPacked`].
 
-use sytui_engine::{LayoutRect, LayoutSize, LocalClip, LocalFrame, LocalPlacement};
+use std::collections::BTreeSet;
+use std::ops::Range;
+use std::sync::Arc;
+
+use sytui_engine::{
+    LayoutRect, LayoutSize, LocalClip, LocalFrame, LocalPlacement, VisitStage, count_visits,
+};
 
 use super::delta::{self, Change, Delta, ShiftRun};
 use super::{
@@ -26,6 +32,8 @@ pub(super) struct PlacementFacts {
     pub(super) backdrop: bool,
     pub(super) modal_scope: Option<NativeGeometryTarget>,
     pub(super) position: usize,
+    /// Its rank in the order of painting.
+    pub(super) paint_rank: u32,
 }
 
 /// What a record says of a hit region beside its mask.
@@ -36,7 +44,9 @@ pub(super) struct RegionFacts {
     /// The native nodes of the placement it is over and of the one that owns it.
     pub(super) placed: u64,
     pub(super) placed_owner: u64,
-    pub(super) paint_order: u32,
+    /// Its rank in the order of painting, in which its position follows.
+    pub(super) paint_rank: u32,
+    pub(super) position: usize,
     pub(super) backdrop: bool,
     pub(super) modal_scope: Option<NativeGeometryTarget>,
 }
@@ -63,25 +73,37 @@ impl KeptGeometry {
         if self.scope != baseline.scope || !self.is_delta_baseline() {
             return Ok(None);
         }
-        let same_nodes = self.placements.same_nodes(&baseline.placements);
-        let same_names = same_nodes
-            && (std::sync::Arc::ptr_eq(&self.names, &baseline.names)
-                || self.names == baseline.names);
-        let placements = if same_names {
-            let stretches = self.placements.stretches_changed_from(&baseline.placements);
-            Some(delta::in_place(stretches, |index| self.placement_change(baseline, index, index)))
+        let nodes = self.placements.same_nodes_until(&baseline.placements);
+        let same_names = Arc::ptr_eq(&self.names, &baseline.names);
+        let steady = if same_names {
+            nodes
         } else {
-            delta::by_key(&baseline.placement_keys(), &self.placement_keys(), |from, to| {
-                self.placement_change(baseline, from, to)
-            })
+            let (now, before) = (&self.placements, &baseline.placements);
+            nodes.min(self.names.steady_until(now, &baseline.names, before))
         };
-        let regions = if same_names && self.masks == baseline.masks {
+        let stretches: Vec<_> = self
+            .placements
+            .stretches_changed_from(&baseline.placements)
+            .into_iter()
+            .map(|stretch| stretch.start..stretch.end.min(steady))
+            .collect();
+        let tail = |side: &Self| -> Vec<u64> {
+            (steady..side.placements.len()).filter_map(|at| side.placements.node_at(at)).collect()
+        };
+        let (before, now) = (tail(baseline), tail(self));
+        count_visits(VisitStage::Told, before.len() + now.len());
+        let placements =
+            delta::from_head(steady, stretches.clone(), (&before, &now), |from, to| {
+                self.placement_change(baseline, from, to)
+            });
+        let same_regions = same_names && before.is_empty() && now.is_empty();
+        let regions = if same_regions && self.masks == baseline.masks {
             Some(Delta::default())
         } else {
-            self.regions_from(baseline)
+            self.regions_from(baseline, steady, stretches)
         };
         let (Some(placements), Some(regions)) = (placements, regions) else { return Ok(None) };
-        self.pack(true, &placements, &regions, self.frames_from(baseline, same_nodes)).map(Some)
+        self.pack(true, &placements, &regions, self.frames_from(baseline, nodes)).map(Some)
     }
 
     /// Whether a host that was sent all of this can be sent what another geometry has otherwise.
@@ -165,27 +187,22 @@ impl KeptGeometry {
         self.hit_region(index)?.parts
     }
 
-    fn placement_keys(&self) -> Vec<u64> {
-        (0..self.placements.len())
-            .filter_map(|index| Some(self.placements.local_at(index)?.id))
-            .collect()
-    }
-
     fn placement_facts(&self, index: usize) -> Option<PlacementFacts> {
         let own = self.placements.local_at(index)?;
-        let name = self.names.get(index)?;
         Some(PlacementFacts {
             own,
-            node: name.node,
+            node: self.names.node(&own),
             owner: own.owner_id.map(|owner| self.name_of(owner)),
-            backdrop: name.backdrop,
+            backdrop: self.names.is_backdrop(&own),
             modal_scope: self.modal_scope(index),
             position: index,
+            paint_rank: self.names.paint_rank(&self.placements, index),
         })
     }
 
     /// How the placement at `to` compares with that at `from` of `baseline`.
     fn placement_change(&self, baseline: &Self, from: usize, to: usize) -> Change {
+        count_visits(VisitStage::Told, 1);
         let (Some(before), Some(now)) = (baseline.placement_facts(from), self.placement_facts(to))
         else {
             return Change::Other;
@@ -209,53 +226,73 @@ impl KeptGeometry {
     fn region_facts(&self, index: usize) -> Option<RegionFacts> {
         let own = self.placements.local_at(index)?;
         let Ends { target: at, owner: owner_at } = self.ends(index, &own)?;
-        let (target, owner_name) = (self.target_at(at)?, self.names.get(owner_at)?);
+        let target = self.target_at(at)?;
         Some(RegionFacts {
             target,
-            owner: if owner_name.bound { self.target_at(owner_at)? } else { target },
+            owner: if self.is_bound(owner_at) { self.target_at(owner_at)? } else { target },
             placed: own.id,
             placed_owner: self.placements.local_at(owner_at)?.id,
-            paint_order: self.names.get(index)?.paint_order,
-            backdrop: self.names.get(index)?.backdrop,
+            paint_rank: self.names.paint_rank(&self.placements, index),
+            position: index,
+            backdrop: self.names.is_backdrop(&own),
             modal_scope: self.modal_scope(index).or_else(|| self.modal_scope(at)),
         })
     }
 
-    /// The positions of the placements with hit regions, and the key of each region.
-    fn region_keys(&self) -> (Vec<usize>, Vec<RegionKey>) {
-        let keys = (0..self.placements.len()).filter_map(|index| {
+    /// The positions from `start` on of the placements with hit regions, and the key of each region.
+    fn region_keys(&self, start: usize) -> (Vec<usize>, Vec<RegionKey>) {
+        let keys = (start..self.placements.len()).filter_map(|index| {
             let own = self.placements.local_at(index)?;
             let Ends { target, owner } = self.ends(index, &own)?;
-            let node = |index: usize| self.placements.local_at(index).map(|own| own.id);
-            let owner = if self.names.get(owner)?.bound { owner } else { target };
-            Some((index, (node(target)?, node(owner)?)))
+            let owner = if self.is_bound(owner) { owner } else { target };
+            Some((index, (self.placements.node_at(target)?, self.placements.node_at(owner)?)))
         });
         keys.unzip()
     }
 
-    fn regions_from(&self, baseline: &Self) -> Option<Delta<RegionKey>> {
-        let (held, before) = baseline.region_keys();
-        let (own, now) = self.region_keys();
-        let facts = |side: &Self, at: Option<&usize>| {
-            let index = *at?;
+    /// The regions over the placements up to `steady` are those of `baseline` in all but
+    /// `stretches`.
+    fn regions_from(
+        &self,
+        baseline: &Self,
+        steady: usize,
+        mut stretches: Vec<Range<usize>>,
+    ) -> Option<Delta<RegionKey>> {
+        let (held, before) = baseline.region_keys(steady);
+        let (own, now) = self.region_keys(steady);
+        count_visits(VisitStage::Told, before.len() + now.len());
+        // A mask is put on after the commit, so the boxes do not tell that it changed.
+        let masked = self.masks.keys().chain(baseline.masks.keys()).copied();
+        let is_told = |index: &usize| stretches.iter().any(|stretch| stretch.contains(index));
+        let masked: BTreeSet<usize> =
+            masked.filter(|index| *index < steady && !is_told(index)).collect();
+        stretches.extend(masked.into_iter().map(|index| index..index + 1));
+        stretches.sort_unstable_by_key(|stretch| stretch.start);
+        let position = |list: &[usize], at: usize| {
+            at.checked_sub(steady).map_or(Some(at), |behind| list.get(behind).copied())
+        };
+        let facts = |side: &Self, at: Option<usize>| {
+            let index = at?;
             Some((side.region_facts(index)?, side.masks.get(&index).cloned()))
         };
-        let mut found = delta::by_key(&before, &now, |from, to| {
-            if facts(baseline, held.get(from)) == facts(self, own.get(to)) {
+        let mut found = delta::from_head(steady, stretches, (&before, &now), |from, to| {
+            count_visits(VisitStage::Told, 1);
+            if facts(baseline, position(&held, from)) == facts(self, position(&own, to)) {
                 Change::Same
             } else {
                 Change::Other
             }
         })?;
         for changed in &mut found.changed {
-            *changed = *own.get(*changed)?;
+            *changed = position(&own, *changed)?;
         }
         Some(found)
     }
 
     /// The numbers, ascending, of the frames that are not as in `baseline` or have another anchor.
-    fn frames_from(&self, baseline: &Self, same_nodes: bool) -> Vec<usize> {
-        let mut changed = self.placements.frames_changed_from(&baseline.placements, same_nodes);
+    /// Both place the same nodes up to the position `nodes`.
+    fn frames_from(&self, baseline: &Self, nodes: usize) -> Vec<usize> {
+        let mut changed = self.placements.frames_changed_from(&baseline.placements, nodes);
         let owners = |side: &Self| -> std::collections::BTreeSet<u64> {
             side.placements.scroll_anchors().iter().map(|anchor| anchor.owner_id).collect()
         };
@@ -287,7 +324,7 @@ fn moved(own: &LocalPlacement, by: (i32, i32)) -> Option<LocalPlacement> {
 }
 
 pub(super) fn pack_placement(words: &mut Vec<u32>, facts: &PlacementFacts) {
-    let PlacementFacts { own, node, owner, backdrop, modal_scope, position } = facts;
+    let PlacementFacts { own, node, owner, backdrop, modal_scope, position, paint_rank } = facts;
     let (is_rect, is_nothing, clip) = clip_words(own.clip);
     words.push(
         flag(0, owner.is_some())
@@ -309,7 +346,7 @@ pub(super) fn pack_placement(words: &mut Vec<u32>, facts: &PlacementFacts) {
     let LayoutSize { width, height } = own.scroll_extent;
     words.extend([width, height, signed(own.z_index), word(*position)]);
     push_target(words, modal_scope.as_ref());
-    words.extend([word(own.port), 0, 0]);
+    words.extend([word(own.port), *paint_rank, 0]);
 }
 
 pub(super) fn pack_scroll_style(words: &mut Vec<u32>, own: &LocalPlacement) {
@@ -366,7 +403,7 @@ pub(super) fn pack_region(
     push_target(words, Some(&facts.owner));
     words.extend(id(facts.placed));
     words.extend(id(facts.placed_owner));
-    words.push(facts.paint_order);
+    words.push(facts.paint_rank);
     push_target(words, facts.modal_scope.as_ref());
     push_rect(words, mask.map(|mask| &mask.bounds));
     words.push(mask.map_or(0, |mask| mask.depth));
@@ -378,7 +415,7 @@ pub(super) fn pack_region(
     let bytes = mask.map_or(&[][..], |mask| mask.data.as_slice());
     let count = u32::try_from(bytes.len())
         .map_err(|_| BindingError::internal("native hit region rounded mask is too large"))?;
-    words.extend([count, 0, 0]);
+    words.extend([count, word(facts.position), 0]);
     masks.extend_from_slice(bytes);
     Ok(())
 }
