@@ -34,6 +34,13 @@ fn shift_from(old: &LayoutPlacement, geometry: &NodeGeometry) -> (i64, i64) {
     )
 }
 
+/// Whether the borders, padding and scrollbars of a box leave its content no room on an axis. The
+/// box is as large as they are then, whatever it was given, and a share in it is of what it was
+/// given.
+const fn is_all_edges(NodeGeometry { rect, content_rect, .. }: &NodeGeometry) -> bool {
+    content_rect.width == 0 && rect.width > 0 || content_rect.height == 0 && rect.height > 0
+}
+
 /// Whether `old`, moved by `shift`, is the box `geometry` describes. A moved box is clipped
 /// anew as it is copied, so only an unmoved one has to match the clip.
 fn same_box(old: &LayoutPlacement, geometry: &NodeGeometry, shift: (i64, i64)) -> bool {
@@ -393,6 +400,9 @@ impl SolveContext<'_, '_> {
             }
         }
         let geometry = self.node_geometry(node, node_box, placement.inherited_clip)?;
+        if !node.children.is_empty() && is_all_edges(&geometry) {
+            return Ok(false);
+        }
         let Some(Range { start, end }) = previous.places.range(node.id) else {
             return Ok(false);
         };
