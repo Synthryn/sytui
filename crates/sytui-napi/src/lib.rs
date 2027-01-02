@@ -77,15 +77,15 @@ pub fn wrap_window(request: NativeWrapWindowRequest) -> napi::Result<NativeWrapW
 ///
 /// Returns the operating-system error when the holder cannot be started.
 #[napi(catch_unwind)]
-pub fn hold_stderr(restore: String) -> napi::Result<bool> {
+pub fn hold_stderr(restore: String, draws: bool) -> napi::Result<bool> {
     #[cfg(unix)]
     {
-        core::held_stderr::hold_stderr(restore)
+        core::held_stderr::hold_stderr(restore, draws)
             .map_err(|error| napi::Error::from_reason(error.to_string()))
     }
     #[cfg(not(unix))]
     {
-        drop(restore);
+        let _ = (restore, draws);
         Ok(false)
     }
 }

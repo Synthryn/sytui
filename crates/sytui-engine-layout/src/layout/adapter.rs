@@ -22,7 +22,7 @@ use super::overlay::presentation_result;
 use super::paths::{ChildPairs, NodePlaces};
 use super::placements::LayoutPlacements;
 use super::solver::LayoutTree;
-use super::types::{ContainingBlock, NodeBox, NodePlacement, SolveOutput, SolveWork};
+use super::types::{ContainingBlock, Inherited, NodeBox, NodePlacement, SolveOutput, SolveWork};
 use super::units::LayoutUnits;
 use super::work::{CellView, LayoutCache, LayoutSnapshot};
 use crate::ScrollAxis;
@@ -69,9 +69,12 @@ impl Topology {
             *self = Self::Anew;
             return;
         }
-        let mut departed = self.departed().to_vec();
-        identities(pairs.departed(), &mut departed);
-        *self = Self::Edited { departed };
+        if matches!(self, Self::Same) {
+            *self = Self::Edited { departed: Vec::new() };
+        }
+        if let Self::Edited { departed } = self {
+            identities(pairs.departed(), departed);
+        }
     }
 
     fn departed(&self) -> &[(u64, u64)] {
@@ -622,7 +625,7 @@ fn requested_scroll_axes(
 }
 
 /// Clip rectangles and boxes rebuilt for a changed topology.
-type RebuiltMetadata = (IdMap<u64, Option<LayoutRect>>, IdMap<u64, Option<ContainingBlock>>);
+type RebuiltMetadata = (IdMap<u64, Inherited>, IdMap<u64, Option<ContainingBlock>>);
 
 /// `solved` as cells, with its scroll anchors in cells; `None` where its units are cells.
 fn cell_view(

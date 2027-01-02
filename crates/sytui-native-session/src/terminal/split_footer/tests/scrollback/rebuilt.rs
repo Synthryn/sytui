@@ -494,3 +494,26 @@ fn a_line_a_shorter_ghostty_scrolled_off_is_there_once() {
         ]],
     );
 }
+
+/// A narrower tmux pane scrolls a row away for each one a line wraps to, also where blank rows are left below
+/// the footer. Lines that do not wrap are laid out again where they stand, and what the shell printed stays.
+#[test]
+fn a_line_a_narrower_tmux_scrolled_off_above_blank_rows_is_there_once() {
+    leaves_each_line_once(
+        Emulated::Tmux,
+        true,
+        &[&[Print(0), Print(30), Frame(None), Told(20, 12), Frame(None), Rebuild(2)]],
+    );
+    let mut inline = Inline::new(true, 2, Emulated::Tmux);
+    inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = true;
+    let lines = ["item 000".to_owned(), "item 001".to_owned()];
+    inline.terminal.write_above(&lines, &AtomicBool::new(false)).expect("print");
+    inline.drain();
+    inline.resize(20, 12);
+    inline.paint_changes("\x1b[2J\x1b[H\x1b[?25l");
+    inline.rewrite(&lines);
+    let shown = inline.screen.text();
+    let shown: Vec<&str> =
+        shown.iter().map(String::as_str).filter(|line| !line.is_empty()).collect();
+    assert_eq!(shown, ["shell 000", "shell 001", "item 000", "item 001"]);
+}

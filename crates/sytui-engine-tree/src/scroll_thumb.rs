@@ -75,14 +75,6 @@ pub(crate) fn thumb_edits(
     for id in linked {
         let Some(node) = nodes.get(id) else { continue };
         let Some(name) = text(node, PROPERTY_SCROLL_THUMB_FOR) else { continue };
-        // The first container of that name in node order; names are meant to be unique.
-        let Some(container_id) = linked.iter().find(|other| {
-            nodes
-                .get(other)
-                .is_some_and(|candidate| text(candidate, PROPERTY_SCROLL_ID) == Some(name))
-        }) else {
-            continue;
-        };
         let Some(thumb) = placements.iter().find(|p| p.id == id.get() && !p.is_overlay) else {
             continue;
         };
@@ -92,18 +84,26 @@ pub(crate) fn thumb_edits(
         else {
             continue;
         };
-        let Some(container) = placements
+        // The first container of that name in node order; names are meant to be unique.
+        let container = linked
             .iter()
-            .find(|p| p.id == container_id.get() && !p.is_overlay && p.scroll_axes.rows)
-        else {
-            continue;
-        };
-        let (top, size) = thumb_rows(
-            container.scroll_offset.rows,
-            container.scroll_extent.height,
-            container.content_rect.height,
-            track.content_rect.height,
-        );
+            .find(|other| {
+                nodes
+                    .get(other)
+                    .is_some_and(|candidate| text(candidate, PROPERTY_SCROLL_ID) == Some(name))
+            })
+            .and_then(|id| {
+                placements.iter().find(|p| p.id == id.get() && !p.is_overlay && p.scroll_axes.rows)
+            });
+        // Without a list that scrolls there is no thumb, also where there was one before.
+        let (top, size) = container.map_or((0, 0), |container| {
+            thumb_rows(
+                container.scroll_offset.rows,
+                container.scroll_extent.height,
+                container.content_rect.height,
+                track.content_rect.height,
+            )
+        });
         if integer(node, PROPERTY_THUMB_TOP) == Some(top)
             && integer(node, PROPERTY_THUMB_SIZE) == Some(size)
         {

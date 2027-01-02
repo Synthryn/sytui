@@ -141,6 +141,23 @@ fn a_resize_under_an_open_menu_moves_no_line() {
     }
 }
 
+/// The footer under the menu is wrapped then, and its caret as far from its last row as the rows between are long.
+#[test]
+fn a_menu_that_closes_on_a_narrower_screen_loses_no_line() {
+    for terminal in APART {
+        for caret in [None, Some(0), Some(1)] {
+            let mut inline = app(terminal);
+            inline.paint(3, caret);
+            show(&mut inline, 9);
+            inline.resize(20, ROWS);
+            inline.set_rows(3);
+            inline.write(1);
+            inline.paint(3, None);
+            assert_eq!(names(&inline.screen), inline.written, "{terminal:?}, caret {caret:?}");
+        }
+    }
+}
+
 #[test]
 fn an_exit_and_a_suspension_give_the_main_screen_back() {
     for terminal in APART {
@@ -370,4 +387,17 @@ fn lines_printed_under_a_menu_in_ghostty_wait_and_are_printed_together() {
     inline.terminal.suspend(&AtomicBool::new(false)).expect("suspend");
     inline.drain();
     assert_eq!(names(&inline.screen), inline.written);
+}
+
+/// The app lays out for the taller pane of a moment ago, which has no room for that any more.
+#[test]
+fn a_height_made_for_a_taller_pane_that_is_gone_keeps_no_menu_off_the_alternate_screen() {
+    let mut inline = app(Emulated::Tmux);
+    inline.resize(COLUMNS, 5);
+    inline.set_rows(10);
+    show(&mut inline, 5);
+    inline.resize(COLUMNS, 14);
+    show(&mut inline, 10);
+    assert!(inline.screen.shows_alternate());
+    inline.check();
 }

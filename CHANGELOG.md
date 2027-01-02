@@ -210,6 +210,8 @@ Read this first when updating from 0.1.0-alpha.1:
 
 ### Changed
 
+- On macOS the package is 2.7 MB smaller: its native module no longer carries symbols that nothing uses.
+
 #### Development and speed
 
 - `sytui dev` keeps state across saves with Fast Refresh, stays up after an error or a native crash, and keeps the running app when an edit has a syntax error. It limits V8's young generation to use less memory.
@@ -315,6 +317,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Starting, ending and errors
 
+- More content than an app can hold (65,536 elements, 4 MiB of text, 48 levels) no longer ends the whole app: the nearest error boundary shows its fallback, and the content comes back once it is shorter. `Markdown` shows the beginning of a text that is too long and says how many lines are shown. A `Markdown` of 9,000 short paragraphs, refused before, now fits, and an app with close to 65,536 elements no longer ends at the next key.
 - Errors in commands, `useAction` handlers, `onKey` and terminal pane handlers no longer end the app (they go to `onError`), and `ErrorBoundary` reports a failure once.
 - Odd values no longer end the app: control characters or odd ARIA values, many thousands of list items, oversized or very tall boxes and texts (a text over 65,536 bytes is replaced by a notice), a cut emoji, and a `<span>` whose content changes between text and elements.
 - A failed run releases the terminal and its log. After exit, `rerender` does nothing and `whenIdle` resolves; an async `app.interaction` dispatch that finishes after a close was asked rejects.
@@ -324,7 +327,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Ctrl+C, `exit()`, SIGTERM and SIGHUP end an app at once, also while it animates, on a terminal that stopped reading, or while its terminal is lent. A pending style snapshot is kept when a signal ends the app.
 - Ctrl+C behind much unread input ends the app sooner, and it no longer hangs on a terminal that stops reading before the first page or while mouse modes switch.
 - An app gets keys, pastes, mouse events and resizes while its terminal has stopped reading, so one that turned the interrupt key off and handles Ctrl+C itself can end with `exit()`. Before, they waited until the terminal read again. Not on Windows.
-- A Ctrl+C that a busy app has not read for 5 s goes before the keys and text typed ahead of it, which are dropped. What the app does with the key stays the same. Ctrl+C also ends an app that stands still with more than 500 unread keys before it.
+- A Ctrl+C that a busy app has not read for 5 s goes before the keys and text typed ahead of it, which are dropped. What the app does with the key stays the same. Ctrl+C also ends an app that stands still with more than 500 unread keys before it. Behind megabytes of keys and mouse reports, a busy app now sees the key within seconds; before, it could stay in the terminal for a minute. An app under keys or mouse reports without end goes on drawing, and handles those that wait behind a frame faster.
 - While an app closes on a slow terminal, its timers and other work go on. Before, each try to close could hold them up for 100 ms or more.
 - A signal that ends an app whose close takes too long puts the shell's own line mode back.
 - An app started in a terminal that has stopped reading waits for it instead of ending with an error, and Ctrl+C ends it. One that ends while it starts leaves no answers of the terminal in the shell.
@@ -336,6 +339,12 @@ Read this first when updating from 0.1.0-alpha.1:
 - Terminal progress is removed when the app closes, even if the terminal refused an earlier removal.
 - An app under load no longer ends by itself with an error while its input queue is full, also when it draws the screen again after a resize or Ctrl+L, stops on Ctrl+Z or was busy for ten seconds. A full redraw that waited for room there is no longer lost when the app changes the screen meanwhile. Titles, progress, clipboard text, the working directory and `clearScrollback` wait for room instead of failing. An app that ends no longer reports an error for a resize that still waited or a frame the terminal never took.
 - A key pressed while a frame is replaced before it is shown is delivered. Before, the app could end without a message.
+- Any number of boxes with backgrounds may lie over one another. Before, an app ended with `compositor background work exceeds ... cells` when cards, rows and menus together covered more than eight times the screen.
+- Elements can be nested 256 levels deep instead of 48, so an app with many wrappers, or components in components, no longer meets the limit.
+- `capture` says which limit a page went over when it is drawn in cells instead of pictures.
+- A page that shows several long texts at once, a dialog with long texts, and a large screen full of a script such as Hindi or Japanese no longer end the app. Neither does a text just below the limit of 65,536 bytes that wraps, nor, in Kitty, a line of more than 32,768 characters.
+- In Kitty, long texts that hold more than 64 KB together no longer turn the page from pictures into cells while they are in view.
+- Selecting in a long text that is `uppercase`, `lowercase` or `capitalize` and wraps inside its words no longer fails near its end.
 - Many quick clicks on a button that the next frame moves or removes no longer end the app.
 - An open popover or menu whose trigger disappears stays where it was until the app closes it. Before, the app ended with an error.
 - `whenIdle()` called in a hook the app waits for, such as `onKeyAsync`, only rejects. Before, it also closed the app.
@@ -353,6 +362,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Keys typed while an app closes are no longer lost when another `run()` follows at once, as when a program changes its screen mode, nor are keys typed while `withTerminal` gives the terminal away. The terminal also shows what is typed between two runs for a shorter time.
 - SIGTERM and other signals that arrive while an app gives its terminal back end the program. They were lost.
 - A key held with Hyper no longer ends the app. Key handlers receive it with `hyper` among its modifiers; it runs no command and does not move the focus.
+- An app that is killed leaves the terminal as it was in three more cases: where it switched right-to-left text handling on, under an open menu in a split footer (keys kept arriving in another form), and in linear mode (pastes stayed marked and the line mode raw).
 
 #### Split footer and inline mode
 
@@ -361,8 +371,15 @@ Read this first when updating from 0.1.0-alpha.1:
 - Console output appears complete, in order and at once; of more than 1 MiB waiting for the terminal the oldest lines are dropped and a line says how many. Rows not yet at the terminal are printed on exit.
 - Printed text takes the page's background, a filled footer row no longer colours the rows above it, the caret stays in its field while lines are printed, and C1 controls in captured output are treated as their escape forms.
 - Making a window smaller and back again at once no longer leaves a second footer in the scrollback.
+- A kept footer no longer disappears when the app ends while the window is being resized, and in Ghostty lines printed during a resize have no blank rows between them.
+- In Kitty from 0.43 on, a line printed while the window changes its size is no longer lost under the old footer or joined to one of its rows.
 - With mouse capture on, a click, wheel step or pointer above a split footer no longer ends the app, and presses nothing in the footer. A drag that leaves the footer upwards keeps its selection or slider.
 - A menu that closes, also a small one opened with a key or a click, leaves no blank rows above the prompt in WezTerm, in Ghostty and in tmux before 3.7. Lines printed while it is open no longer clear it, and keys are reported the same way meanwhile.
+- A menu that closes after the window got narrower no longer erases the last printed line.
+- An app stopped with Ctrl+Z right after a print under an open menu goes on with `fg`.
+- With `resizeScrollback: "rebuild"`, lines no longer appear twice after a tmux pane gets narrower while the footer stands above the bottom.
+- A reply that moves from the footer to `<Scrollback>` in one state update stays on the screen: it no longer disappears for a moment, up to a second under an open menu in Ghostty. The footer no longer goes blank for a moment when its height changes.
+- In tmux, a tall footer no longer stays away, with printed lines coming only every two seconds, after one of tmux's answers about its size was lost.
 - An invalid exit code in `<Scrollback mark>` no longer stops later items, and Kitty no longer erases messages marked as prompts on resize.
 
 #### tmux, Rex, Windows, SSH and other terminals
@@ -370,6 +387,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - On Windows, SyTUI starts only the `powershell.exe` and `rundll32.exe` of the Windows folder. Before, a program of that name in the folder an app was started in could be run instead.
 - Whether an app runs in tmux is decided by the terminal's name, not an inherited `TMUX`: pictures show again in windows opened from a tmux shell, copy on select works there, and `useEnvironment()` reports tmux only where it is (also over SSH).
 - In tmux, a split footer no longer loses a printed line, shows one twice or mixes its text into other rows when the pane changes size, and typing and printing go on while tmux answers slowly.
+- In tmux, a reply that streams while only the height of the pane changes leaves no old rows in the scrollback, but for some in rare cases. Where the width changes, the rows tmux has moved there stay, and they can be more than before.
 - In tmux: pictures no longer go missing or cut holes when sheets, palettes and dialogs open, a missing `tmux` program or failed copy no longer ends the app, and a selection is copied by default. A clipboard write also reaches `set-clipboard on` when `load-buffer` fails, and a write tmux would drop fails.
 - In tmux 3.4 as Ubuntu 24.04 builds it, the first pictures of a page no longer go missing: tmux read one of SyTUI's questions as a picture of its own and then dropped what followed.
 - In Rex: no coloured strip or old footer rows at the edge, a Kitty window opened from a pane is treated as Kitty, and older versions and VS Code keep synchronized frames.
@@ -405,6 +423,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - `TerminalSurface` behaves more like Kitty and xterm (scrollback of short panes and regions, alternate screen, soft reset, alignment pattern, unknown style codes, bursts of short lines) and draws all 16 ANSI colours readably.
 - It receives Ctrl+C, queues input, keeps colours after many styles, cuts long titles, logs refused clipboard text, and closes without hanging.
 - Bad or hostile output (C1 bytes, malformed UTF-8, stray high bytes, endless combining marks, terminal queries, repeated clears) no longer stalls, ends or blanks the pane, and resizing near the memory limit drops the oldest history instead of failing.
+- Text that the program in a `TerminalSurface` conceals, such as a password it prints with SGR 8, is blank. It was shown in clear. Selecting and copying it gives spaces.
+- Text that the program in a `TerminalSurface` crosses out (SGR 9) is crossed out.
 
 #### Forms and fields
 
@@ -418,6 +438,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Lists, tables, overlays and other components
 
+- A scrollbar thumb of your own (`scrollThumbFor`) goes away when its list stops scrolling, loses its `scrollId` or is removed, and comes back with it. Before, it kept its last size. A box that is no thumb any more has its own size again.
 - An unknown `variant` or `tone` draws the default one and is logged with the names that exist; `Notice` no longer fails on one.
 - Keyboard focus is visible on every component; hover, pressed, read-only, invalid and disabled states have their own readable looks in every built-in theme, in 16 colours, without colour and in ASCII (where buttons, badges, chips, tags and brackets keep their shape).
 - Controls keep their size and shape: `Switch`, `Radio`, `ToggleButton`, `Button`, `Keyboard`, tabs, ticks and dots, tokens, sidebar parts and the select-all checkbox.
@@ -427,6 +448,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Toasts close on time, keep focus and count the rest; long tooltips wrap, stay while hovered and close on Escape; a `Sheet` slides with motion variables and takes `autoFocus`; `initialFocus` yields to `autoFocus`; a page key or Escape no longer lights a focus ring at start.
 - Live regions speak once when they change; toggle buttons report whether they are pressed; a `Button` joins labels across `false` and `null`; a `Group` in a picker popover no longer ends the app.
 - Charts start bars and areas at zero, place series side by side, hang negative bars, label ticks evenly and no longer paint over axes; series differ in colour and mark on cells.
+- On terminals without pictures, chart bars end at an eighth of a row, or of a column in `mode="rows"`, so values such as 70 and 100 no longer look equal in a small chart, and a small value stays visible. Positive and negative bars meet at one line instead of overlapping by a row.
 - `DiffView` reads quoted file names, shows renames, binaries and a changed last line break, marks cut lines and draws long edits faster; `Markdown` keeps streamed tables and links equal to the finished text, wraps long words, keeps columns, stacked rows and right-to-left cells apart, and lets `copy` keep data attributes and `aria-label`.
 - `VirtualFeed` keeps a reader where they scroll. A scroll closes a tooltip that left the view, and arrow keys keep their focus under a resting pointer.
 - `VirtualFeed`: one `jumpToTail()`, or `scrollToIndex` to the end of the newest item, reaches the very end and stays there while the items at the end are still being measured; before, it could stop several items short, above all on a slow machine. It also works while the feed mounts and counts items added in the same update. Any other scroll (wheel, keys, moving focus, `scrollIntoView`, another call) or a press on the feed ends it at once. With `followTail={false}` it stays at the end of the item that was newest until that has not grown for one second, for three seconds at most, and never follows later items.
@@ -439,6 +461,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `followEnd` takes effect from the frame after it is set.
 - The type error for `onClick` on list, menu and tab items, and on a `Breadcrumb`, names what to use instead.
 - `DiffView` keeps its lines inside the block with `layout: "pixels"`, and the grip of a horizontal resize handle is drawn flat.
+- Small tags keep their height of one row where controls are drawn as pictures, also around taller content. Their height class was cut apart with the corner class.
 
 #### Layout, CSS and colours
 
@@ -455,6 +478,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - With a `colorDepth` of `"monochrome"` or `styleEnvironment.noColor`, the app is drawn in cells as under `NO_COLOR`, so fields keep their edge.
 - In 16 colours the scrim of a dialog dims a light page to grey, not to black, and in 16 and 256 colours the corners of a rounded box match the rest of it.
 - In cells a box with a gradient keeps its border.
+- Moving, wrapping or removing parts of a page no longer ends the app, and no longer leaves a box at its old place or size until something else changes.
 
 #### Text and languages
 
@@ -466,7 +490,9 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Drawing with pictures
 
+- Over SSH, a large window no longer turns to cells for up to a second when a dialog or palette opens, or with each letter typed or arrow key pressed in it. The page stays until the pictures of what is new are there, and a letter in such a palette sends about 20 kB, not 190.
 - Text no longer disappears where a box moved by `translate` was laid out, such as code beside a sheet while it slides in or out.
+- A box drawn elsewhere or in another size by `translate` and `scale`, such as the fill of a `ProgressBar`, hides the text under the place it is drawn and no other. It also moves with a parent that has no size or is out of view, stays inside a parent that hides its overflow, and a parent with `overflow: hidden` scaled to nothing no longer stops the app from drawing.
 - Pictures stay in place when overlays open over them, only what changed is sent, large ones spread over frames, scrolled fields redraw, translucent ones keep their opacity, photos stand upright, a picture that cannot be decoded says why and calls `onError`, and resize, tmux reattach and late pictures are handled.
 - Text and controls keep their place: labels level with values, short text centred, carets exact between letters, fields level with buttons, rows not half a row off, filled children meet rounded borders, popover arrows point from outside, `ProgressBar` and `Meter` fill from the start, braille draws as dots, and the pointer reaches the whole of a control.
 - The margin takes the page's background, opaque boxes stay opaque on translucent terminals, a plain fill hides text under it, and a cell inside a coloured box is always painted.

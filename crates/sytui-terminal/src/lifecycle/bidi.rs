@@ -5,7 +5,7 @@ use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 
 /// The terminal lays out what is written to it in reading order.
 pub(super) const BIDI_LAYOUT_ENABLE: &[u8] = b"\x1b[8h";
-const BIDI_LAYOUT_DISABLE: &[u8] = b"\x1b[8l";
+pub(super) const BIDI_LAYOUT_DISABLE: &[u8] = b"\x1b[8l";
 
 impl<IO, PLATFORM> TerminalSession<IO, PLATFORM>
 where

@@ -1,4 +1,3 @@
-import { MAX_INTERACTION_TARGETS } from "./core/interaction-shared.ts";
 import type { InputInteractionArtifactSnapshot, NativeGeometryPlacement } from "./host/index.ts";
 
 import {
@@ -443,11 +442,6 @@ class Graph implements DirectInteractionGraph {
   mount(instance: DirectInstance): void {
     const node = instance.handle.node;
     if (this.#mounted.has(node)) return;
-    if (this.#mounted.size >= MAX_INTERACTION_TARGETS) {
-      throw new RangeError(
-        `the element tree exceeds ${MAX_INTERACTION_TARGETS} elements; window long lists so only the visible rows mount`,
-      );
-    }
     this.#mounted.set(node, instance);
     const { requestFocus, releaseFocus, onFocusRequest } = this.#options;
     bindInstanceFocus(instance, {

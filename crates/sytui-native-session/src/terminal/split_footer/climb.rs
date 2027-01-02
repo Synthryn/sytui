@@ -1,5 +1,7 @@
 //! The way up to the footer's top on a screen whose width is not known.
 
+use sytui_terminal::TerminalIdentity;
+
 use super::bytes::{Cell, csi};
 use super::place::Reflow;
 use super::{Above, SplitFooter, bytes};
@@ -10,7 +12,39 @@ pub(super) const MOST_NARROWED: u16 = 4;
 pub(super) const REVERSE_WRAP: &[u8] = b"\x1b[?45h";
 pub(super) const NO_REVERSE_WRAP: &[u8] = b"\x1b[?45l";
 
+/// Where a backspace leads from the first column in Kitty.
+///
+/// Only where it leads to the row before is an old footer row kept apart from printed lines at any width. An older
+/// Kitty gets none of what that takes, and one that does not say for certain which it is, nothing at all.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Backspace {
+    #[default]
+    Unknown,
+    Nowhere,
+    ToRowBefore,
+}
+
+impl Backspace {
+    pub(super) fn of(reflow: Reflow, identity: &TerminalIdentity) -> Self {
+        match identity.sure_kitty_version().filter(|_| reflow == Reflow::Kitty) {
+            None => Self::Unknown,
+            Some(version) if version < (0, 43) => Self::Nowhere,
+            Some(_) => Self::ToRowBefore,
+        }
+    }
+}
+
 impl SplitFooter {
+    pub(super) const fn steps_back(&self) -> bool {
+        matches!(self.backspace, Backspace::ToRowBefore)
+    }
+
+    /// Whether this is Kitty for certain. It reads no line above rows it can wrap then: each print is followed by
+    /// the footer.
+    pub(super) const fn is_kitty(&self) -> bool {
+        !matches!(self.backspace, Backspace::Unknown)
+    }
+
     /// A write as the terminal is to read it. `WezTerm` applies a synchronized block as one, and lets a
     /// resize in at its end: with the cursor in the first column there, the rest of the write would
     /// leave it a row too high. So all of the write is one block, and it is read at one size.
@@ -65,7 +99,11 @@ impl SplitFooter {
             && !self.settings.rebuilds
             && self.wraps_from(self.cursor.row, size.0 / 2)
         {
-            bytes::to_foot(out);
+            if self.is_kitty() {
+                bytes::to_last_cell(out);
+            } else {
+                bytes::to_foot(out);
+            }
             let from = (last, self.cells_after_first(last));
             self.climb_by_cells(out, from, 0, size.0, size.1.saturating_sub(1));
         } else {
@@ -106,13 +144,74 @@ impl SplitFooter {
         self.clear_below(out);
     }
 
+    /// Clear the footer and the spare rows as [`Self::clear_footer`], over as many rows as it was drawn with: one
+    /// that is not text has just those in a Kitty that has read it at another width than the app knows.
+    pub(super) fn clear_rows(&mut self, out: &mut Vec<u8>, terminal_rows: u16) {
+        self.home(out, terminal_rows);
+        csi(out, u32::from(self.spare), 'A');
+        out.extend_from_slice(b"\x1b[0m");
+        self.clear_below(out);
+    }
+
+    /// Clear a footer the terminal has moved, from its first row on, which the cursor is at the start of.
+    ///
+    /// Where Kitty has had another width, that row can go on from a wrapped one of an older footer, and the
+    /// wrap ends. The other can be in the scrollback, and is on the screen for as long as this takes.
+    pub(super) fn clear_moved(&self, out: &mut Vec<u8>, terminal_rows: u16) {
+        out.extend_from_slice(b"\x1b[0m");
+        self.clear_below(out);
+        if !self.steps_back() || self.since.same_width() {
+            return;
+        }
+        if terminal_rows > 1 && self.height(terminal_rows) == 1 {
+            // The footer's row can be at the foot, where a line feed would scroll, or at the top with none above.
+            if self.at_bottom {
+                out.extend_from_slice(bytes::END_WRAP_BELOW);
+            }
+            return;
+        }
+        bytes::show_row_above(out);
+        out.extend_from_slice(bytes::END_WRAP_BELOW);
+        out.extend_from_slice(b"\x1b[S\x1b[A");
+    }
+
+    /// Print `lines` from the cursor's row on, which is blank, and so are those below it.
+    ///
+    /// In a Kitty that got narrower while it read the footer, a row of an old one can be wrapped into that
+    /// one, which ends before they are printed. On a screen that is shorter or narrower than told the lines can
+    /// start at its top, with the other row in the scrollback.
+    pub(super) fn print_lines(&self, out: &mut Vec<u8>, size: (u16, u16), lines: &[String]) {
+        if !self.is_kitty() {
+            bytes::print_lines(out, lines, &self.background, false);
+            return;
+        }
+        if !self.steps_back() {
+            bytes::print_lines_in_kitty(out, lines, &self.background);
+            return;
+        }
+        let is_below = self.at_bottom && self.spare < size.1 - self.height(size.1);
+        if !lines.is_empty() && is_below {
+            if self.pushed > 0 {
+                bytes::show_row_above(out);
+            } else {
+                // There may be none: at the top this puts a blank row between, and changes nothing further down.
+                out.extend_from_slice(b"\x1bM\n");
+            }
+        }
+        if !lines.is_empty() {
+            out.extend_from_slice(bytes::END_WRAP);
+        }
+        bytes::print_lines_in_kitty(out, lines, &self.background);
+    }
+
     /// Go up to the start of the footer's row `to` from its row `row`, `cells` cells after the start of that.
     ///
     /// The terminal can have another width than `columns` by the time it reads this, and rows counted for
     /// that one would lead into the printed lines. Going back by the cells of each row leads to its start at
     /// any width: Ghostty goes on at the end of the row before where that is wrapped into this one, and
-    /// `WezTerm` and Kitty always. From the first cell of the screen `WezTerm` goes on at its foot, so in a footer that
-    /// is taller than the screen the way ends there: `room` is how many rows are above the cursor.
+    /// `WezTerm` and Kitty from 0.43 on always. An older Kitty stays in the row, and rows of the footer can be
+    /// left behind. From the first cell of the screen `WezTerm` goes on at its foot, so in a footer that is
+    /// taller than the screen the way ends there: `room` is how many rows are above the cursor.
     pub(super) fn climb_by_cells(
         &self,
         out: &mut Vec<u8>,
@@ -123,22 +222,22 @@ impl SplitFooter {
     ) {
         let columns = columns.max(1);
         let kitty = self.reflow == Reflow::Kitty;
-        let back = |out: &mut Vec<u8>, cells: u16, room: &mut u16| {
-            let cells = cells.min(room.saturating_add(1).saturating_mul(columns) - 1);
-            bytes::back_by_cells(out, cells, kitty);
-            *room -= cells / columns;
-        };
+        let within =
+            |cells: u16, room: u16| cells.min(room.saturating_add(1).saturating_mul(columns) - 1);
         if !kitty {
             out.extend_from_slice(REVERSE_WRAP);
         }
-        back(out, cells, &mut room);
+        let cells = within(cells, room);
+        bytes::back_by_cells(out, cells, kitty);
+        room -= cells / columns;
         for above in (to..row).rev() {
             if room == 0 {
                 break;
             }
             room -= 1;
-            out.extend_from_slice(b"\x1b[A");
-            back(out, self.cells_after_first(above), &mut room);
+            let cells = within(self.cells_after_first(above), room);
+            bytes::up_by_cells(out, cells, kitty, self.steps_back());
+            room -= cells / columns;
         }
         out.push(b'\r');
         if !kitty {
@@ -153,9 +252,9 @@ impl SplitFooter {
             out.extend_from_slice(REVERSE_WRAP);
         }
         for line in lines.iter().rev() {
-            out.extend_from_slice(b"\x1b[A");
             let cells = bytes::line_cells(line, kitty).saturating_sub(1);
-            bytes::back_by_cells(out, u16::try_from(cells).unwrap_or(u16::MAX), kitty);
+            let cells = u16::try_from(cells).unwrap_or(u16::MAX);
+            bytes::up_by_cells(out, cells, kitty, self.steps_back());
         }
         out.push(b'\r');
         if !kitty {

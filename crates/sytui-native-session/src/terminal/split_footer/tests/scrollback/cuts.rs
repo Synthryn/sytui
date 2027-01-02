@@ -212,7 +212,7 @@ fn closing_on_a_slow_terminal_ends_in_time_with_the_prompt_below_everything() {
         let started = clock.now_ms();
         let frame = format!("\x1b[2J\x1b[H{FOOTER}1");
         let redraw = redrawn.then(|| {
-            inline.terminal.redraw_split_footer(frame.as_bytes(), &AtomicBool::new(false))
+            inline.terminal.redraw_split_footer(frame.as_bytes(), None, &AtomicBool::new(false))
         });
         inline.terminal.leave_split_footer(false, &AtomicBool::new(false)).expect("exit");
         let took = clock.now_ms() - started;

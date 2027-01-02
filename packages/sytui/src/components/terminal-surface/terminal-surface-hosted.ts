@@ -286,7 +286,9 @@ function styleOf(style: ChildScreenStyle | undefined): CSSProperties | undefined
   };
   if (style.bold) out.fontWeight = "bold";
   if (style.italic) out.fontStyle = "italic";
-  if (style.underline) out.textDecoration = "underline";
+  if (style.strikethrough === true) {
+    out.textDecoration = style.underline ? "underline line-through" : "line-through";
+  } else if (style.underline) out.textDecoration = "underline";
   if (style.dim) out.opacity = 0.6;
   return out;
 }

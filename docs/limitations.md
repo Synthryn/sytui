@@ -125,7 +125,10 @@ or 11 columns. Without a reported size a column is 8.
   what grows row by row, and for a menu of two or three rows that no key or click has opened or that something
   was printed under. It is so too in a Ghostty whose window was made taller, while the footer does not
   stand at the foot of it yet. A plain script that erases the rows it had printed leaves as many blank, below
-  its prompt instead of above it: the footer stays at the bottom of the terminal.
+  its prompt instead of above it: the footer stays at the bottom of the terminal. Measured with a footer that
+  grew by 6, 12 and 18 rows and shrank again: 6, 12 and 18 blank rows, 3, 9 and 15 after three printed lines,
+  0, 0 and 6 after twelve, and the same numbers from the plain script. So a message of eight lines that is
+  written and then deleted leaves up to seven; one that is sent leaves none.
 - **Lines printed under an open menu in Ghostty.** They appear within a second, together, because the menu's
   pictures have to be sent again each time. They are printed at once when the menu closes or the app exits; an
   app that is killed meanwhile loses them.
@@ -133,6 +136,22 @@ or 11 columns. Without a reported size a column is 8.
   above the new one. They are more with a footer that is taller than the window, and on a busy machine.
   Where the window changes its size again before the app has heard of the last change, a printed line can
   in rare cases be there twice.
+- **A reply that streams while a tmux pane changes its width.** tmux wraps the footer's rows itself and moves
+  those the pane has no room for into its scrollback, where no program can erase them, so rows of the unfinished
+  reply can stay above the finished one. With a reply as tall as the pane and 24 sizes, four widths again and
+  again, about 270 of 2,000 words were there twice, and about 890 from a plain script that draws the same reply.
+  Where only the height changes, a few rows can stay in rare cases. An app that is busy for up to 90 ms with each
+  frame can still leave more of them, a dozen or so, whenever the pane changes its size.
+- **A window that changes while Kitty reads.** If Kitty gets exactly as wide as the part it has read of a
+  printed line, or only another height right at the edge of the window, it puts the cursor on the last
+  character it has read, and the next one takes its place: the line has one character less. This happens to
+  every program. And where Kitty has wrapped a row of the old footer in front of a wide character, such as a
+  Chinese one or an emoji, and left the last column blank, the next printed line can be joined to that row.
+- **Kitty before 0.43.** If the window changes its size while Kitty reads, a printed line can be joined to a
+  row of the old footer, and such rows can stay between the lines. What keeps them apart needs a cursor move
+  that Kitty has from 0.43 on. Where Kitty does not say its version for certain, a print that it reads at that
+  moment can also lose a line or a part of one. Kitty before 0.40 can write over the first character of a row
+  it reads at that moment.
 - **Pictures in a shrinking Kitty window.** Kitty wraps its screen anew before the app can draw, so
   old pictures can lie over each other for a moment, until the app has drawn the new size.
 - **Rex.** Rex gets pictures from version 1.0.1 on, the oldest one seen to draw them right; an older
@@ -166,8 +185,10 @@ or 11 columns. Without a reported size a column is 8.
   Behind tmux it is off until `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty` says the outer
   terminal shows graphics (see [Environment variables](reference/environment.md)). Over SSH,
   inside screen or Zellij, and with `TERM=dumb` the route is chosen from the environment
-  evidence listed there. Over SSH a new page full of pictures shows in cells first and its pictures
-  follow over some frames, so that its words can be read at once and keys do not wait.
+  evidence listed there. Over SSH the first page, and the page after the
+  window changed its size, show in cells first and their pictures follow over some frames, so that
+  the words can be read at once and keys do not wait. After that a change that needs many pictures
+  appears once they are there: see [Slow links](guides/slow-links.md#what-sytui-does-on-its-own).
 - **Tailwind.** Official Tailwind v4 compiles the classes; the engine accepts what the table
   marks `works` or `partial`. Utilities the table marks `no effect` or `rejected`
   are not guaranteed.
@@ -279,8 +300,10 @@ vowel signs of Bengali, Tamil and Burmese (`মা`, `மொ`, `ဘာ`), also i
 
 ## Behaviour notes
 
-- **Long documents.** An element tree holds at most 65,536 elements; past that the app ends with a
-  render error. Decoded pictures are kept within 32 MiB. Put long content in `VirtualFeed` or a
+- **Long documents.** An element tree holds at most 65,536 elements. More is a render error for the nearest
+  error boundary; without one the app ends. `Markdown` shows the beginning of a text that is too long
+  and says how many lines are shown: a guide with lists, tables and links fits up to about 10,900
+  lines, one-line paragraphs up to about 18,400. See [Hard limits](performance.md#hard-limits). Decoded pictures are kept within 32 MiB. Put long content in `VirtualFeed` or a
   `Virtualizer`, which mount only the visible rows.
 - **Fast scrolling in a `Virtualizer`.** It mounts rows up to four pages ahead. A hard fling in a long
   list can pass them and show blank rows for a frame, on a slow machine a blank screen.
@@ -349,7 +372,7 @@ The terminal is the user agent, and the engine evaluates these against it.
 
 ### Element depth
 
-The element tree can be at most 48 levels deep, counted from the app root; a deeper tree fails
+The element tree can be at most 256 levels deep, counted from the app root; a deeper tree fails
 with `element tree depth exceeds the limit`. `Markdown` draws deeply nested quotes and lists
 flat instead: once they take 12 element levels (a quote takes one, a list three), further
 quotes lose their frame and further lists their indentation.
@@ -367,9 +390,11 @@ on the app.
 Keys keep their order, but a Ctrl+C that was not read for 5 s goes first. What was typed before it is
 dropped, as in a shell, and the key then does what it always does in the app. Marked pastes the app
 has begun to read, resizes and answers of the terminal are kept. A Ctrl+C inside a marked paste is
-text. The app holds up to 4 MiB of unread input, and a Ctrl+C behind more than that is still in the
-terminal, where the app cannot see it. Every other key waits its turn, so behind megabytes of input it
-can take minutes. SIGTERM ends the app without waiting for its input.
+text. The 5 s begin once the key has reached the app. A busy app takes in what its terminal holds
+whenever it has handled some input, up to 4 MiB: behind 2.5 to 3.8 MB of keys and mouse reports the
+key was there after 0.3 to 9 s. Behind more than 4 MiB it is still in the terminal, where the app
+cannot see it. Every other key waits its turn, so behind megabytes of input it can take minutes.
+SIGTERM ends the app without waiting for its input.
 
 ### Closing behind a terminal that paused
 
