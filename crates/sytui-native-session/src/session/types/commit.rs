@@ -265,6 +265,17 @@ impl CommitContext {
             .saturating_add(self.style_states.bytes_beyond(&base.style_states))
     }
 
+    /// The memory of the bindings and states that are those of `other` too.
+    pub(crate) fn evidence_bytes_shared_with(&self, other: &Self) -> usize {
+        let targets = self.target_bindings.resident_bytes();
+        let states = self.style_states.resident_bytes();
+        targets
+            .saturating_sub(self.target_bindings.bytes_beyond(&other.target_bindings))
+            .saturating_add(
+                states.saturating_sub(self.style_states.bytes_beyond(&other.style_states)),
+            )
+    }
+
     /// Forget the overlays a solve left out, so that the rest line up with its placements.
     pub(crate) fn keep_presented_overlays(&mut self, layout: &LayoutResult) {
         // Overlays stand behind the boxes of the page.

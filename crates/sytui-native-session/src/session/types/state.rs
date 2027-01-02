@@ -477,17 +477,26 @@ impl SessionState {
         }
     }
 
-    /// Each context is charged once however many inputs share it.
+    /// Each context is charged once however many inputs share it, without the bindings and states
+    /// of the applied one: those are there without the input.
     pub(crate) fn shared_context_bytes(&self) -> usize {
         let mut total = 0_usize;
-        self.for_each_input_context(|_, bytes| total = total.saturating_add(bytes));
+        self.for_each_input_context(|context, bytes| {
+            total = total.saturating_add(self.bytes_beside_applied(context, bytes));
+        });
         total
+    }
+
+    fn bytes_beside_applied(&self, context: &CommitContext, bytes: usize) -> usize {
+        self.last_applied_commit.as_ref().map_or(bytes, |applied| {
+            bytes.saturating_sub(context.evidence_bytes_shared_with(&applied.context))
+        })
     }
 
     fn unshared_context_bytes(&self, context: &Arc<CommitContext>, bytes: usize) -> usize {
         let mut shared = false;
         self.for_each_input_context(|known, _| shared |= Arc::ptr_eq(known, context));
-        if shared { 0 } else { bytes }
+        if shared { 0 } else { self.bytes_beside_applied(context, bytes) }
     }
 
     /// The queue stays within `maximum_pending_work_bytes`; the engines the
