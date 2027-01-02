@@ -1,19 +1,7 @@
-import { setImmediate as nextTurn } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 
 import { createNativeOrchestrator } from "../../src/host/index.ts";
 import { encodedKey, FakeSource, fakeSession } from "./native-orchestrator-fixtures.ts";
-
-/** The worker answers once per turn of the event loop, for as many turns as any wait may take. */
-async function turns(
-  fixture: ReturnType<typeof fakeSession>,
-  isReached: () => boolean,
-): Promise<void> {
-  for (let turn = 0; turn < 200 && !isReached(); turn += 1) {
-    fixture.releaseDelayedCommits();
-    await nextTurn();
-  }
-}
 
 describe("flush while there is always a next frame", () => {
   it("settles once the change asked for is applied", async () => {
@@ -80,17 +68,20 @@ describe("flush while there is always a next frame", () => {
         dispose: () => undefined,
       },
     });
-    await turns(fixture, () => applied > 2);
-    const askedAfter = frames;
-    fixture.enqueueInput(encodedKey(1n));
-    let isIdle = false;
-    const idle = orchestrator.whenIdle().then(() => (isIdle = true));
-    await turns(fixture, () => isIdle);
-
-    expect(isIdle).toBe(true);
-    expect(handled).toHaveLength(1);
-    expect(applied).toBeGreaterThanOrEqual(askedAfter);
-    await orchestrator.disposeAsync();
-    await idle;
+    const worker = setInterval(() => fixture.releaseDelayedCommits(), 1);
+    try {
+      await vi.waitFor(() => expect(applied).toBeGreaterThan(2));
+      const askedAfter = frames;
+      fixture.enqueueInput(encodedKey(1n));
+      const idle = orchestrator.whenIdle().then(() => ({ handled: handled.length, applied }));
+      const waiting = vi.waitFor(() => expect(frames).toBeGreaterThan(askedAfter + 200), 30_000);
+      const outcome = await Promise.race([idle, waiting.then(() => null)]);
+      expect(outcome?.handled).toBe(1);
+      expect(outcome?.applied).toBeGreaterThanOrEqual(askedAfter);
+      await waiting;
+    } finally {
+      clearInterval(worker);
+      await orchestrator.disposeAsync();
+    }
   });
 });
