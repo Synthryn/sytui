@@ -257,8 +257,20 @@ describe("a jump to the end of a VirtualFeed with followTail={false}", () => {
     expect(endOf(feed, "m160.")).toEqual({ shown: false, atTail: false });
   });
 
+  it("does not go on to items that arrive together with a resize", async () => {
+    const feed = await openStill();
+    feed.feed().jumpToTail();
+    await feed.settle();
+    clock.pass(5000);
+    feed.atLayout(NEWEST, 0, () => feed.show({ ids: upTo(170) }));
+    await feed.result.user.resize(17, 30);
+    await feed.settle();
+    expect(feed.result.frame()).toContain(lastLine(NEWEST));
+    expect(endOf(feed, "m160.")).toEqual({ shown: false, atTail: false });
+  });
+
   it("is not asked for by the first items that overflow a short feed", async () => {
-    const feed = await openStill({ length: 3, from: null });
+    const feed = await openStill({ length: 3, from: null, opens: "tail" });
     feed.show({ ids: upTo(30) });
     await feed.settle();
     expect(topLine(feed.result)).toBe("m0.0");
@@ -295,6 +307,18 @@ function Asking(props: {
     />
   );
 }
+
+describe("a jump asked for together with a resize of a VirtualFeed", () => {
+  onStoppedClock();
+
+  it("goes to its item", async () => {
+    const feed = await open();
+    feed.feed().scrollToIndex(60, "start");
+    await feed.result.user.resize(17, 30);
+    await feed.settle();
+    expect(topLine(feed.result)).toBe("m60.0");
+  });
+});
 
 describe("a jump asked for while a VirtualFeed mounts", () => {
   onStoppedClock();

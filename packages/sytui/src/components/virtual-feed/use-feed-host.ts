@@ -275,8 +275,8 @@ function useLayoutEvents(
       const rewrapped = width.current !== 0 && columns !== width.current;
       width.current = columns;
       lastRef.current = { ...lastRef.current, viewport: height };
-      const { first, into, atTail, following } = stateRef.current;
-      if (rewrapped && first >= 0) rewrap(first, into, atTail || following);
+      const { first, into, last, atTail, following } = stateRef.current;
+      if (rewrapped && first >= 0) rewrap(first, into, atTail || following ? last : null);
       request();
     },
     [lastRef, rewrap, stateRef, request],
@@ -473,7 +473,7 @@ export function useFeedHost<T>(
     state,
   );
   // After the handle is given out: a jump asked for while mounting is in the first frame.
-  useJumpMount(jump, props, initialItems, scene, awaiting, request, setWin);
+  useJumpMount(jump, props, initialItems, scene, awaiting, setWin);
   const rootRef = useCallback((handle: DirectHandle | null): void => {
     root.current = handle;
   }, []);

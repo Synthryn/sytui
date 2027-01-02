@@ -17,6 +17,8 @@ export interface Setup {
   readonly length?: number;
   readonly rows?: number;
   readonly followTail?: boolean;
+  /** Where the feed opens; default at the oldest message. */
+  readonly opens?: "head" | "tail";
   /** The message the reader starts on, or null for the very top. */
   readonly from?: number | null;
   /** The layouts after which message `id` is one line higher again; default none. */
@@ -63,6 +65,7 @@ function Late(props: {
 /** Mounts a feed of messages that get their heights late and puts the reader on one of them. */
 export async function openFeed(setup: Setup = {}) {
   const { length = 160, rows = 30, followTail = true, from = 20, control = 138 } = setup;
+  const { opens = "head" } = setup;
   const { steps = () => 0, around = (feed) => feed } = setup;
   const handle = createRef<VirtualFeedHandle>();
   const messages = new Map<number, DirectHandle>();
@@ -95,7 +98,7 @@ export async function openFeed(setup: Setup = {}) {
           />
         )}
         followTail={followTail}
-        initialPosition="head"
+        initialPosition={opens}
         aria-label="feed"
       />,
     );

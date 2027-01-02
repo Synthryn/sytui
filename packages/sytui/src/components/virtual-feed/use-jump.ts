@@ -80,8 +80,11 @@ export interface FeedJump {
   readonly start: (index: number | null, align: VirtualFeedAlign) => void;
   /** Ends the jump, if any, and with it the following: someone else moved the feed. */
   readonly release: (by: Other) => void;
-  /** Takes the feed back to where it was after a new width rewrapped its items. */
-  readonly rewrap: (first: number, into: number, atTail: boolean) => void;
+  /**
+   * Takes the feed back to where it was after a new width rewrapped its items: to the end of item
+   * `end` where it stood at its tail, else to `into` of item `first`.
+   */
+  readonly rewrap: (first: number, into: number, end: number | null) => void;
   /** Runs the jump on; "done" when there is none. */
   readonly run: (scene: Scene) => Step;
   /** What the jump waits for; null when there is none. */
@@ -133,11 +136,11 @@ export function useJump<T>(
     },
     [jumpRef, root, following],
   );
-  const rewrap = useEvent((first: number, into: number, atTail: boolean): void => {
+  const rewrap = useEvent((first: number, into: number, end: number | null): void => {
     const under = jumpRef.current;
     // One under way still wants to go where it was going.
     if (under !== null) jumpRef.current = newJump(under.target, under.holds, under.focused);
-    else if (atTail) begin(TAIL, !followTail);
+    else if (end !== null) begin(followTail ? TAIL : itemAt(end, "end"), false);
     else begin(itemAt(first, "start", into), false);
   });
   const phase = useCallback(() => jumpRef.current?.phase ?? null, [jumpRef]);
@@ -178,7 +181,6 @@ export function useJumpMount<T>(
   size: number,
   scene: () => Scene,
   awaitingRef: RefObject<boolean>,
-  request: () => void,
   setWin: Dispatch<SetStateAction<FeedWindow>>,
 ): void {
   useLayoutEffect(() => {
@@ -186,8 +188,7 @@ export function useJumpMount<T>(
     const now = scene();
     const index = jump.missing(now);
     if (index === null) {
-      // A feed that stands there already gets no frame that would bring a pass.
-      if (jump.run(now) !== "moving") request();
+      jump.run(now);
       return;
     }
     awaitingRef.current = true;

@@ -138,6 +138,18 @@ describe("what ends a jump of a VirtualFeed", () => {
     );
   });
 
+  it("a scroll up while a message grows also ends the following that a resize goes back to", async () => {
+    const feed = await openLate();
+    await feed.result.user.keyboard("{Tab}");
+    feed.feed().jumpToTail();
+    feed.atLayout(NEWEST, 3, () => void feed.result.user.keyboard("{ArrowUp}"));
+    await feed.settle();
+    expect(feed.feed().isAtTail()).toBe(false);
+    await feed.result.user.resize(17, 30);
+    await feed.settle();
+    expect(feed.feed().isAtTail()).toBe(false);
+  });
+
   it("a press beside the feed does not", async () => {
     stopClock();
     const feed = await openLate({ followTail: false, around: between });
