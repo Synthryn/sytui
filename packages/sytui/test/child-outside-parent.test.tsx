@@ -13,13 +13,17 @@ import { FROZEN_CLOCK, mount, unmountAll } from "./components/support.ts";
 const SIZE = { columns: 40, rows: 14 };
 const ROUTES = ["cell", "kitty"] as const;
 
+interface CardProps extends Record<string, unknown> {
+  readonly className?: string;
+}
+
 /** A card at column 4 and row 4, twelve columns by four rows. */
-const card = (props: Record<string, unknown>, ...children: readonly ReactElement[]): ReactElement =>
+const card = (props: CardProps, ...children: readonly ReactElement[]): ReactElement =>
   h(
     "div",
     {
       ...props,
-      className: `absolute left-[4ch] top-[4lh] w-[12ch] h-[4lh] ${String(props.className ?? "")}`,
+      className: `absolute left-[4ch] top-[4lh] w-[12ch] h-[4lh] ${props.className ?? ""}`,
     },
     ...children,
   );
