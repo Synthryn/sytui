@@ -1,11 +1,13 @@
 // Runs in the PTY of picture-wait-input-pty.test.mjs: a button in the middle of the page opens a
 // dialog of many pictures, whose own button lies over it. Each press is told, and every dialog has
 // new text, so that the terminal holds none of its pictures yet.
+import { appendFileSync } from "node:fs";
 import process from "node:process";
 import { createElement as h, useState } from "react";
 import { Button, Dialog, Heading, Modal, run } from "@synthryn/sytui";
 
-const mark = (name) => process.stdout.write(`\u001b]9;sytui-wait:${name}\u0007`);
+// Not through the terminal: that takes nothing while the test holds it.
+const mark = (name) => appendFileSync(process.argv[2], `${name}\n`);
 const LINES = Array.from({ length: 30 }, (_, index) => index);
 
 function App() {
