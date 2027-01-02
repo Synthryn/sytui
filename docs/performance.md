@@ -83,6 +83,9 @@ whole. One above them shows its beginning, and every older one only the line "Th
 show this text." A text as short as that line is always shown. While the newest one streams, the
 older ones give way to it in steps, and they come back when other content goes. All of them together
 take at most 15/16 of what your other content leaves, so that the app around them can still change.
+Each error boundary around that other content keeps its own 1/64 free: beside a page full of
+`Markdown`, content inside one boundary can grow by about 3/64 of the limits, inside two by about
+2/64, and inside four or more by next to nothing before the boundary shows its fallback.
 
 Even that line is an element, and your own elements around each message count too, so a list that
 grows without end still reaches the limit, and then fails like any other content. Use `VirtualFeed`

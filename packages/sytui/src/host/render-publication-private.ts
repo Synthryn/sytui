@@ -183,10 +183,11 @@ export function retireTerminalPresentationLease(lease: InputInteractionPublicati
   PRESENTATION_LEASES.delete(lease);
 }
 
+/** Waits for the presentations under way; later ones are not waited for. */
 export async function waitForTerminalPresentations(app: object): Promise<void> {
   const pending = PRESENTATION_PENDING.get(app);
   if (pending === undefined) throw new Error("terminal presentation owner is unavailable");
-  while (pending.size > 0) await Promise.all(pending);
+  await Promise.all(pending);
 }
 
 export async function writeTerminalNativeOnly(

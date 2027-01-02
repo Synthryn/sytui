@@ -31,3 +31,5 @@ export const isWithin = (a: Amounts, most: Amounts): boolean =>
   a.context <= most.context &&
   a.records <= most.records &&
   a.sent <= most.sent;
+
+export const isSameAmount = (a: Amounts, b: Amounts): boolean => isWithin(a, b) && isWithin(b, a);
