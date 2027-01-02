@@ -267,7 +267,8 @@ impl FocusGeometry {
     /// A box around the target that is out of view is brought into it first, and a container
     /// shows the target whole, even what the one inside it cuts off. Both can undo what the
     /// other did, for ever: `only_shown` asks for what can be in view together, which is the part
-    /// of the target its containers show, past every box that does not scroll.
+    /// of the target its containers show, past every box that does not scroll. A container that
+    /// does not hold the target, as it is placed by a box further out, is always passed by.
     ///
     /// # Errors
     ///
@@ -294,6 +295,7 @@ impl FocusGeometry {
             placement.owner_id.filter(|_| overlay != Some(placement.id))
         };
         let target = admitted(target_id)?;
+        let target_index = target.source_order;
         let mut target_rect = target.rect;
         let mut owner_id = around(&target);
         let mut adjustments = Vec::new();
@@ -305,10 +307,16 @@ impl FocusGeometry {
             }
             let current = admitted(current_id)?;
             owner_id = around(&current);
-            if only_shown && !current.scroll_axes.columns && !current.scroll_axes.rows {
+            let scrolls = current.scroll_axes.columns || current.scroll_axes.rows;
+            let passed_by = if scrolls {
+                !placements.scrolled_by(target_index, current_id)
+            } else {
+                only_shown
+            };
+            if passed_by {
                 continue;
             }
-            let Some(viewport) = effective_viewport(&current)? else {
+            let Some(mut viewport) = effective_viewport(&current)? else {
                 // A clipped-away owner has no viewport to scroll: carry its own box upward, not
                 // the descendant already translated by its scroll offset.
                 target_rect = current.rect;
@@ -324,6 +332,21 @@ impl FocusGeometry {
             } else {
                 0
             };
+            if target_rect.width > viewport.width || target_rect.height > viewport.height {
+                // The part of the container in view cannot hold the target, and the ones around it
+                // can show more of it.
+                let revealed = placements.index_of(current_id).and_then(|at| {
+                    placements.revealed_at(at).filter(|_| scrolls && overlay.is_none())
+                });
+                let whole = revealed.as_ref().map(effective_viewport).transpose()?.flatten();
+                let whole = whole.unwrap_or(viewport);
+                if target_rect.width > viewport.width {
+                    (viewport.x, viewport.width) = (whole.x, whole.width);
+                }
+                if target_rect.height > viewport.height {
+                    (viewport.y, viewport.height) = (whole.y, whole.height);
+                }
+            }
             let delta = reveal_delta(target_rect, viewport);
             let requested_offset = LayoutScroll {
                 columns: scrolled(current.scroll_offset.columns, delta.columns, max_columns),
