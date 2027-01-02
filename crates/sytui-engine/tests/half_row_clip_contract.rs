@@ -197,7 +197,13 @@ fn fault(scene: &Scene) -> Option<String> {
         )
     };
     let rect_of = |node| {
-        layout.placements.iter().find(|placement| placement.id == node).expect("placement").rect
+        layout
+            .placements
+            .all()
+            .iter()
+            .find(|placement| placement.id == node)
+            .expect("placement")
+            .rect
     };
     let moves = |(x, y): (i64, i64)| {
         let of = |by: i64| i32::try_from(by).expect("move") * i32::try_from(width).expect("size");

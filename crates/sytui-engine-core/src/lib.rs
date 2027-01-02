@@ -27,7 +27,7 @@ pub use rich_style_budget::{
     reserve_rich, reserve_rich_vector, vector_bytes,
 };
 pub use saturating::SaturatingFrom;
-pub use shared_list::{SHARED_BLOCK, SharedList};
+pub use shared_list::{SHARED_BLOCK, SharedList, SharedListBuilder};
 pub use visits::{StageVisits, VisitStage, count_visits, take_visits, uncounted};
 
 /// Result type returned by engine operations.

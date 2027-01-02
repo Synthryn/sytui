@@ -70,7 +70,7 @@ pub struct NativeHitTestReceipt {
     /// Paint layer of the target.
     pub layer: String,
     /// Paint order of the target.
-    pub paint_order: u32,
+    pub paint_order: i64,
     /// Whether the pointer is captured by the target.
     pub captured: bool,
     /// Rust-owned selection policy: false when the hit lies inside an

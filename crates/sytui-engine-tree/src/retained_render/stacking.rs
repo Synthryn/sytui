@@ -21,6 +21,11 @@ use sytui_protocol::{NodeId, PropertyValue};
 
 use super::model::PlacementPaint;
 
+mod levels;
+
+pub use levels::PaintLevels;
+pub(crate) use levels::paint_levels;
+
 /// Flat paint levels of one placement.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct StackLevels {
@@ -53,6 +58,8 @@ enum Member {
     Content(usize),
     /// A placement that stacks whole.
     Whole(usize),
+    /// All ordinary boxes of a context.
+    Run(usize),
     Context(usize),
 }
 
@@ -62,6 +69,8 @@ struct Item {
     overlay: bool,
     level: i32,
     order: u64,
+    /// The source order of its last box, where it stands for several.
+    last: u64,
     member: Member,
 }
 
@@ -159,7 +168,7 @@ impl Stacking<'_> {
 
     fn push(&mut self, context: usize, overlay: bool, level: i32, order: u64, member: Member) {
         if let Some(context) = self.contexts.get_mut(context) {
-            context.items.push(Item { overlay, level, order, member });
+            context.items.push(Item { overlay, level, order, last: order, member });
         }
     }
 
@@ -195,7 +204,7 @@ impl Stacking<'_> {
             let level = last.map_or(floor, |(level, order)| {
                 floor.max(if item.order < order { level.saturating_add(1) } else { level })
             });
-            *last = Some((level, item.order));
+            *last = Some((level, item.last));
             if context == 0 && !item.overlay {
                 overlay_base = overlay_base.max(level);
             }
@@ -218,15 +227,12 @@ fn stack<P: std::borrow::Borrow<crate::LayoutPlacement>>(
     for (index, node_id, placement) in placements {
         let placement = placement.borrow();
         let order = u64::try_from(placement.source_order).unwrap_or(u64::MAX);
-        let scope = stacking.scope(node_id, order);
         if placement.is_overlay {
-            // An overlay's layer level (modal above popover) outranks every CSS z-index below it.
-            let (overlay, level) = match placement.z_index {
-                0 => (false, stacking.floor(scope.context)),
-                layer => (layer > 0, paint_level(layer, false)),
-            };
-            stacking.push(0, overlay, level, order, Member::Whole(index));
-        } else if scope.root {
+            stacking.push_overlay(node_id, placement.z_index, order, index);
+            continue;
+        }
+        let scope = stacking.scope(node_id, order);
+        if scope.root {
             stacking.push(scope.context, false, i32::MIN, order, Member::Own(index));
             stacking.push(scope.context, false, 0, order, Member::Content(index));
         } else {
@@ -256,7 +262,7 @@ pub(super) fn assign_levels(state: &crate::EngineState, records: &mut [Placement
             match member {
                 Member::Own(_) => record.levels.own = level,
                 Member::Content(_) => record.levels.content = level,
-                Member::Whole(_) | Member::Context(_) => {
+                Member::Whole(_) | Member::Run(_) | Member::Context(_) => {
                     record.levels = StackLevels { own: level, content: level };
                 }
             }
@@ -265,9 +271,9 @@ pub(super) fn assign_levels(state: &crate::EngineState, records: &mut [Placement
     );
 }
 
-/// The level each placement's box paints at, by placement index: `(level, source order)` sorts
-/// the boxes of `layout` bottom first.
-pub(crate) fn box_levels(state: &crate::EngineState, layout: &crate::LayoutResult) -> Vec<i32> {
+/// The level each placement's box paints at, by placement index: what [`paint_levels`] is held
+/// against.
+fn box_levels(state: &crate::EngineState, layout: &crate::LayoutResult) -> Vec<i32> {
     let mut levels = vec![0; layout.placements.len()];
     let mut stacking = stack(
         state,

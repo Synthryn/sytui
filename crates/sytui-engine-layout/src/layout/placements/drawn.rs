@@ -63,6 +63,18 @@ pub struct DrawnRegion {
     pub bottom: f64,
 }
 
+impl From<LayoutRect> for DrawnRegion {
+    fn from(rect: LayoutRect) -> Self {
+        let (left, top) = (f64::from(rect.x), f64::from(rect.y));
+        Self {
+            left,
+            top,
+            right: left + f64::from(rect.width),
+            bottom: top + f64::from(rect.height),
+        }
+    }
+}
+
 /// Where a box that a transform moves is drawn, in the viewport.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DrawnBox {
@@ -94,6 +106,10 @@ impl From<Clip> for DrawnRegion {
 }
 
 impl DrawnRegion {
+    pub(crate) fn moved(self, by: (i64, i64)) -> Self {
+        self.shifted(exact(by))
+    }
+
     fn shifted(self, (x, y): (f64, f64)) -> Self {
         Self {
             left: self.left + x,
@@ -103,7 +119,7 @@ impl DrawnRegion {
         }
     }
 
-    fn drawn(self, by: LayoutTransform) -> Self {
+    pub(crate) fn drawn(self, by: LayoutTransform) -> Self {
         // A scale of zero leaves nothing, and a negative one swaps the edges.
         let along = |start: f64, end: f64, scale: f64| {
             if scale == 0.0 {
@@ -336,6 +352,27 @@ fn around(placements: &LayoutPlacements, index: usize, natural: usize) -> Option
     (next < index).then_some(next)
 }
 
+/// How the box at `index` is drawn by its own transform alone, for coordinates on the page in cells.
+pub(super) fn own(
+    placements: &LayoutPlacements,
+    by: &ByFrame,
+    index: usize,
+) -> Option<LayoutTransform> {
+    let frame = placements.items.get(index)?.frame;
+    let by = by.get(&frame)?;
+    let opens = |held: &Frame| held.kind == FrameKind::Drawn && place(held.opener) == index;
+    placements.frames.get(place(frame)).filter(|held| opens(held))?;
+    let (x, y) = exact(standing(&placements.frames, frame).at);
+    let (columns, rows) = (placements.units.columns, placements.units.rows);
+    let along = |scale: f64, shift: f64, at: f64, units: u32| {
+        (shift + at * (1.0 - scale)) / f64::from(units)
+    };
+    Some(LayoutTransform {
+        scale: by.scale,
+        shift: (along(by.scale.0, by.shift.0, x, columns), along(by.scale.1, by.shift.1, y, rows)),
+    })
+}
+
 /// What clips the box at `index`, where `by` says how boxes are drawn; `None` when it stays where
 /// layout has it.
 pub(super) fn clips(
@@ -393,23 +430,23 @@ pub(super) fn boxed(placements: &LayoutPlacements, by: &ByFrame, index: usize) -
     let item = placements.items.get(index)?;
     moves.mover(item.frame)?;
     // What stands in a frame, from the coordinates of that.
-    let drawn = |region: Clip, frame: u32| {
+    let drawn = |region: DrawnRegion, frame: u32| {
         let at = exact(standing(frames, frame).at);
-        moves.carried(DrawnRegion::from(region).shifted(at), frame, VIEWPORT)
+        moves.carried(region.shifted(at), frame, VIEWPORT)
     };
-    let mut clip = drawn(item.clip, item.frame);
+    let mut clip = drawn(item.clip.into(), item.frame);
     let mut frame = item.frame;
     while let Some(held) = frames.get(place(frame)) {
         // A frame cuts what is in it where the frame around it stands.
-        clip = clip.intersect(drawn(held.clip, held.parent));
+        clip = clip.intersect(drawn(held.clip.into(), held.parent));
         if frame == VIEWPORT {
             break;
         }
         frame = held.parent;
     }
     Some(DrawnBox {
-        rect: drawn(Clip::of(item.rect), item.frame),
-        content: drawn(Clip::of(item.content_rect), item.frame),
+        rect: drawn(item.rect.into(), item.frame),
+        content: drawn(item.content_rect.into(), item.frame),
         clip,
         hidden: item.hidden,
     })

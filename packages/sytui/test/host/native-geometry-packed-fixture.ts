@@ -52,7 +52,7 @@ function placementWords(placement: Wire): number[] {
     Number(placement.sourceOrder),
     ...target(placement.modalScope),
     portFrame,
-    0,
+    Number(placement.paintRank ?? 0),
     0,
   ];
 }
@@ -95,13 +95,13 @@ function hitRegionWords(region: Wire, masks: number[]): number[] {
     ...target(region.owner),
     ...id(place.placement),
     ...id(place.owner),
-    Number(region.paintOrder),
+    Math.floor(Number(region.paintOrder) / 2 ** 20),
     ...target(region.modalScope),
     ...rect(mask.bounds),
     Number(mask.depth ?? 0),
     ...id(mask.shapeGeneration),
     data.length,
-    0,
+    Number(region.paintOrder) % 2 ** 20,
     0,
   ];
 }

@@ -357,6 +357,7 @@ fn assert_like_fresh(label: &str, kept: &LayoutResult, fresh: &LayoutResult, roo
 fn a_scrolled_page_is_the_page_a_fresh_solve_finds() {
     let (mut moved, mut declined, mut edited, mut alike) = (0, 0, 0, 0);
     let mut brought = 0;
+    let mut compared = 0;
     for seed in 1..=150_u64 {
         let (mut page, mut request) = page(seed);
         let adapter = LayoutAdapter::new();
@@ -422,12 +423,14 @@ fn a_scrolled_page_is_the_page_a_fresh_solve_finds() {
             let moved_for_real = drawn(&kept).placements;
             brought +=
                 drawn::assert_drawn_like_moved(&label, &kept.placements, &moved_for_real, (2, -1));
+            compared += drawn::assert_drawn_box_by_box(&label, &kept.placements);
             let same = local::assert_changes_told(&label, &kept.placements, &before.placements);
             alike += usize::from(same);
             local::assert_changes_told(&label, &drawn(&kept).placements, &kept.placements);
             before = kept;
         }
     }
+    assert!(compared > 1_000, "{compared} transformed boxes compared");
     assert!(brought > 500, "{brought} brought into view");
     assert!(alike > 500, "{alike} kept their nodes");
     assert!(moved > 500, "{moved} scrolled, {declined} declined, {edited} edited");

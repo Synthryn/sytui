@@ -98,7 +98,7 @@ impl Session {
             columns: COLUMNS,
             rows: ROWS,
             overlays,
-            target_bindings: Arc::new([PANEL, BUTTON, MENU].map(binding).to_vec()),
+            target_bindings: Arc::new([PANEL, BUTTON, MENU].into_iter().map(binding).collect()),
             ..CommitContext::default()
         };
         let mut session = Self {

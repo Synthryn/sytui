@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use super::helpers::IdMap;
 use super::model::{LayoutRect, LayoutScroll, LayoutSize, LayoutViewport};
+use super::parts::NodeParts;
 use super::placements::Fragments;
 use super::placements::clip::Clip;
 use super::placements::frames::Frames;
@@ -27,7 +28,7 @@ pub(crate) struct SolveWork {
 pub(crate) type Fraction = ([u32; 2], [i64; 2]);
 
 /// The [`Fraction`] of each node that has one.
-pub(crate) type Fractions = Arc<IdMap<u64, Fraction>>;
+pub(crate) type Fractions = Arc<NodeParts<Fraction>>;
 
 pub(crate) struct SolveOutput {
     pub(crate) items: Items,

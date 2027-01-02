@@ -320,7 +320,7 @@ fn dirty_text_fits(snapshot: &LayoutSnapshot, root: &LayoutNode, dirty_ids: &[u6
             return false;
         };
         // The words of a line move with any of them.
-        if snapshot.result.placements.all_fragments().contains_key(id) {
+        if snapshot.result.placements.all_fragments().contains(*id) {
             return false;
         }
         match snapshot.places.node(root, (placement.id, placement.generation)) {

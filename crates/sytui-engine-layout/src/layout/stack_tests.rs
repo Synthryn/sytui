@@ -310,7 +310,7 @@ fn edit(scene: &mut Scene, rng: &mut Rng) -> Vec<u64> {
 fn assert_same(incremental: &LayoutResult, full: &LayoutResult, label: &str) {
     assert_eq!(incremental.placements.len(), full.placements.len(), "{label} count");
     for (index, (left, right)) in
-        incremental.placements.iter().zip(full.placements.iter()).enumerate()
+        incremental.placements.all().iter().zip(full.placements.all().iter()).enumerate()
     {
         assert_eq!(left, right, "{label} placement {index}");
     }

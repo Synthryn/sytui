@@ -1,39 +1,40 @@
 //! What a commit knows of a box that its place does not say, and no scroll changes: what the host
 //! calls it, whether the host listens to it, and where it ranks in the order of painting.
+//!
+//! Nothing of it is kept for each box. The bindings are those of the commit, and a box ranks with
+//! the stacking context it is in, so a node that comes or goes costs what stacks boxes apart.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::num::NonZeroU32;
+use std::sync::Arc;
 
-use sytui_engine::{IdMap, IdSet, LayoutPlacements, VisitStage, count_visits};
+use sytui_engine::{
+    IdMap, IdSet, LayoutPlacements, LocalPlacement, PaintLevels, VisitStage, count_visits,
+};
 
-use super::super::TargetBinding;
+use super::super::TargetBindings;
 use crate::error::{BindingError, BindingResult};
 
-/// What is known of one placement.
+/// The ranks of a box that stacks what is in it apart, and of the ordinary boxes in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Name {
-    /// What the host calls the node.
-    pub(crate) node: u64,
-    /// Its place in the order the boxes are painted in.
-    pub(crate) paint_order: u32,
-    /// One past the position of the root of the modal scope it is in.
-    modal: Option<NonZeroU32>,
-    /// Whether the host binds the node, so that it is a target of the pointer.
-    pub(crate) bound: bool,
-    /// Whether it is a passive backdrop.
-    pub(crate) backdrop: bool,
+struct Stack {
+    own: u32,
+    content: u32,
 }
 
-impl Name {
-    pub(crate) fn modal(&self) -> Option<usize> {
-        usize::try_from(self.modal?.get() - 1).ok()
-    }
-}
-
-/// The names of the placements of one layout, by position.
-#[derive(Debug, PartialEq, Eq)]
+/// The names of the placements of one layout.
+#[derive(Debug)]
 pub(crate) struct Names {
-    entries: Vec<Name>,
+    bindings: Arc<TargetBindings>,
+    backdrops: BTreeSet<u64>,
+    /// The overlays by number.
+    overlays: Overlays,
+    /// The root of the modal scope a placement is in, by position.
+    scopes: BTreeMap<usize, usize>,
+    /// The rank of what is in no stacking context of the page.
+    page: u32,
+    stacks: IdMap<u64, Stack>,
+    /// The ranks of the overlays, by position.
+    raised: BTreeMap<usize, u32>,
     /// Whether the host calls a node anything but its native number.
     renamed: bool,
     /// The root of the modal scope on top, by position.
@@ -43,19 +44,13 @@ pub(crate) struct Names {
 }
 
 /// The overlays of a layout by number, behind the boxes of the page.
+#[derive(Debug, PartialEq, Eq)]
 struct Overlays(IdMap<u64, usize>);
 
 impl Overlays {
     fn of(placements: &LayoutPlacements) -> Self {
-        Self(
-            (0..placements.len())
-                .rev()
-                .map_while(|index| {
-                    let placement = placements.local_at(index)?;
-                    placement.is_overlay.then_some((placement.id, index))
-                })
-                .collect(),
-        )
+        let overlays = placements.overlays();
+        Self(overlays.filter_map(|index| Some((placements.local_at(index)?.id, index))).collect())
     }
 
     /// The position of the placement with the number `id`, be it of a node or of an overlay.
@@ -65,43 +60,84 @@ impl Overlays {
 }
 
 impl Names {
-    /// The names of `placements` under `bindings`. `paint_levels` holds the level the engine paints
-    /// each box at, by position.
+    /// The names of `placements` under `bindings`. `levels` are those the engine paints the boxes
+    /// at.
     ///
     /// The host derives bindings from the last frame it was shown, so they can name a node that
     /// this layout does not place, or an older generation of one it does. Such a binding has
     /// nothing to bind and is left out.
     pub(crate) fn of(
         placements: &LayoutPlacements,
-        bindings: &[TargetBinding],
+        bindings: &Arc<TargetBindings>,
         backdrops: &BTreeSet<u64>,
-        paint_levels: &[i32],
+        levels: &PaintLevels,
     ) -> BindingResult<Self> {
-        count_visits(VisitStage::Names, placements.len());
         let overlays = Overlays::of(placements);
         let scopes = modal_scopes(placements, &overlays, backdrops)?;
-        let mut entries = (0..placements.len())
-            .filter_map(|index| {
-                let id = placements.local_at(index)?.id;
-                let modal = scopes.get(&index).copied().map(one_past).transpose();
-                Some(modal.map(|modal| Name {
-                    node: id,
-                    paint_order: 0,
-                    modal: modal.flatten(),
-                    bound: false,
-                    backdrop: !backdrops.is_empty() && backdrops.contains(&id),
-                }))
-            })
-            .collect::<BindingResult<Vec<_>>>()?;
-        rank(placements, &mut entries, paint_levels)?;
-        let renamed = bind(placements, &overlays, &mut entries, bindings)?;
-        let top_scope = top_scope(placements, &entries);
-        let repeats_region = repeats_region(placements, &overlays, &entries);
-        Ok(Self { entries, renamed, top_scope, repeats_region })
+        let mut names = Self {
+            bindings: Arc::clone(bindings),
+            backdrops: backdrops.clone(),
+            overlays,
+            scopes,
+            page: 0,
+            stacks: IdMap::default(),
+            raised: BTreeMap::new(),
+            renamed: false,
+            top_scope: None,
+            repeats_region: false,
+        };
+        names.rank(placements, levels);
+        names.renamed = names.renames(placements)?;
+        names.top_scope = names.topmost_scope(placements);
+        names.repeats_region = names.finds_region_twice(placements);
+        Ok(names)
     }
 
-    pub(crate) fn get(&self, index: usize) -> Option<&Name> {
-        self.entries.get(index)
+    /// What the host calls the node of `own`.
+    pub(crate) fn node(&self, own: &LocalPlacement) -> u64 {
+        if !self.renamed {
+            return own.id;
+        }
+        let binding = self.bindings.of_native(own.id).filter(|_| self.is_bound(own));
+        binding.map_or(own.id, |binding| binding.public_node)
+    }
+
+    /// Whether the host binds the node of `own`, so that it is a target of the pointer.
+    pub(crate) fn is_bound(&self, own: &LocalPlacement) -> bool {
+        let is_current =
+            |binding: &super::super::TargetBinding| binding.generation == own.generation;
+        self.bindings.of_native(own.id).is_some_and(is_current)
+            && (own.is_overlay || !self.overlays.0.contains_key(&own.id))
+    }
+
+    /// Whether `own` is a passive backdrop.
+    pub(crate) fn is_backdrop(&self, own: &LocalPlacement) -> bool {
+        self.backdrops.contains(&own.id)
+    }
+
+    /// The root of the modal scope that the placement at `index` is in, by position.
+    pub(crate) fn modal(&self, index: usize) -> Option<usize> {
+        self.scopes.get(&index).copied()
+    }
+
+    /// The rank of the placement at `index` in the order of painting. Those of one rank are
+    /// painted in the order of their positions.
+    pub(crate) fn paint_rank(&self, placements: &LayoutPlacements, index: usize) -> u32 {
+        if let Some(rank) = self.raised.get(&index) {
+            return *rank;
+        }
+        if self.stacks.is_empty() {
+            return self.page;
+        }
+        let mut around = Some(index);
+        while let Some(at) = around {
+            let node = placements.node_at(at);
+            if let Some(stack) = node.and_then(|node| self.stacks.get(&node)) {
+                return if at == index { stack.own } else { stack.content };
+            }
+            around = placements.around(at);
+        }
+        self.page
     }
 
     pub(crate) const fn are_renamed(&self) -> bool {
@@ -118,117 +154,169 @@ impl Names {
         !self.repeats_region
     }
 
-    pub(super) const fn resident_bytes(&self) -> usize {
-        self.entries.capacity().saturating_mul(size_of::<Name>())
+    /// Whether the two say the same of the same placements.
+    pub(crate) fn are_those_of(&self, other: &Self) -> bool {
+        self.bindings.are_those_of(&other.bindings)
+            && self.scopes == other.scopes
+            && self.keeps_overlays_of(other)
+            && self.page == other.page
+            && self.stacks == other.stacks
+            && self.repeats_region == other.repeats_region
     }
-}
 
-fn one_past(index: usize) -> BindingResult<Option<NonZeroU32>> {
-    let number = u32::try_from(index).ok().and_then(|index| index.checked_add(1));
-    number
-        .map(NonZeroU32::new)
-        .ok_or_else(|| BindingError::internal("native layout has more placements than numbers"))
-}
+    /// Whether the two say the same of the same overlays.
+    fn keeps_overlays_of(&self, other: &Self) -> bool {
+        self.backdrops == other.backdrops
+            && self.overlays == other.overlays
+            && self.raised == other.raised
+    }
 
-/// Gives each placement its place in the order of painting. The overlay layer, the modal group and
-/// the backdrop outrank the CSS stacking level, which with the source order is the order the
-/// painter stacks the boxes in.
-// shortcut: a stacking context's own text ranks with its box, under its negative
-// z-index children; upgrade when a region can rank its text apart from its box.
-fn rank(
-    placements: &LayoutPlacements,
-    entries: &mut [Name],
-    paint_levels: &[i32],
-) -> BindingResult<()> {
-    let mut groups: IdMap<u32, u32> = IdMap::default();
-    for (order, name) in (0_u32..).zip(&*entries) {
-        if let Some(scope) = name.modal {
-            groups.entry(scope.get()).or_insert(order);
+    /// The first position from which on these names of `placements` can say something else of a
+    /// placement than `before` does, of one with the same node and the same boxes around it in
+    /// `placed_before`.
+    pub(super) fn steady_until(
+        &self,
+        placements: &LayoutPlacements,
+        before: &Self,
+        placed_before: &LayoutPlacements,
+    ) -> usize {
+        if self.renamed || before.renamed || self.page != before.page {
+            return 0;
         }
+        let keeps_scopes = self.scopes == before.scopes && self.keeps_overlays_of(before);
+        let page = if keeps_scopes { usize::MAX } else { placements.overlays().start };
+        // A backdrop can be a box of the page.
+        let backdrops = self.backdrops.symmetric_difference(&before.backdrops).copied();
+        let roots = |side: &Self| side.scopes.values().copied().collect::<BTreeSet<_>>();
+        let roots = roots(self).symmetric_difference(&roots(before)).copied().collect::<Vec<_>>();
+        let bound = self.bindings.changed_in(&before.bindings);
+        let stacks =
+            self.stacks.iter().filter(|(node, stack)| before.stacks.get(node) != Some(stack));
+        let gone = before.stacks.keys().filter(|node| !self.stacks.contains_key(node));
+        let first = |node: u64| {
+            let now = self.overlays.find(placements, node);
+            now.into_iter().chain(before.overlays.find(placed_before, node))
+        };
+        let nodes =
+            backdrops.chain(bound).chain(stacks.map(|(node, _)| *node)).chain(gone.copied());
+        nodes.flat_map(first).chain(roots).chain([page]).min().unwrap_or(usize::MAX)
     }
-    let mut sequence: Vec<_> = (0_u32..)
-        .zip(&*entries)
-        .enumerate()
-        .filter_map(|(index, (order, name))| {
-            let layer = placements.local_at(index)?.z_index;
-            let group = name.modal.and_then(|scope| groups.get(&scope.get()).copied());
-            let level = paint_levels.get(index).copied().unwrap_or(0);
-            let group = if layer == 2 { group.unwrap_or(order) } else { 0 };
-            Some((layer, group, !name.backdrop, level, order))
+
+    pub(super) fn resident_bytes(&self) -> usize {
+        let entry = size_of::<(u64, Stack)>();
+        (self.stacks.capacity() + self.overlays.0.capacity() + self.raised.len())
+            .saturating_add(self.scopes.len() + self.backdrops.len())
+            .saturating_mul(entry)
+    }
+
+    /// Ranks the placements in the order of painting. The overlay layer, the modal group and the
+    /// backdrop outrank the CSS stacking level, which with the source order is the order the
+    /// painter stacks the boxes in.
+    // shortcut: a stacking context's own text ranks with its box, under its negative
+    // z-index children; upgrade when a region can rank its text apart from its box.
+    fn rank(&mut self, placements: &LayoutPlacements, levels: &PaintLevels) {
+        const PAGE: (i32, usize, bool) = (0, 0, true);
+        let raised: Vec<_> = levels
+            .overlays()
+            .iter()
+            .filter_map(|(index, level)| {
+                let own = placements.local_at(*index)?;
+                let scope = self.modal(*index).unwrap_or(*index);
+                let group = if own.z_index == 2 { scope } else { 0 };
+                Some((*index, ((own.z_index, group, !self.is_backdrop(&own)), *level)))
+            })
+            .collect();
+        // A backdrop that is a box of the page is under the others on its level.
+        let of_own = |node: u64| (0, 0, !self.backdrops.contains(&node));
+        let mut stacks: Vec<_> = levels
+            .stacks()
+            .map(|(node, own, content)| (node, (of_own(node), own), (PAGE, content)))
+            .collect();
+        let apart: BTreeSet<u64> = stacks.iter().map(|(node, ..)| *node).collect();
+        for node in self.backdrops.iter().filter(|node| !apart.contains(node)) {
+            let Some(index) = placements.index_of(*node) else { continue };
+            let mut around = placements.around(index);
+            let level = loop {
+                let Some(at) = around else { break levels.page() };
+                let held = placements.node_at(at);
+                let stack =
+                    stacks.iter().find(|(node, ..)| Some(*node) == held && apart.contains(node));
+                if let Some((.., (_, content))) = stack {
+                    break *content;
+                }
+                around = placements.around(at);
+            };
+            stacks.push((*node, (of_own(*node), level), (PAGE, level)));
+        }
+        let page = (PAGE, levels.page());
+        let mut order: Vec<_> = stacks
+            .iter()
+            .flat_map(|(_, own, content)| [*own, *content])
+            .chain(raised.iter().map(|(_, key)| *key))
+            .chain([page])
+            .collect();
+        order.sort_unstable();
+        order.dedup();
+        let rank =
+            |key| u32::try_from(order.partition_point(|held| *held < key)).unwrap_or(u32::MAX);
+        self.page = rank(page);
+        self.raised = raised.into_iter().map(|(index, key)| (index, rank(key))).collect();
+        self.stacks = stacks
+            .into_iter()
+            .map(|(node, own, content)| (node, Stack { own: rank(own), content: rank(content) }))
+            .collect();
+    }
+
+    /// Whether the host calls a node that is placed anything but its native number.
+    fn renames(&mut self, placements: &LayoutPlacements) -> BindingResult<bool> {
+        // Native numbers are distinct by themselves.
+        if !self.bindings.are_renamed() {
+            return Ok(false);
+        }
+        self.renamed = true;
+        count_visits(VisitStage::Names, placements.len());
+        let (mut renamed, mut known) = (false, IdSet::default());
+        for own in (0..placements.len()).filter_map(|index| placements.local_at(index)) {
+            let node = self.node(&own);
+            renamed |= node != own.id;
+            if !known.insert(node) {
+                return Err(BindingError::invalid_input(
+                    "native target bindings produce duplicate public nodes",
+                ));
+            }
+        }
+        Ok(renamed)
+    }
+
+    /// The root of the modal scope of the topmost overlay that has one and is no backdrop.
+    fn topmost_scope(&self, placements: &LayoutPlacements) -> Option<usize> {
+        let scoped = self.overlays.0.values().filter_map(|index| {
+            let (own, scope) = (placements.local_at(*index)?, self.modal(*index)?);
+            (!self.is_backdrop(&own)).then_some((own.z_index, *index, scope))
+        });
+        scoped.max().map(|(.., scope)| scope)
+    }
+
+    fn finds_region_twice(&self, placements: &LayoutPlacements) -> bool {
+        let bound =
+            |index: usize| placements.local_at(index).is_some_and(|own| self.is_bound(&own));
+        let mut targets = HashSet::with_capacity(self.overlays.0.len());
+        self.overlays.0.iter().any(|(id, index)| {
+            if placements.index_of(*id).is_some() {
+                return true;
+            }
+            let owner = placements.local_at(*index).and_then(|overlay| overlay.owner_id);
+            let Some(target) = owner.and_then(|owner| placements.index_of(owner)) else {
+                return false;
+            };
+            if !bound(target) {
+                return false;
+            }
+            // The region over an overlay has its node as target and owner; that over the node
+            // itself has so too where the host does not bind what is around it.
+            !placements.around(target).is_some_and(bound) || !targets.insert(target)
         })
-        .collect();
-    sequence.sort_unstable();
-    for (rank, (.., order)) in (0_u32..).zip(sequence) {
-        let name = usize::try_from(order).ok().and_then(|index| entries.get_mut(index));
-        name.ok_or_else(|| BindingError::internal("native paint order names no placement"))?
-            .paint_order = rank;
     }
-    Ok(())
-}
-
-/// Gives the bound placements the names of the host; whether any differs from the native one.
-fn bind(
-    placements: &LayoutPlacements,
-    overlays: &Overlays,
-    entries: &mut [Name],
-    bindings: &[TargetBinding],
-) -> BindingResult<bool> {
-    let mut renamed = false;
-    for binding in bindings {
-        let Some(index) = overlays.find(placements, binding.native_node) else { continue };
-        let is_current = placements
-            .local_at(index)
-            .is_some_and(|placement| placement.generation == binding.generation);
-        let Some(name) = entries.get_mut(index).filter(|_| is_current) else { continue };
-        if name.bound {
-            return Err(BindingError::invalid_input(
-                "native target bindings contain duplicate native nodes",
-            ));
-        }
-        renamed |= binding.public_node != binding.native_node;
-        (name.node, name.bound) = (binding.public_node, true);
-    }
-    // Native numbers are distinct by themselves.
-    if renamed {
-        let mut known = IdSet::default();
-        if !entries.iter().all(|name| known.insert(name.node)) {
-            return Err(BindingError::invalid_input(
-                "native target bindings produce duplicate public nodes",
-            ));
-        }
-    }
-    Ok(renamed)
-}
-
-/// The root of the modal scope of the topmost overlay that has one and is no backdrop.
-fn top_scope(placements: &LayoutPlacements, entries: &[Name]) -> Option<usize> {
-    let scoped = entries.iter().enumerate().filter_map(|(index, name)| {
-        let scope = name.modal()?;
-        let placement = placements.local_at(index)?;
-        (placement.is_overlay && !name.backdrop).then_some((placement.z_index, index, scope))
-    });
-    scoped.max().map(|(.., scope)| scope)
-}
-
-fn repeats_region(placements: &LayoutPlacements, overlays: &Overlays, entries: &[Name]) -> bool {
-    let mut targets = HashSet::with_capacity(overlays.0.len());
-    overlays.0.iter().any(|(id, index)| {
-        if placements.index_of(*id).is_some() {
-            return true;
-        }
-        let owner = placements.local_at(*index).and_then(|overlay| overlay.owner_id);
-        let Some(target) = owner.and_then(|owner| placements.index_of(owner)) else { return false };
-        if !entries.get(target).is_some_and(|name| name.bound) {
-            return false;
-        }
-        // The region over an overlay has its node as target and owner; that over the node itself
-        // has so too where the host does not bind what is around it.
-        let around = placements
-            .local_at(target)
-            .and_then(|node| placements.index_of(node.owner_id?))
-            .and_then(|around| entries.get(around));
-        !around.is_some_and(|around| around.bound) || !targets.insert(target)
-    })
 }
 
 /// The position of the root of the modal scope each placement is in, by position.

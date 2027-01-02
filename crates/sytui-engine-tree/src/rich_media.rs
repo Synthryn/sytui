@@ -183,6 +183,7 @@ impl EngineState {
             }
             let mut pending = vec![node];
             while let Some(node) = pending.pop() {
+                crate::count_visits(crate::VisitStage::Invariants, 1);
                 if matches!(node.properties.get("overlay"), Some(PropertyValue::Bool(true))) {
                     return Err(EngineError::invalid_input(
                         "cellFallback subtrees cannot contain overlays",

@@ -108,7 +108,7 @@ fn from_nothing(
         }
     }
     let exact = kept.placements.exact().map_or(&kept.placements, |(_, exact)| exact);
-    let places = exact.iter().filter(|place| !place.is_overlay);
+    let places = exact.all().iter().filter(|place| !place.is_overlay);
     let offsets = places.map(|place| (place.id, place.scroll_offset)).collect();
     let mut request = request.clone();
     tell(&mut request.root, &offsets);
@@ -221,8 +221,8 @@ fn differences(kept: &LayoutResult, fresh: &LayoutResult) -> String {
     if kept.placements.len() != fresh.placements.len() {
         out.push_str("another number of placements\n");
     }
-    for (old, new) in kept.placements.iter().zip(&fresh.placements) {
-        let parts = |result: &LayoutResult| result.placements.fragments(new.id).cloned();
+    for (old, new) in kept.placements.all().iter().zip(fresh.placements.all()) {
+        let parts = |result: &LayoutResult| result.placements.fragments(new.id);
         if (old.id, old.rect) != (new.id, new.rect) {
             writeln!(out, "updated {} {:?}\n  fresh {} {:?}", old.id, old.rect, new.id, new.rect)
                 .expect("write");

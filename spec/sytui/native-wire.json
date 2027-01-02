@@ -141,7 +141,7 @@
     "native": {
       "contractId": "sytui.native.slice",
       "hashAlgorithm": "sha256",
-      "manifestDigest": "ada40f6716bbb82deb9ed803ad81efb291139ae9fbfd26eb890637df741be9e9",
+      "manifestDigest": "e902a95c081881e6d0a85d3063205b34819766946de89630fa87c9f549264241",
       "revision": "0.21",
       "specRevision": "0.16"
     }

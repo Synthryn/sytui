@@ -47,7 +47,7 @@ pub(super) fn reveal_focused_node(
     let mut asked: Vec<(u64, LayoutScroll)> = Vec::new();
     let mut only_shown = false;
     for _ in 0..MAX_FOCUS_DEPTH {
-        let solved = candidate.untranslated_layout(&layout);
+        let solved = candidate.reveal_layout(&layout);
         let placements = &solved.as_ref().unwrap_or(&layout).placements;
         let reveal = |only| FocusGeometry::scroll_into_view(placements, target, overlay, only);
         let Ok(mut adjustments) = reveal(only_shown) else { break };

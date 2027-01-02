@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import { paintOrderOf } from "../../src/host/geometry-frames.ts";
 import { unpackNativeGeometry } from "../../src/host/native-geometry-packed.ts";
 import {
   MAX_NATIVE_GEOMETRY_HIT_REGIONS,
@@ -154,6 +155,16 @@ function flagSet(entry: unknown, flag: string): boolean {
 const fieldsOf = (name: string): number =>
   layout(name).filter((field) => !/:(?:flags|zero)$/u.test(field)).length;
 
+/** The two words of a region's paint order are one number for the host. */
+function joinPaintOrder(expected: Map<string, unknown>): void {
+  const rank = expected.get("paintOrder.rank");
+  if (rank === undefined) return;
+  const order = paintOrderOf(Number(rank), Number(expected.get("paintOrder.position")));
+  expected.delete("paintOrder.rank");
+  expected.delete("paintOrder.position");
+  expected.set("paintOrder", order);
+}
+
 describe("native slice manifest packed geometry layout", () => {
   it.each(RECORDS)("decodes a $name written from the manifest layout", ({ name }) => {
     const { words, expected } = encode(layout(name), allFlags(name));
@@ -161,6 +172,7 @@ describe("native slice manifest packed geometry layout", () => {
     expect(expected.size).toBe(fieldsOf(name));
     // The number a frame is kept under is no part of it.
     expected.delete("index");
+    joinPaintOrder(expected);
 
     const entry = decodeRecord(name, words, true);
     for (const [path, value] of expected) expect(at(entry, path), path).toEqual(value);

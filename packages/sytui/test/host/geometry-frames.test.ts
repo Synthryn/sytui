@@ -62,6 +62,7 @@ function placed(frame: number, row: number, height = 1): StoredPlacement {
     sourceOrder: 0,
     frame,
     portFrame: 0,
+    paintRank: 0,
   };
 }
 

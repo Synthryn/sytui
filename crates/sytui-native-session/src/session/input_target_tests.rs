@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use super::types::PendingInput;
 use super::worker::{bound_target_handle, resolve_input_target};
 use super::{
-    CommitContext, NativeInputDispatcher, TargetBinding, authority_snapshot, committed_focus,
-    native_input_observation,
+    CommitContext, NativeInputDispatcher, TargetBinding, TargetBindings, authority_snapshot,
+    committed_focus, native_input_observation,
 };
 use sytui_engine::{Engine, StyleCacheNodeIdentity, StyleLocalVariantContext, StyleStates};
 use sytui_protocol::{
@@ -26,7 +26,8 @@ fn maps_native_pointer_handles_to_public_target_witnesses() {
     );
     let binding = TargetBinding { public_node: 9001, native_node: 45, generation: 7 };
 
-    let witness = bound_target_handle(target, &[binding]).expect("mapped target");
+    let witness =
+        bound_target_handle(target, &[binding].into_iter().collect()).expect("mapped target");
 
     assert_eq!(witness.session().get(), 1);
     assert_eq!(witness.node().get(), 9001);
@@ -41,7 +42,8 @@ fn rejects_an_unbound_native_pointer_handle() {
         NodeGeneration::new(7).expect("generation"),
     );
 
-    let error = bound_target_handle(target, &[]).expect_err("missing binding must reject");
+    let error = bound_target_handle(target, &TargetBindings::default())
+        .expect_err("missing binding must reject");
 
     assert_eq!(error.message(), "pointer target native node 45 has no public target binding");
 }
@@ -55,7 +57,8 @@ fn rejects_a_stale_native_pointer_generation() {
     );
     let binding = TargetBinding { public_node: 9001, native_node: 45, generation: 8 };
 
-    let error = bound_target_handle(target, &[binding]).expect_err("stale binding must reject");
+    let error = bound_target_handle(target, &[binding].into_iter().collect())
+        .expect_err("stale binding must reject");
 
     assert_eq!(error.message(), "pointer target generation mismatch for native node 45");
 }
@@ -152,8 +155,14 @@ fn pending_key(engine: &Engine, sequence: u64) -> PendingInput {
 
 fn pending_event(engine: &Engine, mut event: SemanticEvent) -> PendingInput {
     let sequence = event.sequence().get();
-    let target =
-        resolve_input_target(engine, &mut event, (0, 0), &[], Some(handle(2))).expect("route");
+    let target = resolve_input_target(
+        engine,
+        &mut event,
+        (0, 0),
+        &TargetBindings::default(),
+        Some(handle(2)),
+    )
+    .expect("route");
     PendingInput {
         protocol_event: Some(event),
         record: TerminalInputEvent {
@@ -241,8 +250,14 @@ fn explicit_focus_is_shared_by_native_and_semantic_snapshots() {
 fn stale_focus_event_is_rejected_without_retargeting_input() {
     let engine = routed_engine(false);
     let mut event = focus(1, Some(handle(3)), true);
-    let error = resolve_input_target(&engine, &mut event, (0, 0), &[], Some(handle(2)))
-        .expect_err("removed focus target must be rejected");
+    let error = resolve_input_target(
+        &engine,
+        &mut event,
+        (0, 0),
+        &TargetBindings::default(),
+        Some(handle(2)),
+    )
+    .expect_err("removed focus target must be rejected");
     assert_eq!(error.message(), "focus target is stale");
 }
 
@@ -364,9 +379,10 @@ fn deleted_focus_target_is_not_reused_by_a_later_key_route() {
         .expect("mount applies");
 
     let mut first = key(1);
-    let routed = resolve_input_target(&engine, &mut first, (0, 0), &[], Some(child))
-        .expect("route")
-        .expect("current focus target");
+    let routed =
+        resolve_input_target(&engine, &mut first, (0, 0), &TargetBindings::default(), Some(child))
+            .expect("route")
+            .expect("current focus target");
     assert_eq!(routed.node, 2);
 
     engine
@@ -383,7 +399,7 @@ fn deleted_focus_target_is_not_reused_by_a_later_key_route() {
         .expect("delete applies");
     let mut second = key(2);
     assert!(
-        resolve_input_target(&engine, &mut second, (0, 0), &[], Some(child))
+        resolve_input_target(&engine, &mut second, (0, 0), &TargetBindings::default(), Some(child))
             .expect("route deleted target")
             .is_none()
     );

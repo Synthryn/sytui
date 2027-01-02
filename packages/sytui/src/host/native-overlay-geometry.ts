@@ -1,4 +1,5 @@
 import type { NativeOverlayPlan } from "../jsx/index.ts";
+import { paintOrderOf, paintRankOf } from "./geometry-frames.ts";
 import type {
   NativeGeometryTarget,
   NativeGeometryVisibleChildAnchor,
@@ -151,7 +152,10 @@ function projectionRegion(
       generation: owner.generation,
       nativeNode: owner.nativeNode,
     }),
-    paintOrder: shown.sourceOrder,
+    paintOrder: paintOrderOf(
+      isStored(shown) ? shown.paintRank : paintRankOf(region.paintOrder),
+      shown.sourceOrder,
+    ),
   };
   if ("place" in region) {
     const named = isStored(owner) ? owner.named : undefined;

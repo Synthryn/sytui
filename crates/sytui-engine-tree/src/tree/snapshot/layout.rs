@@ -74,17 +74,21 @@ impl Engine {
         Some(LayoutResult { placements: drawn.clone(), ..layout.clone() })
     }
 
-    /// `layout` with its boxes where layout put them, when `translate` moved any on cells.
+    /// `layout` with its boxes where layout put them, told of how transforms draw them.
     ///
-    /// What is inside a scroll box scrolls the same wherever the box is drawn, so a focus
-    /// reveal reads these: a box sliding in from off screen still reveals what it holds.
-    pub fn untranslated_layout(&self, layout: &LayoutResult) -> Option<LayoutResult> {
-        if self.state.frame_route != FrameRoute::Cells {
-            return None;
+    /// What is inside a scroll box scrolls the same wherever that box is drawn, so a focus reveal
+    /// reads these: a box sliding in from off screen still reveals what it holds.
+    pub fn reveal_layout(&self, layout: &LayoutResult) -> Option<LayoutResult> {
+        let state = &self.state;
+        if state.frame_route == FrameRoute::Cells {
+            let held = state.translated.as_ref()?;
+            let columns = u16::try_from(layout.viewport.columns).ok()?;
+            let solved = state.layout_cache.result_for_columns(columns)?;
+            let placements = held.told(&solved.placements);
+            return Some(LayoutResult { placements, ..solved });
         }
-        self.state.translated.as_ref()?;
-        let columns = u16::try_from(layout.viewport.columns).ok()?;
-        self.state.layout_cache.result_for_columns(columns)
+        let placements = crate::retained_render::drawn_boxes(state, &layout.placements)?;
+        Some(LayoutResult { placements, ..layout.clone() })
     }
 
     /// Re-solve while measured `@container` widths change the program styles that depend on them.
@@ -339,8 +343,8 @@ impl Engine {
     /// Sorted by `(level, source order)` the placements run bottom first, as the painter
     /// stacks them once CSS `z-index` and stacking contexts are resolved.
     #[must_use]
-    pub fn placement_paint_levels(&self, layout: &LayoutResult) -> Vec<i32> {
-        crate::retained_render::box_levels(&self.state, layout)
+    pub fn placement_paint_levels(&self, layout: &LayoutResult) -> crate::PaintLevels {
+        crate::retained_render::paint_levels(&self.state, layout)
     }
 
     /// Clone this engine for a fallible commit, moving the retained layout

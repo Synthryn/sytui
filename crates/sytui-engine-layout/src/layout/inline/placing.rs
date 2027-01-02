@@ -181,7 +181,7 @@ impl SolveContext<'_, '_> {
         self.work.visited_nodes = self.work.visited_nodes.saturating_add(1);
         self.work.solved_nodes = self.work.solved_nodes.saturating_add(1);
         let content_rect = content_of(node, rect, parts.len());
-        if self.fragments.get(&node.id) != Some(&parts) {
+        if self.fragments.get(node.id) != Some(&parts) {
             Arc::make_mut(&mut self.fragments).insert(node.id, parts);
         }
         let (inside, clip) = self.open_drawn(node, (frame.frame, clip))?;

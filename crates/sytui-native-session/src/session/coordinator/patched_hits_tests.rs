@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use sytui_engine::{
     Engine, LayoutOverlay, LayoutOverlayAlign, LayoutOverlayRule, LayoutOverlaySide,
-    StyleCacheNodeIdentity, StyleLocalVariantContext, StyleStates, take_visits,
+    StyleCacheNodeIdentity, StyleLocalVariantContext, StyleStates,
 };
 use sytui_protocol::{HostHandle, Mutation, PropertyValue};
 
@@ -325,9 +325,9 @@ impl Page {
         };
         self.transaction += 1;
         let mut next = pending(self.transaction, context.clone(), operations);
-        let _earlier = take_visits();
         let changed = apply(&mut candidate, &self.terminal, &mut next, self.focused, previous);
-        let followed = take_visits().names == 0;
+        let before = self.geometry.as_ref();
+        let followed = before.is_some_and(|before| changed.geometry.shares_names_with(before));
 
         let mut rebuilt = candidate.fork_for_commit();
         let none = PreviousReceipt { authority: None, dispatcher: None, geometry: None };

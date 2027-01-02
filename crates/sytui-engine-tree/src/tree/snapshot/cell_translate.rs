@@ -57,6 +57,22 @@ impl Translated {
         self.solved.shares_array_with(solved).then_some(&self.moved)
     }
 
+    /// `solved`, which these moves are of, told how far each box goes.
+    pub(crate) fn told(&self, solved: &LayoutPlacements) -> LayoutPlacements {
+        let units = solved.units();
+        let by = |id: u64, _| {
+            let index = solved.index_of(id)?;
+            let held = self.steps.binary_search_by_key(&index, |(index, _)| *index).ok()?;
+            let (_, (across, down)) = *self.steps.get(held)?;
+            let shift = (
+                f64::from(across) * f64::from(units.columns),
+                f64::from(down) * f64::from(units.rows),
+            );
+            Some(crate::LayoutTransform { scale: (1.0, 1.0), shift })
+        };
+        solved.transformed(by).unwrap_or_else(|| solved.clone())
+    }
+
     pub(crate) const fn moved(&self) -> &LayoutPlacements {
         &self.moved
     }

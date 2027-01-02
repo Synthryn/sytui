@@ -263,7 +263,7 @@ pub struct NativeGeometryHitRegion {
     /// Whether the region is visible.
     pub visible: bool,
     /// Paint order used to resolve overlapping regions.
-    pub paint_order: u32,
+    pub paint_order: i64,
     /// Explicit stacking evidence identifying a passive backdrop.
     pub backdrop: bool,
     /// Generation-bound modal scope for this hit target, when present.
@@ -406,7 +406,8 @@ pub struct NativeGeometryPacked {
     /// 3 it lets nothing through, 4 overlay, 5 backdrop, 6 modal scope, 7 opens a frame), node,
     /// generation, owner, native node, native owner, frame, rect, content rect, clip (column, row,
     /// width, height each), scroll extent (width, height), z-index, source order, modal scope
-    /// (node, generation, native node), the frame its content stands in, two zero words.
+    /// (node, generation, native node), the frame its content stands in, rank in the order of
+    /// painting, one zero word.
     pub placements: Vec<u32>,
     /// Frames, 22 words each: number, number of the frame it stands in, native node that opened
     /// it, flags (bit 0 the clip is a rectangle, 1 it lets nothing through, 2 visible child
@@ -417,8 +418,9 @@ pub struct NativeGeometryPacked {
     /// Hit regions, 34 words each: flags (bit 0 owner span, 1 backdrop, 2 modal scope,
     /// 3 `pointer-events: none`, 4 disabled, 5 rounded mask), target, owner (node, generation,
     /// native node each), native node of the placement it is over, native node of the placement
-    /// of its owner, paint order, modal scope, mask bounds, mask depth, mask shape generation,
-    /// mask byte count, two zero words. Its rectangles are those of the two placements.
+    /// of its owner, rank in the order of painting, modal scope, mask bounds, mask depth, mask
+    /// shape generation, mask byte count, position of the placement it is over, which orders
+    /// regions of one rank, one zero word. Its rectangles are those of the two placements.
     pub hit_regions: Vec<u32>,
     /// Parts of the hit regions in view whose inline element is on several lines, seven words
     /// each: native node of the placement the region is over, a rectangle in cells relative to

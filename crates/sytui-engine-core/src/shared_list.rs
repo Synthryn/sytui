@@ -11,6 +11,10 @@ use std::{
     sync::Arc,
 };
 
+mod builder;
+
+pub use builder::SharedListBuilder;
+
 const BLOCK_BITS: usize = 8;
 
 /// Entries per block.

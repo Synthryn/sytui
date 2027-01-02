@@ -171,7 +171,7 @@ impl EngineState {
 
         let mut pending_dirty = BTreeMap::new();
         let mut style_parameter_changed = false;
-        let mut invariants_untouched = true;
+        let mut batch_untouched = true;
         let mut commit = None;
         for (index, operation) in operations.iter().enumerate() {
             if matches!(operation, Mutation::Commit { .. }) {
@@ -198,7 +198,7 @@ impl EngineState {
                     | Mutation::Delete { .. }
                     | Mutation::InsertBefore { .. }
             );
-            invariants_untouched &= leaves_invariants_untouched(operation);
+            batch_untouched &= leaves_batch_valid(operation);
             self.style_context_changed |= structural;
             let targets = self.operation_targets(operation);
             self.invalidate_intrinsic_before(operation);
@@ -251,10 +251,11 @@ impl EngineState {
         self.refresh_after_batch(pending_dirty, budget, style_parameter_changed)?;
         self.finish_style_capture(transaction);
         self.last_transaction = Some(transaction);
-        if invariants_untouched {
+        if batch_untouched {
             return Ok(());
         }
-        self.validate_invariants()
+        debug_assert!(self.validate_links().is_ok(), "{:?}", self.validate_links());
+        self.validate_batch()
     }
 
     /// Drop caches an applied operation made stale.
@@ -426,9 +427,9 @@ fn sets_style_parameter(operation: &Mutation) -> bool {
     }
 }
 
-/// Whether `operation` cannot break what `validate_invariants` checks: tree shape, cell-fallback
-/// markers, overlay flags and media residency. A batch of only these skips the whole-tree scan.
-fn leaves_invariants_untouched(operation: &Mutation) -> bool {
+/// Whether `operation` cannot break what `validate_batch` checks: cell-fallback markers, overlay
+/// flags below them and media residency, which also depend on where nodes are in the tree.
+fn leaves_batch_valid(operation: &Mutation) -> bool {
     match operation {
         Mutation::SetText { .. }
         | Mutation::RegisterPrograms { .. }

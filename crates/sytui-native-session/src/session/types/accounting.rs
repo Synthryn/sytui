@@ -2,9 +2,9 @@
 
 use super::super::{
     BTreeMap, BTreeSet, BindingError, BindingResult, InputEvent, Key, LayoutOverlay,
-    ProtocolSemanticEvent, TargetBinding, TerminalInputEvent, VecDeque,
+    ProtocolSemanticEvent, TerminalInputEvent, VecDeque,
 };
-use super::{CommitContext, InFlightWork, PendingCommit, PendingInput, PendingWork};
+use super::{CommitContext, ContextBase, InFlightWork, PendingCommit, PendingInput, PendingWork};
 use crate::types::KeptGeometry;
 use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
 
@@ -73,9 +73,15 @@ pub(crate) fn add_btree_set_resident_bytes<T>(
 }
 
 pub(crate) fn commit_context_allocated_bytes(context: &CommitContext) -> BindingResult<usize> {
+    let mut total = context_bytes_without_evidence(context)?;
+    add_resident_bytes(&mut total, context.target_bindings.resident_bytes())?;
+    add_resident_bytes(&mut total, context.style_states.resident_bytes())?;
+    Ok(total)
+}
+
+fn context_bytes_without_evidence(context: &CommitContext) -> BindingResult<usize> {
     let mut total = 0;
     add_optional_string_capacity(&mut total, context.frame.as_ref())?;
-    add_capacity::<TargetBinding>(&mut total, context.target_bindings.capacity())?;
     add_capacity::<LayoutOverlay>(&mut total, context.overlays.capacity())?;
     add_capacity::<sytui_engine::ScrollCommand>(&mut total, context.scroll.commands.capacity())?;
     add_btree_set_resident_bytes(&mut total, &context.overlay_backdrops)?;
@@ -87,7 +93,6 @@ pub(crate) fn commit_context_allocated_bytes(context: &CommitContext) -> Binding
         add_optional_string_capacity(&mut total, snapshot.route.as_ref())?;
         add_string_capacity(&mut total, &snapshot.route_generation)?;
     }
-    add_resident_bytes(&mut total, context.style_states.resident_bytes())?;
     Ok(total)
 }
 
@@ -180,13 +185,18 @@ pub(crate) fn pending_input_resident_bytes(
     Ok(total)
 }
 
+/// What a waiting commit takes. The bindings and states it shares with `base`, the context before
+/// it, are there without it: counted for each commit, those of a few thousand elements let only
+/// one commit wait.
 pub(crate) fn pending_commit_resident_bytes_for(
     batch_bytes: usize,
     context: &CommitContext,
+    base: &ContextBase,
 ) -> BindingResult<usize> {
     let mut total = size_of::<PendingCommit>();
     add_resident_bytes(&mut total, batch_bytes)?;
-    add_resident_bytes(&mut total, commit_context_allocated_bytes(context)?)?;
+    add_resident_bytes(&mut total, context_bytes_without_evidence(context)?)?;
+    add_resident_bytes(&mut total, context.evidence_bytes_beyond(base))?;
     Ok(total)
 }
 

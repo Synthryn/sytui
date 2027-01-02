@@ -248,7 +248,9 @@ function nativeGeometryHitRegion(
   if (
     !isUint32(columns) ||
     !isUint32(rows) ||
-    !isUint32(paintOrder) ||
+    typeof paintOrder !== "number" ||
+    !Number.isSafeInteger(paintOrder) ||
+    paintOrder < 0 ||
     (backdrop !== undefined && typeof backdrop !== "boolean")
   ) {
     throw fail(`native hit region ${index} has malformed bounded metadata`, artifactPath);

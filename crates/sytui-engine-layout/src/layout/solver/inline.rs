@@ -13,7 +13,7 @@ use super::super::helpers::{IdMap, overflow_axes};
 use super::super::inline::{Atom, InlineContent, Level, Segment, level};
 use super::super::limits::LayoutError;
 use super::super::model::{LayoutLength, LayoutNode, LayoutOverflow, LayoutSize};
-use super::super::style::{LayoutCalc, LayoutDisplay};
+use super::super::style::{LayoutCalc, LayoutContentSize, LayoutDisplay};
 use super::convert::{columns, float};
 use super::measure::Measure;
 use super::refine::CalcBasis;
@@ -71,13 +71,18 @@ struct Shares {
 impl Shares {
     fn of(node: &LayoutNode) -> Self {
         let bounds = node.percent_bounds;
-        let share = |length| match length {
-            LayoutLength::Percent(points) => Some(points),
+        // A size that the content gives is no share, whatever else the node says.
+        let share = |length, content: Option<LayoutContentSize>| match length {
+            LayoutLength::Percent(points) if content.is_none() => Some(points),
             _ => None,
         };
+        let content = node.content_sizes;
         Self {
             calc: (!node.calc.is_empty()).then(|| node.calc.clone().into()),
-            size: Size { width: share(node.width), height: share(node.height) },
+            size: Size {
+                width: share(node.width, content.width),
+                height: share(node.height, content.height),
+            },
             min: Size { width: bounds.min_width, height: bounds.min_height },
             max: Size { width: bounds.max_width, height: bounds.max_height },
         }
@@ -393,7 +398,7 @@ impl LayoutTree {
             .filter_map(|id| Some((self.entries.get(id)?.depth, *id)))
             .collect();
         holders.sort_unstable();
-        if !self.unfit_atoms(root, &holders)? {
+        if !self.unfit_atoms(root, &mut holders)? {
             return self.solve_refined(root, available, measure);
         }
         // A box can hold lines with boxes of their own, which are sized first.
@@ -512,23 +517,24 @@ impl LayoutTree {
     /// Give the boxes that had to fit their line in the last solve the room they ask for again,
     /// when `root` has to be solved anew: a line can be as wide as what is on it, and would
     /// otherwise stay as narrow as its boxes were made then. Returns whether it has to be: where a
-    /// box and its line never agree, fitting them once more would end at another of their sizes.
-    fn unfit_atoms(&mut self, root: NodeId, holders: &[(usize, u64)]) -> Result<bool, LayoutError> {
+    /// box and its line never agree, fitting them once more would end at another of their sizes. For
+    /// the same reason `holders` keeps only those that are laid out with `root`.
+    fn unfit_atoms(
+        &mut self,
+        root: NodeId,
+        holders: &mut Vec<(usize, u64)>,
+    ) -> Result<bool, LayoutError> {
         let mut stale = Self::runtime(self.tree.dirty(root))?;
-        let mut fitted = Vec::new();
         // The container whose lines hold each box.
         let mut holder_of = IdMap::default();
         let mut on_line = IdMap::default();
-        for (_, id) in holders {
-            for (index, group) in self.inline_groups(*id).iter().enumerate() {
+        for (_, id) in holders.iter() {
+            for group in self.inline_groups(*id) {
                 for atom in &group.atoms {
                     let Some(entry) = self.entries.get(&atom.id) else { continue };
                     stale |= Self::runtime(self.tree.dirty(entry.node))?;
                     holder_of.insert(u64::from(entry.node), *id);
                     on_line.insert(u64::from(entry.node), atom.id);
-                }
-                if group.atoms.iter().any(|atom| atom.laid != Some(NATURAL)) {
-                    fitted.push((*id, index));
                 }
             }
         }
@@ -536,15 +542,19 @@ impl LayoutTree {
         if !stale {
             return Ok(false);
         }
-        for (id, index) in fitted {
-            if !self.is_solved_with(id, root, &holder_of) {
-                continue;
+        holders.retain(|(_, id)| self.is_solved_with(*id, root, &holder_of));
+        for (_, id) in holders.iter() {
+            for index in 0..self.inline_groups(*id).len() {
+                let group = &self.inline_groups(*id)[index];
+                if group.atoms.iter().all(|atom| atom.laid == Some(NATURAL)) {
+                    continue;
+                }
+                let mut atoms = group.atoms.clone();
+                for atom in &mut atoms {
+                    atom.atom = atom.natural.map_or(atom.atom, |natural| natural.1);
+                }
+                self.take_atoms(*id, index, atoms)?;
             }
-            let mut atoms = self.inline_groups(id)[index].atoms.clone();
-            for atom in &mut atoms {
-                atom.atom = atom.natural.map_or(atom.atom, |natural| natural.1);
-            }
-            self.take_atoms(id, index, atoms)?;
         }
         Ok(true)
     }

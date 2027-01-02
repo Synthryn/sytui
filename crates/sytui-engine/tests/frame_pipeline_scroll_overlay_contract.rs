@@ -185,6 +185,7 @@ fn native_pipeline_intersects_text_with_an_ancestor_clip() {
     let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
     let text_placement = layout
         .placements
+        .all()
         .iter()
         .find(|placement| placement.id == text_node.node().get())
         .copied()
@@ -225,6 +226,7 @@ fn native_pipeline_applies_app_scroll_to_text_and_clears_the_previous_position()
     let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("scroll layout");
     let text_placement = layout
         .placements
+        .all()
         .iter()
         .find(|placement| placement.id == text_node.node().get())
         .copied()
@@ -284,6 +286,7 @@ fn native_pipeline_composes_nested_scroll_offsets_once() {
     assert_eq!(
         layout
             .placements
+            .all()
             .iter()
             .find(|placement| placement.id == inner.node().get())
             .map(|placement| placement.rect.x),
@@ -292,6 +295,7 @@ fn native_pipeline_composes_nested_scroll_offsets_once() {
     assert_eq!(
         layout
             .placements
+            .all()
             .iter()
             .find(|placement| placement.id == text_node.node().get())
             .map(|placement| placement.rect.x),
@@ -361,6 +365,7 @@ fn native_pipeline_does_not_materialize_invisible_layout_placements() {
     let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
     let placement = layout
         .placements
+        .all()
         .iter()
         .find(|placement| placement.id == view.node().get())
         .copied()
@@ -415,12 +420,14 @@ fn native_pipeline_paints_explicit_overlay_source_with_solved_clip_and_order() {
         .expect("overlay layout");
     let first = layout
         .placements
+        .all()
         .iter()
         .find(|placement| placement.id == 90)
         .copied()
         .expect("first overlay placement");
     let second = layout
         .placements
+        .all()
         .iter()
         .find(|placement| placement.id == 91)
         .copied()

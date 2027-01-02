@@ -205,6 +205,15 @@ impl NodeMap {
         self.0.chunks().any(range_shapes_stacking)
     }
 
+    /// The nodes that can do that.
+    pub(crate) fn shaping(&self) -> impl Iterator<Item = &Arc<RetainedNode>> {
+        self.0
+            .chunks()
+            .filter(|range| range_shapes_stacking(range))
+            .flat_map(|range| range.entries().iter().map(|(_, node)| node))
+            .filter(|node| shapes_stacking(node))
+    }
+
     /// The node `id`, and whether it or one in its range can do that.
     pub(crate) fn get_shaping(&self, id: &NodeId) -> Option<(&Arc<RetainedNode>, bool)> {
         let (node, range) = self.0.get_in_chunk(id)?;

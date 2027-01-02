@@ -11,6 +11,7 @@ use super::helpers::{IdMap, fingerprint_hashed, fingerprint_u64};
 use super::inline::InlineFragment;
 use super::limits::LayoutError;
 use super::model::{LayoutPlacement, LayoutScroll, LayoutScrollAxes, LayoutVisibleChildAnchor};
+use super::parts::NodeParts;
 use super::paths::NodePlaces;
 use super::scroll_style::LayoutScrollSnap;
 use super::units::LayoutUnits;
@@ -31,7 +32,7 @@ use frames::{Frame, FrameKind, Frames, Port, VIEWPORT, place, standing};
 use items::{Item, Items};
 
 /// The parts of each inline box or text leaf, one per line it is on, by node.
-pub(crate) type Fragments = Arc<IdMap<u64, Arc<[InlineFragment]>>>;
+pub(crate) type Fragments = Arc<NodeParts<Arc<[InlineFragment]>>>;
 /// The position of the copy of each node an overlay shows.
 pub(crate) type Copies = Arc<IdMap<u64, usize>>;
 
@@ -62,7 +63,6 @@ struct Facts {
     /// Where each node is, for a layout that came without its places.
     positions: OnceLock<IdMap<u64, usize>>,
     told: OnceLock<Vec<LayoutPlacement>>,
-    told_parts: OnceLock<IdMap<u64, Arc<[InlineFragment]>>>,
     exact: OnceLock<LayoutPlacements>,
     /// How the boxes that are drawn elsewhere are, when that is known.
     drawn: drawn::ByFrame,
@@ -235,6 +235,12 @@ impl LayoutPlacements {
         Self { facts: Arc::new(facts), ..self.clone() }
     }
 
+    /// How the transform of the box at `index` itself draws it, in cells on the page, by what
+    /// [`transformed`](Self::transformed) was told.
+    pub(crate) fn drawn_by(&self, index: usize) -> Option<LayoutTransform> {
+        drawn::own(self, &self.facts.drawn, index)
+    }
+
     /// Whether any box stands, or holds its content, half a row off its cells.
     #[must_use]
     pub fn have_half_rows(&self) -> bool {
@@ -320,6 +326,26 @@ impl LayoutPlacements {
         Some(if self.units.is_cell() { solved } else { self.units.placement(&solved) })
     }
 
+    /// Every box where it is in the viewport. That places the whole page, so nothing that runs on
+    /// each commit may ask for it; an inspection or a test does.
+    #[must_use]
+    pub fn all(&self) -> &[LayoutPlacement] {
+        self.facts.told.get_or_init(|| {
+            let mut last = (VIEWPORT, standing(&self.frames, VIEWPORT));
+            let told = |(index, item): (usize, &Item)| {
+                if let Some(told) = self.facts.elsewhere.get(&index) {
+                    return *told;
+                }
+                if last.0 != item.frame {
+                    last = (item.frame, standing(&self.frames, item.frame));
+                }
+                let solved = item.told(index, &last.1, item.offset(&self.frames));
+                if self.units.is_cell() { solved } else { self.units.placement(&solved) }
+            };
+            self.items.iter().enumerate().map(told).collect()
+        })
+    }
+
     /// Where the node `id` shows: in an overlay when that has a copy of it.
     #[must_use]
     pub fn presented(&self, id: u64) -> Option<usize> {
@@ -360,25 +386,15 @@ impl LayoutPlacements {
         let item = self.items.get(index)?;
         // A copy stands in a frame of its overlay, a rectangle with no node in the viewport.
         let copied = item.owner_id.filter(|_| item.is_overlay && item.frame != VIEWPORT);
-        self.fragments.get(&copied.unwrap_or(item.id))
+        self.fragments.get(copied.unwrap_or(item.id))
     }
 
     /// The parts of a node that flows in the lines of its block, one per line, or none for a box
     /// or a text of its own. A node that no line shows, such as one past the last line of
     /// `line-clamp`, has an empty list.
     #[must_use]
-    pub fn fragments(&self, id: u64) -> Option<&Arc<[InlineFragment]>> {
-        if self.fragments.is_empty() {
-            return None;
-        }
-        if self.units.is_cell() && self.fragments.contains_key(&id) {
-            return self.fragments.get(&id);
-        }
-        let told = self.facts.told_parts.get_or_init(|| {
-            let parts = |index: usize| Some((self.items.get(index)?.id, self.parts_at(index)?));
-            (0..self.len()).filter_map(parts).collect()
-        });
-        told.get(&id)
+    pub fn fragments(&self, id: u64) -> Option<Arc<[InlineFragment]>> {
+        self.parts_at(self.index_of(id)?)
     }
 
     /// The same placements in the units they were solved in, one for each of these, when those
@@ -402,9 +418,7 @@ impl LayoutPlacements {
         *self.facts.digest.get_or_init(|| {
             let mut hash = items::digest(&self.items);
             fingerprint_u64(&mut hash, frames::digest(&self.frames));
-            // The map has no order of its own.
-            let parts = self.fragments.iter().map(fragments_digest).fold(0, u64::wrapping_add);
-            fingerprint_u64(&mut hash, parts);
+            fingerprint_u64(&mut hash, self.fragments.digest());
             fingerprint_hashed(&mut hash, &self.units);
             hash
         })
@@ -531,36 +545,6 @@ impl FromIterator<LayoutPlacement> for LayoutPlacements {
     }
 }
 
-impl std::ops::Deref for LayoutPlacements {
-    type Target = [LayoutPlacement];
-
-    fn deref(&self) -> &[LayoutPlacement] {
-        self.facts.told.get_or_init(|| {
-            let mut last = (VIEWPORT, standing(&self.frames, VIEWPORT));
-            let told = |(index, item): (usize, &Item)| {
-                if let Some(told) = self.facts.elsewhere.get(&index) {
-                    return *told;
-                }
-                if last.0 != item.frame {
-                    last = (item.frame, standing(&self.frames, item.frame));
-                }
-                let solved = item.told(index, &last.1, item.offset(&self.frames));
-                if self.units.is_cell() { solved } else { self.units.placement(&solved) }
-            };
-            self.items.iter().enumerate().map(told).collect()
-        })
-    }
-}
-
-impl<'placements> IntoIterator for &'placements LayoutPlacements {
-    type Item = &'placements LayoutPlacement;
-    type IntoIter = std::slice::Iter<'placements, LayoutPlacement>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.iter()
-    }
-}
-
 impl PartialEq for LayoutPlacements {
     fn eq(&self, other: &Self) -> bool {
         self.units == other.units
@@ -571,9 +555,3 @@ impl PartialEq for LayoutPlacements {
 }
 
 impl Eq for LayoutPlacements {}
-
-fn fragments_digest((id, parts): (&u64, &Arc<[InlineFragment]>)) -> u64 {
-    let mut hash = *id;
-    fingerprint_hashed(&mut hash, parts);
-    hash
-}

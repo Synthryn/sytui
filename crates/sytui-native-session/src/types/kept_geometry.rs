@@ -31,6 +31,10 @@ pub(crate) use names::Names;
 #[cfg(test)]
 pub(crate) use packed_tests::Host;
 
+/// How far the rank of a region in the order of painting stands above its position in one number,
+/// which a host compares as it is. A layout has far fewer boxes.
+const PAINT_RANK_SHIFT: u32 = 20;
+
 /// What a host must be shown the same of for one geometry to follow another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct GeometryScope {
@@ -131,6 +135,11 @@ impl KeptGeometry {
         placements.same_nodes(&self.placements).then(|| Arc::clone(&self.names))
     }
 
+    #[cfg(test)]
+    pub(crate) fn shares_names_with(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.names, &other.names)
+    }
+
     /// The root of the modal scope on top.
     pub(crate) fn top_scope(&self) -> Option<NativeGeometryTarget> {
         self.target_at(self.names.top_scope()?)
@@ -159,8 +168,7 @@ impl KeptGeometry {
     /// region.
     pub(crate) fn bound(&self, target: &NativeGeometryTarget) -> Option<usize> {
         let index = self.placements.index_of(target.native_node.get())?;
-        let name = self.names.get(index)?;
-        (name.bound && self.target_at(index)? == *target).then_some(index)
+        (self.is_bound(index) && self.target_at(index)? == *target).then_some(index)
     }
 
     /// The placement of a node that goes by these names.
@@ -218,7 +226,7 @@ impl KeptGeometry {
     fn target_at(&self, index: usize) -> Option<NativeGeometryTarget> {
         let own = self.placements.local_at(index)?;
         Some(NativeGeometryTarget {
-            node: NativeId(self.names.get(index)?.node),
+            node: NativeId(self.names.node(&own)),
             generation: NativeId(own.generation),
             native_node: NativeId(own.id),
         })
@@ -233,12 +241,23 @@ impl KeptGeometry {
         if !self.names.are_renamed() {
             return node;
         }
-        let index = self.placements.index_of(node);
-        index.and_then(|index| self.names.get(index)).map_or(node, |name| name.node)
+        let own = self.placements.index_of(node).and_then(|index| self.placements.local_at(index));
+        own.map_or(node, |own| self.names.node(&own))
     }
 
     fn modal_scope(&self, index: usize) -> Option<NativeGeometryTarget> {
-        self.target_at(self.names.get(index)?.modal()?)
+        self.target_at(self.names.modal(index)?)
+    }
+
+    /// Whether the host binds the node at `index`.
+    fn is_bound(&self, index: usize) -> bool {
+        self.placements.local_at(index).is_some_and(|own| self.names.is_bound(&own))
+    }
+
+    /// Where the placement at `index` is in the order of painting.
+    fn paint_order(&self, index: usize) -> i64 {
+        let rank = self.names.paint_rank(&self.placements, index);
+        (i64::from(rank) << PAINT_RANK_SHIFT) + i64::try_from(index).unwrap_or(i64::MAX)
     }
 
     /// The placement at `index` in cells of the viewport.
@@ -246,9 +265,8 @@ impl KeptGeometry {
         let own = self.placements.local_at(index)?;
         let at = self.shown_at(index)?;
         let told = self.placements.at(at)?;
-        let name = self.names.get(index)?;
         Some(NativeGeometryPlacement {
-            node: NativeId(name.node),
+            node: NativeId(self.names.node(&own)),
             generation: NativeId(own.generation),
             owner: own.owner_id.map(|owner| NativeId(self.name_of(owner))),
             native_node: NativeId(own.id),
@@ -268,7 +286,7 @@ impl KeptGeometry {
             is_overlay: own.is_overlay,
             z_index: own.z_index,
             source_order: u32::try_from(index).unwrap_or(u32::MAX),
-            backdrop: name.backdrop,
+            backdrop: self.names.is_backdrop(&own),
             modal_scope: self.modal_scope(index),
             visible_child_anchor: if own.is_overlay { None } else { self.anchor(own.id) },
             scroll_margin: scroll_margin(&own),
@@ -335,11 +353,7 @@ impl KeptGeometry {
         let rect = hit_rect(&shown);
         Some(NativeGeometryHitRegion {
             target,
-            owner: if self.names.get(owner_index)?.bound {
-                self.target_at(owner_index)?
-            } else {
-                target
-            },
+            owner: if self.is_bound(owner_index) { self.target_at(owner_index)? } else { target },
             rect,
             clip_rect,
             owner_span: if owner_index == index {
@@ -351,8 +365,8 @@ impl KeptGeometry {
             scroll_offset: NativeGeometryScroll { columns: 0, rows: 0 },
             parts: self.region_parts(target_index, rect, clip_rect),
             visible: shown.visible,
-            paint_order: self.names.get(index)?.paint_order,
-            backdrop: self.names.get(index)?.backdrop,
+            paint_order: self.paint_order(index),
+            backdrop: self.names.is_backdrop(&own),
             modal_scope: self.modal_scope(index).or_else(|| self.modal_scope(target_index)),
             pointer_events: NativePointerEvents::Auto,
             disabled: false,
@@ -365,8 +379,7 @@ impl KeptGeometry {
     fn ends(&self, index: usize, own: &LocalPlacement) -> Option<Ends> {
         let owner = own.owner_id.and_then(|owner| self.placements.index_of(owner));
         let target = if own.is_overlay { owner? } else { index };
-        let is_bound = self.names.get(target)?.bound;
-        is_bound.then(|| Ends { target, owner: owner.unwrap_or(index) })
+        self.is_bound(target).then(|| Ends { target, owner: owner.unwrap_or(index) })
     }
 
     /// The parts of the inline element at `target`, relative to its box, when it is on several
@@ -460,7 +473,7 @@ impl KeptGeometry {
             Some("scope")
         } else if self.placements != fresh.placements {
             Some("placements")
-        } else if self.names != fresh.names {
+        } else if !self.names.are_those_of(&fresh.names) {
             Some("names")
         } else if self.cell != fresh.cell || self.half_rows != fresh.half_rows {
             Some("half rows")

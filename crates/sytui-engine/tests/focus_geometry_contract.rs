@@ -392,6 +392,45 @@ fn a_container_shows_the_part_of_the_target_that_the_inner_one_shows() {
     let inner = container(2, 4, 5, Some(1));
     let page = [container(1, 6, 3, None), inner, placement(9, 0, -5, 4, 9, Some(2))];
     assert_eq!(revealed(&page, true), Some(vec![]));
+    assert_eq!(revealed(&page, false), Some(vec![]));
+}
+
+#[test]
+fn a_hidden_box_with_room_in_one_direction_is_brought_back_in_that_one() {
+    let mut view = container(1, 5, 0, None);
+    (view.scroll_extent.width, view.scroll_offset.columns) = (20, 1);
+    // As wide as the view and longer, and the target in it wider than the view and as long.
+    let mut around = placement(2, -1, 6, 10, 7, Some(1));
+    around.scroll_axes = LayoutScrollAxes::default();
+    (around.visible, around.clipped_rect) = (false, None);
+    let page = vec![view, around, placement(9, -1, 6, 12, 5, Some(2))];
+    let moved = FocusGeometry::scroll_into_view(&page.into(), 9, None, false).expect("reveal");
+    let offsets: Vec<_> = moved.iter().map(|to| to.requested_offset).collect();
+    assert_eq!(offsets, [LayoutScroll { columns: 0, rows: 6 }]);
+}
+
+#[test]
+fn a_target_longer_than_the_content_box_shows_in_the_padding_too() {
+    let mut view = container(1, 5, 3, None);
+    (view.content_rect.y, view.content_rect.height) = (1, 3);
+    (view.padding.top, view.padding.bottom) = (1, 1);
+    let page = vec![view, placement(9, 0, -2, 4, 5, Some(1))];
+    assert_eq!(revealed(&page, false), Some(vec![(1, 1)]));
+    assert_eq!(revealed(&page, true), Some(vec![(1, 1)]));
+}
+
+#[test]
+fn a_container_out_of_view_is_brought_back_for_a_target_longer_than_it() {
+    let mut view = container(1, 4, 3, None);
+    (view.content_rect.y, view.content_rect.height) = (1, 2);
+    (view.padding.top, view.padding.bottom) = (1, 1);
+    let mut inner = placement(3, 0, -3, 10, 4, Some(1));
+    inner.scroll_extent = LayoutSize { width: 10, height: 9 };
+    inner.clipped_rect = Some(LayoutRect { x: 0, y: 0, width: 10, height: 1 });
+    let mut target = placement(9, 0, -2, 10, 8, Some(3));
+    target.clipped_rect = inner.clipped_rect;
+    let page = vec![view, inner, target];
+    // The three rows of it that the inner one has room for.
     assert_eq!(revealed(&page, false), Some(vec![(1, 1)]));
 }
 
@@ -441,7 +480,7 @@ fn clipped_focus_geometry_must_remain_inside_the_border_box() {
 }
 
 fn placement_for(result: &sytui_engine::LayoutResult, id: u64) -> LayoutPlacement {
-    let matching = result.placements.iter().find(|placement| placement.id == id).copied();
+    let matching = result.placements.all().iter().find(|placement| placement.id == id).copied();
     assert!(matching.is_some(), "layout fixture must contain placement");
     matching.unwrap_or_default()
 }

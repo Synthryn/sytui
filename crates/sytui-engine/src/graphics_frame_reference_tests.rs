@@ -286,7 +286,7 @@ fn pixel_scroll_projection_preserves_negative_destination_and_current_clip() {
     assert_eq!(placement.visible_destination(), Some(PaintRect::new(0, 0, 32, 16)));
 
     let mut hidden_layout = layout;
-    let mut hidden = hidden_layout.placements.to_vec();
+    let mut hidden = hidden_layout.placements.all().to_vec();
     hidden[0].visible = false;
     hidden[0].clipped_rect = None;
     hidden_layout.placements = hidden.into();

@@ -5,13 +5,14 @@ import {
   MAX_NATIVE_GEOMETRY_PLACEMENTS,
   type NativeGeometryFailure,
 } from "./native-geometry.ts";
-import type {
-  GeometryFrame,
-  GeometryFrameStep,
-  GeometryView,
-  StoredClip,
-  StoredHitRegion,
-  StoredPlacement,
+import {
+  paintOrderOf,
+  type GeometryFrame,
+  type GeometryFrameStep,
+  type GeometryView,
+  type StoredClip,
+  type StoredHitRegion,
+  type StoredPlacement,
 } from "./geometry-frames.ts";
 import type {
   NativeGeometryRect,
@@ -169,7 +170,7 @@ function placementAt(records: PackedRecords, at: number, frameCount: number): St
   if (frame >= frameCount || portFrame >= frameCount)
     throw records.invalid("name an unknown frame");
   if ((flags & 64) === 0) records.absent(at + 28, 6);
-  records.unused(at + 35, 2);
+  records.unused(at + 36, 1);
   const placement = {
     node: records.id(at + 1),
     generation: records.id(at + 3),
@@ -186,6 +187,7 @@ function placementAt(records: PackedRecords, at: number, frameCount: number): St
     sourceOrder: records.word(at + 27),
     backdrop: (flags & 32) !== 0,
     portFrame,
+    paintRank: records.word(at + 35),
   };
   // Most placements belong to no modal scope and keep the plain literal's shape.
   return Object.freeze(
@@ -287,7 +289,7 @@ function roundedMaskAt(
 function hitRegionAt(records: PackedRecords, at: number, mask: Uint8Array | null): StoredHitRegion {
   const flags = records.flags(at, HIT_REGION_FLAGS);
   if (mask === null) records.absent(at + 24, 8);
-  records.unused(at + 32, 2);
+  records.unused(at + 33, 1);
   const pointerEvents: "auto" | "none" = (flags & 8) === 0 ? "auto" : "none";
   const region = {
     target: records.target(at + 1),
@@ -296,7 +298,7 @@ function hitRegionAt(records: PackedRecords, at: number, mask: Uint8Array | null
       placement: records.id(at + 13),
       owner: (flags & 1) === 0 ? records.absent(at + 15, 2) : records.id(at + 15),
     }),
-    paintOrder: records.word(at + 17),
+    paintOrder: paintOrderOf(records.word(at + 17), records.word(at + 32)),
     backdrop: (flags & 2) !== 0,
     pointerEvents,
     disabled: (flags & 16) !== 0,

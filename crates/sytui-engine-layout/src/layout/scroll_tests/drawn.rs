@@ -84,3 +84,50 @@ pub(super) fn assert_drawn_like_moved(
     }
     brought.len()
 }
+
+/// A focus reveal carries a box outwards by the transform of each box around it in turn. That ends
+/// where the box is drawn.
+pub(super) fn assert_drawn_box_by_box(label: &str, kept: &LayoutPlacements) -> usize {
+    let units = kept.units();
+    let (columns, rows) = (f64::from(units.columns), f64::from(units.rows));
+    let transform = |id: u64, _| {
+        let step = f64::from(u32::try_from(id % 7).expect("below seven"));
+        let scale = (0.5 + step / 4.0, 1.25 - step / 8.0);
+        Some(LayoutTransform { scale, shift: ((step - 3.0) * columns / 2.0, step * rows / 4.0) })
+    };
+    let Some(drawn) = kept.transformed(transform) else { return 0 };
+    let mut compared = 0;
+    for at in drawn.in_view() {
+        let Some(expected) = drawn.drawn_box(*at) else { continue };
+        let solved = drawn.exact_at(*at).or_else(|| drawn.at(*at)).expect("a box");
+        if solved.is_overlay {
+            continue;
+        }
+        let exact = DrawnRegion::from(solved.rect);
+        let mut region = DrawnRegion {
+            left: exact.left / columns,
+            top: exact.top / rows,
+            right: exact.right / columns,
+            bottom: exact.bottom / rows,
+        };
+        let mut next = Some(*at);
+        while let Some(index) = next {
+            if let Some(by) = drawn.drawn_by(index) {
+                region = region.drawn(by);
+            }
+            next = drawn.at(index).and_then(|around| drawn.index_of(around.owner_id?));
+        }
+        let apart = [
+            region.left - expected.rect.left / columns,
+            region.top - expected.rect.top / rows,
+            region.right - expected.rect.right / columns,
+            region.bottom - expected.rect.bottom / rows,
+        ];
+        assert!(
+            apart.iter().all(|apart| apart.abs() < 1e-6),
+            "{label} reveals {solved:?} at {region:?}, drawn at {expected:?}"
+        );
+        compared += 1;
+    }
+    compared
+}

@@ -161,6 +161,7 @@ fn plain() -> PlacementFacts {
         backdrop: false,
         modal_scope: None,
         position: 0,
+        paint_rank: 0,
     }
 }
 
@@ -183,6 +184,7 @@ fn a_placement_record_holds_every_field_at_its_documented_word() {
         backdrop: true,
         modal_scope: Some(target(8)),
         position: 15,
+        paint_rank: 16,
     };
     let mut words = Vec::new();
     pack_placement(&mut words, &full);
@@ -196,7 +198,7 @@ fn a_placement_record_holds_every_field_at_its_documented_word() {
         0, 0xffff_ffff, 7, 9,
         11, 12, 0xffff_fffd, 15,
         1008, 0, 3, 0, 8, 0,
-        14, 0, 0,
+        14, 16, 0,
     ];
     assert_eq!(words.len(), PLACEMENT_WORDS);
     assert_eq!(words, expected);
@@ -276,7 +278,8 @@ fn a_hit_region_record_holds_every_field_and_its_mask_bytes_in_order() {
         owner: target(2),
         placed: 90,
         placed_owner: 1,
-        paint_order: 12,
+        paint_rank: 12,
+        position: 13,
         backdrop: true,
         modal_scope: Some(target(8)),
     };
@@ -301,12 +304,12 @@ fn a_hit_region_record_holds_every_field_and_its_mask_bytes_in_order() {
         1008, 0, 3, 0, 8, 0,
         3, 0xffff_fffc, 7, 9,
         2, 0, 1, 2,
-        0, 0,
+        13, 0,
     ];
     assert_eq!(words.len(), 3 * HIT_REGION_WORDS);
     assert_eq!(words[..HIT_REGION_WORDS], expected);
     assert_eq!(words[HIT_REGION_WORDS], 1);
-    assert_eq!(words[HIT_REGION_WORDS + 18..2 * HIT_REGION_WORDS], [0; 16]);
+    assert_eq!(words[HIT_REGION_WORDS + 18..2 * HIT_REGION_WORDS - 2], [0; 14]);
     assert_eq!(masks, [1, 2, 3]);
 
     let unnumbered = NativeGeometryMask { shape_generation: String::from("x"), ..mask(Vec::new()) };

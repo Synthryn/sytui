@@ -27,7 +27,7 @@
       "minor": 7
     },
     "manifest": "spec/sytui/native-slice-manifest.json",
-    "manifestDigest": "ada40f6716bbb82deb9ed803ad81efb291139ae9fbfd26eb890637df741be9e9",
+    "manifestDigest": "e902a95c081881e6d0a85d3063205b34819766946de89630fa87c9f549264241",
     "migrationKey": "contract-major-minor"
   },
   "childVtSurfaceContract": {
