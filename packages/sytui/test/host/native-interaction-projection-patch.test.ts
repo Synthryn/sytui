@@ -32,8 +32,9 @@ function placement(
   owner: string | null,
   visible: boolean,
   scrollHeight = 1,
+  size = { width: 4, height: 1 },
 ): NativeGeometryPlacement {
-  const rect = Object.freeze({ column: 0, row: 0, width: 4, height: 1 });
+  const rect = Object.freeze({ column: 0, row: 0, ...size });
   return Object.freeze({
     node,
     generation: "1",
@@ -259,6 +260,29 @@ describe("hidden nodes that cross the edge of the screen", () => {
   });
 });
 
+describe("hidden nodes in an owner that scrolls", () => {
+  it.each([
+    ["get room", { width: 0, height: 0 }, { width: 4, height: 1 }],
+    ["lose their room", { width: 4, height: 1 }, { width: 0, height: 0 }],
+  ])("are projected again when they %s", (_, had, has) => {
+    const empty = placement("31", OWNER, false, 1, { width: 0, height: 0 });
+    const list = listPlacements((item) => item < 20, 100).with(31, empty);
+    const sized = (size: typeof had) =>
+      Object.freeze(list.with(30, placement("30", OWNER, false, 1, size)));
+    const artifacts = controls();
+    const sharedIndex = index();
+    projectNativeEvidence(artifacts, evidenceOf(sized(had)), "1", sharedIndex, SESSION);
+    const after = evidenceOf(sized(has));
+    const patched = projectNativeEvidence(artifacts, after, "1", sharedIndex, SESSION);
+    const whole = projectNativeEvidence(controls(), after, "1", index());
+
+    expect(patchStep(patched.targets)?.changed).toEqual([29]);
+    expect(patched.targets).toEqual(whole.targets);
+    expect(patched.focusOrder).toEqual(whole.focusOrder);
+    expect(patched.focusOrder.includes(30n)).toBe(has.width > 0);
+  });
+});
+
 describe("nodes a scroll owner only clipped", () => {
   it("are the hidden nodes under a visible owner whose content extends past it", () => {
     const placements = listPlacements((item) => item < 3, 100);
@@ -266,6 +290,16 @@ describe("nodes a scroll owner only clipped", () => {
     expect([...revealable].toSorted((a, b) => Number(a) - Number(b))).toEqual(
       Array.from({ length: ITEMS - 3 }, (_, item) => String(item + 4)),
     );
+  });
+
+  it.each([
+    { width: 0, height: 0 },
+    { width: 4, height: 0 },
+    { width: 0, height: 1 },
+  ])("are none without room, as $width by $height", (size) => {
+    const owner = placement(OWNER, null, true, 100);
+    const empty = placement("1", OWNER, false, 1, size);
+    expect(scrollRevealableNodeIds(byNode([owner, empty])).size).toBe(0);
   });
 
   it("are none under an owner that shows all its content", () => {
