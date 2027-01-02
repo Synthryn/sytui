@@ -244,3 +244,56 @@ fn a_window_that_changes_with_every_frame_is_shown_all_the_same() {
     assert!(kept > 1, "one write does not hold such a page");
     assert!(kept < 10, "the screen stood still for {kept} frames");
 }
+
+/// A list of lines over the page, scrolled down by `offset` of them, and a spinner beside it.
+fn list(offset: u32, turn: u32) -> Scene {
+    (0..50).fold(
+        Scene::new().with(1, (0, 0), WINDOW.0, page(40, 1)).with(
+            u64::from(900 + turn),
+            (190, 0),
+            17,
+            [u8::try_from(turn).expect("small"), 0, 0, 255].repeat(17 * 37),
+        ),
+        |scene, row| {
+            let line = offset + row;
+            scene.with(u64::from(100 + line), (2, row + 2), 680, noise_from(line + 7, 680 * 2))
+        },
+    )
+}
+
+#[test]
+fn a_list_that_scrolls_moves_with_every_frame_and_is_whole_soon_after() {
+    let mut terminal = Terminal::showing(&list(0, 0).plan());
+    let mut plan = list(0, 0).plan();
+    for step in 1..6 {
+        plan = list(step * 20, 0).plan();
+        let shown = terminal.bridge.placement_tokens.clone();
+        terminal.write(&plan, b"step");
+        assert!(!terminal.bridge.keeps_earlier_frame(), "step {step} is shown");
+        assert_ne!(terminal.bridge.placement_tokens, shown);
+    }
+    let mut writes = 0;
+    while terminal.bridge.deferred_placement_count(&plan) > 0 {
+        terminal.write(&plan, b"");
+        writes += 1;
+    }
+    assert!(writes < 6, "cells stayed for {writes} writes");
+}
+
+#[test]
+fn a_dialog_waits_for_its_pictures_while_a_spinner_turns_under_it() {
+    let dialog = |turn| {
+        list(0, turn)
+            .with(4000, (0, 0), WINDOW.0, page(20, 5000))
+            .with(4001, (80, 20), 340, [90, 90, 90, 255].repeat(340 * 370))
+            .plan()
+    };
+    let mut terminal = Terminal::showing(&list(0, 0).plan());
+    for turn in 1..=2 {
+        let plan = dialog(turn);
+        assert_eq!(terminal.bridge.deferred_source_orders(&plan), BTreeSet::new());
+        terminal.write(&plan, b"dialog");
+        assert!(terminal.bridge.keeps_earlier_frame(), "turn {turn}");
+    }
+    terminal.show(&dialog(2));
+}

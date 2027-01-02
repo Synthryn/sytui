@@ -58,7 +58,8 @@ SYTUI_TEXT=terminal node app.js
 - **Large changes.** A dialog over a large window can need more pictures than one frame should carry.
   The page stays as it is while they are sent in small parts, and the dialog appears once the last
   one is there. What you type meanwhile goes into it. Photos are not waited for: the rest of the page
-  appears first. In a split footer and in tmux the change shows in cells until its pictures are there.
+  appears first. What moves on the page, as when you scroll, does not wait: cells stand in for the
+  pictures that are not there yet. In a split footer and in tmux every change shows that way.
 - **Pictures without an answer.** After 5 seconds without an answer, SyTUI sends no new pictures and
   leaves the ones on the screen. If the silence goes on for 30 seconds, plus one second for each
   megabyte not yet answered, the app goes on in cells.

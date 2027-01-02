@@ -5,6 +5,8 @@
 //! it keeps them instead, as a browser keeps the last frame until the next one is ready: each
 //! write sends some of the missing images, and the one that sends the last also shows the frame.
 //! Only photographs beside other content are not waited for.
+//!
+//! A page that moves does not wait: with each key or wheel step the screen would stand still.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,6 +30,8 @@ pub(super) const AHEAD_BYTES: usize = 32 * 1024;
 const MAX_REPLACED_FRAMES: u32 = 8;
 /// What a frame may still send by the estimate where its images do not fit beside the shown ones.
 const MAX_REST_BYTES: usize = 4 * MAX_FRAME_TRANSFER_BYTES;
+/// The pictures that move in a frame besides the spinners and carets in it.
+const FEW_PICTURES: usize = 3;
 
 /// What is on the screen and what it waits for.
 #[derive(Clone, Debug, Default)]
@@ -137,6 +141,21 @@ impl KittyFrameBridge {
             })
             && self.fits_when_shown(plan)
             && self.progress.admits(&first_cells(plan))
+            && !self.moves_page(plan)
+    }
+
+    /// Whether `plan` shows more than a few pictures of the last frame, sent or shown, at another
+    /// place.
+    fn moves_page(&self, plan: &KittyFramePlan) -> bool {
+        let held = self.held_by_cell();
+        let before = held.values().flatten().collect::<BTreeSet<_>>();
+        let moved = first_cells(plan)
+            .iter()
+            .filter(|(key, at)| {
+                before.contains(key) && !held.get(at).is_some_and(|keys| keys.contains(key))
+            })
+            .count();
+        moved > FEW_PICTURES
     }
 
     fn fits_when_shown(&self, plan: &KittyFramePlan) -> bool {

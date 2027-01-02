@@ -187,7 +187,7 @@ impl KittyFrameBridge {
     }
 
     /// The held resources by the cell they are seen in, or are to be seen in once their frame is.
-    fn held_by_cell(&self) -> BTreeMap<ScreenCell, Vec<(u64, u64)>> {
+    pub(in super::super) fn held_by_cell(&self) -> BTreeMap<ScreenCell, Vec<(u64, u64)>> {
         let keys = self
             .resource_keys
             .iter()
