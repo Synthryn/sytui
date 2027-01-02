@@ -3,7 +3,7 @@ import { error as logError, log } from "node:console";
 import { existsSync, writeSync } from "node:fs";
 import process from "node:process";
 import { createElement, useEffect } from "react";
-import { run, useApp } from "@synthryn/sytui";
+import { run, useApp, useTerminalProgress } from "@synthryn/sytui";
 
 const mode = process.env.SYTUI_TEST_HELD;
 /** With this set, the app goes on once the file is there. */
@@ -11,6 +11,7 @@ const goFile = process.env.SYTUI_TEST_HELD_GO;
 
 function Screen() {
   const app = useApp();
+  const progress = useTerminalProgress();
   useEffect(() => {
     // Started again after a kill: report the line mode once the watcher has long had its turn.
     if (mode === "restarted") {
@@ -45,6 +46,7 @@ function Screen() {
         process.abort();
       }
       spawnSync("sh", ["-c", "echo held-$((6 * 7))-child >&2"], { stdio: "inherit" });
+      if (mode === "marks-kill") return void markAndDie(progress);
       if (mode === "suspend") return suspendAndResume(app);
       if (mode === "abort") process.abort();
       if (mode.endsWith("kill")) process.kill(process.pid, "SIGKILL");
@@ -63,8 +65,15 @@ function Screen() {
       clearInterval(waiting);
       act();
     }, 20);
-  }, [app]);
+  }, [app, progress]);
   return createElement("div", { className: "h-full w-full bg-[#101418]" }, "page-up");
+}
+
+async function markAndDie(progress) {
+  await progress({ value: 0.5 });
+  // As a frame leaves it that is cut inside a link.
+  writeSync(1, "\u001b]8;;https://example.com\u001b\\");
+  process.kill(process.pid, "SIGKILL");
 }
 
 function suspendAndResume(app) {

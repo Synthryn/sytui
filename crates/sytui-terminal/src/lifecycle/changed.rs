@@ -77,10 +77,10 @@ where
         }
     }
 
-    /// What is changed on the terminal now.
+    /// What is changed on the terminal now, also after a restore that did not put everything back.
     #[must_use]
     pub fn changed_settings(&self) -> ChangedSettings {
-        if self.state != LifecycleState::Active {
+        if !matches!(self.state, LifecycleState::Active | LifecycleState::RestorePending) {
             return ChangedSettings::default();
         }
         ChangedSettings {
