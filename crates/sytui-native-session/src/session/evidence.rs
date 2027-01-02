@@ -450,13 +450,27 @@ impl NativeSession {
         Ok(state.in_flight > 0 || (!state.output_desynchronized && !state.work.is_empty()))
     }
 
-    /// Whether a write waits for a terminal that has stopped reading.
+    /// Whether the next frame is held up while input goes on: a write waits for a terminal that has
+    /// stopped reading, or the frame waits for its pictures.
     ///
     /// # Errors
     ///
     /// Returns a `BindingError` when the session state is unavailable.
     pub fn output_stopped_handle(&self) -> BindingResult<bool> {
-        Ok(lock_state(&self.state)?.output_stopped)
+        let state = lock_state(&self.state)?;
+        Ok(state.output_stopped || state.frame_waits)
+    }
+
+    /// Lets frames wait for their pictures, as they do at first, or ends such a wait and allows no
+    /// other: cells stand in for what is not there.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session state is unavailable.
+    pub fn allow_picture_wait_handle(&self, allowed: bool) -> BindingResult<()> {
+        lock_state(&self.state)?.picture_wait_refused = !allowed;
+        self.signal.notify_all();
+        Ok(())
     }
 
     /// Wait for one exact commit completion without spinning on the state

@@ -42,7 +42,10 @@ import { nativeOutputCloseError } from "./native-output.ts";
 
 /** Reads begun ahead of the consumer stop here; the consumer's own reads continue the stream. */
 const MAXIMUM_PRIMED_READS = 8;
-/** The consumer may wait for a frame that a stopped terminal never takes, while a key is to end the app. */
+/**
+ * The consumer may wait for a frame that a stopped terminal never takes, while a key is to end the
+ * app, or for one that waits for its pictures, while a click is for the page still on the screen.
+ */
 const MAXIMUM_PRIMED_READS_WHILE_STOPPED = 4096;
 
 export class NodeTerminalHostLifecycle {

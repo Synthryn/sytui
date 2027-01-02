@@ -34,7 +34,8 @@ enum Next {
 }
 
 /// The first input in the queue that is for the page on the screen. `Err`: something before it
-/// needs the commit to be over.
+/// needs the commit to be over, such as a new size or a title the app sets. No dialog, menu or
+/// sheet of the components queues any of that when it opens.
 fn take_input(state: &mut SessionState) -> Result<Option<PendingInput>, ()> {
     let Some(index) = state.work.iter().position(|work| !matches!(work, PendingWork::Commit(_)))
     else {
@@ -53,15 +54,21 @@ fn take_input(state: &mut SessionState) -> Result<Option<PendingInput>, ()> {
 impl CommitExecution<'_> {
     /// Send the pictures the frame is not shown without, as far as they need writes of their own.
     /// `false` after a failure was published.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "How long the screen may stand still is real time."
-    )]
     pub(super) fn send_pictures_first(
         &mut self,
         runtime: &mut WorkerRuntime,
         cancel: &AtomicBool,
     ) -> bool {
+        let sent = self.send_until_ready(runtime, cancel);
+        crate::lock::lock(self.reporter.state).frame_waits = false;
+        sent
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "How long the screen may stand still is real time."
+    )]
+    fn send_until_ready(&mut self, runtime: &mut WorkerRuntime, cancel: &AtomicBool) -> bool {
         let longest = LONGEST_WAIT;
         #[cfg(test)]
         let longest =
@@ -134,6 +141,8 @@ impl CommitExecution<'_> {
         );
         let (transaction, frame, root_epoch) = record;
         guard.output.push_back(OutputRecord { transaction, frame, root_epoch, bytes, offset: 0 });
+        // Told with the wake below: the host reads on, so that no click is left for the next frame.
+        guard.frame_waits = true;
         drop(guard);
         reporter.signal.notify_all();
         #[expect(
@@ -160,6 +169,7 @@ impl CommitExecution<'_> {
         let mut guard = crate::lock::lock(reporter.state);
         loop {
             if guard.disposed
+                || guard.picture_wait_refused
                 || guard.worker_failure.is_some()
                 || guard.output_desynchronized
                 || cancel.load(Ordering::Acquire)

@@ -26,6 +26,7 @@ export class AppTerminalLoan {
   readonly #inWork = new AsyncLocalStorage<true>();
   #closed = false;
   #beforeRepaint: () => void = () => undefined;
+  #allowPictureWait: (allowed: boolean) => void = () => undefined;
 
   constructor(lender: TerminalLender | undefined, app: LoanableApp) {
     this.#lender = lender;
@@ -39,6 +40,11 @@ export class AppTerminalLoan {
   /** Runs before the complete frame that follows a loan. */
   set beforeRepaint(prepare: () => void) {
     this.#beforeRepaint = prepare;
+  }
+
+  /** Called with `false` before the last frame is awaited, so that it comes at once, and with `true` after the loan. */
+  set allowPictureWait(allow: (allowed: boolean) => void) {
+    this.#allowPictureWait = allow;
   }
 
   /** The app is closing: what waits for the terminal is dropped. */
@@ -89,6 +95,7 @@ export class AppTerminalLoan {
     const returned = Promise.withResolvers<void>();
     this.#returned = returned;
     try {
+      this.#allowPictureWait(false);
       await this.#app.holdFrames();
       this.#assertOpen();
       const loan = await lend(lender, () => {
@@ -99,6 +106,7 @@ export class AppTerminalLoan {
       return await this.#runOn(loan, work);
     } finally {
       this.#returned = null;
+      this.#allowPictureWait(true);
       this.#app.releaseFrames();
       returned.resolve();
     }

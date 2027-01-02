@@ -8,6 +8,7 @@ import { createNodeTerminalApp } from "./host/terminal-factory.ts";
 import { streamIsTTY } from "./host/stdio-utils.ts";
 import { footerHeightRows } from "./host/screen.ts";
 import { reclaimNativeConsole } from "./host/native-loader.ts";
+import { allowNativePictureWait } from "./host/native-session-runtime-private.ts";
 import { readSizeAgain } from "./host/resize-source.ts";
 import { normalizeTerminalResourceProfile } from "./host/resource-profile.ts";
 import {
@@ -482,7 +483,12 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     selectionPaint.bind(nativeApp.requestSelectionPaint);
     forceNativeFullFrameAfterNextRoot = nativeApp.forceNativeFullFrameAfterNextRoot;
     const loan = appTerminalLoan(interactionApp);
-    if (loan !== undefined) loan.beforeRepaint = nativeApp.forceNativeFullFrameAfterNextRoot;
+    if (loan !== undefined) {
+      loan.beforeRepaint = nativeApp.forceNativeFullFrameAfterNextRoot;
+      loan.allowPictureWait = (allowed) => {
+        if (lease.session !== null) allowNativePictureWait(lease.session, allowed);
+      };
+    }
     ({ refreshAfterNativeRead, repaint } = nativeApp);
     if (nativeSession.terminalOwnership === "native") takeBackAfterStop(request, repaint);
     return Object.freeze({ app: nativeApp.app, resize: nativeApp.resize });
