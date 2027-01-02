@@ -1,8 +1,8 @@
 /// Maximum number of runs admitted by one text buffer.
 pub const MAX_TEXT_RUNS: usize = 65_536;
-/// Maximum total source bytes admitted by one text buffer: the longest text with a line break after
-/// each of its characters, which is the most that wrapping adds.
-pub const MAX_TEXT_BUFFER_BYTES: usize = crate::MAX_UNICODE_INPUT_BYTES * 2;
+/// Maximum total source bytes admitted by one text buffer: the longest text, drawn with the most
+/// that laying out lines makes of a byte. That is a tab as eight blanks, with a break after each.
+pub const MAX_TEXT_BUFFER_BYTES: usize = crate::MAX_UNICODE_INPUT_BYTES * 16;
 /// Maximum number of materialized terminal cells in one frame.
 pub const MAX_TEXT_CELLS: usize = 1_000_000;
 /// Maximum number of rows in one materialized frame.

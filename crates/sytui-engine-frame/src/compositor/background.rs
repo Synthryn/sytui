@@ -123,11 +123,14 @@ struct Run {
 ///
 /// A background replaces all there is in its cells, so one that lies under another shows only
 /// where text between the two takes its colour. Going from the top down, a cell is done at its
-/// first background, until text lies under that one: a screen gets at most one background for
-/// each of its cells and one for each cell of text.
+/// first background, until text lies under that one. One that does not show is still painted over
+/// text, because the screen keeps which box covered it. So a screen gets at most one background for
+/// each of its cells and two for each cell of text.
 pub(super) struct SeenBackgrounds {
     /// From the top of the paint order down.
     runs: Vec<Run>,
+    /// The cells with text that no background has covered yet.
+    texts: CellSet,
 }
 
 impl SeenBackgrounds {
@@ -155,14 +158,15 @@ impl SeenBackgrounds {
 
     fn of((columns, rows): (usize, usize), surfaces: &[PaintSurface], order: &[usize]) -> Self {
         let mut runs = Vec::new();
-        let mut done = DoneCells::new(columns, rows);
+        let mut done = CellSet::new(columns, rows);
         for (position, index) in order.iter().enumerate().rev() {
             let surface = &surfaces[*index];
             if surface.veil.is_some() {
                 continue;
             }
             if !surface.is_empty() {
-                done.reopen_under_text(surface);
+                // Text takes the colour of the background under it.
+                done.set_text(surface, false);
             }
             let Some(background) = surface.background else { continue };
             let Some(bounds) = clipped_background_bounds(columns, rows, surface, background) else {
@@ -170,7 +174,7 @@ impl SeenBackgrounds {
             };
             for row in bounds.top..bounds.bottom {
                 let mut next = bounds.left;
-                while let Some(left) = done.first_open(row, next, bounds.right) {
+                while let Some(left) = done.first(row, next, bounds.right, false) {
                     let mut right = left;
                     while right < bounds.right
                         && !done.contains(row, right)
@@ -186,30 +190,53 @@ impl SeenBackgrounds {
                 }
             }
         }
-        Self { runs }
+        Self { runs, texts: CellSet::new(columns, rows) }
     }
 
-    /// Paint what shows of the background at `position`. Backgrounds come in paint order.
+    /// Notes the text of `surface`, which is painted now.
+    pub(super) fn note_text(&mut self, surface: &PaintSurface) {
+        self.texts.set_text(surface, true);
+    }
+
+    /// Paint what shows of the background of `surface`, the one at `position`, and what covers
+    /// text. Surfaces come in paint order.
     pub(super) fn paint(
         &mut self,
         screen: &mut ScreenBuffer,
-        (position, paint_order): (usize, u64),
+        (position, surface): (usize, &PaintSurface),
         background: SurfaceBackground,
         veils: &[Veil],
     ) -> Result<(), ScreenBufferError> {
+        let paint_order = surface.paint_order();
         let first = self.runs.iter().rposition(|run| run.position != position);
         for run in self.runs.drain(first.map_or(0, |above| above + 1)..) {
             for column in run.left..run.right {
                 let style = veiled(background.style, veils, (run.row, column));
                 screen.write_empty_style_at(run.row, column, style, paint_order)?;
+                self.texts.remove(run.row, column);
+            }
+        }
+        let Some(bounds) =
+            clipped_background_bounds(screen.columns(), screen.rows(), surface, background)
+        else {
+            return Ok(());
+        };
+        for row in bounds.top..bounds.bottom {
+            let mut next = bounds.left;
+            while let Some(column) = self.texts.first(row, next, bounds.right, true) {
+                if shows_background(surface, background, (row, column)) {
+                    screen.write_empty_style_at(row, column, background.style, paint_order)?;
+                    self.texts.remove(row, column);
+                }
+                next = column + 1;
             }
         }
         Ok(())
     }
 }
 
-/// The cells of a screen that need no background from further down, one bit each.
-struct DoneCells {
+/// Some of the cells of a screen, one bit each.
+struct CellSet {
     columns: usize,
     rows: usize,
     /// Words of one row.
@@ -217,7 +244,7 @@ struct DoneCells {
     bits: Vec<u64>,
 }
 
-impl DoneCells {
+impl CellSet {
     fn new(columns: usize, rows: usize) -> Self {
         let stride = columns.div_ceil(64);
         Self { columns, rows, stride, bits: vec![0; stride * rows] }
@@ -231,12 +258,17 @@ impl DoneCells {
         self.bits[row * self.stride + column / 64] |= 1 << (column % 64);
     }
 
-    /// The first cell from `column` up to `end` that is not done.
-    fn first_open(&self, row: usize, mut column: usize, end: usize) -> Option<usize> {
+    fn remove(&mut self, row: usize, column: usize) {
+        self.bits[row * self.stride + column / 64] &= !(1 << (column % 64));
+    }
+
+    /// The first cell from `column` up to `end` that is in the set, or is not (`held`).
+    fn first(&self, row: usize, mut column: usize, end: usize, held: bool) -> Option<usize> {
         while column < end {
-            let open = !self.bits[row * self.stride + column / 64] >> (column % 64);
-            if open != 0 {
-                let found = column + open.trailing_zeros() as usize;
+            let word = self.bits[row * self.stride + column / 64];
+            let wanted = if held { word } else { !word } >> (column % 64);
+            if wanted != 0 {
+                let found = column + wanted.trailing_zeros() as usize;
                 return (found < end).then_some(found);
             }
             column = (column / 64 + 1) * 64;
@@ -244,8 +276,8 @@ impl DoneCells {
         None
     }
 
-    /// Text takes the colour of the background under it.
-    fn reopen_under_text(&mut self, surface: &PaintSurface) {
+    /// Puts the cells of a surface's text in the set, or takes them out (`held`).
+    fn set_text(&mut self, surface: &PaintSurface, held: bool) {
         let (x, y) = surface.origin();
         for span in surface.frame().spans() {
             let Some(row) = translated_coordinate(span.row(), y) else { continue };
@@ -254,7 +286,11 @@ impl DoneCells {
                 continue;
             }
             for column in column..column + span.width() {
-                self.bits[row * self.stride + column / 64] &= !(1 << (column % 64));
+                if held {
+                    self.insert(row, column);
+                } else {
+                    self.remove(row, column);
+                }
             }
         }
     }
@@ -324,7 +360,7 @@ mod tests {
     use crate::render::compact_rgb_style;
     use crate::{AnsiColorDepth, DefaultColors, VisualLayer, default_unicode_profile};
 
-    /// Wider than one word of [`DoneCells`].
+    /// Wider than one word of [`CellSet`].
     const COLUMNS: usize = 70;
     const ROWS: usize = 4;
 
@@ -413,10 +449,12 @@ mod tests {
         (0..COLUMNS * ROWS).map(at).collect()
     }
 
-    fn covered(frame: &CompositeFrame) -> Vec<(usize, usize, &str)> {
+    /// What is covered, and the paint order of what covers it.
+    fn covered(frame: &CompositeFrame) -> Vec<(usize, usize, &str, u64)> {
         let glyphs = frame.screen().covered().iter();
-        let mut covered: Vec<_> =
-            glyphs.map(|glyph| (glyph.row(), glyph.column(), glyph.glyph().text())).collect();
+        let mut covered: Vec<_> = glyphs
+            .map(|glyph| (glyph.row(), glyph.column(), glyph.glyph().text(), glyph.paint_order()))
+            .collect();
         covered.sort_unstable();
         covered
     }

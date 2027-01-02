@@ -365,7 +365,7 @@ The terminal is the user agent, and the engine evaluates these against it.
 
 ### Element depth
 
-The element tree can be at most 48 levels deep, counted from the app root; a deeper tree fails
+The element tree can be at most 256 levels deep, counted from the app root; a deeper tree fails
 with `element tree depth exceeds the limit`. `Markdown` draws deeply nested quotes and lists
 flat instead: once they take 12 element levels (a quote takes one, a list three), further
 quotes lose their frame and further lists their indentation.

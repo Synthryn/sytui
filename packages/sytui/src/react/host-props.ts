@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { SLICE_MAX_TEXT_BYTES } from "../jsx/mutation-slice.ts";
 export const MAX_CHILDREN = 65_536;
-export const MAX_DEPTH = 48;
+export const MAX_DEPTH = 256;
 export const MAX_PROPS = 256;
 export const MAX_STRING_LENGTH = 1_048_576;
 
