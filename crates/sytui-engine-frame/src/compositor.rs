@@ -521,7 +521,7 @@ fn compose_over(
         if let Some(background) = surface.background {
             match &mut seen {
                 Some(seen) => {
-                    seen.paint(&mut screen, (position, surface.paint_order()), background, &above)?;
+                    seen.paint(&mut screen, (position, surface), background, &above)?;
                 }
                 None => paint_background(&mut screen, surface, background, &above)?,
             }
@@ -530,6 +530,9 @@ fn compose_over(
             continue;
         }
         composite_surface_spans(&mut screen, surface, (columns, rows), &above)?;
+        if let Some(seen) = &mut seen {
+            seen.note_text(surface);
+        }
         if let Some(translated) = surface_cursor_location(surface, columns, rows) {
             cursor = Some(translated);
         }

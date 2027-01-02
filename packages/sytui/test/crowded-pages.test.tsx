@@ -122,6 +122,14 @@ describe("a crowded page", () => {
         () => <span className="block whitespace-pre">{"\t".repeat(65_000)}x</span>,
       ],
       [
+        "wraps many tabs",
+        () => <span className="block whitespace-pre-wrap">{"\t".repeat(65_000)}x</span>,
+      ],
+      [
+        "writes letters that grow in upper case",
+        () => <span className="block break-all uppercase">{"ΐ".repeat(32_000)}</span>,
+      ],
+      [
         "shows many short lines beside other text",
         () => (
           <div>

@@ -338,6 +338,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - A key pressed while a frame is replaced before it is shown is delivered. Before, the app could end without a message.
 - Any number of boxes with backgrounds may lie over one another. Before, an app ended with `compositor background work exceeds ... cells` when cards, rows and menus together covered more than eight times the screen.
 - A page that shows several long texts at once, a dialog with long texts, and a large screen full of a script such as Hindi or Japanese no longer end the app. Neither does a text just below the limit of 65,536 bytes that wraps, nor, in Kitty, a line of more than 32,768 characters.
+- In Kitty, long texts that hold more than 64 KB together no longer turn the page from pictures into cells while they are in view.
+- Selecting in a long text that is `uppercase`, `lowercase` or `capitalize` and wraps inside its words no longer fails near its end.
 - Many quick clicks on a button that the next frame moves or removes no longer end the app.
 - An open popover or menu whose trigger disappears stays where it was until the app closes it. Before, the app ended with an error.
 - `whenIdle()` called in a hook the app waits for, such as `onKeyAsync`, only rejects. Before, it also closed the app.

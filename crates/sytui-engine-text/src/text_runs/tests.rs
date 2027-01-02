@@ -751,6 +751,11 @@ fn a_tab_laid_out_as_blanks_is_one_span_and_no_span_has_an_empty_source() {
         laid_out("a b", vec![(1, 0)]),
         [span(0, 1, "a", Some((0, 1))), span(1, 1, " ", None), span(2, 1, "b", Some((1, 2)))]
     );
+    // "ßa" in upper case.
+    assert_eq!(
+        laid_out("SSA", vec![(1, 0)]),
+        [span(0, 1, "S", Some((0, 1))), span(1, 1, "S", None), span(2, 1, "A", Some((1, 2)))]
+    );
 }
 
 #[test]
