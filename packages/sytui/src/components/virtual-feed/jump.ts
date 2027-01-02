@@ -21,9 +21,15 @@ export interface Check {
   readonly target: Pending;
   /** Passes an index jump has left. A tail jump has no limit: its items are measured when they are. */
   passes: number;
-  /** What the last frame showed when a tail jump asked: a move away from there is the reader's. */
-  at: Geometry;
+  /** The offset a tail jump last asked for, and how many items there were then. */
+  asked: number;
+  count: number;
+  /** The jump found its end on screen and asked for nothing, so no frame of its own will follow. */
+  readonly idle: boolean;
 }
+
+/** The feed's own requests; any other scroll of the feed ends a jump. */
+export type Scroller = Pick<DirectHandle, "getRect" | "scrollTo">;
 
 export interface Placed {
   readonly top: number;
@@ -57,40 +63,39 @@ export interface Geometry {
 
 /**
  * Scrolls to the end unless already there: a request lands on the next frame as given, so asking
- * for the current offset would pin it even if that frame shrinks the viewport. Returns the geometry
+ * for the current offset would pin it even if that frame shrinks the viewport. A jump asks all the
+ * same: it replaces a scroll asked for before it that no frame shows yet. Returns the geometry
  * with the requested offset, so the next pass can tell whether the frame moved it.
  */
-export function scrollToTail(handle: DirectHandle, view: Geometry): Geometry {
+export function scrollToTail(handle: Scroller, view: Geometry, always = false): Geometry {
   const end = Math.max(0, view.extent - view.viewport);
-  if (end !== view.offset) handle.scrollTo(end);
+  if (always || end !== view.offset) handle.scrollTo(end);
   return { ...view, offset: end };
 }
 
 /**
  * Asks for the end of the frame again until a frame shows it with every mounted item measured: items
- * measured late, over any number of frames, move the end past what was asked. Returns whether it
- * asked, so that this frame plans nothing. The offset going back while neither the content nor the
- * viewport changed is the reader's doing and ends the jump.
+ * measured late, over any number of frames, move the end past what was asked. A feed that does not
+ * follow its tail is done at the end it asked for, unless items arrived since. Returns whether it
+ * asked, so that this frame plans nothing.
  */
 function approachTail(
   verifying: RefObject<Check | null>,
   check: Check,
-  handle: DirectHandle,
-  view: Geometry,
+  handle: Scroller,
+  { offset, extent, viewport }: Geometry,
   measured: boolean,
+  count: number,
+  followTail: boolean,
 ): boolean {
-  const { offset, extent, viewport } = view;
-  const { at } = check;
-  if (offset < at.offset && extent === at.extent && viewport === at.viewport) {
-    verifying.current = null;
-    return false;
-  }
   const end = Math.max(0, extent - viewport);
-  if (offset >= end) {
+  const reached = !followTail && count === check.count && offset >= check.asked;
+  if (reached || offset >= end) {
     if (measured) verifying.current = null;
-    return false;
+    if (offset >= end || measured) return false;
   }
-  check.at = view;
+  check.asked = end;
+  check.count = count;
   handle.scrollTo(end);
   return true;
 }
@@ -102,17 +107,20 @@ function approachTail(
  */
 export function reaim(
   verifying: RefObject<Check | null>,
-  handle: DirectHandle | null,
+  handle: Scroller | null,
   window: FeedWindow,
   view: Geometry,
   placement: (index: number, containerRow: number) => Placed | null,
   count: number,
   measured: boolean,
+  followTail: boolean,
 ): boolean {
   const check = verifying.current;
   if (check === null || handle === null) return false;
-  if (check.target.kind === "tail")
-    return approachTail(verifying, check, handle, view, measured && window.end >= count);
+  if (check.target.kind === "tail") {
+    const complete = measured && window.end >= count;
+    return approachTail(verifying, check, handle, view, complete, count, followTail);
+  }
   const { offset, viewport, extent } = view;
   const { index } = check.target;
   const placed = placement(index, handle.getRect()?.row ?? 0);
@@ -145,12 +153,13 @@ interface Settle {
   readonly pendingRef: RefObject<Pending | null>;
   readonly verifyingRef: RefObject<Check | null>;
   readonly lastRef: RefObject<Geometry>;
-  readonly handle: DirectHandle | null;
+  readonly handle: Scroller | null;
   readonly window: FeedWindow;
   readonly count: number;
   /** A window change is on its way. */
   readonly awaiting: boolean;
-  readonly atTail: boolean;
+  /** The caller has just jumped. */
+  readonly jumped: boolean;
   readonly placement: (index: number, containerRow: number) => Placed | null;
 }
 
@@ -162,10 +171,10 @@ export function settleJump(jump: Settle): boolean {
   if (wanted.kind === "tail") {
     if (window.end < count || jump.awaiting) return false;
     const at = lastRef.current;
-    lastRef.current = scrollToTail(handle, at);
-    // Already there and nothing asked: following the tail keeps it from here.
-    const arrived = jump.atTail && lastRef.current.offset === at.offset;
-    verifyingRef.current = arrived ? null : { target: wanted, passes: 0, at };
+    lastRef.current = scrollToTail(handle, at, jump.jumped);
+    const asked = lastRef.current.offset;
+    const idle = asked === at.offset;
+    verifyingRef.current = { target: wanted, passes: 0, asked, count, idle };
     return true;
   }
   const containerRow = handle.getRect()?.row ?? 0;
@@ -175,6 +184,7 @@ export function settleJump(jump: Settle): boolean {
   if (placed === null || index < window.start || index >= window.end) return false;
   const { viewport, offset } = lastRef.current;
   handle.scrollTo(Math.max(0, aim(wanted, offset, viewport, placed)));
-  verifyingRef.current = { target: wanted, passes: JUMP_VERIFY_PASSES, at: lastRef.current };
+  const check = { target: wanted, passes: JUMP_VERIFY_PASSES, asked: 0, count, idle: false };
+  verifyingRef.current = check;
   return true;
 }

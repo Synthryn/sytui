@@ -107,6 +107,8 @@ export interface DirectInteractionGraph
   ): void;
   /** Tells the commit observers that a commit reached the terminal. */
   observeCommit(): void;
+  /** Tells the observers of scroll requests which containers the one just asked for may move. */
+  observeScrollRequest(moves: (container: bigint) => boolean): void;
   /** Hands one scrolled container to the scroll observers. */
   observeScroll(scrolled: DirectInstance): void;
   /** The mounted elements with an `onLayoutChange` or `onScroll` handler, by native node. */
@@ -168,6 +170,7 @@ class Graph implements DirectInteractionGraph {
   readonly #pointerListeners = new Set<(event: DirectPointerObservation) => void>();
   readonly #arrivals = new Map<bigint, (rect: DirectRect) => void>();
   readonly #commitListeners = new Set<() => void>();
+  readonly #requestListeners = new Set<(moves: (container: bigint) => boolean) => void>();
   readonly #scrollListeners = new Set<(scrolled: DirectInstance) => void>();
 
   constructor(options: DirectInteractionGraphOptions) {
@@ -354,6 +357,13 @@ class Graph implements DirectInteractionGraph {
     };
   }
 
+  subscribeScrollRequest(listener: (moves: (container: bigint) => boolean) => void): () => void {
+    this.#requestListeners.add(listener);
+    return () => {
+      this.#requestListeners.delete(listener);
+    };
+  }
+
   subscribeScroll(listener: (scrolled: DirectInstance) => void): () => void {
     this.#scrollListeners.add(listener);
     return () => {
@@ -378,6 +388,10 @@ class Graph implements DirectInteractionGraph {
 
   observeCommit(): void {
     for (const listener of Array.from(this.#commitListeners)) listener();
+  }
+
+  observeScrollRequest(moves: (container: bigint) => boolean): void {
+    for (const listener of Array.from(this.#requestListeners)) listener(moves);
   }
 
   observeScroll(scrolled: DirectInstance): void {

@@ -180,6 +180,12 @@ export interface DirectFocusHost {
   awaitPlace(instance: DirectInstance, listener: (rect: DirectRect) => void): () => void;
   /** Observes every commit that reached the terminal; returns the unsubscribe. */
   subscribeCommit(listener: () => void): () => void;
+  /**
+   * Observes every scroll anyone asks for (a wheel, a key, focus, the app), as it is asked and
+   * before a frame shows it. `moves` says whether it may move the container with that native node.
+   * Returns the unsubscribe.
+   */
+  subscribeScrollRequest(listener: (moves: (container: bigint) => boolean) => void): () => void;
   /** Observes every container that scrolled, after the commit that moved it; returns the unsubscribe. */
   subscribeScroll(listener: (scrolled: DirectInstance) => void): () => void;
   /** Observes every key stroke, in subscription order, ahead of the elements; returns the unsubscribe. */

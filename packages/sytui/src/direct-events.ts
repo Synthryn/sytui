@@ -164,6 +164,7 @@ class Events implements DirectInputHooks {
     });
     this.#scroll = createDirectScroll({
       graph: options.graph,
+      onRequest: (moves) => options.graph.observeScrollRequest(moves),
       ...(options.requestFrame === undefined ? {} : { requestFrame: options.requestFrame }),
       ...(options.scrollFeel === undefined ? {} : { feel: options.scrollFeel }),
     });
@@ -213,7 +214,7 @@ class Events implements DirectInputHooks {
       for (const [offset, axis] of moves) {
         if (offset === undefined) continue;
         if (smooth && this.#scroll.scrollContainer(node, offset, true, axis)) continue;
-        this.#scroll.cancel(node, axis);
+        this.#scroll.supersede(node, axis);
         options.scrollTo?.(instance, offset, axis);
       }
     };

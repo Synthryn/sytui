@@ -29,10 +29,9 @@ import {
   type Geometry,
   type Pending,
   type Placed,
+  type Scroller,
 } from "./jump.ts";
 import { edgeWindow, planWindow, windowAround, windowOf, type FeedWindow } from "./window.ts";
-
-const SCROLL_KEYS: ReadonlySet<string> = new Set(["PageUp", "PageDown", "ArrowUp", "ArrowDown"]);
 
 export interface FeedHost {
   readonly rootProps: {
@@ -277,8 +276,30 @@ interface JumpRefs {
   readonly count: number;
 }
 
+/**
+ * A jump that found the end on screen asked for the offset it stood at, so no layout may follow.
+ * The next frame ends it where that still shows the end and no item has arrived: content that grows
+ * later is not its business.
+ */
+function useIdleJump(
+  root: RefObject<DirectHandle | null>,
+  verifyingRef: RefObject<Check | null>,
+  count: number,
+): () => void {
+  return useEvent((): void => {
+    const check = verifyingRef.current;
+    if (check?.idle !== true || check.count !== count) return;
+    const offset = root.current?.getScroll()?.offset.row;
+    if (offset !== undefined && offset >= check.asked) verifyingRef.current = null;
+  });
+}
+
 /** Aims a jump: scrolls now if the frame on screen can, else has `mount` bring its target. */
-function useJump(settle: () => boolean, mount: (aimed: Pending) => void, refs: JumpRefs): Jump {
+function useJump(
+  settle: (jumped: boolean) => boolean,
+  mount: (aimed: Pending) => void,
+  refs: JumpRefs,
+): Jump {
   return useEvent((target: Pending): void => {
     const { rootRef, askedRef, pendingRef, verifyingRef, lastRef, stateRef, followTail, count } =
       refs;
@@ -298,24 +319,79 @@ function useJump(settle: () => boolean, mount: (aimed: Pending) => void, refs: J
         offset: scroll.offset.row,
         extent: scroll.extent.height,
       };
-    if (settle()) pendingRef.current = null;
+    if (settle(true)) pendingRef.current = null;
     else mount(aimed);
   });
 }
 
 /**
- * Wheel reports and presses over the feed, seen before the host scrolls whatever is under the
- * pointer: a press starts the drags that scroll it.
+ * Watches for what ends a jump: every scroll of the feed that it did not ask for itself, whoever
+ * asks (a wheel, a key, focus that moves to an item, the app), and a press on it, which starts the
+ * drags that scroll it. `onShown` hears of every frame that reached the terminal. Returns the
+ * container as the feed itself scrolls it.
  */
-function usePointerOver(root: RefObject<DirectHandle | null>, onUse: () => void): void {
+function useScrollRequests(
+  root: RefObject<DirectHandle | null>,
+  onOther: () => void,
+  onShown: () => void,
+): RefObject<Scroller | null> {
+  const ownRef = useRef(false);
+  const feedRef = useRef<Scroller | null>(null);
   useEffect(() => {
-    const instance = root.current === null ? undefined : instanceOfHandle(root.current);
+    const handle = root.current;
+    const instance = handle === null ? undefined : instanceOfHandle(handle);
     const host = instance === undefined ? undefined : focusHostOf(instance);
-    return host?.subscribePointer((event) => {
-      const used = event.phase === "wheel" || event.phase === "press";
-      if (used && isPointerOver(root.current, event)) onUse();
-    });
-  }, [root, onUse]);
+    if (handle === null || instance === undefined || host === undefined) return undefined;
+    feedRef.current = {
+      getRect: () => handle.getRect(),
+      scrollTo: (to) => {
+        ownRef.current = true;
+        handle.scrollTo(to);
+        ownRef.current = false;
+      },
+    };
+    const stops = [
+      host.subscribeScrollRequest((moves) => {
+        if (!ownRef.current && moves(instance.handle.node)) onOther();
+      }),
+      host.subscribePointer((event) => {
+        if (event.phase === "press" && isPointerOver(root.current, event)) onOther();
+      }),
+      host.subscribeCommit(onShown),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+      feedRef.current = null;
+    };
+  }, [root, onOther, onShown]);
+  return feedRef;
+}
+
+/** Any other scroll ends the jump: a target still waiting or being checked would undo it. */
+function useRelease(
+  pendingRef: RefObject<Pending | null>,
+  verifyingRef: RefObject<Check | null>,
+  stateRef: RefObject<ReportState>,
+): () => void {
+  return useCallback((): void => {
+    if (pendingRef.current !== null || verifyingRef.current !== null)
+      stateRef.current.following = false;
+    pendingRef.current = null;
+    verifyingRef.current = null;
+  }, [pendingRef, verifyingRef, stateRef]);
+}
+
+/** Everything that ends a jump, and the container as the feed itself scrolls it. */
+function useJumpEnd(
+  root: RefObject<DirectHandle | null>,
+  pendingRef: RefObject<Pending | null>,
+  verifyingRef: RefObject<Check | null>,
+  stateRef: RefObject<ReportState>,
+  count: number,
+): { readonly feed: RefObject<Scroller | null>; readonly release: () => void } {
+  const release = useRelease(pendingRef, verifyingRef, stateRef);
+  const settled = useIdleJump(root, verifyingRef, count);
+  return { feed: useScrollRequests(root, release, settled), release };
 }
 
 function useFeedControls(
@@ -324,7 +400,6 @@ function useFeedControls(
   scrollBy: VirtualFeedHandle["scrollBy"],
   count: number,
   state: RefObject<ReportState>,
-  release: () => void,
 ): (event: { key: string; preventDefault(): void }) => void {
   useImperativeHandle(
     ref,
@@ -345,9 +420,9 @@ function useFeedControls(
       } else if (event.key === "End") {
         event.preventDefault();
         jump({ kind: "tail", index: 0, align: "end" });
-      } else if (SCROLL_KEYS.has(event.key)) release();
+      }
     },
-    [jump, release],
+    [jump],
   );
 }
 
@@ -414,14 +489,14 @@ interface FeedTuning {
 }
 
 /** Offsets the feed asks for itself, and the pass that follows one no frame confirmed. */
-function useCorrections(root: RefObject<DirectHandle | null>) {
+function useCorrections(feedRef: RefObject<Scroller | null>) {
   const askedRef = useRef<Asked | null>(null);
   const passesRef = useRef(0);
   const recheckRef = useRef<() => void>(() => undefined);
   const correct = useCallback(
     (offset: number, to: number): void => {
       askedRef.current = { from: offset, to };
-      root.current?.scrollTo(to);
+      feedRef.current?.scrollTo(to);
       // A wheel report in the same frame can cancel the move out: no frame follows, so look again.
       const pass = passesRef.current;
       startTimer(
@@ -432,23 +507,9 @@ function useCorrections(root: RefObject<DirectHandle | null>) {
         { unref: true },
       );
     },
-    [root],
+    [feedRef],
   );
   return { askedRef, passesRef, recheckRef, correct };
-}
-
-/** A person who scrolls ends the jump: a target still waiting or being checked would move them back. */
-function useRelease(
-  root: RefObject<DirectHandle | null>,
-  pendingRef: RefObject<Pending | null>,
-  verifyingRef: RefObject<Check | null>,
-): () => void {
-  const release = useCallback((): void => {
-    pendingRef.current = null;
-    verifyingRef.current = null;
-  }, [pendingRef, verifyingRef]);
-  usePointerOver(root, release);
-  return release;
 }
 
 /**
@@ -503,6 +564,37 @@ function useRootHandle(): readonly [
   return [root, attach];
 }
 
+/**
+ * The planned window while an end just asked for is on its way: items dropped above only clamp it,
+ * rows added above would leave it short, and the newest items stay until it shows.
+ */
+function narrowed(
+  next: { readonly start: number; readonly end: number },
+  current: FeedWindow,
+): { readonly start: number; readonly end: number } {
+  return { start: Math.max(next.start, current.start), end: Math.max(next.end, current.end) };
+}
+
+/** Brings the window that holds the target of a jump the frame on screen cannot take. */
+function useAimedWindow<T>(
+  { items, getKey }: VirtualFeedProps<T>,
+  size: number,
+  current: FeedWindow,
+  awaitingRef: RefObject<boolean>,
+  setWin: Dispatch<SetStateAction<FeedWindow>>,
+): (aimed: Pending) => void {
+  return (aimed) => {
+    const tail = aimed.kind === "tail";
+    // A window that already reaches the tail is on screen or on its way: replacing it would drop
+    // what is being mounted, and one equal to it would bring no frame to wait for.
+    if (!tail || current.end < items.length) awaitingRef.current = true;
+    setWin((held) => {
+      if (!tail) return windowAround(items, getKey, aimed.index, size);
+      return held.end >= items.length ? held : edgeWindow(items, getKey, size, "tail");
+    });
+  };
+}
+
 export function useFeedHost<T>(
   props: VirtualFeedProps<T>,
   tuning: FeedTuning,
@@ -525,19 +617,20 @@ export function useFeedHost<T>(
   const [handles, register] = useHandleRegistry();
   const placement = (index: number, containerRow: number): Placed | null =>
     placementOf(items, getKey, handles, containerRow, index);
-  const { askedRef, passesRef, recheckRef, correct } = useCorrections(root);
+  const { feed, release } = useJumpEnd(root, pending, verifying, state, items.length);
+  const { askedRef, passesRef, recheckRef, correct } = useCorrections(feed);
   const keepFirst = useFirstKept(items, getKey, handles, placement, correct);
 
-  const settle = (): boolean =>
+  const settle = (jumped = false): boolean =>
     settleJump({
       pendingRef: pending,
       verifyingRef: verifying,
       lastRef: last,
-      handle: root.current,
+      handle: feed.current,
       window: current,
       count: items.length,
       awaiting: awaiting.current,
-      atTail: state.current.atTail,
+      jumped,
       placement,
     });
 
@@ -545,14 +638,15 @@ export function useFeedHost<T>(
     scheduled.current = false;
     passesRef.current += 1;
     const scroll = root.current?.getScroll();
-    if (scroll === null || scroll === undefined) return;
+    const handle = feed.current;
+    if (scroll === null || scroll === undefined || handle === null) return;
     const { viewport, offset: before } = last.current;
     const offset = scroll.offset.row;
     const extent = scroll.extent.height;
     last.current = { viewport, offset, extent };
     const following = followTail && pending.current === null && current.end >= items.length;
-    if (following && root.current && lostTail(state.current, before, last.current, repinned)) {
-      last.current = scrollToTail(root.current, last.current);
+    if (following && lostTail(state.current, before, last.current, repinned)) {
+      last.current = scrollToTail(handle, last.current);
       return;
     }
     const containerRow = root.current?.getRect()?.row ?? 0;
@@ -567,13 +661,22 @@ export function useFeedHost<T>(
     // the real one, or a feed that does not follow its tail would follow it.
     if (trimmed.current) {
       trimmed.current = false;
-      if (!followTail) root.current?.scrollTo(offset);
+      if (!followTail) handle.scrollTo(offset);
     }
     // The pass that finds a jump at its target still belongs to the jump: nothing else is held.
     const jumping = verifying.current !== null;
     const measured = !heights.includes(null);
-    const view = last.current;
-    if (reaim(verifying, root.current, current, view, placement, items.length, measured)) return;
+    const count = items.length;
+    const asked = reaim(
+      verifying,
+      handle,
+      current,
+      last.current,
+      placement,
+      count,
+      measured,
+      followTail,
+    );
     if (!measured) return;
     const live = followTail && state.current.following && offset + viewport >= extent;
     if (keepFirst(containerRow, offset, first, !jumping, live)) return;
@@ -586,9 +689,11 @@ export function useFeedHost<T>(
       estimatedItemHeight,
     );
     if (next !== null) {
-      trimmed.current = next.start > current.start;
-      awaiting.current = true;
-      setWin(windowOf(items, getKey, next.start, next.end));
+      const { start, end } = asked ? narrowed(next, current) : next;
+      trimmed.current = start > current.start;
+      // An unchanged window brings no frame to wait for.
+      awaiting.current = start !== current.start || end !== current.end;
+      setWin(windowOf(items, getKey, start, end));
     }
     report(props, state.current, current, { ...last.current, margin, first, into, lastVisible });
     const approaching = verifying.current?.target.kind === "tail";
@@ -598,30 +703,17 @@ export function useFeedHost<T>(
   const request = usePasses(process, scheduled, awaiting, recheckRef);
   const onLayoutChange = useLayoutEvents(last, pending, state, request);
 
-  const release = useRelease(root, pending, verifying);
-  const jump = useJump(
-    settle,
-    (aimed) => {
-      const tail = aimed.kind === "tail";
-      // A window that already reaches the tail is on screen or on its way: replacing it would drop
-      // what is being mounted, and one equal to it would bring no frame to wait for.
-      if (!tail || current.end < items.length) awaiting.current = true;
-      setWin((held) => {
-        if (!tail) return windowAround(items, getKey, aimed.index, initialItems);
-        return held.end >= items.length ? held : edgeWindow(items, getKey, initialItems, "tail");
-      });
-    },
-    {
-      rootRef: root,
-      askedRef,
-      pendingRef: pending,
-      verifyingRef: verifying,
-      lastRef: last,
-      stateRef: state,
-      followTail,
-      count: items.length,
-    },
-  );
+  const mount = useAimedWindow(props, initialItems, current, awaiting, setWin);
+  const jump = useJump(settle, mount, {
+    rootRef: root,
+    askedRef,
+    pendingRef: pending,
+    verifyingRef: verifying,
+    lastRef: last,
+    stateRef: state,
+    followTail,
+    count: items.length,
+  });
   useShiftPass(current, awaiting, process);
   const onKeyDown = useFeedControls(
     ref,
@@ -629,7 +721,6 @@ export function useFeedHost<T>(
     useScrollBy(root, last, askedRef, recheckRef, release, state),
     items.length,
     state,
-    release,
   );
   return { rootProps: { ref: rootRef, onLayoutChange, onKeyDown }, register, request };
 }

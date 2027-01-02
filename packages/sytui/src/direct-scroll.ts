@@ -38,6 +38,8 @@ export interface DirectScrollOptions {
   /** Asks for the frame that carries queued gestures to Rust, which owns container choice, rows and glides. */
   readonly requestFrame?: () => void;
   readonly feel?: ScrollFeel;
+  /** Told of every scroll as it is asked for, with which containers it may move. */
+  readonly onRequest?: (moves: (container: bigint) => boolean) => void;
 }
 
 /** The clock and constants of the feel of scrolling; Rust applies them, tests inject their own. */
@@ -75,8 +77,8 @@ export interface DirectScroll {
    * innermost first, with where to move it; "unplaced" when the commit did not place `node`.
    */
   reveal(node: bigint, options: DirectScrollIntoViewOptions): readonly RevealMove[] | "unplaced";
-  /** Drops the queued moves of exactly the container `node` along `axis`: a plain `scrollTo` supersedes them. */
-  cancel(node: bigint, axis?: "x"): void;
+  /** A plain `scrollTo` of exactly the container `node` along `axis`: it supersedes the queued moves. */
+  supersede(node: bigint, axis?: "x"): void;
   /** Hands the queued gestures (and the configured feel) to the next commit context; undefined when there is nothing to say. */
   take(): NativeScrollInput | undefined;
   /** Queues the gestures of a frame that was never sent again, ahead of the ones made since. */
@@ -132,6 +134,7 @@ function keyCommand(key: string): {
 
 class Scroll implements DirectScroll {
   readonly #graph: Pick<DirectInteractionGraph, "topModal">;
+  readonly #onRequest: DirectScrollOptions["onRequest"];
   readonly #requestFrame: (() => void) | undefined;
   readonly #feel: ScrollFeel | undefined;
   readonly #now: () => number;
@@ -189,6 +192,7 @@ class Scroll implements DirectScroll {
   constructor(options: DirectScrollOptions) {
     this.#graph = options.graph;
     this.#requestFrame = options.requestFrame;
+    this.#onRequest = options.onRequest;
     this.#feel = options.feel;
     this.#now = options.feel?.now ?? (() => performance.now());
     this.#gestureClock = options.feel?.now;
@@ -205,7 +209,8 @@ class Scroll implements DirectScroll {
     return this.#scrolled;
   }
 
-  cancel(node: bigint, axis?: "x"): void {
+  supersede(node: bigint, axis?: "x"): void {
+    this.#asked(String(node), true);
     this.#commands = this.#commands.filter(
       (command) => command.kind !== "to" || command.node !== String(node) || command.axis !== axis,
     );
@@ -447,7 +452,19 @@ class Scroll implements DirectScroll {
       atMillis: command.kind === "wheel" ? this.#wheelTime(arrived) : this.#now(),
       ...(within === undefined ? {} : { scope: within }),
     });
+    this.#asked(command.node, command.kind === "to");
     this.#requestFrame?.();
+  }
+
+  /**
+   * Tells the observers of scroll requests. A move to an offset names its container; a gesture names
+   * where it starts, and moves a container there or around it.
+   */
+  #asked(node: string, named: boolean): void {
+    this.#onRequest?.((container) => {
+      const around = String(container);
+      return named ? node === around : this.#isWithin(node, around);
+    });
   }
 
   #modal(): string | undefined {
