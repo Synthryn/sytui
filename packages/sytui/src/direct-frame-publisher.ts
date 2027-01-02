@@ -1,3 +1,4 @@
+import { accessibilityByNode } from "./host/accessibility-index.ts";
 import type { AbsoluteArtifactSnapshot } from "./host/absolute-artifacts.ts";
 import { DEFAULT_TERMINAL_DIMENSIONS } from "./host/platform-adapter.ts";
 import { announcedAlready } from "./core/accessibility.ts";
@@ -143,7 +144,7 @@ export class DirectFramePublisher {
     const published =
       focused === undefined ||
       artifacts.accessibility.focusedNodeId !== null ||
-      !artifacts.accessibility.nodes.some((node) => node.id === focused)
+      !accessibilityByNode(artifacts.accessibility.nodes).has(focused)
         ? artifacts
         : Object.freeze({
             ...artifacts,

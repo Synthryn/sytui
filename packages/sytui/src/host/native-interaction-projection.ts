@@ -199,13 +199,32 @@ function patchRegions(
       return region === undefined ? [] : projectRegion(artifacts, index, region);
     }),
   );
-  return sharedIfIdentical(next, artifacts.hitRegions);
+  return sharedIfIdentical(next, artifacts.hitRegions, {
+    projected: base.parts.hitRegions,
+    artifacts: base.artifactHitRegions,
+  });
 }
 
+/** A list as it was projected, and the semantic one it was projected from. */
+interface ProjectedFrom<Entry> {
+  readonly projected: readonly Entry[];
+  readonly artifacts: readonly Entry[];
+}
+
+/**
+ * `next`, or `previous` itself when projection left every entry of it. What `base` was made from the
+ * same two lists was compared then.
+ */
 const sharedIfIdentical = <Entry>(
   next: readonly Entry[],
   previous: readonly Entry[],
-): readonly Entry[] => (sameEntries(next, previous) ? previous : next);
+  base: ProjectedFrom<Entry>,
+): readonly Entry[] =>
+  next !== previous &&
+  (next !== base.projected || previous !== base.artifacts) &&
+  sameEntries(next, previous)
+    ? previous
+    : next;
 
 /** The focus order and scopes of `artifacts` with the targets that `enabledTargetIds` leaves. */
 function projectFocus(
@@ -478,7 +497,10 @@ function patchTargets(
   });
   return {
     enabledTargetIds: patchEnabled(base.enabledTargetIds, kept, gone),
-    targets: sharedIfIdentical(patchedArray(base.parts.targets, edit, kept), artifacts.targets),
+    targets: sharedIfIdentical(patchedArray(base.parts.targets, edit, kept), artifacts.targets, {
+      projected: base.parts.targets,
+      artifacts: base.artifactTargets,
+    }),
   };
 }
 

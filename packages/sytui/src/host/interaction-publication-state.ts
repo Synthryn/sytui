@@ -1,3 +1,4 @@
+import { accessibilityByNode } from "./accessibility-index.ts";
 import { announcedAlready } from "../core/accessibility.ts";
 import type { InteractionResult } from "../core/interaction-shared.ts";
 import {
@@ -214,7 +215,6 @@ export class InputInteractionPublicationState {
       this.#snapshot = committedArtifactSnapshot(
         preparation.artifacts,
         this.#registries.focus.state.focusedNodeId,
-        this.#snapshot,
       );
       this.#generation += 1;
       return success(true);
@@ -284,7 +284,6 @@ export class InputInteractionPublicationState {
     this.#snapshot = committedArtifactSnapshot(
       preparation.artifacts,
       this.#registries.focus.state.focusedNodeId,
-      previous,
     );
     this.#generation += 1;
     return success(true);
@@ -326,14 +325,10 @@ export class InputInteractionPublicationState {
 function committedArtifactSnapshot(
   artifacts: InputInteractionArtifactSnapshot,
   focusedNodeId: bigint | null,
-  previous: InputInteractionArtifactSnapshot | null,
 ): InputInteractionArtifactSnapshot {
   const { nodes } = artifacts.accessibility;
   const id = focusedNodeId === null ? null : focusedNodeId.toString(10);
-  // The last snapshot had the same nodes, and this one among them.
-  const known =
-    previous?.accessibility.nodes === nodes && previous.accessibility.focusedNodeId === id;
-  const focused = known || nodes.some((node) => node.id === id) ? id : null;
+  const focused = id !== null && accessibilityByNode(nodes).has(id) ? id : null;
   if (artifacts.accessibility.focusedNodeId === focused) return artifacts;
   return Object.freeze({
     ...artifacts,
