@@ -1,6 +1,6 @@
 /**
- * Over SSH a large dialog appears once its pictures are sent. What is clicked and typed until then
- * is for the page on the screen, however often the mouse has moved before.
+ * Over SSH a large dialog appears once its pictures are sent. Until then a click is for the page on
+ * the screen, however often the mouse has moved before, and Enter presses nothing.
  */
 import assert from "node:assert/strict";
 import process from "node:process";
@@ -13,7 +13,7 @@ import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { until } from "./support/until.mjs";
 
 const CHILD = fileURLToPath(new URL("./picture-wait-input-pty-child.mjs", import.meta.url));
-const SIZE = { cols: 120, rows: 40 };
+const SIZE = { cols: 170, rows: 50 };
 /** More than the host reads ahead for a frame that does not wait. */
 const MOVES = 20;
 /** The dialog is there for about half a second at this speed. */
@@ -21,10 +21,9 @@ const BYTES_PER_MS = 400;
 /** A slow machine may send the last pictures before the mouse has moved often enough. */
 const ATTEMPTS = 6;
 const MIDDLE = `${SIZE.cols / 2};${SIZE.rows / 2 + 1}`;
-const INPUTS = {
-  "a click": `\u001b[<0;${MIDDLE}M\u001b[<0;${MIDDLE}m`,
-  Enter: "\r",
-};
+const CLICK = `\u001b[<0;${MIDDLE}M\u001b[<0;${MIDDLE}m`;
+/** A picture put on the screen. One sent ahead has a placement that shows nothing. */
+const SHOWN = /\u001b_Ga=p(?![^;\u001b]*,U=1)/u;
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
 function start(t) {
@@ -73,7 +72,7 @@ function start(t) {
         t.signal,
         () =>
           performance.now() - changedAt >= 400 &&
-          output.includes("\u001b_Ga=p") &&
+          SHOWN.test(output) &&
           !screen.snapshot().rows.some((row) => /[a-z]{2}/iu.test(row)),
         describe,
       ),
@@ -83,7 +82,10 @@ function start(t) {
 const presses = (output) =>
   Array.from(output.matchAll(/sytui-wait:(page|dialog)/gu), ([, name]) => name);
 
-/** Opens the dialog, moves the mouse and then sends `input`. `null` where the dialog came first. */
+/**
+ * Opens the dialog, moves the mouse and then sends `input`; gives what was pressed until the dialog
+ * stands. `null` where the dialog came first.
+ */
 async function pressWhileWaiting(app, input) {
   const from = app.output().length;
   const since = () => app.output().slice(from);
@@ -91,7 +93,7 @@ async function pressWhileWaiting(app, input) {
   let during = null;
   app.onArrival(() => {
     if (during !== null || !since().includes("\u001b_Ga=t")) return;
-    if (since().includes("\u001b_Ga=p")) during = false;
+    if (SHOWN.test(since())) during = false;
     else if (moved < MOVES) app.terminal.write(`\u001b[<35;${30 + (moved += 1)};3M`);
     else {
       during = true;
@@ -100,13 +102,16 @@ async function pressWhileWaiting(app, input) {
   });
   app.terminal.write("\r");
   await app.until(() => during !== null);
-  if (during) await app.until(() => presses(since()).length > 1);
   await app.settled();
-  return during ? { pressed: presses(since()), output: since() } : null;
+  return during ? presses(since()) : null;
 }
 
-for (const [name, input] of Object.entries(INPUTS))
-  test(`${name} while a dialog waits for its pictures is for the page`, { skip }, async (t) => {
+for (const [name, input, pressed] of [
+  ["a click while a dialog waits for its pictures is for the page", CLICK, ["page", "page"]],
+  ["Enter while a dialog waits for its pictures presses nothing", "\r", ["page"]],
+  ["Space while a dialog waits for its pictures presses nothing", " ", ["page"]],
+])
+  test(name, { skip }, async (t) => {
     const app = start(t);
     await app.settled();
     let result = null;
@@ -118,7 +123,7 @@ for (const [name, input] of Object.entries(INPUTS))
       result = await pressWhileWaiting(app, input);
     }
     assert.ok(result !== null, "the dialog never waited long enough for its pictures");
-    assert.deepEqual(result.pressed, ["page", "page"]);
+    assert.deepEqual(result, pressed);
 
     // The same input is for the dialog once that is on the screen.
     const shown = app.output().length;
