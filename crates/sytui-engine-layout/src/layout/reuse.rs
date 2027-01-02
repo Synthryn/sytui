@@ -209,7 +209,7 @@ impl SolveContext<'_, '_> {
         let stood = stood.and_then(|range| previous.result.placements.items().get(range.start));
         node.display == LayoutDisplay::Grid
             || stood.is_none_or(|stood| stood.content_rect.width != geometry.content_rect.width)
-            || exact(previous.fractions.get(&node.id).copied()) != exact(fraction)
+            || exact(previous.fractions.get(node.id).copied()) != exact(fraction)
     }
 
     /// What the cells of the box of `node` do not tell of it; see
@@ -381,16 +381,20 @@ impl SolveContext<'_, '_> {
         // A skipping solve began with the parts of every node.
         let known = placements.all_fragments();
         if !self.skipping && !known.is_empty() {
-            let kept = items
-                .range(range.clone())
-                .filter_map(|old| Some((old.id, Arc::clone(known.get(&old.id)?))));
-            Arc::make_mut(&mut self.fragments).extend(kept);
+            let fragments = Arc::make_mut(&mut self.fragments);
+            for old in items.range(range.clone()) {
+                if let Some(parts) = known.get(old.id) {
+                    fragments.insert(old.id, Arc::clone(parts));
+                }
+            }
         }
         if !self.skipping && !previous.fractions.is_empty() {
-            let kept = items
-                .range(range)
-                .filter_map(|old| Some((old.id, *previous.fractions.get(&old.id)?)));
-            Arc::make_mut(&mut self.fractions).extend(kept);
+            let fractions = Arc::make_mut(&mut self.fractions);
+            for old in items.range(range) {
+                if let Some(fraction) = previous.fractions.get(old.id) {
+                    fractions.insert(old.id, *fraction);
+                }
+            }
         }
         Ok(())
     }
@@ -421,7 +425,7 @@ impl SolveContext<'_, '_> {
             return Ok(false);
         };
         // Text that shared its lines until now has parts a box of its own does not.
-        if previous.result.placements.all_fragments().contains_key(&node.id) {
+        if previous.result.placements.all_fragments().contains(node.id) {
             return Ok(false);
         }
         if self.tree.holds_apart(node)
@@ -447,7 +451,7 @@ impl SolveContext<'_, '_> {
             || end > start + 1 && (fits || is_squeezed(&geometry))
             || placed_in(&previous.result.placements, start)
                 .is_none_or(|(_, clip)| clip.moved(shift) != placement.clip)
-            || previous.fractions.get(&node.id).copied() != self.fraction_of(node)
+            || previous.fractions.get(node.id).copied() != self.fraction_of(node)
         {
             return Ok(false);
         }
@@ -520,7 +524,7 @@ impl SolveContext<'_, '_> {
                     && matches!(child.position, LayoutPosition::Static | LayoutPosition::Relative)
                     && !child.is_viewport_rooted()
                     && !child.cell_fallback
-                    && !parts.contains_key(&child.id)
+                    && !parts.contains(child.id)
             }) && changed.binary_search(&index).is_err()
         };
         let mut end = start;

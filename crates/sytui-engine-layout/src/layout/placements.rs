@@ -11,6 +11,7 @@ use super::helpers::{IdMap, fingerprint_hashed, fingerprint_u64};
 use super::inline::InlineFragment;
 use super::limits::LayoutError;
 use super::model::{LayoutPlacement, LayoutScroll, LayoutScrollAxes, LayoutVisibleChildAnchor};
+use super::parts::NodeParts;
 use super::paths::NodePlaces;
 use super::scroll_style::LayoutScrollSnap;
 use super::units::LayoutUnits;
@@ -31,7 +32,7 @@ use frames::{Frame, FrameKind, Frames, Port, VIEWPORT, place, standing};
 use items::{Item, Items};
 
 /// The parts of each inline box or text leaf, one per line it is on, by node.
-pub(crate) type Fragments = Arc<IdMap<u64, Arc<[InlineFragment]>>>;
+pub(crate) type Fragments = Arc<NodeParts<Arc<[InlineFragment]>>>;
 /// The position of the copy of each node an overlay shows.
 pub(crate) type Copies = Arc<IdMap<u64, usize>>;
 
@@ -327,7 +328,7 @@ impl LayoutPlacements {
         let item = self.items.get(index)?;
         // A copy stands in a frame of its overlay, a rectangle with no node in the viewport.
         let copied = item.owner_id.filter(|_| item.is_overlay && item.frame != VIEWPORT);
-        self.fragments.get(&copied.unwrap_or(item.id))
+        self.fragments.get(copied.unwrap_or(item.id))
     }
 
     /// The parts of a node that flows in the lines of its block, one per line, or none for a box
@@ -338,8 +339,10 @@ impl LayoutPlacements {
         if self.fragments.is_empty() {
             return None;
         }
-        if self.units.is_cell() && self.fragments.contains_key(&id) {
-            return self.fragments.get(&id);
+        if self.units.is_cell()
+            && let Some(parts) = self.fragments.get(id)
+        {
+            return Some(parts);
         }
         let told = self.facts.told_parts.get_or_init(|| {
             let parts = |index: usize| Some((self.items.get(index)?.id, self.parts_at(index)?));
@@ -369,9 +372,7 @@ impl LayoutPlacements {
         *self.facts.digest.get_or_init(|| {
             let mut hash = items::digest(&self.items);
             fingerprint_u64(&mut hash, frames::digest(&self.frames));
-            // The map has no order of its own.
-            let parts = self.fragments.iter().map(fragments_digest).fold(0, u64::wrapping_add);
-            fingerprint_u64(&mut hash, parts);
+            fingerprint_u64(&mut hash, self.fragments.digest());
             fingerprint_hashed(&mut hash, &self.units);
             hash
         })
@@ -535,9 +536,3 @@ impl PartialEq for LayoutPlacements {
 }
 
 impl Eq for LayoutPlacements {}
-
-fn fragments_digest((id, parts): (&u64, &Arc<[InlineFragment]>)) -> u64 {
-    let mut hash = *id;
-    fingerprint_hashed(&mut hash, parts);
-    hash
-}

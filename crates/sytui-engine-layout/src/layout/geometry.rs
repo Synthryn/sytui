@@ -204,16 +204,16 @@ impl SolveContext<'_, '_> {
 
     fn note_fraction(&mut self, node: &LayoutNode) {
         let id = node.id;
-        if self.fragments.contains_key(&id) {
-            Arc::make_mut(&mut self.fragments).remove(&id);
+        if self.fragments.contains(id) {
+            Arc::make_mut(&mut self.fragments).remove(id);
         }
         let fraction = self.fraction_of(node);
-        if self.fractions.get(&id).copied() != fraction {
+        if self.fractions.get(id).copied() != fraction {
             let fractions = Arc::make_mut(&mut self.fractions);
             match fraction {
                 Some(fraction) => fractions.insert(id, fraction),
-                None => fractions.remove(&id),
-            };
+                None => fractions.remove(id),
+            }
         }
     }
 

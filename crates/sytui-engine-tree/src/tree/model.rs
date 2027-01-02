@@ -58,13 +58,6 @@ impl Engine {
         &self.state.programs
     }
 
-    /// Drain the nodes whose attached programs or theme scope variables changed.
-    pub fn take_dirty_program_nodes(
-        &mut self,
-    ) -> std::collections::BTreeSet<sytui_protocol::NodeId> {
-        self.state.programs.take_dirty()
-    }
-
     /// Publish the root-level evidence of program conditions for the next batch.
     pub fn set_program_environment(&mut self, environment: crate::ProgramEnvironment) {
         self.state.program_eval.environment = environment;

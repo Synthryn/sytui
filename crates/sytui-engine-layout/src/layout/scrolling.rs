@@ -253,7 +253,7 @@ impl LayoutSnapshot {
         let node = self.places.node(&self.request.root, (ask.node_id, ask.generation))?;
         let (item, port) = stood_in(self, node)?;
         // The ellipsis after the last line a box shows is kept with the box.
-        if placements.all_fragments().contains_key(&node.id) {
+        if placements.all_fragments().contains(node.id) {
             return None;
         }
         if item.port == VIEWPORT {

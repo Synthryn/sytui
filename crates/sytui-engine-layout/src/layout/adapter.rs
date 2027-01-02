@@ -557,7 +557,7 @@ impl LayoutAdapter {
         scratch.dirty = context.subtree_dirty;
         scratch.seen = context.seen;
         Ok(SolveOutput {
-            items: context.items,
+            items: context.items.finish(),
             frames: context.frames,
             fragments: context.fragments,
             viewport,

@@ -10,6 +10,7 @@ mod model;
 mod overlay;
 mod overlay_model;
 mod overlay_placement;
+mod parts;
 mod paths;
 mod pixel_dimensions;
 mod placements;

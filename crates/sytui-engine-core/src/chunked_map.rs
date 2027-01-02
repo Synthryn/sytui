@@ -7,6 +7,9 @@ use sytui_protocol::NodeId;
 
 /// Ids per chunk, as a power of two.
 const CHUNK_BITS: u32 = 5;
+/// Chunks per group, as a power of two.
+const GROUP_BITS: u32 = 5;
+const GROUP: usize = 1 << GROUP_BITS;
 
 /// One id range of a [`ChunkedMap`]: its entries in id order and its cache.
 #[derive(Clone, Debug)]
@@ -43,25 +46,34 @@ impl<V, C> Chunk<V, C> {
     }
 }
 
+/// The chunks of neighbouring id ranges, each at the place its range has among them.
+type Group<V, C> = [Option<Arc<Chunk<V, C>>>; GROUP];
+
 /// An ordered `NodeId` map with cheap whole-map clones.
 ///
 /// Entries live in fixed-width id ranges that clones share, so an edit copies only the chunk it
-/// touches. Each chunk carries a cache `C`, reset on every edit of the chunk, for per-chunk
+/// touches. Clones share groups of chunks too: a commit forks many such maps, each of which would
+/// otherwise cost a pointer per chunk. Each chunk carries a cache `C`, reset on every edit of the chunk, for per-chunk
 /// summaries (newest dirty revision, byte totals).
 #[derive(Clone, Debug)]
 pub struct ChunkedMap<V, C = ()> {
-    chunks: BTreeMap<u64, Arc<Chunk<V, C>>>,
+    groups: BTreeMap<u64, Arc<Group<V, C>>>,
     len: usize,
 }
 
 impl<V, C> Default for ChunkedMap<V, C> {
     fn default() -> Self {
-        Self { chunks: BTreeMap::new(), len: 0 }
+        Self { groups: BTreeMap::new(), len: 0 }
     }
 }
 
-const fn chunk_key(id: NodeId) -> u64 {
-    id.get() >> CHUNK_BITS
+const fn group_key(id: NodeId) -> u64 {
+    id.get() >> (CHUNK_BITS + GROUP_BITS)
+}
+
+/// The place of the chunk of `id` in its group.
+const fn place(id: NodeId) -> usize {
+    (id.get() >> CHUNK_BITS) as usize % GROUP
 }
 
 impl<V, C> ChunkedMap<V, C> {
@@ -80,14 +92,18 @@ impl<V, C> ChunkedMap<V, C> {
     /// The value under `id`.
     #[must_use]
     pub fn get(&self, id: &NodeId) -> Option<&V> {
-        self.chunks.get(&chunk_key(*id))?.get(*id)
+        self.chunk(*id)?.get(*id)
     }
 
     /// The value under `id`, and the chunk it is in.
     #[must_use]
     pub fn get_in_chunk(&self, id: &NodeId) -> Option<(&V, &Chunk<V, C>)> {
-        let chunk = self.chunks.get(&chunk_key(*id))?;
+        let chunk = self.chunk(*id)?;
         Some((chunk.get(*id)?, chunk))
+    }
+
+    fn chunk(&self, id: NodeId) -> Option<&Arc<Chunk<V, C>>> {
+        self.groups.get(&group_key(id))?[place(id)].as_ref()
     }
 
     /// Whether `id` has a value.
@@ -98,7 +114,7 @@ impl<V, C> ChunkedMap<V, C> {
 
     /// Every entry in id order.
     pub fn iter(&self) -> impl Iterator<Item = (&NodeId, &V)> {
-        self.chunks.values().flat_map(|chunk| chunk.entries.iter().map(|(id, value)| (id, value)))
+        self.chunks().flat_map(|chunk| chunk.entries.iter().map(|(id, value)| (id, value)))
     }
 
     /// Every value in id order.
@@ -108,7 +124,7 @@ impl<V, C> ChunkedMap<V, C> {
 
     /// The chunks in id order.
     pub fn chunks(&self) -> impl Iterator<Item = &Chunk<V, C>> {
-        self.chunks.values().map(|chunk| &**chunk)
+        self.groups.values().flat_map(|group| group.iter().flatten()).map(|chunk| &**chunk)
     }
 
     /// Visit each id whose value in `next` differs from the one held here, with the value it has
@@ -123,30 +139,22 @@ impl<V, C> ChunkedMap<V, C> {
         V: PartialEq,
     {
         let mut compared = 0;
-        let mut kept_ranges = 0;
-        for (key, chunk) in &next.chunks {
-            let held = self.chunks.get(key);
-            kept_ranges += usize::from(held.is_some());
-            if held.is_some_and(|held| Arc::ptr_eq(held, chunk)) {
+        let mut kept_groups = 0;
+        for (key, group) in &next.groups {
+            let held = self.groups.get(key);
+            kept_groups += usize::from(held.is_some());
+            if held.is_some_and(|held| Arc::ptr_eq(held, group)) {
                 continue;
             }
-            let held = held.map(|held| &**held);
-            compared += chunk.entries.len();
-            for (id, value) in &chunk.entries {
-                if held.and_then(|held| held.get(*id)) != Some(value) {
-                    visit(*id, Some(value));
-                }
-            }
-            for (id, _) in held.map_or(&[][..], Chunk::entries) {
-                if chunk.get(*id).is_none() {
-                    visit(*id, None);
-                }
+            for (at, chunk) in group.iter().enumerate() {
+                let held = held.and_then(|held| held[at].as_ref());
+                compared += chunk_changes(held, chunk.as_ref(), &mut visit);
             }
         }
-        if kept_ranges < self.chunks.len() {
-            for (_, chunk) in self.chunks.iter().filter(|(key, _)| !next.chunks.contains_key(key)) {
-                compared += chunk.entries.len();
-                chunk.entries.iter().for_each(|(id, _)| visit(*id, None));
+        if kept_groups < self.groups.len() {
+            let gone = self.groups.iter().filter(|(key, _)| !next.groups.contains_key(key));
+            for chunk in gone.flat_map(|(_, group)| group.iter()) {
+                compared += chunk_changes(chunk.as_ref(), None, &mut visit);
             }
         }
         compared
@@ -154,24 +162,57 @@ impl<V, C> ChunkedMap<V, C> {
 
     /// Remove every entry.
     pub fn clear(&mut self) {
-        self.chunks.clear();
+        self.groups.clear();
         self.len = 0;
     }
 }
 
+/// What [`ChunkedMap::changes_to`] does for one id range.
+fn chunk_changes<'a, V: PartialEq, C>(
+    held: Option<&Arc<Chunk<V, C>>>,
+    next: Option<&'a Arc<Chunk<V, C>>>,
+    visit: &mut impl FnMut(NodeId, Option<&'a V>),
+) -> usize {
+    if let (Some(held), Some(next)) = (held, next)
+        && Arc::ptr_eq(held, next)
+    {
+        return 0;
+    }
+    let held_entries = held.map_or(&[][..], |held| held.entries());
+    let next_entries = next.map_or(&[][..], |next| next.entries());
+    for (id, value) in next_entries {
+        if held.and_then(|held| held.get(*id)) != Some(value) {
+            visit(*id, Some(value));
+        }
+    }
+    for (id, _) in held_entries {
+        if next.and_then(|next| next.get(*id)).is_none() {
+            visit(*id, None);
+        }
+    }
+    if next.is_some() { next_entries.len() } else { held_entries.len() }
+}
+
 impl<V: Clone, C: Clone + Default> ChunkedMap<V, C> {
+    /// The chunk of `id` and the position of its entry, un-shared from every clone.
+    fn entry_mut(&mut self, id: NodeId) -> Option<(&mut Chunk<V, C>, usize)> {
+        let index = self.chunk(id)?.position(id).ok()?;
+        let group = Arc::make_mut(self.groups.get_mut(&group_key(id))?);
+        let chunk = Arc::make_mut(group[place(id)].as_mut()?);
+        chunk.cache = C::default();
+        Some((chunk, index))
+    }
+
     /// The value under `id`, un-shared from every clone so it may be edited.
     pub fn get_mut(&mut self, id: &NodeId) -> Option<&mut V> {
-        let key = chunk_key(*id);
-        let index = self.chunks.get(&key)?.position(*id).ok()?;
-        let chunk = Arc::make_mut(self.chunks.get_mut(&key)?);
-        chunk.cache = C::default();
+        let (chunk, index) = self.entry_mut(*id)?;
         Some(&mut chunk.entries[index].1)
     }
 
     /// Set the value under `id`, returning the one it replaced.
     pub fn insert(&mut self, id: NodeId, value: V) -> Option<V> {
-        let chunk = Arc::make_mut(self.chunks.entry(chunk_key(id)).or_default());
+        let group = Arc::make_mut(self.groups.entry(group_key(id)).or_default());
+        let chunk = Arc::make_mut(group[place(id)].get_or_insert_default());
         chunk.cache = C::default();
         match chunk.position(id) {
             Ok(index) => Some(std::mem::replace(&mut chunk.entries[index].1, value)),
@@ -185,15 +226,18 @@ impl<V: Clone, C: Clone + Default> ChunkedMap<V, C> {
 
     /// Remove and return the value under `id`.
     pub fn remove(&mut self, id: &NodeId) -> Option<V> {
-        let key = chunk_key(*id);
-        let index = self.chunks.get(&key)?.position(*id).ok()?;
-        let chunk = Arc::make_mut(self.chunks.get_mut(&key)?);
-        chunk.cache = C::default();
+        let (chunk, index) = self.entry_mut(*id)?;
         let (_, value) = chunk.entries.remove(index);
-        if chunk.entries.is_empty() {
-            self.chunks.remove(&key);
-        }
+        let is_gone = chunk.entries.is_empty();
         self.len -= 1;
+        if is_gone {
+            let key = group_key(*id);
+            let group = Arc::make_mut(self.groups.get_mut(&key)?);
+            group[place(*id)] = None;
+            if group.iter().all(Option::is_none) {
+                self.groups.remove(&key);
+            }
+        }
         Some(value)
     }
 
@@ -203,14 +247,21 @@ impl<V: Clone, C: Clone + Default> ChunkedMap<V, C> {
         select: impl Fn(&Chunk<V, C>) -> bool,
         mut edit: impl FnMut(&mut V),
     ) {
-        for chunk in self.chunks.values_mut() {
-            if !select(chunk) {
+        for group in self.groups.values_mut() {
+            let selected = |chunk: &Arc<Chunk<V, C>>| select(chunk);
+            let Some(first) = group.iter().position(|chunk| chunk.as_ref().is_some_and(selected))
+            else {
                 continue;
-            }
-            let chunk = Arc::make_mut(chunk);
-            chunk.cache = C::default();
-            for (_, value) in &mut chunk.entries {
-                edit(value);
+            };
+            for chunk in Arc::make_mut(group)[first..].iter_mut().flatten() {
+                if !select(chunk) {
+                    continue;
+                }
+                let chunk = Arc::make_mut(chunk);
+                chunk.cache = C::default();
+                for (_, value) in &mut chunk.entries {
+                    edit(value);
+                }
             }
         }
     }
@@ -247,6 +298,33 @@ mod tests {
         let compared = from.changes_to(to, |id, value| found.push((id.get(), value.copied())));
         found.sort_unstable();
         (compared, found)
+    }
+
+    #[test]
+    fn a_map_holds_what_a_plain_one_does_through_edits_far_apart() {
+        let mut base = ChunkedMap::<u64>::default();
+        let mut plain = BTreeMap::new();
+        for step in 0..4_000_u64 {
+            let key = step * 7_919 % 5_003 + 1;
+            if step % 3 == 2 {
+                assert_eq!(base.remove(&id(key)), plain.remove(&key));
+            } else {
+                assert_eq!(base.insert(id(key), step), plain.insert(key, step));
+            }
+        }
+        let shared = base.clone();
+        let held: Vec<_> = base.iter().map(|(id, value)| (id.get(), *value)).collect();
+        assert_eq!(held, plain.clone().into_iter().collect::<Vec<_>>());
+        assert_eq!(base.len(), plain.len());
+        base.edit_chunks(|chunk| chunk.get(id(held[9].0)).is_some(), |value| *value += 1);
+        let (compared, found) = changes(&shared, &base);
+        assert!(found.contains(&(held[9].0, Some(held[9].1 + 1))) && compared <= 32, "{found:?}");
+        for (key, _) in &held {
+            base.remove(&id(*key));
+        }
+        assert!(base.is_empty() && base.groups.is_empty());
+        assert_eq!(changes(&shared, &base).1.len(), held.len());
+        assert_eq!(shared.len(), held.len());
     }
 
     #[test]

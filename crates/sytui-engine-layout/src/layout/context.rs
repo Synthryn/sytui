@@ -4,6 +4,8 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use sytui_engine_core::SharedListBuilder;
+
 use super::helpers::{
     IdMap, IdSet, fingerprint_bool, fingerprint_hashed, fingerprint_i32, fingerprint_insets,
     fingerprint_layout_align, fingerprint_layout_axis, fingerprint_layout_justify,
@@ -19,10 +21,11 @@ use super::model::{
     LayoutScrollAxes, LayoutViewport, MAX_FLEX_WEIGHT, MAX_PERCENT_BASIS_POINTS,
 };
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
+use super::parts::NodeParts;
 use super::paths::ChildPairs;
 use super::placements::Fragments;
 use super::placements::frames::Frames;
-use super::placements::items::Items;
+use super::placements::items::{Item, ItemFacts};
 use super::solver::{LayoutTree, Origin};
 use super::style::{LayoutGridBound, LayoutGridLine, MAX_LAYOUT_GRID_TRACKS};
 use super::types::{Apart, Fractions, SolveWork};
@@ -148,7 +151,7 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) departed: &'previous [(u64, u64)],
     pub(crate) seen: IdSet<u64>,
     pub(crate) node_count: usize,
-    pub(crate) items: Items,
+    pub(crate) items: SharedListBuilder<Item, ItemFacts>,
     pub(crate) frames: Frames,
     pub(crate) apart: Apart,
     /// The parts of the inline nodes: those placed so far, and in a skipping solve those of the
@@ -163,10 +166,10 @@ pub(crate) struct SolveContext<'cache, 'previous> {
 }
 
 /// `known` without what it holds of the nodes of `departed`; shared when that is nothing.
-fn without<T: Clone>(known: &Arc<IdMap<u64, T>>, departed: &[(u64, u64)]) -> Arc<IdMap<u64, T>> {
+fn without<T: Clone>(known: &Arc<NodeParts<T>>, departed: &[(u64, u64)]) -> Arc<NodeParts<T>> {
     let mut kept = Arc::clone(known);
-    for (id, _) in departed.iter().filter(|(id, _)| known.contains_key(id)) {
-        Arc::make_mut(&mut kept).remove(id);
+    for (id, _) in departed.iter().filter(|(id, _)| known.contains(*id)) {
+        Arc::make_mut(&mut kept).remove(*id);
     }
     kept
 }
@@ -225,7 +228,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             departed: reuse.departed,
             seen,
             node_count: 0,
-            items: Items::default(),
+            items: SharedListBuilder::default(),
             frames: Frames::default(),
             apart: Apart::default(),
             fragments: reuse
