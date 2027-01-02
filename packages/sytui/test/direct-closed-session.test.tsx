@@ -28,10 +28,10 @@ async function mountBound(): Promise<{ mounted: RenderResult; bindings: DirectBi
   return { mounted, bindings };
 }
 
-function nodeAtOrigin(bindings: DirectBindings): NonNullable<ReturnType<DirectBindings["nodeAt"]>> {
-  const node = bindings.nodeAt(0, 0);
-  if (node === null) throw new Error("nothing was drawn at the origin");
-  return node;
+function hitAtOrigin(bindings: DirectBindings): NonNullable<ReturnType<DirectBindings["hitAt"]>> {
+  const hit = bindings.hitAt({ column: 0, row: 0 });
+  if (hit === null) throw new Error("nothing was drawn at the origin");
+  return hit;
 }
 
 describe("pointer lookups after the exit", () => {
@@ -41,12 +41,12 @@ describe("pointer lookups after the exit", () => {
 
   it("finds nothing under the pointer once the app has closed", async () => {
     const { mounted, bindings } = await mountBound();
-    const node = nodeAtOrigin(bindings);
+    const hit = hitAtOrigin(bindings);
 
     await mounted.unmount();
 
     // A scroll applied just before the exit still looks up the pointer in a later microtask.
-    expect(bindings.nodeAt(0, 0)).toBeNull();
-    expect(bindings.caretAt(node, 0, 0, "row")).toBeNull();
+    expect(bindings.hitAt({ column: 0, row: 0 })).toBeNull();
+    expect(bindings.caretAt(hit.node, 0, 0, "row")).toBeNull();
   });
 });
