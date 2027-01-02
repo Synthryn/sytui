@@ -96,6 +96,7 @@ fn materialized_scene_work(list_height: u32) -> SceneWork {
     let layout = engine.layout(viewport).expect("materialized layout");
     let materialized_rows = layout
         .placements
+        .all()
         .iter()
         .filter(|placement| placement.visible && placement.owner_id == Some(2))
         .count();

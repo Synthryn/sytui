@@ -51,12 +51,43 @@ What the memory script found on Linux:
 
 ## Hard limits
 
-- At most 65,536 elements are mounted at once. Past it, mounting throws a `RangeError`.
-- Native work that has not yet reached the terminal is held in at most 64 MiB. Past it, the
-  commit is refused.
+Too much content is an error while React renders it, so the nearest error boundary shows its fallback
+and the rest of the app goes on. Without a boundary the app ends, and the message names the limit.
+Removed content frees its share.
 
-A short Markdown line is about 15 elements, so a long transcript mounted whole reaches these
-limits, and costs memory long before: window it.
+| For one app                            | At most | What reaches it                          |
+| -------------------------------------- | ------- | ---------------------------------------- |
+| Elements mounted at once               | 65,536  | a list of 70,000 rows of one `span` each |
+| Text mounted at once                   | 4 MiB   | 5,000 rows of 1,000 bytes                |
+| New content in one frame, encoded      | 16 MiB  | 28,000 text fields, mounted at once      |
+| Work that has not reached the terminal | 96 MiB  | 40,000 elements with two `data-*` each   |
+| Elements inside each other             | 256     | a component that nests itself            |
+
+The text of an element with a `role` counts about three times, because assistive output repeats it.
+The sizes are estimates on the safe side, so content can be refused a little before the limit. Each
+error boundary keeps 1/64 of the limits free for its fallback and for the rest of the app.
+
+The 96 MiB are a ceiling: nothing is reserved for it.
+
+`Markdown` shows the beginning of a text that is too long and a line that says how many lines are
+shown. It shows more once other content goes. Measured with nothing else in the app, it shows whole:
+
+| Document                                                       | Lines, blank ones included |
+| -------------------------------------------------------------- | -------------------------- |
+| One-line paragraphs with a bold word and a code word           | 17,300                     |
+| A reference guide with headings, lists, tables, links and code | 9,300                      |
+| One list of short items                                        | 11,600                     |
+
+When many `Markdown`s are too much together, the newest ones, the last in the document, are shown
+whole. One above them shows its beginning, and every older one only the line "There is no room to
+show this text." A text as short as that line is always shown. While the newest one streams, the
+older ones give way to it in steps, and they come back when other content goes. All of them together
+take at most 15/16 of what your other content leaves, so that the app around them can still change.
+
+Even that line is an element, and your own elements around each message count too, so a list that
+grows without end still reaches the limit, and then fails like any other content. Use `VirtualFeed`
+for a long chat or a transcript: every message can be read by scrolling to it, only what is near the
+screen is mounted, and it costs less memory long before the limit.
 
 ## Keep your app fast
 

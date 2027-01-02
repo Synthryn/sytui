@@ -85,6 +85,7 @@ or 11 columns. Without a reported size a column is 8.
 | `SYTUI_LIMIT_ENGINE_CUSTOM_KEYFRAMES`    | `animate-[name_...]`, `animate-<custom>`                                                                                       | A class plays only the animations `spin`, `ping`, `pulse` and `bounce`. Any other animation name has no keyframes the style engine reads, even when the app defines `@keyframes` in its Tailwind theme, so it plays nothing on either route; the declaration is kept and the development warning names this id.                                                                   |
 | `SYTUI_LIMIT_ENGINE_GRADIENT_CENTER`     | `bg-radial-[at_...]`, `bg-[conic-gradient(at_...)]`                                                                            | Radial and conic gradients are drawn around the centre of the box, on both routes; the development warning names this id.                                                                                                                                                                                                                                                         |
 | `SYTUI_LIMIT_ENGINE_CLIP_TEXT`           | `bg-clip-text`                                                                                                                 | A background cannot be cut to the shape of text. A gradient or colour behind it is dropped, and `text-transparent` text takes its first colour; the development warning names this id.                                                                                                                                                                                            |
+| `SYTUI_LIMIT_ENGINE_ROUND_CLIP`          | `rounded-*` without `overflow-hidden`                                                                                          | On the Kitty route a box with round corners cuts what it holds to its outline, also without `overflow-hidden`; a browser cuts it only with that. A badge at `-top-2 -right-2` of a `rounded-xl` card shows only the part inside the card; the rest still takes clicks. Put the badge beside the card, both in a `relative` parent without a radius.                               |
 | `SYTUI_LIMIT_ENGINE_MOTION_STARTING`     | `starting:*`                                                                                                                   | Rejected on both routes.                                                                                                                                                                                                                                                                                                                                                          |
 | `SYTUI_LIMIT_ENGINE_VIRTUAL_ROWS`        | Virtualized lists (`Virtualizer`)                                                                                              | Rows are a whole number of cells high; content past 32,768 rows is unreachable (logged once as `sytui.virtualizer.row-limit`) and keys stop at the last reachable item; rows that wrap or vary in height need `VirtualFeed`, which also has no such ceiling, because its scroll container holds only the mounted window. The input parser takes about 250 wheel reports per read. |
 | `SYTUI_LIMIT_ENGINE_FONT_SIZE_UNIT`      | `text-[5vw]`, `text-[50%]`, `text-[2vh]`                                                                                       | A font size in `%`, `vw`, `vh` or `ch` (alone or inside `min()`, `max()`, `clamp()`) needs the parent size, the viewport or the cell size when the style is read; it is dropped with a warning. Use `px`, `rem` or a named size.                                                                                                                                                  |
@@ -125,7 +126,10 @@ or 11 columns. Without a reported size a column is 8.
   what grows row by row, and for a menu of two or three rows that no key or click has opened or that something
   was printed under. It is so too in a Ghostty whose window was made taller, while the footer does not
   stand at the foot of it yet. A plain script that erases the rows it had printed leaves as many blank, below
-  its prompt instead of above it: the footer stays at the bottom of the terminal.
+  its prompt instead of above it: the footer stays at the bottom of the terminal. Measured with a footer that
+  grew by 6, 12 and 18 rows and shrank again: 6, 12 and 18 blank rows, 3, 9 and 15 after three printed lines,
+  0, 0 and 6 after twelve, and the same numbers from the plain script. So a message of eight lines that is
+  written and then deleted leaves up to seven; one that is sent leaves none.
 - **Lines printed under an open menu in Ghostty.** They appear within a second, together, because the menu's
   pictures have to be sent again each time. They are printed at once when the menu closes or the app exits; an
   app that is killed meanwhile loses them.
@@ -137,7 +141,8 @@ or 11 columns. Without a reported size a column is 8.
   those the pane has no room for into its scrollback, where no program can erase them, so rows of the unfinished
   reply can stay above the finished one. With a reply as tall as the pane and 24 sizes, four widths again and
   again, about 270 of 2,000 words were there twice, and about 890 from a plain script that draws the same reply.
-  Where only the height changes, a few rows can stay in rare cases. An app that is busy for up to 90 ms with each
+  Where only the height changes, a few rows can stay in rare cases. They are at most as many as the footer is
+  taller than the pane if a line is printed in the quarter of a second before tmux tells the app. An app that is busy for up to 90 ms with each
   frame can still leave more of them, a dozen or so, whenever the pane changes its size.
 - **A window that changes while Kitty reads.** If Kitty gets exactly as wide as the part it has read of a
   printed line, or only another height right at the edge of the window, it puts the cursor on the last
@@ -182,8 +187,13 @@ or 11 columns. Without a reported size a column is 8.
   Behind tmux it is off until `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty` says the outer
   terminal shows graphics (see [Environment variables](reference/environment.md)). Over SSH,
   inside screen or Zellij, and with `TERM=dumb` the route is chosen from the environment
-  evidence listed there. Over SSH a new page full of pictures shows in cells first and its pictures
-  follow over some frames, so that its words can be read at once and keys do not wait.
+  evidence listed there. Over SSH the first page, and the page after the
+  window changed its size, show in cells first and their pictures follow over some frames, so that
+  the words can be read at once and keys do not wait. After that a change that needs many pictures
+  appears once they are there: see [Slow links](guides/slow-links.md#what-sytui-does-on-its-own).
+  A terminal that answers the questions at the start more than about ten seconds late keeps the page
+  in cells: the app works, but shows no pictures until the window changes its size, which asks the
+  terminal again, or until the next start.
 - **Tailwind.** Official Tailwind v4 compiles the classes; the engine accepts what the table
   marks `works` or `partial`. Utilities the table marks `no effect` or `rejected`
   are not guaranteed.
@@ -295,8 +305,12 @@ vowel signs of Bengali, Tamil and Burmese (`মা`, `மொ`, `ဘာ`), also i
 
 ## Behaviour notes
 
-- **Long documents.** An element tree holds at most 65,536 elements; past that the app ends with a
-  render error. Decoded pictures are kept within 32 MiB. Put long content in `VirtualFeed` or a
+- **Long documents.** An element tree holds at most 65,536 elements. More is a render error for the nearest
+  error boundary; without one the app ends. `Markdown` shows the beginning of a text that is too long
+  and says how many lines are shown: a guide with lists, tables and links fits up to about 9,300
+  lines, one-line paragraphs up to about 17,300. Of many `Markdown`s the newest are
+  shown whole, and the oldest only as a line that says there is no room. See [Hard
+  limits](performance.md#hard-limits). Use `VirtualFeed` for a long chat. Decoded pictures are kept within 32 MiB. Put long content in `VirtualFeed` or a
   `Virtualizer`, which mount only the visible rows.
 - **Fast scrolling in a `Virtualizer`.** It mounts rows up to four pages ahead. A hard fling in a long
   list can pass them and show blank rows for a frame, on a slow machine a blank screen.
@@ -365,7 +379,7 @@ The terminal is the user agent, and the engine evaluates these against it.
 
 ### Element depth
 
-The element tree can be at most 48 levels deep, counted from the app root; a deeper tree fails
+The element tree can be at most 256 levels deep, counted from the app root; a deeper tree fails
 with `element tree depth exceeds the limit`. `Markdown` draws deeply nested quotes and lists
 flat instead: once they take 12 element levels (a quote takes one, a list three), further
 quotes lose their frame and further lists their indentation.
@@ -401,8 +415,9 @@ sooner.
   report or navigation key, runs glides on its motion clock (which also wakes
   the frame loop), and glides a focus reveal (Tab to a control below the fold)
   instead of jumping. The TypeScript host only forwards gestures.
-- A lone mouse-wheel notch moves three rows; a dense stream of wheel reports (a
-  trackpad) moves one row each. PageUp, PageDown, Home and End glide to their
+- A lone mouse-wheel notch moves three rows, but no more than the box it scrolls
+  shows, so a box of one or two rows skips nothing; a dense stream of wheel reports
+  (a trackpad) moves one row each. PageUp, PageDown, Home and End glide to their
   row in about a tenth of a second, and any other scroll ends the glide where
   it stands.
 - `ref.select()` and `ref.setSelectionRange(start, end)` select text in an `input` as on the web, without

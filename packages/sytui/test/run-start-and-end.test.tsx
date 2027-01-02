@@ -141,7 +141,9 @@ describe("start and end", () => {
       return true;
     });
     const status = process.exitCode;
-    const handle = run(<span>up</span>, { advanced: { input, output: new TestOutput() } });
+    const handle = run(<span>up</span>, {
+      advanced: { input, output: new TestOutput(), remote: false },
+    });
     await handle.whenIdle();
 
     input.emit("error", new Error("EIO"));

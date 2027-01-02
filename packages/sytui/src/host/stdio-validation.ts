@@ -22,6 +22,7 @@ import type {
   StdioTerminalOptions,
 } from "./stdio.ts";
 import type { StdioTerminalMode } from "./stdio-mode.ts";
+import { onProcessTerminal } from "./process-terminal.ts";
 
 export interface StdioTerminalConfiguration {
   readonly clock: NodeHostClock | undefined;
@@ -37,6 +38,7 @@ export interface StdioTerminalConfiguration {
   readonly modes: readonly StdioTerminalMode[];
   readonly output: StdioOutputStream;
   readonly outputIsTTY: boolean;
+  readonly processTerminal: boolean;
   readonly rawMode: boolean;
   readonly resizeSource: StdioResizeSource | null;
   readonly screen: TerminalScreenOptions;
@@ -77,6 +79,7 @@ export function resolveStdioTerminalConfiguration(
     modes: enabledModes(options.modes, interactive),
     output,
     outputIsTTY,
+    processTerminal: options.processTerminal ?? onProcessTerminal({ input, output }),
     rawMode: interactive && providedBoolean(options.rawMode, true),
     resizeSource: options.resizeSource ?? null,
     screen,

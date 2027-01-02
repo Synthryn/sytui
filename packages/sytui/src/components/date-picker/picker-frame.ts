@@ -15,6 +15,7 @@ import {
   type Ref,
 } from "react";
 import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
+import { focusFirstAtMount } from "../../direct-focus.ts";
 import type { OverlayTriggerState } from "react-stately";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { DateInputEditedContext, DateInputPeersContext } from "../date-field/date-field-shared.ts";
@@ -248,7 +249,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
   const isInvalid = state.displayValidation.isInvalid;
   const { within, onFocusWithin, onBlurWithin, onInputEdited, forgetEdits } = usePickerFocus(input);
   const autoFocus = React.useEffectEvent(() => {
-    if (props.autoFocus === true && !isDisabled) segments.focusFirst();
+    if (props.autoFocus === true && !isDisabled) focusFirstAtMount(groupRef, { accept: isSegment });
   });
   // Focus on mount only; a later change of the prop does not steal focus.
   useLayoutEffect(() => autoFocus(), []);

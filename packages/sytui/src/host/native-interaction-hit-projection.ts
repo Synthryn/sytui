@@ -1,8 +1,10 @@
-import type { InteractionRect } from "../core/interaction-pointer.ts";
+import type { HitRegion, InteractionRect, PlacedHitRegion } from "../core/interaction-pointer.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type {
+  InteractionHitRecord,
   NativeInteractionHitRegion,
   NativeInteractionTarget,
+  PlacedInteractionHitRegion,
 } from "./native-interaction-evidence.ts";
 import { DEEP_FROZEN } from "../core/interaction-prepared-private.ts";
 import { sameArtifactData } from "./interaction-artifact-sharing.ts";
@@ -65,12 +67,11 @@ function sameParts(
 }
 
 /** Whether projecting `region` onto the published `original` would rebuild exactly `original`. */
-function repeatsOriginal(region: NativeInteractionHitRegion, original: ArtifactRegion): boolean {
+function repeatsOriginal(region: NativeInteractionHitRegion, original: HitRegion): boolean {
   return (
     sameRect(region.rect, original.rect) &&
     sameParts(region.parts, original.parts) &&
     (region.clipRect === undefined || sameRect(region.clipRect, original.clipRect)) &&
-    (region.ownerSpan === undefined || sameRect(region.ownerSpan, original.ownerSpan)) &&
     (region.scrollOffset === undefined ||
       (original.scrollOffset !== undefined &&
         region.scrollOffset.column === original.scrollOffset.column &&
@@ -80,11 +81,67 @@ function repeatsOriginal(region: NativeInteractionHitRegion, original: ArtifactR
   );
 }
 
+type RegionFacts = Omit<PlacedHitRegion, "place"> | ArtifactRegion;
+
+/** What `facts` say of a region beside where it is. */
+function withoutPlace(facts: RegionFacts): Omit<PlacedHitRegion, "place"> {
+  const { targetId, ownerId, layer, paintOrder, pointerEvents, disabled, roundedMask } = facts;
+  return {
+    targetId,
+    ownerId,
+    layer,
+    paintOrder,
+    pointerEvents,
+    ...(disabled === undefined ? {} : { disabled }),
+    ...(roundedMask === undefined ? {} : { roundedMask }),
+  };
+}
+
+/** The region of `facts` where the placements that `region` names stand. */
+function projectedPlace(region: PlacedInteractionHitRegion, facts: RegionFacts): PlacedHitRegion {
+  const { paintOrder = facts.paintOrder, place } = region;
+  const steady = "place" in facts && facts.paintOrder === paintOrder;
+  if (steady && facts.place.placement === place.placement) {
+    return facts;
+  }
+  return Object.freeze({ ...withoutPlace(facts), paintOrder, place });
+}
+
+/** The region of `facts` with the rectangles of `region`. */
+function projectedBox(
+  region: NativeInteractionHitRegion,
+  facts: RegionFacts,
+  visible: boolean,
+): HitRegion {
+  // A steady frame: native geometry repeats what the published record says, so nothing is rebuilt.
+  if ("rect" in facts && repeatsOriginal(region, facts)) return facts;
+  const { clipRect, parts, scrollOffset } = region;
+  const box = "rect" in facts ? facts : undefined;
+  const clip = clipRect === undefined ? box?.clipRect : clipRect;
+  const offset = scrollOffset ?? box?.scrollOffset;
+  // The parts go with the rectangle: without new ones the region covers all of it.
+  return Object.freeze({
+    ...withoutPlace(facts),
+    rect: nativeRect(region.rect, "evidence.hit-region.rect"),
+    ...(parts === undefined
+      ? {}
+      : {
+          parts: Object.freeze(parts.map((part) => nativeRect(part, "evidence.hit-region.parts"))),
+        }),
+    ...(clip === undefined
+      ? {}
+      : { clipRect: clip === null ? null : nativeRect(clip, "evidence.hit-region.clipRect") }),
+    ...(offset === undefined ? {} : { scrollOffset: Object.freeze({ ...offset }) }),
+    paintOrder: region.paintOrder ?? facts.paintOrder,
+    visible: region.visible ?? box?.visible ?? visible,
+  });
+}
+
 // A frozen native region projects to the same record while the artifact facts it reads stay put.
-const PROJECTED_HIT_REGIONS = new WeakMap<NativeInteractionHitRegion, ProjectedHitRegion>();
+const PROJECTED_HIT_REGIONS = new WeakMap<InteractionHitRecord, ProjectedHitRegion>();
 
 export function projectedHitRegion(
-  region: NativeInteractionHitRegion,
+  region: InteractionHitRecord,
   targetWitness: NativeInteractionTarget,
   ownerWitness: NativeInteractionTarget,
   original: ArtifactRegion | undefined,
@@ -101,54 +158,18 @@ export function projectedHitRegion(
   ) {
     return known.result;
   }
-  // A steady frame: native geometry repeats what the published record says, so nothing is rebuilt.
-  if (original !== undefined && repeatsOriginal(region, original)) return original;
-  const derived: ArtifactRegion =
-    original ??
-    Object.freeze({
-      targetId: targetWitness.node,
-      ownerId: ownerWitness.node,
-      rect: nativeRect(region.rect, "evidence.hit-region.rect"),
-      layer: targetArtifact.layer,
-      paintOrder: region.paintOrder ?? 0,
-      visible: region.visible ?? targetArtifact.visible,
-      pointerEvents: targetArtifact.pointerEvents,
-      disabled: targetArtifact.disabled,
-    });
-  // The parts go with the rectangle: without new ones the region covers all of it.
-  const { parts: _, ...whole } = derived;
-  const projected = Object.freeze({
-    ...whole,
-    rect: nativeRect(region.rect, "evidence.hit-region.rect"),
-    ...(region.parts === undefined
-      ? {}
-      : {
-          parts: Object.freeze(
-            region.parts.map((part) => nativeRect(part, "evidence.hit-region.parts")),
-          ),
-        }),
-    ...(region.clipRect === undefined
-      ? {}
-      : {
-          clipRect:
-            region.clipRect === null
-              ? null
-              : nativeRect(region.clipRect, "evidence.hit-region.clipRect"),
-        }),
-    ...(region.ownerSpan === undefined
-      ? {}
-      : {
-          ownerSpan:
-            region.ownerSpan === null
-              ? null
-              : nativeRect(region.ownerSpan, "evidence.hit-region.ownerSpan"),
-        }),
-    ...(region.scrollOffset === undefined
-      ? {}
-      : { scrollOffset: Object.freeze({ ...region.scrollOffset }) }),
-    ...(region.paintOrder === undefined ? {} : { paintOrder: region.paintOrder }),
-    ...(region.visible === undefined ? {} : { visible: region.visible }),
-  });
+  const facts = original ?? {
+    targetId: targetWitness.node,
+    ownerId: ownerWitness.node,
+    layer: targetArtifact.layer,
+    paintOrder: region.paintOrder ?? 0,
+    pointerEvents: targetArtifact.pointerEvents,
+    disabled: targetArtifact.disabled,
+  };
+  const projected =
+    "place" in region
+      ? projectedPlace(region, facts)
+      : projectedBox(region, facts, targetArtifact.visible);
   // Every field of `projected` is a primitive, rectangles frozen above, or taken from `original`:
   // it is deeply frozen data when `original` is, and publication need not walk it again.
   if (original === undefined || DEEP_FROZEN.has(original)) DEEP_FROZEN.add(projected);

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { appliedCommitOf } from "../../src/host/native-applied-witness-reader.ts";
+import {
+  appliedCommitOf,
+  lastAppliedWitness,
+} from "../../src/host/native-applied-witness-reader.ts";
 import { nativeOptionalSessionMethods } from "../../src/host/native-session-adapter.ts";
 import { nativeRequiredSessionMethods } from "../../src/host/native-required-session-methods.ts";
 import type { NativeSessionValue } from "../../src/host/native-session-types.ts";
@@ -37,7 +40,7 @@ function fakeSession() {
       return { ...current };
     },
     lastAppliedCommitEpoch: () => epoch,
-    lastAppliedCommitTransaction: () => current.transaction,
+    lastAppliedCommitWitness: () => current,
     drainEvents: () => [{ kind: "commit", transaction: "2", nodeCount: 1, applied: witness("2") }],
   };
   return {
@@ -85,5 +88,17 @@ describe("applied witness cache", () => {
     expect(counts.marshal).toBe(0);
     expect(appliedCommitOf(handle, "2")).toBe(handle.lastAppliedCommit?.());
     expect(counts.marshal).toBe(1);
+  });
+
+  it("tells which commit was applied without reading it", () => {
+    const { counts, session, apply } = fakeSession();
+    const handle = nativeOptionalSessionMethods(session, "x", () => {}, fail);
+    apply("2");
+    expect(lastAppliedWitness(handle)).toEqual({
+      transaction: "2",
+      sceneRevision: "1",
+      rootEpoch: "1",
+    });
+    expect(counts.marshal).toBe(0);
   });
 });

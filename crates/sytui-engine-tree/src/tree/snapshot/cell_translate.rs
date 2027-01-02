@@ -1,36 +1,95 @@
-//! CSS `translate` on the cell route: a box and everything in it move by whole cells.
+//! CSS `translate`: a box and everything in it move, and layout stays where it was, as `transform`
+//! leaves it in CSS.
 //!
-//! The solved placements themselves move, so paint, clips, hit testing and the reported geometry
-//! agree; layout stays where it was, as `transform` leaves it in CSS. The pixel route moves by
-//! pixels in `retained_render::transform` instead. `scale` has no cell form.
-use std::collections::BTreeMap;
+//! The solved placements themselves move, so clips, hit testing and the reported geometry agree with
+//! what is drawn. On the cell route they move by whole cells and paint reads them too. Where
+//! pictures are drawn they move by whole device pixels, and paint transforms each picture in
+//! `retained_render::transform`; the cells under those are in `cells_under`.
 
 use sytui_protocol::{NodeId, PropertyValue};
 
-use super::LayoutResult;
-use crate::tree::RetainedNode;
-use crate::{EngineState, LayoutPlacement, LayoutPosition, LayoutRect, LayoutShift};
+use super::{LayoutError, LayoutOverlay, LayoutResult};
+use crate::node::RetainedNode;
+use crate::{
+    EngineState, LayoutOverlayGeometry, LayoutOverlayRule, LayoutPlacements, LayoutRect,
+    LayoutShift, LayoutUnits,
+};
 
 /// A logical cell in CSS pixels.
 const CELL_WIDTH: f64 = 8.0;
 const CELL_HEIGHT: f64 = 16.0;
 /// Far past any terminal, and far from overflow.
 const LIMIT: f64 = 100_000.0;
+const PIXEL_LIMIT: f64 = 16_000_000.0;
 
-/// Where one placement inside a translated box ends up.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct CellOffset {
-    index: usize,
-    own: (i32, i32),
-    clip: Option<LayoutRect>,
-    /// Kept out of sight whatever its clip, as the source of an overlay is.
-    hidden: bool,
+/// The boxes a `translate` moves, by position among the placements, and how far each goes to the
+/// right and down in the units of the solve.
+pub(crate) type Steps = Vec<(usize, (i32, i32))>;
+
+/// The boxes of the last solve where they are drawn.
+#[derive(Clone, Debug)]
+pub(crate) struct Translated {
+    steps: Steps,
+    solved: LayoutPlacements,
+    moved: LayoutPlacements,
+}
+
+impl Translated {
+    /// `solved` with its boxes moved by `steps`; `held` is kept when it is that.
+    pub(crate) fn of(
+        solved: &LayoutPlacements,
+        steps: Steps,
+        held: Option<Self>,
+    ) -> Result<Option<Self>, LayoutError> {
+        if steps.is_empty() {
+            return Ok(None);
+        }
+        if let Some(held) =
+            held.filter(|held| held.steps == steps && held.solved.shares_array_with(solved))
+        {
+            return Ok(Some(held));
+        }
+        Ok(Some(Self { moved: solved.moved(&steps)?, solved: solved.clone(), steps }))
+    }
+
+    /// The moved boxes of `solved`, when these are they.
+    pub(crate) fn moved_from(&self, solved: &LayoutPlacements) -> Option<&LayoutPlacements> {
+        self.solved.shares_array_with(solved).then_some(&self.moved)
+    }
+
+    /// `solved`, which these moves are of, told how far each box goes.
+    pub(crate) fn told(&self, solved: &LayoutPlacements) -> LayoutPlacements {
+        let units = solved.units();
+        let by = |id: u64, _| {
+            let index = solved.index_of(id)?;
+            let held = self.steps.binary_search_by_key(&index, |(index, _)| *index).ok()?;
+            let (_, (across, down)) = *self.steps.get(held)?;
+            let shift = (
+                f64::from(across) * f64::from(units.columns),
+                f64::from(down) * f64::from(units.rows),
+            );
+            Some(crate::LayoutTransform { scale: (1.0, 1.0), shift })
+        };
+        solved.transformed(by).unwrap_or_else(|| solved.clone())
+    }
+
+    pub(crate) const fn moved(&self) -> &LayoutPlacements {
+        &self.moved
+    }
 }
 
 /// Half a cell stays where layout put it: a one-row box centred by `-50%` keeps its row.
 #[expect(clippy::cast_possible_truncation, reason = "clamped before the cast")]
-fn cells(value: f64) -> i32 {
+pub(super) fn cells(value: f64) -> i32 {
     (value.abs() - 0.5).ceil().clamp(0.0, LIMIT).copysign(value) as i32
+}
+
+/// The units of the whole device pixels nearest to `value` of them. Half a pixel goes right and down,
+/// as it does where paint rounds an edge it moved on the screen.
+#[expect(clippy::cast_possible_truncation, reason = "clamped before the cast")]
+fn pixels(value: f64) -> i32 {
+    ((value + 0.5).floor().clamp(-PIXEL_LIMIT, PIXEL_LIMIT) * f64::from(LayoutUnits::PER_PIXEL))
+        as i32
 }
 
 /// The node's own translation of a box of `rect`, from its retained `px percent ch` numbers.
@@ -46,136 +105,68 @@ fn own(value: &PropertyValue, rect: LayoutRect) -> (i32, i32) {
     (cells(x), cells(y))
 }
 
-fn shifted(rect: LayoutRect, (x, y): (i32, i32)) -> LayoutRect {
-    LayoutRect { x: rect.x.saturating_add(x), y: rect.y.saturating_add(y), ..rect }
+/// The boxes of `result` that a `translate` moves on the cell route.
+pub(crate) fn cell_steps(state: &EngineState, result: &LayoutResult) -> Steps {
+    let units = result.placements.units();
+    steps(state, result, |node, index| {
+        let rect = result.placements.at(index)?.rect;
+        Some(units.point(own(node.styles.get("translate")?, rect)))
+    })
 }
 
-fn intersection(a: LayoutRect, b: LayoutRect) -> Option<LayoutRect> {
-    let x = a.x.max(b.x);
-    let y = a.y.max(b.y);
-    let end = |start: i32, length: u32| i64::from(start) + i64::from(length);
-    let width = end(a.x, a.width).min(end(b.x, b.width)) - i64::from(x);
-    let height = end(a.y, a.height).min(end(b.y, b.height)) - i64::from(y);
-    let width = u32::try_from(width).ok().filter(|width| *width > 0)?;
-    let height = u32::try_from(height).ok().filter(|height| *height > 0)?;
-    Some(LayoutRect { x, y, width, height })
-}
-
-/// What the boxes inside a moved node inherit from it.
-#[derive(Clone, Copy)]
-struct Moved {
-    by: (i32, i32),
-    child_clip: Option<LayoutRect>,
-    /// Whether it holds the absolutely positioned boxes below it.
-    positioned: bool,
-    overlay: bool,
-}
-
-/// The clip of a box inside a translated one: what its container, moved, now gives it, or the
-/// solved clip when the container did not move.
-fn clip_of(
+/// The boxes of `result` that a `translate` moves where pictures are drawn, a cell being `cell`
+/// pixels. Boxes that stand on cells stay on them.
+pub(crate) fn pixel_steps(
     state: &EngineState,
-    moved: &BTreeMap<NodeId, Moved>,
-    (node, position): (&RetainedNode, LayoutPosition),
-    placement: &LayoutPlacement,
-) -> Option<LayoutRect> {
-    if position == LayoutPosition::Fixed {
-        return placement.inherited_clip;
-    }
-    let mut at = node.parent;
-    while let Some(id) = at {
-        let Some(container) =
-            moved.get(&id).filter(|container| !placement.is_overlay || container.overlay)
-        else {
-            break;
-        };
-        at = state.nodes.get(&id).and_then(|node| node.parent);
-        if position != LayoutPosition::Absolute || container.positioned || at.is_none() {
-            return container.child_clip;
-        }
-    }
-    placement.inherited_clip
-}
-
-/// The placements of `result` that a `translate` moves.
-pub(crate) fn cell_offsets(state: &EngineState, result: &LayoutResult) -> Vec<CellOffset> {
-    if !state.nodes.translates() {
-        return Vec::new();
-    }
-    let node_of = |id: Option<u64>| {
-        let id = NodeId::new(id?).ok()?;
-        state.nodes.get(&id).map(|node| (id, node))
-    };
-    let mut moved = BTreeMap::<NodeId, Moved>::new();
-    let mut offsets = Vec::new();
-    for (index, placement) in result.placements.iter().enumerate() {
-        let Some((id, node)) = node_of(placement.paint_source_id()) else { continue };
-        // An overlay is a layer of its own: only overlay ancestors move it.
-        let inherited = node
-            .parent
-            .and_then(|parent| moved.get(&parent))
-            .filter(|inherited| !placement.is_overlay || inherited.overlay);
-        let step = node.styles.get("translate").map_or((0, 0), |value| own(value, placement.rect));
-        if step == (0, 0) && inherited.is_none() {
-            continue;
-        }
-        let above = inherited.map_or((0, 0), |inherited| inherited.by);
-        let by = (above.0.saturating_add(step.0), above.1.saturating_add(step.1));
-        let layout = state.layout_cache.node(id.get(), placement.generation);
-        let position = layout.map_or(LayoutPosition::Static, |layout| layout.position);
-        let clip = clip_of(state, &moved, (node, position), placement);
-        let child_clip = layout
-            .map_or(clip, |layout| layout.child_clip(shifted(placement.content_rect, by), clip));
-        let positioned = position != LayoutPosition::Static;
-        moved.insert(id, Moved { by, child_clip, positioned, overlay: placement.is_overlay });
-        if by != (0, 0) || clip != placement.inherited_clip {
-            let hidden = !placement.visible
-                && placement
-                    .inherited_clip
-                    .is_some_and(|clip| intersection(clip, placement.shown_rect()).is_some());
-            offsets.push(CellOffset { index, own: by, clip, hidden });
-        }
-    }
-    offsets
-}
-
-/// `result` with `offsets` applied; untouched, and still shared, without any.
-pub(crate) fn moved(mut result: LayoutResult, offsets: &[CellOffset]) -> LayoutResult {
-    if offsets.is_empty() {
-        return result;
-    }
-    for offset in offsets {
-        let Some(placement) = result.placements.get_mut(offset.index) else { continue };
-        placement.rect = shifted(placement.rect, offset.own);
-        placement.content_rect = shifted(placement.content_rect, offset.own);
-        placement.inherited_clip = offset.clip;
-        placement.clipped_rect = offset
-            .clip
-            .filter(|_| !offset.hidden)
-            .and_then(|clip| intersection(clip, placement.shown_rect()));
-        placement.visible = placement.clipped_rect.is_some();
-    }
-    result
-}
-
-/// Where the boxes `offsets` moved are drawn, for the overlays placed against them. The copy of
-/// a box in an overlay speaks for it, moved or not.
-pub(crate) fn shifts<'a>(
-    result: &'a LayoutResult,
-    offsets: &'a [CellOffset],
-) -> impl Iterator<Item = (u64, Option<LayoutShift>)> + 'a {
-    let mut pending = offsets.iter().peekable();
-    result.placements.iter().enumerate().filter_map(move |(index, placement)| {
-        let offset = pending.next_if(|offset| offset.index == index);
-        if offset.is_none() && !placement.is_overlay {
+    result: &LayoutResult,
+    cell: crate::PixelDimensions,
+) -> Steps {
+    let units = result.placements.units();
+    let (width, height) = (f64::from(cell.width()), f64::from(cell.height()));
+    steps(state, result, |node, index| {
+        if !node.styles.contains_key("translate") {
             return None;
         }
-        let node = placement.paint_source_id()?;
-        let shift = offset.map(|offset| LayoutShift {
-            columns: offset.own.0,
-            rows: offset.own.1,
-            visible: placement.visible,
-        });
-        Some((node, shift))
+        let Some(solved) = result.placements.exact_at(index) else {
+            let rect = result.placements.at(index)?.rect;
+            let size = (f64::from(rect.width) * width, f64::from(rect.height) * height);
+            let (x, y) = crate::retained_render::translated_pixels(node, size, cell);
+            return Some((cells(x / width), cells(y / height)));
+        };
+        let drawn = units.pixel_rect(solved.rect);
+        let size = (f64::from(drawn.width), f64::from(drawn.height));
+        let (x, y) = crate::retained_render::translated_pixels(node, size, cell);
+        Some((pixels(x), pixels(y)))
     })
+}
+
+fn steps(
+    state: &EngineState,
+    result: &LayoutResult,
+    of: impl Fn(&RetainedNode, usize) -> Option<(i32, i32)>,
+) -> Steps {
+    let step = |index: usize| {
+        let node = NodeId::new(result.placements.local_at(index)?.id).ok()?;
+        let step = of(state.nodes.get(&node)?, index)?;
+        (step != (0, 0)).then_some((index, step))
+    };
+    result.placements.translated().filter_map(step).collect()
+}
+
+/// Where the boxes that placed overlays stand by are drawn, when that is not where `placements`
+/// were laid out. The copy of a box in an overlay speaks for it, moved or not.
+pub(crate) fn shifts<'a>(
+    placements: &'a LayoutPlacements,
+    overlays: &'a [LayoutOverlay],
+) -> impl Iterator<Item = (u64, Option<LayoutShift>)> + 'a {
+    let named = |overlay: &LayoutOverlay| match overlay.geometry {
+        LayoutOverlayGeometry::Placed { rule, .. } => match rule {
+            LayoutOverlayRule::Anchored { anchor, .. } => [Some(anchor), None],
+            LayoutOverlayRule::Within { owner, .. } => [owner, None],
+            LayoutOverlayRule::Arrow { overlay, anchor, .. } => [Some(overlay), Some(anchor)],
+        },
+        _ => [None, None],
+    };
+    let nodes = overlays.iter().flat_map(named).flatten();
+    nodes.map(|node| (node, placements.drawn_shift(node)))
 }

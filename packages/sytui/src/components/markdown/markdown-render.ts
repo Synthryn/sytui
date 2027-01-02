@@ -2,12 +2,12 @@ import { textWidth } from "../shared/utils.ts";
 import {
   Fragment,
   createElement,
-  useCallback,
+  useMemo,
   useState,
   type ReactElement,
   type ReactNode,
 } from "react";
-import type { LayoutEvent } from "../shared/events.ts";
+import { onWidth } from "../../runtime/width-watch.ts";
 import { CodeBlock, type CodeBlockProps } from "../code-block/index.ts";
 import { useDrawing } from "../../react/root-context.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
@@ -15,6 +15,7 @@ import { graphemeMetrics } from "../../controllers/text-input-graphemes.ts";
 import { TaskMark } from "../shared/selection-marks.ts";
 import { inline, plainText } from "./markdown-inline.ts";
 import type { MarkdownClasses, MarkdownDefaults, MarkdownMarkers } from "./markdown-defaults.ts";
+import { createParent } from "../shared/create-parent.ts";
 
 /** What the renderer needs besides the tree. */
 export interface MarkdownRenderOptions {
@@ -115,7 +116,7 @@ function stackedRow(
     const heading = plainText(head.children[column]?.children ?? []);
     const text: MarkdownNode = { ...cell, kind: "text", text: `${heading}: `, children: [] };
     const label = heading === "" ? [] : [{ ...text, kind: "strong" as const, children: [text] }];
-    return createElement(
+    return createParent(
       "td",
       {
         key: column,
@@ -123,7 +124,7 @@ function stackedRow(
         "data-markdown": "tableCell",
         "data-text-line": "",
       },
-      ...inline([...label, ...cell.children], options),
+      inline([...label, ...cell.children], options),
     );
   });
   return createElement(
@@ -133,7 +134,7 @@ function stackedRow(
   );
 }
 
-function Table({
+export function Table({
   node,
   options,
 }: {
@@ -142,10 +143,7 @@ function Table({
 }): ReactElement {
   const { classes } = options;
   const [width, setWidth] = useState<number | null>(null);
-  const onLayoutChange = useCallback(
-    (event: LayoutEvent): void => setWidth(event.contentRect.width),
-    [],
-  );
+  const onLayoutChange = useMemo(() => onWidth(setWidth), []);
   const aligns = node.info === "" ? [] : node.info.split(",");
   // Drawn in pixels, a bold heading is wider than a cell for each character.
   const shares = columnShares(node.children, useDrawing() === "pixels" ? PIXEL_HEAD_SCALE : 1);
@@ -154,7 +152,7 @@ function Table({
   const row = (rowNode: MarkdownNode, index: number): ReactElement => {
     const header = rowNode.flag;
     const cells = rowNode.children.map((cell, column) =>
-      createElement(
+      createParent(
         header ? "th" : "td",
         {
           key: column,
@@ -167,7 +165,7 @@ function Table({
           "data-text-line": "",
           ...(aligns[column] === undefined ? {} : { "data-align": aligns[column] }),
         },
-        ...inline(cell.children, options),
+        inline(cell.children, options),
       ),
     );
     return createElement(
@@ -202,10 +200,10 @@ function Table({
     head === undefined || stacked
       ? null
       : createElement("thead", { key: "head", className: classes.tableHead }, row(head, 0)),
-    createElement(
+    createParent(
       "tbody",
       { key: "body", className: classes.tableBody },
-      ...body.map((rowNode, index) =>
+      body.map((rowNode, index) =>
         part(rowNode, `${node.info} ${String(index)} ${String(stacked)} ${widths}`, options, () =>
           stacked ? stackedRow(rowNode, head, index + 1, options) : row(rowNode, index + 1),
         ),
@@ -290,19 +288,13 @@ function flatList(
     const [head, ...tail] = item.children;
     const lead = head?.kind === "paragraph" ? head : null;
     const text = `${marker(node, item, index, depth, options.markers)} `;
-    const line = createElement(
+    const line = createParent(
       "p",
       { key: `${String(index)}-line`, className: options.classes.paragraph },
-      ...inline(
-        [{ ...node, kind: "text", text, children: [] }, ...(lead?.children ?? [])],
-        options,
-      ),
+      inline([{ ...node, kind: "text", text, children: [] }, ...(lead?.children ?? [])], options),
     );
     const rest = lead === null ? item.children : tail;
-    return [
-      line,
-      createElement(Fragment, { key: index }, ...blocks(rest, options, depth + 1, levels)),
-    ];
+    return [line, createParent(Fragment, { key: index }, blocks(rest, options, depth + 1, levels))];
   });
   return createElement(Fragment, { key }, ...items);
 }
@@ -348,15 +340,15 @@ function listElement(
             },
             drawnMarker(node, item, index, depth, options.markers),
           ),
-          createElement(
+          createParent(
             "div",
             { key: "body", className: joined(classes.itemBody, "min-w-0") },
-            ...blocks(item.children, options, depth + 1, levels + LIST_LEVELS),
+            blocks(item.children, options, depth + 1, levels + LIST_LEVELS),
           ),
         ),
     ),
   );
-  return createElement(
+  return createParent(
     node.flag ? "ol" : "ul",
     {
       key,
@@ -364,7 +356,7 @@ function listElement(
       "data-markdown": "list",
       ...(node.flag ? { start: node.level } : {}),
     },
-    ...items,
+    items,
   );
 }
 
@@ -388,7 +380,7 @@ function blockQuoteElement(
         );
   const body = blocks(node.children, options, depth, flat ? levels : levels + QUOTE_LEVELS);
   if (flat) return createElement(Fragment, { key }, title, ...body);
-  return createElement(
+  return createParent(
     "div",
     {
       key,
@@ -396,8 +388,7 @@ function blockQuoteElement(
       "data-markdown": "blockQuote",
       ...(alert === "" ? {} : { "data-alert": alert }),
     },
-    title,
-    ...body,
+    [title, ...body],
   );
 }
 
@@ -411,7 +402,7 @@ function block(
   const { classes } = options;
   switch (node.kind) {
     case "heading":
-      return createElement(
+      return createParent(
         `h${String(Math.min(6, Math.max(1, node.level)))}`,
         {
           key,
@@ -420,7 +411,7 @@ function block(
           "data-text-line": "",
           ...(node.level <= (options.scaleHeadings ?? 0) ? { textScale: 2 } : {}),
         },
-        ...inline(node.children, options),
+        inline(node.children, options),
       );
     case "blockQuote":
       return blockQuoteElement(node, key, depth, levels, options);
@@ -447,10 +438,10 @@ function block(
         "div",
         { key, className: classes.item, "data-markdown": "footnote" },
         createElement("span", { key: "label", className: classes.itemMarker }, `[${node.info}]`),
-        createElement(
+        createParent(
           "div",
           { key: "body", className: joined(classes.itemBody, "min-w-0") },
-          ...blocks(node.children, options, depth, levels + LIST_LEVELS),
+          blocks(node.children, options, depth, levels + LIST_LEVELS),
         ),
       );
     case "paragraph":
@@ -469,7 +460,7 @@ function block(
       break;
   }
   // A paragraph, or a stray inline node at block level, still shows its text.
-  return createElement(
+  return createParent(
     "p",
     {
       key,
@@ -477,7 +468,7 @@ function block(
       "data-markdown": "paragraph",
       "data-text-line": "",
     },
-    ...(node.kind === "paragraph" ? inline(node.children, options) : inline([node], options)),
+    node.kind === "paragraph" ? inline(node.children, options) : inline([node], options),
   );
 }
 

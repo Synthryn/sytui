@@ -118,8 +118,6 @@ pub struct HitRegion {
     pub rect: InteractionRect,
     /// An optional clipping rectangle in viewport coordinates.
     pub clip_rect: Option<InteractionRect>,
-    /// An optional owner span in viewport coordinates.
-    pub owner_span: Option<InteractionRect>,
     /// The rectangles an inline element on several lines covers, relative to `rect`, which spans
     /// them all. A point between them is outside the region.
     pub parts: Option<Vec<InteractionRect>>,
@@ -160,7 +158,6 @@ impl HitRegion {
             owner,
             rect,
             clip_rect: None,
-            owner_span: None,
             parts: None,
             scroll_offset: None,
             layer: VisualLayer::Content,
@@ -221,9 +218,6 @@ impl HitRegion {
         self.rect.validate()?;
         if let Some(clip_rect) = self.clip_rect {
             clip_rect.validate()?;
-        }
-        if let Some(owner_span) = self.owner_span {
-            owner_span.validate()?;
         }
         if let Some(slop) = self.slop {
             slop.validate()?;
@@ -418,13 +412,24 @@ impl HitTestIndex {
     ///
     /// Returns an error when a region is invalid or the region bound is exceeded.
     pub fn replace_owned(&mut self, regions: Vec<HitRegion>) -> EngineResult<bool> {
+        self.move_regions(regions)?;
+        self.prune_captures();
+        Ok(true)
+    }
+
+    /// Takes the regions of a page that only moved. The index holds what shows, so a target that
+    /// went out of view has no region; it keeps its pointers for when it comes back.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a region is invalid or the region bound is exceeded.
+    pub fn move_regions(&mut self, regions: Vec<HitRegion>) -> EngineResult<()> {
         self.ensure_region_limit(regions.len())?;
         for region in &regions {
             region.validate()?;
         }
         self.regions = RegionStore::from_vec(regions);
-        self.prune_captures();
-        Ok(true)
+        Ok(())
     }
 
     /// The region at `index` in retained order.
@@ -433,46 +438,10 @@ impl HitTestIndex {
         self.regions.get(index)
     }
 
-    /// Whether a region has an [`ExactArea`].
+    /// The position of the first region over `target`.
     #[must_use]
-    pub fn has_exact(&self) -> bool {
-        self.regions.iter().any(|region| region.exact.is_some())
-    }
-
-    /// Swaps the regions at the given retained positions, and all from the position of `tail` on,
-    /// leaving every other region and its position alone, after validating only the swapped ones.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when a position is absent, a region is invalid or the region bound is
-    /// exceeded; nothing changes.
-    pub fn edit(
-        &mut self,
-        updates: Vec<(usize, HitRegion)>,
-        tail: Option<(usize, Vec<HitRegion>)>,
-    ) -> EngineResult<()> {
-        let replaces_tail = tail.is_some();
-        let kept = tail.as_ref().map_or(self.regions.len(), |(kept, _)| *kept);
-        if kept > self.regions.len() || updates.iter().any(|(index, _)| *index >= kept) {
-            return Err(EngineError::invalid_input(
-                "hit region replacement is absent from the retained index",
-            ));
-        }
-        for (_, region) in &updates {
-            region.validate()?;
-        }
-        if let Some((kept, tail)) = tail {
-            self.ensure_region_limit(kept + tail.len())?;
-            for region in &tail {
-                region.validate()?;
-            }
-            self.regions.replace_from(kept, tail);
-        }
-        self.regions.replace_at(updates);
-        if replaces_tail {
-            self.prune_captures();
-        }
-        Ok(())
+    pub fn position_of(&self, target: HostHandle) -> Option<usize> {
+        self.regions.iter().position(|region| region.target == target)
     }
 
     fn ensure_region_limit(&self, count: usize) -> EngineResult<()> {
@@ -649,8 +618,12 @@ impl HitTestIndex {
                 None => contains(visible_rect, column, row),
             };
             if !inside {
+                // The area around a control stays in its parent, and so does what counts of the
+                // control for it: where it reaches out of its parent, only the control itself is hit.
                 if let Some(area) = region.slop
                     && contains(area, column, row)
+                    && let held = crate::intersect_interaction_rects(visible_rect, area)?
+                    && has_area(held)
                 {
                     let candidate = HitTestResult {
                         target: region.target,
@@ -658,7 +631,7 @@ impl HitTestIndex {
                         column,
                         text_column: column,
                         row,
-                        visible_rect,
+                        visible_rect: held,
                         layer: region.layer,
                         paint_order: region.paint_order,
                         captured: false,
@@ -666,8 +639,8 @@ impl HitTestIndex {
                         selectable_text: true,
                     };
                     let distance = (
-                        distance_to(visible_rect, column, row),
-                        approach(visible_rect, column, row, offset_column, offset_row),
+                        distance_to(held, column, row),
+                        approach(held, column, row, offset_column, offset_row),
                     );
                     keep_nearest(&mut slop, distance, &candidate);
                 }

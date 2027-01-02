@@ -22,12 +22,13 @@ function line(id: string, values: readonly number[]) {
 }
 
 describe("sextant charts", () => {
-  it("ends bars at a third of a row, where blocks only end at whole rows", () => {
+  it("draws lines in sextants, and bars in the block characters that end at an eighth", () => {
     const options = { height: 5, showAxes: false, width: 24 } as const;
-    const sextants = renderChartCells(rising, { ...options, mode: "sextants" }).join("\n");
-    const blocks = renderChartCells(rising, { ...options, mode: "blocks" }).join("\n");
-    expect(blocks).not.toMatch(/[\u{1fb00}-\u{1fb3b}]/u);
-    expect(sextants).toMatch(/[\u{1fb00}-\u{1fb3b}]/u);
+    const bars = renderChartCells(rising, { ...options, mode: "sextants" });
+    expect(bars).toEqual(renderChartCells(rising, { ...options, mode: "blocks" }));
+    const lines = normalizeChart([line("up", [1, 5, 2])]);
+    const drawn = renderChartCells(lines, { ...options, mode: "sextants" }).join("\n");
+    expect(drawn).toMatch(/[\u{1fb00}-\u{1fb3b}]/u);
   });
 
   it("keeps a marker on each line so two series stay apart without colour", () => {

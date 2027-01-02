@@ -1,6 +1,7 @@
 import { types as nodeTypes } from "node:util";
 
 import type { NativeCommitContext, NativeCommitSubmission } from "./native.ts";
+import { patchStep } from "../runtime/array-patch.ts";
 import { isNonEmptyString } from "../runtime/guards.ts";
 import { patchedArray, type ListEdit } from "../runtime/list-edit.ts";
 
@@ -746,9 +747,20 @@ function isValidStyleStateCollection(value: unknown): boolean {
     return true;
   }
   if (!isBoundedArray(value) || value.length > MAX_NATIVE_CONTEXT_COLLECTION_LENGTH) return false;
-  for (const state of value) if (!isValidStyleState(state)) return false;
-  if (FROZEN_SNAPSHOT_ROOTS.has(value)) VALID_STYLE_STATE_COLLECTIONS.add(value);
+  const frozen = FROZEN_SNAPSHOT_ROOTS.has(value);
+  for (const state of frozen ? uncheckedStates(value) : value) {
+    if (!isValidStyleState(state)) return false;
+  }
+  if (frozen) VALID_STYLE_STATE_COLLECTIONS.add(value);
   return true;
+}
+
+/** The states of a frozen list that were not in the valid one it was made from, or all. */
+function uncheckedStates(value: readonly unknown[]): readonly unknown[] {
+  const patch = patchStep(value);
+  return patch === undefined || !VALID_STYLE_STATE_COLLECTIONS.has(patch.base)
+    ? value
+    : patch.changed.map((position) => value[position]);
 }
 
 function isValidStyleState(state: unknown): boolean {

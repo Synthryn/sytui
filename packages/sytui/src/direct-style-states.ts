@@ -1,3 +1,4 @@
+import { accessibilityByNode } from "./host/accessibility-index.ts";
 import { predictedInitialFocus } from "./host/initial-focus.ts";
 import type {
   InputInteractionArtifactSnapshot,
@@ -18,15 +19,14 @@ import type { DirectStyleEvidence, StyleEvidenceMap } from "./react/index.ts";
 import { alsoReplacing, isSame, listEdit, type ListEdit } from "./runtime/list-edit.ts";
 import type { DirectStyleNodes } from "./direct-event-types.ts";
 
-// One-entry memo keyed by the identity of its inputs, so it is correct for every app sharing it.
-let predictedMemo: {
-  readonly artifacts: Pick<
-    InputInteractionArtifactSnapshot,
-    "focusOrder" | "focusScopes" | "targets"
-  >;
+interface PredictedFocus {
+  readonly focusOrder: InputInteractionArtifactSnapshot["focusOrder"];
+  readonly focusScopes: InputInteractionArtifactSnapshot["focusScopes"];
   readonly defaultTarget: bigint | null;
   readonly result: bigint | null;
-} | null = null;
+}
+
+const PREDICTED = new WeakMap<InputInteractionArtifactSnapshot["targets"], PredictedFocus>();
 
 /**
  * `predictedInitialFocus`, remembered for the artifact arrays it read: every frame of an
@@ -36,26 +36,17 @@ export function predictedFocus(
   artifacts: Pick<InputInteractionArtifactSnapshot, "focusOrder" | "focusScopes" | "targets">,
   defaultTarget: bigint | null,
 ): bigint | null {
-  const memo = predictedMemo;
+  const { targets, focusOrder, focusScopes } = artifacts;
+  const known = PREDICTED.get(targets);
   if (
-    memo !== null &&
-    memo.defaultTarget === defaultTarget &&
-    memo.artifacts.targets === artifacts.targets &&
-    memo.artifacts.focusOrder === artifacts.focusOrder &&
-    memo.artifacts.focusScopes === artifacts.focusScopes
+    known?.defaultTarget === defaultTarget &&
+    known.focusOrder === focusOrder &&
+    known.focusScopes === focusScopes
   ) {
-    return memo.result;
+    return known.result;
   }
   const result = predictedInitialFocus(artifacts, defaultTarget);
-  predictedMemo = {
-    artifacts: {
-      targets: artifacts.targets,
-      focusOrder: artifacts.focusOrder,
-      focusScopes: artifacts.focusScopes,
-    },
-    defaultTarget,
-    result,
-  };
+  PREDICTED.set(targets, { focusOrder, focusScopes, defaultTarget, result });
   return result;
 }
 
@@ -127,15 +118,6 @@ export function hoverChain(
   return chain;
 }
 
-type AccessibilityState =
-  InputInteractionArtifactSnapshot["accessibility"]["nodes"][number]["state"];
-
-const flagsByNode = incrementalIndex(
-  (node: AccessibilityNodes[number]) => node.id,
-  (node) => node.state,
-  false,
-);
-
 const bindingsByNode = positionIndex(
   (bindings: readonly NativeTargetBinding[], position) => bindings[position],
   (binding) => binding.nativeNode,
@@ -152,7 +134,7 @@ interface Pointed {
 
 /** What every node's style state reads besides the node's own binding and markers. */
 interface StyleBuild extends Pointed {
-  readonly flags: ReadonlyMap<string, AccessibilityState>;
+  readonly flags: ReadonlyMap<string, AccessibilityNodes[number]>;
   /** Every live node has an entry. */
   readonly alive: ReadonlyMap<bigint, bigint | null>;
   readonly bound: PositionIndex<NativeTargetBinding, string>;
@@ -170,7 +152,7 @@ function styleBuild(
     focused: nodes.focused?.toString(10) ?? null,
     hovered: hoverChain(nodes.hovered, artifacts),
     active: nodes.active?.toString(10),
-    flags: flagsByNode(artifacts.accessibility.nodes),
+    flags: accessibilityByNode(artifacts.accessibility.nodes),
     alive: parentsOf(artifacts.parents),
     bound: bindingsByNode(bindings),
   };
@@ -183,7 +165,7 @@ function boundState(
   markered: DirectStyleEvidence | undefined,
 ): NativeStyleStateEvidence {
   const { nodes, focused, hovered, active } = build;
-  const flags = build.flags.get(binding.publicNode);
+  const flags = build.flags.get(binding.publicNode)?.state;
   const within = nodes.focusWithin?.includes(BigInt(binding.nativeNode)) ?? false;
   return {
     node: binding.nativeNode,
