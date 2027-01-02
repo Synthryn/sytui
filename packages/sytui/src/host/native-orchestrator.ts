@@ -311,6 +311,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       await this.#roundEnd.promise;
     }
     const admitted = this.#admission.transactions();
+    // What is ready is taken now, not in the scheduler's next turn.
+    if (admitted.length > 0 && !this.#slice.ended) await this.#slice.wake();
     while (this.#slice.owesCommits && this.#admission.holdsAny(admitted)) {
       await this.#slice.turnEnd();
     }
