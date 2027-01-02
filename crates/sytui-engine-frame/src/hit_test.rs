@@ -118,8 +118,6 @@ pub struct HitRegion {
     pub rect: InteractionRect,
     /// An optional clipping rectangle in viewport coordinates.
     pub clip_rect: Option<InteractionRect>,
-    /// An optional owner span in viewport coordinates.
-    pub owner_span: Option<InteractionRect>,
     /// The rectangles an inline element on several lines covers, relative to `rect`, which spans
     /// them all. A point between them is outside the region.
     pub parts: Option<Vec<InteractionRect>>,
@@ -160,7 +158,6 @@ impl HitRegion {
             owner,
             rect,
             clip_rect: None,
-            owner_span: None,
             parts: None,
             scroll_offset: None,
             layer: VisualLayer::Content,
@@ -221,9 +218,6 @@ impl HitRegion {
         self.rect.validate()?;
         if let Some(clip_rect) = self.clip_rect {
             clip_rect.validate()?;
-        }
-        if let Some(owner_span) = self.owner_span {
-            owner_span.validate()?;
         }
         if let Some(slop) = self.slop {
             slop.validate()?;
@@ -624,8 +618,12 @@ impl HitTestIndex {
                 None => contains(visible_rect, column, row),
             };
             if !inside {
+                // The area around a control stays in its parent, and so does what counts of the
+                // control for it: where it reaches out of its parent, only the control itself is hit.
                 if let Some(area) = region.slop
                     && contains(area, column, row)
+                    && let held = crate::intersect_interaction_rects(visible_rect, area)?
+                    && has_area(held)
                 {
                     let candidate = HitTestResult {
                         target: region.target,
@@ -633,7 +631,7 @@ impl HitTestIndex {
                         column,
                         text_column: column,
                         row,
-                        visible_rect,
+                        visible_rect: held,
                         layer: region.layer,
                         paint_order: region.paint_order,
                         captured: false,
@@ -641,8 +639,8 @@ impl HitTestIndex {
                         selectable_text: true,
                     };
                     let distance = (
-                        distance_to(visible_rect, column, row),
-                        approach(visible_rect, column, row, offset_column, offset_row),
+                        distance_to(held, column, row),
+                        approach(held, column, row, offset_column, offset_row),
                     );
                     keep_nearest(&mut slop, distance, &candidate);
                 }

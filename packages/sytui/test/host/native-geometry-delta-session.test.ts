@@ -95,7 +95,6 @@ function coverage(snapshot: NativeInteractionGeometry | undefined) {
       (entry) => entry.clippedRect !== null && entry.clippedRect.height < entry.contentRect.height,
     ),
     clippedRegions: regions.some((region) => region.clipRect !== null),
-    spannedRegions: regions.some((region) => region.ownerSpan !== null),
   };
 }
 
@@ -128,7 +127,6 @@ describe("native geometry deltas through a real session", () => {
         anchors: 2,
         cutPlacements: true,
         clippedRegions: true,
-        spannedRegions: true,
       })),
     );
   });

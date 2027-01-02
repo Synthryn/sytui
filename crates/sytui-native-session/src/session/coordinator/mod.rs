@@ -9,6 +9,8 @@ mod moved_hits_tests;
 mod orchestration;
 mod output;
 #[cfg(test)]
+mod outside_hits_tests;
+#[cfg(test)]
 mod patched_hits_tests;
 mod picture_limit;
 #[cfg(test)]

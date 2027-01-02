@@ -422,6 +422,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A scroll box whose first visible child is a `relative` inline element stays where it is when content grows below it. Before, it moved by the offset of that element each time.
 - After a change of the font size, `sytui console` and `pixelRect` tell boxes drawn between two rows in pixels of the new font.
 - One step of the wheel scrolls a box no further than it is high or wide. Before, a box of one or two rows skipped rows that were never seen.
+- Several wheel steps that arrive at once scroll equally far however long the app takes to handle them. Before, a slow app could scroll three times as far.
 - Selections copy the source text (tabs, soft-wrapped lines, list markers, table cells, no drawn lines), a single-cell click neither replaces the clipboard nor takes Ctrl+C, a drag past a scroll edge scrolls, Markdown paragraphs and tall text can be selected, a double click selects a word with pictures, and new selection colours apply at once.
 - Dragging a selection past the edge of a `VirtualFeed` copies everything it went over, also while items grow, arrive or are dropped. A drag keeps up to 10,000 rows beyond the screen and scrolls no further then. Headings and footers that stay in place no longer mix into the copied text.
 - Moving the mouse quickly while selecting no longer ends an app that is served over SSH or runs on its own streams.
@@ -532,6 +533,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A card with a shadow shows one border from its first frame, not two.
 - In terminals with Kitty graphics, a panel that waits off screen and slides or grows into view is drawn on its way in and when it has arrived, with all that is in it, however far away it waited. One that slides out of a scroll box is cut at the edge of that box.
 - In terminals with Kitty graphics, a box moved by `translate` or `scale` is clicked and hovered where it is drawn, no longer where it was laid out, and a popup opens beside a button where `translate` has it.
+- The part of an element that reaches out of its parent's box takes clicks, hover and the wheel, as in a browser, unless an `overflow` cuts it; hit regions no longer have an `ownerSpan`.
 - In terminals with Kitty graphics, a box that stands half a row off the cells keeps its first or last half row at the edge of a scroll box while it or the scroll box is moved by `translate`.
 - A `SharedElement` whose move is interrupted starts again from where it was drawn.
 

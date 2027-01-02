@@ -438,7 +438,6 @@ fn witness_hit_region() -> NativeGeometryHitRegion {
         owner: target,
         rect: NativeGeometryRect { column: 0, row: 0, width: 1, height: 1 },
         clip_rect: None,
-        owner_span: None,
         parts: None,
         scroll_offset: NativeGeometryScroll { columns: 0, rows: 0 },
         visible: true,

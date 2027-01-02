@@ -5356,7 +5356,6 @@ export interface NativeGeometryHitRegion {
     readonly owner: NativeGeometryTarget;
     readonly rect: NativeGeometryRect;
     readonly clipRect: NativeGeometryRect | null;
-    readonly ownerSpan: NativeGeometryRect | null;
     readonly parts?: readonly NativeGeometryRect[];
     readonly scrollOffset: NativeGeometryScroll;
     readonly visible: boolean;
@@ -8739,7 +8738,6 @@ export interface SytuiHitRegion {
     readonly ownerId: SytuiNodeId;
     readonly rect: SytuiInteractionRect;
     readonly clipRect?: SytuiInteractionRect | null;
-    readonly ownerSpan?: SytuiInteractionRect | null;
     readonly parts?: readonly SytuiInteractionRect[];
     readonly scrollOffset?: Readonly<{
         readonly column: number;

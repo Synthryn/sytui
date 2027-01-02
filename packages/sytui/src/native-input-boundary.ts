@@ -344,7 +344,7 @@ function patchEvidenceCore(
     return undefined;
   }
   const placements = placementsOf(nativeGeometry).items;
-  // A hit region names its placements and not where they are, so one that only moved changes none.
+  // A hit region names its placement and not where that is, so one that only moved changes none.
   const placementEdit = listEdit(placements, boundPlacements, true);
   const regions = regionsOf(nativeGeometry);
   const regionEdit = boundHitRegions && listEdit(regions, boundHitRegions);
@@ -563,20 +563,16 @@ function nativeHitRegionForArtifact(
 
 type RegionPlace =
   | Pick<PlacedInteractionHitRegion, "place">
-  | Pick<
-      NativeInteractionHitRegion,
-      "rect" | "clipRect" | "ownerSpan" | "parts" | "scrollOffset" | "visible"
-    >;
+  | Pick<NativeInteractionHitRegion, "rect" | "clipRect" | "parts" | "scrollOffset" | "visible">;
 
 /** Where a semantic region is: in the places of the commit, if it has any, else where it says. */
 function nativeHitRegionPlace(region: ArtifactRegion, native?: HitRegionRecord): RegionPlace {
   if (native !== undefined) return geometryRegionPlace(native);
   if ("place" in region) return { place: region.place };
-  const { rect, clipRect, ownerSpan, parts, scrollOffset, visible } = region;
+  const { rect, clipRect, parts, scrollOffset, visible } = region;
   return {
     rect: Object.freeze({ ...rect }),
     ...(clipRect === undefined ? {} : { clipRect }),
-    ...(ownerSpan === undefined ? {} : { ownerSpan }),
     ...(parts === undefined ? {} : { parts }),
     ...(scrollOffset === undefined ? {} : { scrollOffset }),
     visible,
@@ -585,11 +581,10 @@ function nativeHitRegionPlace(region: ArtifactRegion, native?: HitRegionRecord):
 
 function geometryRegionPlace(region: HitRegionRecord): RegionPlace {
   if ("place" in region) return { place: region.place };
-  const { rect, clipRect, ownerSpan, parts, scrollOffset, visible } = region;
+  const { rect, clipRect, parts, scrollOffset, visible } = region;
   return {
     rect: Object.freeze({ ...rect }),
     clipRect,
-    ownerSpan,
     ...(parts === undefined ? {} : { parts }),
     scrollOffset: Object.freeze({ column: scrollOffset.columns, row: scrollOffset.rows }),
     visible,
