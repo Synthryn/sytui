@@ -89,7 +89,7 @@ describe("more elements than an app can hold", () => {
     ["text", () => rows(300, "x".repeat(900)), /exceeds \d+ bytes of text/u],
     [
       "depth",
-      () => Array.from({ length: 60 }).reduce<ReactNode>((inside) => h("div", null, inside), "in"),
+      () => Array.from({ length: 260 }).reduce<ReactNode>((inside) => h("div", null, inside), "in"),
       /depth exceeds the limit/u,
     ],
   ])("gives too much %s to the boundary as well", async (_name, content, reason) => {
