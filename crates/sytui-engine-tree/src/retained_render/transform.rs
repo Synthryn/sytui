@@ -9,7 +9,9 @@
 //!   its own text box above it, and returns to cell glyphs the frame the transform ends. The
 //!   terminal's default colours are unknown to pixels: default-colour and reverse-video text
 //!   moves with its box in the colours `text::assumed_defaults` picks for the colour scheme;
-//! - hit testing and layout keep the untransformed box, as `transform` does in CSS for layout;
+//! - layout keeps the untransformed box, as `transform` does in CSS. The cells under the pictures and
+//!   what a pointer hits follow the same transforms (`tree::snapshot::cells_under`); the host is told
+//!   of `translate` only (`tree::snapshot::cell_translate`);
 //! - a box whose children the cell grid left a part of a row off their CSS place (`paint_lift`,
 //!   a centred line on an odd number of free rows) moves its own decorations that part of a row
 //!   while its text stays on cells; hit testing keeps the layout box. Where text is drawn as
@@ -76,9 +78,21 @@ pub(super) fn device(value: f64) -> i32 {
     value.clamp(-COORDINATE_LIMIT, COORDINATE_LIMIT).round() as i32
 }
 
+/// More than sums of device coordinates are ever off by, and far less than anyone sees.
+const SUM_ERROR: f64 = 1e-6;
+
+/// The device pixel nearest to an edge on the screen. Half a pixel always goes right and down, so that
+/// a box keeps its size, and its picture, as it slides past the edge of the screen.
+///
+/// The picture, the cells under it and what is hit come to the same edge by other sums, so half a
+/// pixel is half a pixel however the last bits of them fell.
+pub(crate) fn device_edge(value: f64) -> i32 {
+    device((value + 0.5 + SUM_ERROR).floor())
+}
+
 #[expect(clippy::cast_precision_loss, reason = "device coordinates are far below 2^52")]
 fn span(scale: f64, shift: f64, start: i64, end: i64) -> (i32, i32) {
-    (device(scale * start as f64 + shift), device(scale * end as f64 + shift))
+    (device_edge(scale * start as f64 + shift), device_edge(scale * end as f64 + shift))
 }
 
 fn extent(end: i32, start: i32) -> u32 {
@@ -91,20 +105,45 @@ fn numbers<const N: usize>(node: &crate::node::RetainedNode, key: &str) -> Optio
     parsed.try_into().ok()
 }
 
-/// The node's own transform about the centre of a box at `start` that is `size` large. `pixel` is
-/// an authored pixel and `column` the width of a column, each across and down in what the box is
+/// How far the node's `translate` moves a box that is `size` large, right and down. `pixel` is an
+/// authored pixel and `column` the width of a column, each across and down in what the box is
 /// measured in.
+fn translation(
+    node: &crate::node::RetainedNode,
+    size: (f64, f64),
+    pixel: (f64, f64),
+    column: (f64, f64),
+) -> (f64, f64) {
+    let [x_px, x_percent, x_ch, y_px, y_percent, y_ch] =
+        numbers::<TRANSLATE_NUMBERS>(node, "translate").unwrap_or([0.0; TRANSLATE_NUMBERS]);
+    (
+        x_px * pixel.0 + x_percent / 100.0 * size.0 + x_ch * column.0,
+        y_px * pixel.1 + y_percent / 100.0 * size.1 + y_ch * column.1,
+    )
+}
+
+/// How far right and down of its layout box, in device pixels of a `cell`, the node is drawn by its
+/// own `translate`, for a box that is `size` pixels large.
+pub(crate) fn translated_pixels(
+    node: &crate::node::RetainedNode,
+    size: (f64, f64),
+    cell: crate::PixelDimensions,
+) -> (f64, f64) {
+    let pixel = LengthScale::new(cell.height()).device(1.0);
+    let column = f64::from(cell.width());
+    translation(node, size, (pixel, pixel), (column, column))
+}
+
+/// The node's own transform about the centre of a box at `start` that is `size` large; `pixel`
+/// and `column` are those of [`translation`].
 fn own(
     node: &crate::node::RetainedNode,
     (start, size): ((f64, f64), (f64, f64)),
     pixel: (f64, f64),
     column: (f64, f64),
 ) -> Affine {
-    let [x_px, x_percent, x_ch, y_px, y_percent, y_ch] =
-        numbers::<TRANSLATE_NUMBERS>(node, "translate").unwrap_or([0.0; TRANSLATE_NUMBERS]);
     let [sx, sy] = numbers::<SCALE_NUMBERS>(node, "scale").unwrap_or([1.0; SCALE_NUMBERS]);
-    let tx = x_px * pixel.0 + x_percent / 100.0 * size.0 + x_ch * column.0;
-    let ty = y_px * pixel.1 + y_percent / 100.0 * size.1 + y_ch * column.1;
+    let (tx, ty) = translation(node, size, pixel, column);
     let (cx, cy) = (start.0 + size.0 / 2.0, start.1 + size.1 / 2.0);
     Affine { sx, sy, tx: cx - sx * cx + tx, ty: cy - sy * cy + ty }
 }

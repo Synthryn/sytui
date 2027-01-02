@@ -26,12 +26,12 @@ use sytui_engine_frame::{
     AnsiColor, AnsiColorDepth, AnsiStyle, AnsiStyleTable, COMPACT_STYLE_MARKER, CommittedFrame,
     CompactColor, CompositeClip, CompositeFrame, DefaultColors, Fade, FrameDiagnostics,
     FramePaintSnapshot, FramePhase, FramePhaseTrace, FramePipelineError, FramePipelineOptions,
-    FrameProducerInspection, FrameWarning, HitRegion, HitTestIndex, HitTestResult,
-    MAX_SCREEN_MEMORY_BYTES, PaintSurface, RasterCanvas, RasterClipShape, RenderCache,
-    RenderCacheKey, RenderCacheStats, ScreenSelection, SelectionColors, SentText, UnderlineStyle,
-    Veil, VisualLayer, ansi_rgb, ansi_text_color, clip_mask, compact_color, compact_palette_style,
-    compact_reverse_style, compact_rgb_style, compact_style_from_parts, compose, finish_frame,
-    property_text, shadow_effect_bounds, truecolor_rgba, with_text_scale2, without_text_scale,
+    FrameProducerInspection, FrameWarning, HitRegion, HitTestIndex, HitTestResult, PaintSurface,
+    RasterCanvas, RasterClipShape, RenderCache, RenderCacheKey, RenderCacheStats, ScreenSelection,
+    SelectionColors, SentText, UnderlineStyle, Veil, VisualLayer, ansi_rgb, ansi_text_color,
+    clip_mask, compact_color, compact_palette_style, compact_reverse_style, compact_rgb_style,
+    compact_style_from_parts, compose, finish_frame, property_text, shadow_effect_bounds,
+    truecolor_rgba, with_text_scale2, without_text_scale,
 };
 #[cfg(test)]
 use sytui_engine_graphics::*;
@@ -52,7 +52,7 @@ use sytui_engine_inspection::{
     plan_canonical_projection,
 };
 use sytui_engine_layout::{
-    InlineFragment, IntrinsicMeasurementCache, IntrinsicMeasurementLimits,
+    DrawnBox, DrawnRegion, InlineFragment, IntrinsicMeasurementCache, IntrinsicMeasurementLimits,
     IntrinsicMeasurementStats, LayoutAdapter, LayoutAlign, LayoutAspectRatio, LayoutAutoMargin,
     LayoutAxis, LayoutCache, LayoutCalc, LayoutCalcLength, LayoutCalcProperty, LayoutContentSize,
     LayoutContentSizes, LayoutDisplay, LayoutError, LayoutErrorKind, LayoutGridArea,
@@ -123,11 +123,11 @@ use sytui_engine_style_runtime::{
     compile_style_authoring, compile_style_relationship_variants,
 };
 use sytui_engine_text::{
-    CellGrid, CellSpan, CursorShape, DecodedImage, FontFamily, FontRequest, FontSystem, GlyphAtlas,
+    CellSpan, CursorShape, DecodedImage, FontFamily, FontRequest, FontSystem, GlyphAtlas,
     ImageDecodeError, ImageDecodeLimits, MAX_LINE_COLUMNS, MAX_TEXT_CELLS, MAX_TEXT_ROWS,
     MAX_UNICODE_INPUT_BYTES, RasterText, RowSeat, ShapeError, ShapedText, SourceMapRange,
-    TextAlign, TextCell, TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer,
-    TextRunError, TextSelection, TextStyle, UnicodeClusterKind, UnicodeProfile, decode_image,
+    TextAlign, TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError,
+    TextSelection, TextStyle, UnicodeClusterKind, UnicodeProfile, decode_image,
     default_unicode_profile, is_line_break, pixels_draw, rasterize, segment_utf8, try_segment_utf8,
     validate_unicode_profile,
 };
@@ -140,8 +140,8 @@ pub use sytui_engine_text::CacheCounters;
 #[cfg(feature = "unsent-mutations")]
 pub use tree::StyleClassProducer;
 pub use tree::{
-    ComputedLength, ComputedValue, Engine, FrameBaseline, StyleClassCapture, StyleMergeProducer,
-    StyleStates,
+    ComputedLength, ComputedValue, DrawnHit, Engine, FrameBaseline, StyleClassCapture,
+    StyleMergeProducer, StyleStates,
 };
 
 // For sibling crates only; `sytui-engine` does not re-export these.

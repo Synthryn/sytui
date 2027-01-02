@@ -133,9 +133,9 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) scroll_intents: &'previous BTreeMap<(u64, u64), LayoutScrollAxes>,
     pub(crate) allow_reuse: bool,
     pub(crate) measurement_visits: usize,
-    /// Whether the innermost scroll container around the node being placed scrolls sideways, by
+    /// The axes on which the innermost scroll container around the node being placed scrolls, by
     /// hand or from a script.
-    pub(crate) scrolls_columns: bool,
+    pub(crate) scrolls: LayoutScrollAxes,
     pub(crate) around: Around,
     /// Of every node, or in a skipping solve of those that changed.
     pub(crate) subtree_fingerprints: IdMap<(u64, u64), u64>,
@@ -242,7 +242,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 }),
             work: SolveWork::default(),
             prior_node: None,
-            scrolls_columns: false,
+            scrolls: LayoutScrollAxes::default(),
             around: Around::default(),
         })
     }

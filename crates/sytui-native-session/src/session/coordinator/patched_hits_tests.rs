@@ -74,7 +74,7 @@ const HOVERS: [(&str, &str); 14] = [
 ];
 
 /// The record of a class that sets `property` while its element is hovered.
-fn hover_program(id: usize, (property, value): (&str, &str)) -> Vec<u8> {
+pub(super) fn hover_program(id: usize, (property, value): (&str, &str)) -> Vec<u8> {
     let number = |packet: &mut Vec<u8>, value: usize| {
         packet.extend(u32::try_from(value).expect("small number").to_le_bytes());
     };
@@ -439,7 +439,8 @@ fn hovering_a_control_names_no_box_anew_unless_it_changes_what_is_hit() {
             "min-width",
             "order",
             "overflow",
-            "padding-left"
+            "padding-left",
+            "translate",
         ]
     );
     assert_eq!(builds.len(), HOVERS.len());

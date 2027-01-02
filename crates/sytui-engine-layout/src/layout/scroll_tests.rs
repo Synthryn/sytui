@@ -411,7 +411,9 @@ fn a_scrolled_page_is_the_page_a_fresh_solve_finds() {
                 )
                 .expect("fresh solve");
             assert_like_fresh(&label, &kept, &fresh, &request.root);
-            let steps: Vec<_> = kept.placements.translated().map(|at| (at, (2, -1))).collect();
+            let units = kept.placements.units();
+            let steps: Vec<_> =
+                kept.placements.translated().map(|at| (at, units.point((2, -1)))).collect();
             let drawn = |result: &LayoutResult| LayoutResult {
                 placements: result.placements.moved(&steps).expect("moved boxes"),
                 ..result.clone()

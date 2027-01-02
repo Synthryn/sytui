@@ -23,7 +23,7 @@ pub(crate) mod items;
 mod local;
 mod view;
 
-pub use drawn::{LayoutTransform, MovedClip, MovedClips};
+pub use drawn::{DrawnBox, DrawnRegion, LayoutTransform, MovedClip, MovedClips};
 pub use local::{LocalClip, LocalFrame, LocalPlacement};
 
 use clip::Clip;
@@ -66,6 +66,8 @@ struct Facts {
     exact: OnceLock<LayoutPlacements>,
     /// How the boxes that are drawn elsewhere are, when that is known.
     drawn: drawn::ByFrame,
+    /// The boxes that are told otherwise than they were solved.
+    elsewhere: IdMap<usize, LayoutPlacement>,
 }
 
 /// What a solve found of one layout.
@@ -103,8 +105,8 @@ impl LayoutPlacements {
         })
     }
 
-    /// These placements with the boxes at the positions of `steps`, and all that is in them, so many
-    /// cells further right and down. What they are clipped by stays where it is.
+    /// These placements with the boxes at the positions of `steps`, and all that is in them, so far
+    /// to the right and down, in the units of the solve. What they are clipped by stays where it is.
     ///
     /// # Errors
     ///
@@ -115,8 +117,7 @@ impl LayoutPlacements {
             .filter_map(|(index, by)| Some((self.items.get(*index)?.frame, *by)))
             .collect();
         let mut frames = Frames::clone(&self.frames);
-        let units = self.units;
-        frames::draw(&mut frames, |frame| units.point(by.get(&frame).copied().unwrap_or((0, 0))))?;
+        frames::draw(&mut frames, |frame| by.get(&frame).copied().unwrap_or((0, 0)))?;
         frames::follow_sources(&mut frames)?;
         Ok(self.with_frames(Arc::new(frames)))
     }
@@ -146,6 +147,9 @@ impl LayoutPlacements {
     /// The placement at `index` in cells from the top left corner of the viewport.
     #[must_use]
     pub fn at(&self, index: usize) -> Option<LayoutPlacement> {
+        if let Some(told) = self.facts.elsewhere.get(&index) {
+            return Some(*told);
+        }
         let solved = self.solved_at(index)?;
         Some(if self.units.is_cell() { solved } else { self.units.placement(&solved) })
     }
@@ -210,6 +214,25 @@ impl LayoutPlacements {
     #[must_use]
     pub fn moved_clips(&self, index: usize) -> Option<MovedClips> {
         drawn::clips(self, &self.facts.drawn, index)
+    }
+
+    /// Where the box at `index` is drawn by those transforms, and what shows of it there; `None` when
+    /// none of them moves it.
+    #[must_use]
+    pub fn drawn_box(&self, index: usize) -> Option<DrawnBox> {
+        drawn::boxed(self, &self.facts.drawn, index)
+    }
+
+    /// These placements with the ones at the positions of `boxes` told so in cells, and of those in
+    /// view the ones that are visible then. Parts of lines stay relative to their box.
+    #[must_use]
+    pub fn told_as(&self, boxes: impl IntoIterator<Item = (usize, LayoutPlacement)>) -> Self {
+        let elsewhere: IdMap<usize, LayoutPlacement> = boxes.into_iter().collect();
+        let hides = |index: &usize| elsewhere.get(index).is_some_and(|told| !told.visible);
+        let in_view: Box<[usize]> =
+            self.in_view().iter().copied().filter(|index| !hides(index)).collect();
+        let facts = Facts { in_view: OnceLock::from(in_view), elsewhere, ..Facts::default() };
+        Self { facts: Arc::new(facts), ..self.clone() }
     }
 
     /// Whether any box stands, or holds its content, half a row off its cells.
@@ -488,7 +511,7 @@ fn from_elsewhere(placement: &LayoutPlacement, port: u32) -> Item {
         cell_fallback: placement.cell_fallback,
         hidden: !placement.visible,
         can_anchor: false,
-        scrolls_columns: false,
+        scrolls: LayoutScrollAxes::default(),
     }
 }
 
@@ -505,6 +528,9 @@ impl std::ops::Deref for LayoutPlacements {
         self.facts.told.get_or_init(|| {
             let mut last = (VIEWPORT, standing(&self.frames, VIEWPORT));
             let told = |(index, item): (usize, &Item)| {
+                if let Some(told) = self.facts.elsewhere.get(&index) {
+                    return *told;
+                }
                 if last.0 != item.frame {
                     last = (item.frame, standing(&self.frames, item.frame));
                 }

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use sytui_engine::uncounted;
+use sytui_engine::{DrawnHit, uncounted};
 
 use super::super::{
     AuthoritySnapshot, BindingError, BindingResult, CommitContext, Engine, HitRegion, HostHandle,
@@ -40,18 +40,23 @@ impl<'a> PreviousReceipt<'a> {
     }
 }
 
+/// The layout with its boxes where `translate` has them, and where a pointer finds those that a
+/// transform moves.
+type Shown<'a> = (&'a LayoutResult, &'a [DrawnHit]);
+
 /// `base` is the previous geometry when the commit left the hit state and stacking of every node
 /// that was there alone, so that it still names the boxes when they are of the same nodes. The
 /// geometry is that very one when nothing moved either.
 pub(super) fn commit_geometry(
     candidate: &mut Engine,
     pending: &PendingCommit,
-    layout: &LayoutResult,
+    shown: Shown<'_>,
     base: Option<&Arc<KeptGeometry>>,
 ) -> BindingResult<Arc<KeptGeometry>> {
+    let (layout, hits) = shown;
     let followed = base.and_then(|base| Some((base, base.names_for(&layout.placements)?)));
     let Some((base, names)) = followed else {
-        let fresh = assemble(candidate, pending, layout)?;
+        let fresh = assemble(candidate, pending, shown)?;
         candidate.set_modal_scope(fresh.modal_scope).map_err(|error| {
             BindingError::invalid_input(format!("native modal scope assembly failed: {error}"))
         })?;
@@ -62,7 +67,7 @@ pub(super) fn commit_geometry(
     };
     let half_rows = candidate.half_rows(layout);
     let generation = pending.context.session_generation;
-    let moved = KeptGeometry::of(layout, half_rows.as_ref(), names, generation);
+    let moved = KeptGeometry::of(layout, half_rows.as_ref(), names, generation).with_hits(hits);
     // The hit map and modal scope the engine retained are still those of the base.
     let geometry = if moved.is_the_same_as(base) {
         Arc::clone(base)
@@ -72,7 +77,7 @@ pub(super) fn commit_geometry(
         candidate.move_hit_regions(regions).map_err(|error| hit_regions_refused(&error))?;
         Arc::new(moved)
     };
-    debug_assert_eq!(stale_part(candidate, pending, layout, &geometry), None);
+    debug_assert_eq!(stale_part(candidate, pending, shown, &geometry), None);
     Ok(geometry)
 }
 
@@ -89,7 +94,7 @@ struct FreshGeometry {
 fn assemble(
     engine: &Engine,
     pending: &PendingCommit,
-    layout: &LayoutResult,
+    (layout, hits): Shown<'_>,
 ) -> BindingResult<FreshGeometry> {
     let context = &pending.context;
     let half_rows = engine.half_rows(layout);
@@ -100,7 +105,8 @@ fn assemble(
         &engine.placement_paint_levels(layout),
     )?;
     let geometry =
-        KeptGeometry::of(layout, half_rows.as_ref(), Arc::new(names), context.session_generation);
+        KeptGeometry::of(layout, half_rows.as_ref(), Arc::new(names), context.session_generation)
+            .with_hits(hits);
     let modal_scope = geometry
         .top_scope()
         .map(|scope| native_geometry_handle(&scope, "native modal scope"))
@@ -113,11 +119,11 @@ fn assemble(
 fn stale_part(
     engine: &Engine,
     pending: &PendingCommit,
-    layout: &LayoutResult,
+    shown: Shown<'_>,
     reused: &KeptGeometry,
 ) -> Option<&'static str> {
     uncounted(|| {
-        let fresh = assemble(engine, pending, layout).ok()?;
+        let fresh = assemble(engine, pending, shown).ok()?;
         let retained = engine.hit_test_snapshot();
         let mut fresh_index = retained.clone();
         fresh_index.replace_owned(fresh.hit_regions).ok()?;

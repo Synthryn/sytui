@@ -91,9 +91,9 @@ pub struct LayoutCache {
 /// How far a box is drawn from where layout puts it, and whether it then shows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LayoutShift {
-    /// Columns to the right.
+    /// Units of the solve to the right.
     pub columns: i32,
-    /// Rows down.
+    /// Units of the solve down.
     pub rows: i32,
     /// Whether any of the moved box is inside its clip.
     pub visible: bool,

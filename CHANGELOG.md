@@ -317,6 +317,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Starting, ending and errors
 
+- More content than an app can hold (65,536 elements, 4 MiB of text, 48 levels) no longer ends the whole app: the nearest error boundary shows its fallback, and the content comes back once it is shorter. `Markdown` shows the beginning of a text that is too long and says how many lines are shown. A `Markdown` of 9,000 short paragraphs, refused before, now fits, and an app with close to 65,536 elements no longer ends at the next key.
 - Errors in commands, `useAction` handlers, `onKey` and terminal pane handlers no longer end the app (they go to `onError`), and `ErrorBoundary` reports a failure once.
 - Odd values no longer end the app: control characters or odd ARIA values, many thousands of list items, oversized or very tall boxes and texts (a text over 65,536 bytes is replaced by a notice), a cut emoji, and a `<span>` whose content changes between text and elements.
 - A failed run releases the terminal and its log. After exit, `rerender` does nothing and `whenIdle` resolves; an async `app.interaction` dispatch that finishes after a close was asked rejects.
@@ -338,6 +339,12 @@ Read this first when updating from 0.1.0-alpha.1:
 - Terminal progress is removed when the app closes, even if the terminal refused an earlier removal.
 - An app under load no longer ends by itself with an error while its input queue is full, also when it draws the screen again after a resize or Ctrl+L, stops on Ctrl+Z or was busy for ten seconds. A full redraw that waited for room there is no longer lost when the app changes the screen meanwhile. Titles, progress, clipboard text, the working directory and `clearScrollback` wait for room instead of failing. An app that ends no longer reports an error for a resize that still waited or a frame the terminal never took.
 - A key pressed while a frame is replaced before it is shown is delivered. Before, the app could end without a message.
+- Any number of boxes with backgrounds may lie over one another. Before, an app ended with `compositor background work exceeds ... cells` when cards, rows and menus together covered more than eight times the screen.
+- Elements can be nested 256 levels deep instead of 48, so an app with many wrappers, or components in components, no longer meets the limit.
+- `capture` says which limit a page went over when it is drawn in cells instead of pictures.
+- A page that shows several long texts at once, a dialog with long texts, and a large screen full of a script such as Hindi or Japanese no longer end the app. Neither does a text just below the limit of 65,536 bytes that wraps, nor, in Kitty, a line of more than 32,768 characters.
+- In Kitty, long texts that hold more than 64 KB together no longer turn the page from pictures into cells while they are in view.
+- Selecting in a long text that is `uppercase`, `lowercase` or `capitalize` and wraps inside its words no longer fails near its end.
 - Many quick clicks on a button that the next frame moves or removes no longer end the app.
 - An open popover or menu whose trigger disappears stays where it was until the app closes it. Before, the app ended with an error.
 - `whenIdle()` called in a hook the app waits for, such as `onKeyAsync`, only rejects. Before, it also closed the app.
@@ -426,6 +433,8 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Lists, tables, overlays and other components
 
+- A scrollbar thumb of your own (`scrollThumbFor`) goes away when its list stops scrolling, loses its `scrollId` or is removed, and comes back with it. Before, it kept its last size. A box that is no thumb any more has its own size again.
+- Text that is taller than its box shows past it, as in a browser. Before, its lines below the box were cut, and a long text in a scrolling row (`flex` with `overflow-y-auto`) turned blank once its first lines were scrolled away.
 - An unknown `variant` or `tone` draws the default one and is logged with the names that exist; `Notice` no longer fails on one.
 - Keyboard focus is visible on every component; hover, pressed, read-only, invalid and disabled states have their own readable looks in every built-in theme, in 16 colours, without colour and in ASCII (where buttons, badges, chips, tags and brackets keep their shape).
 - Controls keep their size and shape: `Switch`, `Radio`, `ToggleButton`, `Button`, `Keyboard`, tabs, ticks and dots, tokens, sidebar parts and the select-all checkbox.
@@ -435,8 +444,10 @@ Read this first when updating from 0.1.0-alpha.1:
 - Toasts close on time, keep focus and count the rest; long tooltips wrap, stay while hovered and close on Escape; a `Sheet` slides with motion variables and takes `autoFocus`; `initialFocus` yields to `autoFocus`; a page key or Escape no longer lights a focus ring at start.
 - Live regions speak once when they change; toggle buttons report whether they are pressed; a `Button` joins labels across `false` and `null`; a `Group` in a picker popover no longer ends the app.
 - Charts start bars and areas at zero, place series side by side, hang negative bars, label ticks evenly and no longer paint over axes; series differ in colour and mark on cells.
+- On terminals without pictures, chart bars end at an eighth of a row, or of a column in `mode="rows"`, so values such as 70 and 100 no longer look equal in a small chart, and a small value stays visible. Positive and negative bars meet at one line instead of overlapping by a row.
 - `DiffView` reads quoted file names, shows renames, binaries and a changed last line break, marks cut lines and draws long edits faster; `Markdown` keeps streamed tables and links equal to the finished text, wraps long words, keeps columns, stacked rows and right-to-left cells apart, and lets `copy` keep data attributes and `aria-label`.
 - `VirtualFeed` keeps a reader where they scroll. A scroll closes a tooltip that left the view, and arrow keys keep their focus under a resting pointer.
+- `VirtualFeed`: one `jumpToTail()` reaches the very end and stays there while the newest items are still being measured; before, it could stop several items short, above all on a slow machine. A wheel turn, a key or a press on the feed during the jump still wins.
 - A list that follows its end, or a box you have scrolled, keeps its place when the terminal reports its cell size or graphics after the app has started, or when they change later.
 - Scrolled boxes keep their place after a frame that could not be written.
 - A box you scrolled no longer jumps back to an older place when something else on the page changes after a resize or an edit moved its content.
@@ -476,13 +487,17 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Drawing with pictures
 
+- Over SSH, a large window no longer turns to cells for up to a second when a dialog or palette opens, or with each letter typed or arrow key pressed in it. The page stays until the pictures of what is new are there, and a letter in such a palette sends about 20 kB, not 190.
 - Text no longer disappears where a box moved by `translate` was laid out, such as code beside a sheet while it slides in or out.
+- A box drawn elsewhere or in another size by `translate` and `scale`, such as the fill of a `ProgressBar`, hides the text under the place it is drawn and no other. It also moves with a parent that has no size or is out of view, stays inside a parent that hides its overflow, and a parent with `overflow: hidden` scaled to nothing no longer stops the app from drawing.
 - Pictures stay in place when overlays open over them, only what changed is sent, large ones spread over frames, scrolled fields redraw, translucent ones keep their opacity, photos stand upright, a picture that cannot be decoded says why and calls `onError`, and resize, tmux reattach and late pictures are handled.
 - Text and controls keep their place: labels level with values, short text centred, carets exact between letters, fields level with buttons, rows not half a row off, filled children meet rounded borders, popover arrows point from outside, `ProgressBar` and `Meter` fill from the start, braille draws as dots, and the pointer reaches the whole of a control.
 - The margin takes the page's background, opaque boxes stay opaque on translucent terminals, a plain fill hides text under it, and a cell inside a coloured box is always painted.
 - With `text: "terminal"` in Kitty, `pixel:` classes apply to the pixel surfaces and `cell:` classes do not.
 - A card with a shadow shows one border from its first frame, not two.
 - In terminals with Kitty graphics, a panel that waits off screen and slides or grows into view is drawn on its way in and when it has arrived, with all that is in it, however far away it waited. One that slides out of a scroll box is cut at the edge of that box.
+- In terminals with Kitty graphics, a box moved by `translate` or `scale` is clicked and hovered where it is drawn, no longer where it was laid out, and a popup opens beside a button where `translate` has it.
+- A `SharedElement` whose move is interrupted starts again from where it was drawn.
 
 #### Speed
 

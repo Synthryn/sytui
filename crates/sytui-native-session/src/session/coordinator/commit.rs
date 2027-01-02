@@ -275,7 +275,11 @@ pub(in crate::session) fn apply_pending_commit(
     let base = (keeps_hit_states(&pending.batch) && candidate.hit_style_revision() == hit_styles)
         .then(|| previous.comparable_geometry(&pending.context))
         .flatten();
-    let geometry = commit_geometry(candidate, pending, &layout, base)?;
+    // A pointer hits a box where it is drawn.
+    let drawn = candidate.drawn_layout(&layout);
+    let hits = candidate.drawn_hits(&layout);
+    let shown = (drawn.as_ref().unwrap_or(&layout), &*hits);
+    let geometry = commit_geometry(candidate, pending, shown, base)?;
     let (frame, cursor_requires_physical_proof) = commit_frame_for(
         candidate,
         terminal,
@@ -398,6 +402,7 @@ pub(in crate::session) fn commit_frame_for(
     // Graphics degrade, never crash: a frame whose graphics planning does not fit the
     // resident limit is shed to cells, which need none of that planning storage.
     terminal.note_frame_without_pictures(None);
+    terminal.note_frame_clears(options.ansi.full_frame);
     let frame = match candidate.commit_frame_with_rich_budget(
         options.clone(),
         pixel_geometry.as_ref(),

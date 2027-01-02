@@ -1,21 +1,28 @@
 use super::*;
 
 #[test]
-fn applied_commit_epoch_and_transaction_follow_the_witness_without_reads_advancing_them() {
+fn applied_commit_epoch_and_witness_follow_the_commit_without_reads_advancing_them() {
     let session = NativeSession::with_event_limit(2);
     let before = session.last_applied_commit_epoch_handle().expect("initial epoch");
-    assert_eq!(session.last_applied_commit_transaction_handle().expect("initial tx"), None);
+    assert_eq!(session.last_applied_commit_witness_handle().expect("initial witness"), None);
 
     session.commit_handle(&root_batch(1)).expect("commit accepted");
     drain_ready_events(&session, 1);
     let after = session.last_applied_commit_epoch_handle().expect("epoch after commit");
 
     assert_ne!(before, after, "a new witness must advance the epoch");
+    let witness = session.last_applied_commit_witness_handle().expect("read").expect("applied");
+    let whole = session.last_applied_commit_handle().expect("read").expect("applied");
+    assert_eq!(witness.transaction, "1");
     assert_eq!(
-        session.last_applied_commit_transaction_handle().expect("tx after commit"),
-        Some(String::from("1")),
+        [
+            witness.transaction,
+            witness.session_generation,
+            witness.scene_revision,
+            witness.root_epoch
+        ],
+        [whole.transaction, whole.session_generation, whole.scene_revision, whole.root_epoch],
     );
-    session.last_applied_commit_handle().expect("witness read");
     assert_eq!(session.last_applied_commit_epoch_handle().expect("epoch after read"), after);
 }
 

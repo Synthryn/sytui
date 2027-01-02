@@ -14,9 +14,8 @@ pub use sytui_engine_frame::{
     AnsiStyle, AnsiStyleTable, CellBackground, ClusterWidths, CommittedFrame, CompositeClip,
     CompositeFrame, CompositorError, CoveredGlyph, DiffOperation, ExactArea, FramePhase,
     FramePhaseNanos, FramePhaseTrace, FramePipelineError, FramePipelineOptions,
-    FrameProducerInspection, HitRegion, HitTestIndex, HitTestResult,
-    MAX_COMPOSITE_BACKGROUND_OVERDRAW, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS,
-    MAX_SCREEN_GLYPH_BYTES, MAX_SCREEN_ROWS, PaintSurface, PointerEvents, Redraw, RenderCache,
+    FrameProducerInspection, HitRegion, HitTestIndex, HitTestResult, MAX_SCREEN_CELLS,
+    MAX_SCREEN_COLUMNS, MAX_SCREEN_ROWS, PaintSurface, PointerEvents, Redraw, RenderCache,
     RenderCacheKey, RenderCacheStats, ScreenBuffer, ScreenBufferError, ScreenCell, ScreenGlyph,
     ScreenPoint, ScreenSelection, ScrollGrid, ScrollOffset, SelectionColors, SentText,
     UnderlineStyle, UnderlineSupport, VisualLayer, cell_background, compose, diff_frames,
@@ -141,8 +140,8 @@ pub use sytui_engine_text::{
 #[cfg(feature = "unsent-mutations")]
 pub use sytui_engine_tree::StyleClassProducer;
 pub use sytui_engine_tree::{
-    CacheCounters, ComputedLength, ComputedValue, Engine, HalfRows, NodeKind, NodeSnapshotRef,
-    PixelCacheStats, ScrollThumbEdit, StyleClassCapture, StyleStates,
+    CacheCounters, ComputedLength, ComputedValue, DrawnHit, Engine, HalfRows, NodeKind,
+    NodeSnapshotRef, PixelCacheStats, ScrollThumbEdit, StyleClassCapture, StyleStates,
 };
 
 pub use sytui_engine_css::style_css;

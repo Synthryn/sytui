@@ -49,7 +49,8 @@ pub use overlay_placement::{
 };
 pub use pixel_dimensions::PixelDimensions;
 pub use placements::{
-    LayoutPlacements, LayoutTransform, LocalClip, LocalFrame, LocalPlacement, MovedClip, MovedClips,
+    DrawnBox, DrawnRegion, LayoutPlacements, LayoutTransform, LocalClip, LocalFrame,
+    LocalPlacement, MovedClip, MovedClips,
 };
 pub use scroll_style::{
     LayoutScrollMargin, LayoutScrollPadding, LayoutScrollSnap, LayoutScrollStyle, LayoutSnapAlign,

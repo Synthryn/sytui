@@ -1,14 +1,20 @@
 import type { DirectInstance } from "./contract.ts";
 import { hostElementOf } from "./html.ts";
-import { ReactHostError } from "../host-props.ts";
+import { MAX_DEPTH, ReactHostError } from "../host-props.ts";
+import { ElementRoom, tooDeep } from "./element-room.ts";
 import { ownerStackOf } from "./owner-stack.ts";
 import { publicInstanceOf } from "./public-instance.ts";
 import type { DirectSink } from "./sink.ts";
 
 type Props = Readonly<Record<string, unknown>>;
-export type DirectHostContext = Readonly<{ renderer: "sytui" }>;
+/** How many host elements stand around the one React builds. */
+export type DirectHostContext = Readonly<{ depth: number }>;
 
-const HOST_CONTEXT: DirectHostContext = Object.freeze({ renderer: "sytui" });
+const HOST_CONTEXTS: readonly DirectHostContext[] = Array.from(
+  { length: MAX_DEPTH + 1 },
+  (_, depth) => Object.freeze({ depth }),
+);
+const ROOT_CONTEXT: DirectHostContext = Object.freeze({ depth: 0 });
 
 /**
  * The tree half of React's host config. Instances are created and linked
@@ -21,20 +27,33 @@ export function createDirectHostMethods(sink: DirectSink) {
     child: DirectInstance,
     before: DirectInstance | null,
   ): void => sink.attach(parent, child, before);
+  const room = new ElementRoom(sink.load);
   const hide = (instance: DirectInstance): void => sink.hide(instance);
   return {
     createInstance(
       type: string,
       props: Props,
       _root: unknown,
-      _context: unknown,
+      { depth }: DirectHostContext,
       fiber: unknown,
     ): DirectInstance {
       const host = hostElementOf(type, props, sink.preflight, sink.onRewrite);
-      return sink.create(host.type, host.props, ownerStackOf(fiber), type);
+      const owner = ownerStackOf(fiber);
+      if (depth >= MAX_DEPTH) throw tooDeep({ tag: type, owner });
+      const instance = sink.create(host.type, host.props, owner, type);
+      room.add(instance, fiber);
+      return instance;
     },
-    createTextInstance(text: string): DirectInstance {
-      return sink.createText(text);
+    createTextInstance(
+      text: string,
+      _root: unknown,
+      { depth }: DirectHostContext,
+      fiber: unknown,
+    ): DirectInstance {
+      if (depth >= MAX_DEPTH) throw tooDeep({ tag: "#text", owner: "" });
+      const instance = sink.createText(text);
+      room.add(instance, fiber);
+      return instance;
     },
     appendInitialChild(parent: DirectInstance, child: DirectInstance): void {
       sink.appendInitial(parent, child);
@@ -50,11 +69,13 @@ export function createDirectHostMethods(sink: DirectSink) {
       const host = hostElementOf(type, props, sink.preflight, sink.onRewrite);
       return sink.ownsText(host.type, host.props);
     },
-    getRootHostContext(): DirectHostContext {
-      return HOST_CONTEXT;
+    /** React asks this first in every render from the root. */
+    getRootHostContext(container: DirectInstance): DirectHostContext {
+      if (container === sink.root) room.start();
+      return ROOT_CONTEXT;
     },
-    getChildHostContext(parent: DirectHostContext | undefined): DirectHostContext {
-      return parent ?? HOST_CONTEXT;
+    getChildHostContext({ depth }: DirectHostContext): DirectHostContext {
+      return HOST_CONTEXTS[depth + 1] ?? HOST_CONTEXTS[MAX_DEPTH] ?? ROOT_CONTEXT;
     },
     getPublicInstance: publicInstanceOf,
     appendChild(parent: DirectInstance, child: DirectInstance): void {

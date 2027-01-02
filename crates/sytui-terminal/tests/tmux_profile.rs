@@ -93,6 +93,7 @@ fn bridge_geometry(generation: &ProbeGeneration) -> TerminalTextGeometryCapabili
 fn bridge_plan(generation: &ProbeGeneration) -> KittyFramePlan {
     KittyFramePlan {
         file_uploads: false,
+        may_wait: false,
         geometry: KittyFrameGeometry {
             session_generation: generation.session(),
             route_generation: generation.route().to_owned(),

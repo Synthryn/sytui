@@ -135,15 +135,16 @@ const movedEdges = (edges: Edges | null, columns: number, rows: number): Edges |
         bottom: edges.bottom + rows,
       };
 
-/** What a box shows in where nothing clips it: itself, and its text past a side of it. */
+/** What a box shows in where nothing clips it: itself, and its text past the sides and below it. */
 function shownEdges(rect: NativeGeometryRect, content: NativeGeometryRect): Edges {
   const right = rect.column + rect.width;
-  const hasText = content.width > 0;
+  const bottom = rect.row + rect.height;
+  const hasText = content.width > 0 && content.height > 0;
   return {
     left: hasText ? Math.min(rect.column, content.column) : rect.column,
     top: rect.row,
     right: hasText ? Math.max(right, content.column + content.width) : right,
-    bottom: rect.row + rect.height,
+    bottom: hasText ? Math.max(bottom, content.row + content.height) : bottom,
   };
 }
 

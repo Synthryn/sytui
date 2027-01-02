@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use super::{
     BTreeSet, CommittedFrame, Engine, EngineError, FramePipelineError, FramePipelineOptions,
     GraphicsBudget, GraphicsFramePlan, PixelGeometry, RasterPromotionProfile, RenderCacheKey,
-    cell_translate, reserve_paint_cache, retained_paint_bytes,
+    reserve_paint_cache, retained_paint_bytes,
 };
 use sytui_engine_css::style_css::{Rgba, css_color};
 use sytui_protocol::NodeId;
@@ -388,24 +388,15 @@ impl Engine {
         // differ from device pixels, and pixel-to-cell inference cannot recover them. The
         // device-pixel paint only says which placements graphics owns.
         self.diagnostics.enter(crate::FramePhase::Style);
-        // A picture takes the letters under it, so the cells hold a translated box where that
-        // is drawn, as the cell route does.
-        let steps = if under_graphics {
-            cell_translate::cell_steps(&self.state, layout)
-        } else {
-            Vec::new()
-        };
-        let painted = if steps.is_empty() {
-            Cow::Borrowed(layout)
-        } else {
-            Cow::Owned(LayoutResult {
-                placements: layout
-                    .placements
-                    .moved(&steps)
-                    .map_err(|error| EngineError::invalid_state(error.message()))?,
-                ..layout.clone()
-            })
-        };
+        // A picture takes the letters under it, so the cells hold a box where its picture is, in the
+        // size it is drawn in.
+        let cell = geometry.identity().cell_dimensions();
+        let moved = under_graphics
+            .then(|| super::cells_under::under_pictures(&self.state, &layout.placements, cell))
+            .flatten();
+        let painted = moved.map_or(Cow::Borrowed(layout), |placements| {
+            Cow::Owned(LayoutResult { placements, ..layout.clone() })
+        });
         let cell_paint =
             crate::retained_render::build_retained_paint(&self.state, &painted, None, &mut None)?;
         let proportional = crate::retained_render::ProportionalText::new(
