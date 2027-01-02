@@ -136,21 +136,21 @@ describe("geometry frames", () => {
       rect: { column: 0, row: 0, width: 9, height: 2 },
       portFrame: 1,
     });
-    const text = (width: number, height: number) =>
-      storedPlacement(2, 0, { frame: 1, contentRect: { column: 0, row: 0, width, height } });
-    const clickedAfter = (scrolled: number, record: StoredPlacement) =>
-      commitOf(PlacementItems.of([list, record]), [
-        FULL_VIEWPORT,
-        portFrame(list, scrolled),
-      ]).places.boxOf({ placement: record.nativeNode, owner: null });
+    const clickedAfter = (scrolled: number, width: number, height: number) => {
+      const contentRect = { column: 0, row: 0, width, height };
+      const text = storedPlacement(2, 0, { frame: 1, contentRect });
+      const frames = [FULL_VIEWPORT, portFrame(list, scrolled)];
+      const { places } = commitOf(PlacementItems.of([list, text]), frames);
+      return places.boxOf({ placement: text.nativeNode, owner: null });
+    };
     // The box is one row high and scrolled away; the last of its three lines shows.
-    expect(clickedAfter(2, text(9, 3))).toMatchObject({
+    expect(clickedAfter(2, 9, 3)).toMatchObject({
       rect: { row: -2, width: 9, height: 3 },
       clipRect: { row: 0, height: 1 },
       visible: true,
     });
-    expect(clickedAfter(2, text(0, 3)).visible).toBe(false);
-    expect(clickedAfter(0, text(12, 0)).rect).toMatchObject({ width: 9, height: 1 });
+    expect(clickedAfter(2, 0, 3).visible).toBe(false);
+    expect(clickedAfter(0, 12, 0).rect).toMatchObject({ width: 9, height: 1 });
   });
 
   it("refuses frames that do not lead to the viewport", () => {
