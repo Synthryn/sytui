@@ -195,12 +195,16 @@ class Page {
     }
   }
 
+  /** The boxes of all menus. A menu is beside none of them, or two could be beside one another. */
+  #inMenus(): ReadonlySet<number> {
+    const menus = everyBox(this.root).filter(({ kind }) => kind === "menu");
+    return new Set(menus.flatMap(everyBox).map(({ id }) => id));
+  }
+
   #openMenu(): void {
     const random = this.#random;
     const around = this.#any(({ kind }) => kind === "box");
-    // A menu beside a box of its own would place itself by itself.
-    const menus = everyBox(this.root).filter(({ kind }) => kind === "menu");
-    const inMenus = new Set(menus.flatMap(everyBox).map(({ id }) => id));
+    const inMenus = this.#inMenus();
     const anchor = this.#any(({ id }) => id !== 1 && !inMenus.has(id));
     if (around === undefined || anchor === undefined) return;
     this.#last += 1;
@@ -222,8 +226,8 @@ class Page {
   #move(): void {
     const moved = this.#any(({ id, kind }) => id !== 1 && kind !== "menu");
     if (moved === undefined) return;
-    const inside = new Set(everyBox(moved).map(({ id }) => id));
-    const target = this.#any(({ id, kind }) => kind === "box" && !inside.has(id));
+    const closed = new Set([...everyBox(moved).map(({ id }) => id), ...this.#inMenus()]);
+    const target = this.#any(({ id, kind }) => kind === "box" && !closed.has(id));
     if (target === undefined) return;
     this.root = changeBox(this.root, moved.id, () => null);
     const parent = everyBox(this.root).find(({ id }) => id === target.id);

@@ -7,12 +7,20 @@ interface Cells {
   readonly height: number;
 }
 
-/** Where the report of an element says that it shows. */
-function told(elements: Report["elements"], name: string): Cells | null {
-  const found = /shown (-?\d+),(-?\d+) (\d+)x(\d+)/u.exec(elements[name] ?? "");
+/** The rectangle that `found` tells by its numbers. */
+function cellsOf(found: RegExpExecArray | null): Cells | null {
   if (found === null) return null;
   const [column = 0, row = 0, width = 0, height = 0] = found.slice(1).map(Number);
   return { column, row, width, height };
+}
+
+/** Where an element shows by its report; nothing where its text runs out of it. */
+function shownOf(told: string): Cells | null {
+  const rect = cellsOf(/^rect (-?\d+),(-?\d+) (\d+)x(\d+)/u.exec(told));
+  const extent = /"extent":\{"width":(\d+),"height":(\d+)\}/u.exec(told)?.slice(1).map(Number);
+  const [width = 0, height = 0] = extent ?? [];
+  if (rect === null || width > rect.width || height > rect.height) return null;
+  return cellsOf(/shown (-?\d+),(-?\d+) (\d+)x(\d+)/u.exec(told));
 }
 
 const holds = (cells: Cells, column: number, row: number): boolean =>
@@ -30,13 +38,12 @@ const namesIn = (row: string): readonly string[] =>
 
 /**
  * The cells where a press hits an element beside where it shows. What is pressed is found by the
- * engine, and where an element shows is told by the host. A box without a size can be hit on the
- * text that runs out of it.
+ * engine, and where an element shows is told by the host.
  */
 export function hitsBeside({ hits, elements }: Report): readonly string[] {
   return hits.flatMap((runs, row) =>
     namesIn(runs).flatMap((name, column) => {
-      const shown = told(elements, name);
+      const shown = shownOf(elements[name] ?? "");
       const isRight = shown === null || holds(shown, column, row);
       return isRight ? [] : [`${name} is hit at ${String(column)},${String(row)}`];
     }),
