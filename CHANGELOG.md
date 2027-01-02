@@ -403,6 +403,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Replies meant for an earlier program are not taken as answers, keys typed ahead are kept, forged terminal replies typed into input are ignored, and an SSH link no longer leaves answers at the prompt on quit.
 - A key typed while the app is starting no longer leaves it on cells in a terminal that draws pictures. The first frame waited for an answer that could not be read while the key waited for that frame.
 - With several apps in one process, each app has its own drag and drop.
+- A dragged item goes to the list shown under the pointer where lists lie over each other, and no longer to a list on the page behind an open dialog, by pointer or by keyboard.
 - With several apps in one process, menus, rows with buttons, `FocusScope` and `useFocusManager` use the focus of the app they are in.
 - With several apps in one process, each app follows the focus of its own window for animations and notifications.
 - With several apps in one process, each app has its own clipboard route. An app on a stream of its own runs no clipboard program of the machine; a copy its terminal cannot take settles with `ok: false`.

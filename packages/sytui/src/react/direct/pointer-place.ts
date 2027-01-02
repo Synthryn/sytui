@@ -8,6 +8,13 @@ export interface PointerPoint {
   readonly rowFraction?: number;
 }
 
+/** What a cell shows that takes the pointer. */
+export interface PointerHit {
+  readonly node: bigint;
+  readonly layer: "chrome" | "content" | "modal" | "popover" | "system";
+  readonly paintOrder: number;
+}
+
 /**
  * The border box of an element and a pointer in one measure: whole cells, or fractions of a cell
  * where layout is in pixels and the pointer is known to the pixel.

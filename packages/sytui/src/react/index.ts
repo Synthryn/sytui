@@ -29,13 +29,13 @@ export type { DirectRoot, NativeStyleProblem } from "./direct/reconciler.ts";
 export type { ComponentTiming } from "./direct/fiber-timings.ts";
 export type { DirectStyleEvidence, StyleEvidenceMap } from "./direct/style-evidence.ts";
 export { pointerInside, pointOf } from "./direct/pointer-place.ts";
-export type { PointerPlace, PointerPoint } from "./direct/pointer-place.ts";
+export type { PointerHit, PointerPlace, PointerPoint } from "./direct/pointer-place.ts";
 export {
   bindInstanceFocus,
   focusHostOf,
   instanceOfHandle,
   isPointerOver,
-  isUnderPointer,
+  isReachable,
   latestFocusHost,
   pointerPlace,
   publicInstanceOf,
@@ -56,6 +56,7 @@ export type {
   DirectScrollPosition,
   ScrollRequestListener,
   ScrollRequestSource,
+  ShownElement,
 } from "./direct/public-instance.ts";
 export { createClassPolicy, IMAGE_FAILED_CODE } from "./direct/classes.ts";
 export type { ProgramCompiler } from "./direct/classes.ts";

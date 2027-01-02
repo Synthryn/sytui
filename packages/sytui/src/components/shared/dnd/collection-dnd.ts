@@ -7,11 +7,12 @@ import type { Key } from "react-stately";
 import {
   focusHostOf,
   instanceOfHandle,
-  isUnderPointer,
+  isReachable,
   pointerInside,
   pointerPlace,
   pointOf,
   type DirectHandle,
+  type DirectRect,
   type DirectKeyObservation,
   type PointerPoint,
 } from "../../../react/index.ts";
@@ -22,6 +23,7 @@ import { FocusHostContext } from "../../../direct-focus.ts";
 import { dragsOf, type DragMode, type DragState, type Session } from "./drag-state.ts";
 import { CollectionDndContext } from "./context.ts";
 import { DropIndicator } from "./drop-indicator.ts";
+import { pickTarget } from "./pick-target.ts";
 import type {
   DragAndDropHooks,
   DragAndDropOptions,
@@ -329,10 +331,10 @@ export class CollectionDnd {
     return fill(dndString(locale, target.dropPosition), { item: this.adapter.textOf(target.key) });
   }
 
-  /** Whether the running drag may be dropped here. */
+  /** Whether the running drag may be dropped here. Nothing behind an open modal takes it. */
   accepts(s: Session): boolean {
     const options = this.options;
-    if (!this.enabled) return false;
+    if (!this.enabled || !isReachable(this.adapter.root())) return false;
     const types = options.acceptedDragTypes;
     if (types !== undefined && !s.items.every((item) => types.some((type) => type in item))) {
       return false;
@@ -377,23 +379,15 @@ export class CollectionDnd {
     return out;
   }
 
-  /** The target under a pointer, or null. */
-  targetAt(s: Session, pointer: PointerPoint): DropTarget | null {
-    const list = this.targets(s);
-    const collection = this.adapter.root();
-    const place = pointerPlace(collection, pointer);
-    if (list.length === 0 || place === null) return null;
+  /**
+   * Where the items are and start, and how far the shown drop line pushes those after it on, by its
+   * own size and a gap: measured as if it were not there, the target does not flicker.
+   */
+  #measure(keys: readonly Key[], pointer: PointerPoint) {
     const vertical = this.adapter.orientation === "vertical";
-    const point = vertical ? place.row : place.column;
-    const find = (key: Key, dropPosition: ItemDropTarget["dropPosition"]): DropTarget | null =>
-      list.find((t) => t.type === "item" && t.key === key && t.dropPosition === dropPosition) ??
-      null;
-    const keys = this.adapter.keys();
     const items = keys.map(
       (key) => pointerPlace(this.adapter.handleOf(key), pointer)?.rect ?? null,
     );
-    // The shown indicator pushes the items after it on, by its own size and a gap: measure as if
-    // it were not there, so the target does not flicker.
     const shown = pointerPlace(this.indicatorRef.current, pointer)?.rect ?? null;
     const shownAt = shown === null ? Infinity : vertical ? shown.row : shown.column;
     const starts = items.map((item) => (item === null ? null : vertical ? item.row : item.column));
@@ -401,12 +395,42 @@ export class CollectionDnd {
       (least, begin) => (begin !== null && begin > shownAt ? Math.min(least, begin) : least),
       Infinity,
     );
-    const shift = Number.isFinite(pushed) ? pushed - shownAt : 0;
-    const unpushed = Math.floor(point >= shownAt ? point + shift : point);
-    const cell = vertical
-      ? { column: pointer.column, row: unpushed }
-      : { column: unpushed, row: pointer.row };
-    if (!pointerInside(place) && !isUnderPointer(collection, cell)) return null;
+    return { items, starts, shownAt, shift: Number.isFinite(pushed) ? pushed - shownAt : 0 };
+  }
+
+  /** The cell that shows what the pointer would be on without the drop line; null where that is its own. */
+  pushedCell(pointer: PointerPoint): PointerPoint | null {
+    const place = pointerPlace(this.adapter.root(), pointer);
+    if (place === null) return null;
+    const { shownAt, shift } = this.#measure(this.adapter.keys(), pointer);
+    const vertical = this.adapter.orientation === "vertical";
+    const point = vertical ? place.row : place.column;
+    if (shift === 0 || point < shownAt) return null;
+    const moved = Math.floor(point + shift);
+    return vertical ? { column: pointer.column, row: moved } : { column: moved, row: pointer.row };
+  }
+
+  /** The box of the item at a cell, whatever lies over it. */
+  itemAt(cell: PointerPoint): DirectRect | null {
+    for (const key of this.adapter.keys()) {
+      const place = pointerPlace(this.adapter.handleOf(key), cell);
+      if (place !== null && pointerInside(place)) return place.rect;
+    }
+    return null;
+  }
+
+  /** The target that is at the pointer along this collection, or null. */
+  targetAt(s: Session, pointer: PointerPoint): DropTarget | null {
+    const list = this.targets(s);
+    const place = pointerPlace(this.adapter.root(), pointer);
+    if (list.length === 0 || place === null) return null;
+    const vertical = this.adapter.orientation === "vertical";
+    const point = vertical ? place.row : place.column;
+    const find = (key: Key, dropPosition: ItemDropTarget["dropPosition"]): DropTarget | null =>
+      list.find((t) => t.type === "item" && t.key === key && t.dropPosition === dropPosition) ??
+      null;
+    const keys = this.adapter.keys();
+    const { items, starts, shownAt, shift } = this.#measure(keys, pointer);
     const after = (index: number): DropTarget | null => {
       const next = keys[index + 1];
       const key = at(keys, index);
@@ -453,8 +477,10 @@ export class CollectionDnd {
     const handle = this.adapter.handleOf(key) ?? this.adapter.root();
     const instance = handle === null ? undefined : instanceOfHandle(handle);
     const host = (instance === undefined ? undefined : focusHostOf(instance)) ?? this.drags.host;
-    const unsubscribe =
-      host?.subscribeKey((event) => onKey(this.drags, event)) ?? ((): void => undefined);
+    const stopKeys = host?.subscribeKey((event) => onKey(this.drags, event));
+    const stopScroll = host?.subscribeScroll(() => {
+      started.left = null;
+    });
     const started: Session = {
       source: this,
       keys,
@@ -462,7 +488,12 @@ export class CollectionDnd {
       mode,
       over: null,
       point: point ?? { column: 0, row: 0 },
-      unsubscribe,
+      left: null,
+      host,
+      unsubscribe: () => {
+        stopKeys?.();
+        stopScroll?.();
+      },
       edge: null,
     };
     this.drags.session = started;
@@ -535,7 +566,7 @@ export class CollectionDnd {
   /** Scrolls the item beyond the edge the pointer is on into view; false when it is on none. */
   scrollAtEdge(pointer: PointerPoint): boolean {
     const place = pointerPlace(this.adapter.root(), pointer);
-    if (place === null || !pointerInside(place)) return false;
+    if (place === null || !pointerInside(place) || !isReachable(this.adapter.root())) return false;
     const { rect } = place;
     const vertical = this.adapter.orientation === "vertical";
     const point = vertical ? place.row : place.column;
@@ -590,7 +621,7 @@ export class CollectionDnd {
     }
     const s = this.drags.session;
     if (s === null || s.source !== this || s.mode !== "pointer") return;
-    s.point = pointOf(event);
+    movePointer(s, event);
     pick(s);
     watchEdge(s);
     this.drags.emit();
@@ -600,7 +631,7 @@ export class CollectionDnd {
     this.#pending = null;
     const s = this.drags.session;
     if (s === null || s.source !== this || s.mode !== "pointer") return;
-    s.point = pointOf(event);
+    movePointer(s, event);
     pick(s);
     if (s.over === null) cancel(this.drags);
     else drop(s);
@@ -636,21 +667,14 @@ function setOver(dnd: CollectionDnd, target: DropTarget | null, speak: boolean):
   if (speak && target !== null) announce(dnd, dnd.describe(target));
 }
 
-/** The collection under the pointer and its target there. */
+function movePointer(s: Session, event: PointerEvent): void {
+  if (event.column !== s.point.column || event.row !== s.point.row) s.left = null;
+  s.point = pointOf(event);
+}
+
 function pick(s: Session): void {
-  let best: { dnd: CollectionDnd; target: DropTarget; area: number } | null = null;
-  for (const dnd of s.source.drags.droppables) {
-    const root = dnd.adapter.root();
-    const place = pointerPlace(root, s.point);
-    if (place === null) continue;
-    // The shown indicator can have pushed the item under the pointer on: `targetAt` knows.
-    const pushes = dnd.indicatorRef.current !== null;
-    if (!pushes && !pointerInside(place) && !isUnderPointer(root, s.point)) continue;
-    const target = dnd.targetAt(s, s.point);
-    const area = place.rect.width * place.rect.height;
-    if (target !== null && (best === null || area < best.area)) best = { dnd, target, area };
-  }
-  setOver(best?.dnd ?? s.source, best?.target ?? null, false);
+  const over = pickTarget(s);
+  setOver(over?.dnd ?? s.source, over?.target ?? null, false);
 }
 
 function finish(s: Session, isDropped: boolean): void {
@@ -783,6 +807,11 @@ function stepCollection(s: Session, delta: number): void {
 function onKey(drags: DragState, event: DirectKeyObservation): void {
   const s = drags.session;
   if (s === null || event.phase === "release") return;
+  // A modal opened over the collection: the keys are its own.
+  if (s.mode === "keyboard" && !isReachable(s.source.adapter.root())) {
+    cancel(drags);
+    return;
+  }
   const key = event.key.toLowerCase();
   if (key === "escape") {
     event.consume();

@@ -14,6 +14,7 @@ import type {
   DirectInputCaret,
   DirectInstance,
   DirectRect,
+  PointerHit,
   TerminalReplyRecord,
 } from "./react/index.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
@@ -130,6 +131,8 @@ export interface DirectEventsOptions {
   readonly caretAt?: InputCaretQuery;
   /** The node under a window cell, read from the applied frame; hover follows a scroll with it. */
   readonly nodeAt?: (column: number, row: number) => bigint | null;
+  /** The same with what it is painted over. */
+  readonly hitAt?: (column: number, row: number) => PointerHit | null;
   /** Milliseconds on a monotonic clock, for click counts; default `performance.now`. */
   readonly now?: () => number;
   /** Offered every terminal reply (an answer to a query the app sent); true consumes it. */

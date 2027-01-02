@@ -242,13 +242,19 @@ function quantizeParts(
   return success(Object.freeze(checked));
 }
 
+/** What decides which of two elements is painted over the other. */
+type Painted = Pick<HitRegion, "layer" | "paintOrder">;
+
+/** Positive when `a` is painted over `b`. */
+export function comparePainted(a: Painted, b: Painted): number {
+  return LAYER_RANK[a.layer] - LAYER_RANK[b.layer] || a.paintOrder - b.paintOrder;
+}
+
 function isHigherHit(
   candidate: { readonly region: HitRegion; readonly visibleRect: InteractionRect },
   current: { readonly region: HitRegion; readonly visibleRect: InteractionRect },
 ): boolean {
-  const layer = LAYER_RANK[candidate.region.layer] - LAYER_RANK[current.region.layer];
-  if (layer !== 0) return layer > 0;
-  const order = candidate.region.paintOrder - current.region.paintOrder;
+  const order = comparePainted(candidate.region, current.region);
   if (order !== 0) return order > 0;
   return (
     compareOrdinal(decimalId(candidate.region.targetId), decimalId(current.region.targetId)) > 0
