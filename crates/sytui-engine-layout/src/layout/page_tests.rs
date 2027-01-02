@@ -148,14 +148,14 @@ fn first_fault(steps: &[Step], units: LayoutUnits, solves: &Solves) -> Option<Fa
         let (Some(tree), Some(other)) = (&cache.tree, &fresh_cache.tree) else {
             return fault("no tree", String::new());
         };
-        let solved = solver_differences(tree, other, &step.root);
+        let apart = solver_differences(tree, other, &step.root);
         let placed = differences(&kept, &fresh);
         if !placed.is_empty() {
-            let kind = if solved.is_empty() { "copied box" } else { "solved box" };
-            return fault(kind, format!("{placed}{solved}"));
+            let kind = if apart.is_empty() { "copied box" } else { "solved box" };
+            return fault(kind, format!("{placed}{apart}"));
         }
-        if !solved.is_empty() {
-            return fault("unseen box", solved);
+        if !apart.is_empty() {
+            return fault("unseen box", apart);
         }
         if kept != fresh {
             return fault("result", String::new());

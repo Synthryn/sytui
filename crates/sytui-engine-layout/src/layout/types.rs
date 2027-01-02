@@ -18,8 +18,13 @@ pub(crate) struct SolveWork {
     pub(crate) result_copy_nodes: usize,
 }
 
-/// Exact sizes in cells as bits, width and height, by node.
-pub(crate) type Fractions = Arc<IdMap<u64, [u32; 2]>>;
+/// What of an exact box its cells do not tell, by node: the bits of its width and height, and for a
+/// node with children those of what its left and top edge are past a whole number of cells.
+pub(crate) type Fractions = Arc<IdMap<u64, [u32; 4]>>;
+
+/// What a node takes from the boxes around it: the clip, and whether the nearest scroll container
+/// scrolls sideways.
+pub(crate) type Inherited = (Option<LayoutRect>, bool);
 
 pub(crate) struct SolveOutput {
     pub(crate) result: LayoutResult,
@@ -29,7 +34,7 @@ pub(crate) struct SolveOutput {
     pub(crate) sticky: IdSet<(u64, u64)>,
     pub(crate) unscrolled: IdSet<u64>,
     pub(crate) fractions: Fractions,
-    pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
+    pub(crate) inherited_clips: IdMap<u64, Inherited>,
     pub(crate) containing_blocks: IdMap<u64, Option<ContainingBlock>>,
 }
 

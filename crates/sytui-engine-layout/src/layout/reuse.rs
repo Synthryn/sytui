@@ -3,6 +3,8 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use taffy::geometry::Point;
+
 use super::context::SolveContext;
 use super::helpers::{intersect, is_visible, shown_rect};
 use super::inline::{Level, level};
@@ -118,12 +120,27 @@ impl SolveContext<'_, '_> {
             .is_none_or(|prior| frame(prior) != frame(node))
     }
 
-    /// The exact size of the box of `id` when it is no whole number of cells, as bits. Two such
-    /// sizes can round to the same cells and still break the text in the box differently.
-    pub(crate) fn fraction_of(&self, id: u64) -> Option<[u32; 2]> {
-        let size = self.tree.layout_by_id(id).ok().filter(|_| !self.around.hidden)?.size;
-        (size.width.fract() != 0.0 || size.height.fract() != 0.0)
-            .then(|| [size.width.to_bits(), size.height.to_bits()])
+    /// What the cells of the box of `node` do not tell of it; see [`Fractions`]. Two exact sizes
+    /// can round to the same cells and still break the text in the box differently, and the same
+    /// boxes round to other cells when the one they are in starts at another part of a cell.
+    pub(crate) fn fraction_of(&self, node: &LayoutNode) -> Option<[u32; 4]> {
+        if self.around.hidden {
+            return None;
+        }
+        let layout = self.tree.layout_by_id(node.id).ok()?;
+        let in_flow = !node.cell_fallback
+            && !node.is_viewport_rooted()
+            && node.position != LayoutPosition::Absolute;
+        let Point { x, y } = match self.around.origin {
+            _ if node.children.is_empty() => Point::ZERO,
+            Some(around) if in_flow => {
+                Point { x: around.x + layout.location.x, y: around.y + layout.location.y }
+            }
+            _ => self.tree.origin(node.id).ok()?,
+        };
+        let size = layout.size;
+        let exact = [size.width, size.height, x - x.floor(), y - y.floor()];
+        exact.iter().any(|cells| cells.fract() != 0.0).then(|| exact.map(f32::to_bits))
     }
 
     /// Append the placements of `nodes`, neighbours the previous solve placed as
@@ -190,7 +207,8 @@ impl SolveContext<'_, '_> {
             ..*old
         });
         if clip.was != clip.now {
-            self.inherited_clips.insert(node.id, clip.now);
+            let (_, scrolls_columns) = *moved.previous.inherited_clips.get(&node.id)?;
+            self.inherited_clips.insert(node.id, (clip.now, scrolls_columns));
         }
         let block = block.map(|(block, _)| (translated_box(block, moved.shift), block_clip.now));
         self.containing_blocks.insert(node.id, block);
@@ -216,6 +234,12 @@ impl SolveContext<'_, '_> {
             && moved.previous.result.placements.fragments(node.id).is_some()
         {
             below = CopyFrame { clip, ..frame };
+        }
+        // No line has a place for an element that is not displayed: it does not move with them.
+        if node.children.iter().any(|child| child.display == LayoutDisplay::None)
+            && matches!(level(node), Level::Text | Level::Span)
+        {
+            return None;
         }
         // A box that a cut line dropped has no clip either, which a clip out of view hides.
         let may_drop =
@@ -307,6 +331,9 @@ impl SolveContext<'_, '_> {
         if previous.result.placements.fragments(node.id).is_some() {
             return Ok(false);
         }
+        if self.tree.holds_apart(node) {
+            return Ok(false);
+        }
         let key = (node.id, node.generation);
         if self.subtree_dirty.get(&key).copied().unwrap_or(!self.skipping) {
             return Ok(false);
@@ -342,8 +369,9 @@ impl SolveContext<'_, '_> {
         if previous_placement.id != node.id
             || previous_placement.owner_id != placement.owner_id
             || !same_box(&previous_placement, &geometry, shift)
-            || previous.fractions.get(&node.id).copied() != self.fraction_of(node.id)
-            || previous.inherited_clips.get(&node.id).copied() != Some(placement.inherited_clip)
+            || previous.fractions.get(&node.id).copied() != self.fraction_of(node)
+            || previous.inherited_clips.get(&node.id).copied()
+                != Some((placement.inherited_clip, self.scrolls_columns))
             || !same_block(
                 previous.containing_blocks.get(&node.id),
                 placement.containing_block,
@@ -431,7 +459,8 @@ impl SolveContext<'_, '_> {
             || old.owner_id != Some(run.node.id)
             || !same_box(&old, &geometry, shift)
             || !same_block(previous.containing_blocks.get(&first.id), Some(run.block), shift)
-            || previous.inherited_clips.get(&first.id).copied() != Some(run.clip)
+            || previous.inherited_clips.get(&first.id).copied()
+                != Some((run.clip, self.scrolls_columns))
         {
             return Ok(0);
         }

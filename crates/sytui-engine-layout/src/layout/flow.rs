@@ -305,7 +305,7 @@ impl SolveContext<'_, '_> {
     /// Where each child of `node` sits before scrolling, from the mirrored runtime layout, and
     /// the extent they span. A stacked column reads its children's layouts from its stack.
     fn plan_children(
-        &self,
+        &mut self,
         node: &LayoutNode,
         node_box: NodeBox,
         content: NodeBox,
@@ -324,6 +324,7 @@ impl SolveContext<'_, '_> {
             return Ok(plans);
         }
         let origin = self.tree.origin(node.id)?;
+        self.around.origin = Some(origin);
         if let Some(view) =
             self.tree.stack_view(node.id).filter(|view| view.layouts.len() == node.children.len())
         {

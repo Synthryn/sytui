@@ -451,6 +451,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - With a `colorDepth` of `"monochrome"` or `styleEnvironment.noColor`, the app is drawn in cells as under `NO_COLOR`, so fields keep their edge.
 - In 16 colours the scrim of a dialog dims a light page to grey, not to black, and in 16 and 256 colours the corners of a rounded box match the rest of it.
 - In cells a box with a gradient keeps its border.
+- Moving, wrapping or removing parts of a page no longer ends the app, and no longer leaves a box at its old place or size until something else changes.
 
 #### Text and languages
 

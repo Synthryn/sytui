@@ -180,8 +180,9 @@ fn set_rare_class(rng: &mut Rng, node: &mut LayoutNode) {
         15 => (node.margin_auto.left, node.margin_auto.right) = (rng.chance(50), rng.chance(50)),
         16 => node.scrollbar_width = rng.below(2),
         17 => {
-            let of = [LayoutOverflow::Scroll, LayoutOverflow::Hidden, LayoutOverflow::Visible];
-            node.overflow_x = Some(rng.one(&of));
+            let of = [LayoutOverflow::Scroll, LayoutOverflow::Clip, LayoutOverflow::Visible];
+            let (columns, rows) = (rng.one(&of), rng.one(&of));
+            (node.overflow_x, node.overflow_y) = (Some(columns), Some(rows));
         }
         18 => node.cell_fallback = !node.cell_fallback && node.text.is_none(),
         _ => {

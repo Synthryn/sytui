@@ -110,14 +110,14 @@ impl SolveContext<'_, '_> {
         self.work.visited_nodes = self.work.visited_nodes.saturating_add(1);
         self.work.solved_nodes = self.work.solved_nodes.saturating_add(1);
         let NodePlacement { owner_id, inherited_clip, containing_block } = placement;
-        self.inherited_clips.insert(node.id, inherited_clip);
+        self.inherited_clips.insert(node.id, (inherited_clip, self.scrolls_columns));
         self.containing_blocks.insert(node.id, containing_block);
         let geometry = self.node_geometry(node, node_box, inherited_clip)?;
         let source_order = self.placements.len();
         if self.fragments.contains_key(&node.id) {
             Arc::make_mut(&mut self.fragments).remove(&node.id);
         }
-        let fraction = self.fraction_of(node.id);
+        let fraction = self.fraction_of(node);
         if self.fractions.get(&node.id).copied() != fraction {
             let fractions = Arc::make_mut(&mut self.fractions);
             match fraction {
@@ -154,6 +154,7 @@ impl SolveContext<'_, '_> {
             hidden: node.display == LayoutDisplay::None
                 || around.hidden && containing_block.is_some(),
             reframed: self.reframes(node),
+            origin: None,
         };
         let child_clip = clip_for_axes(
             inherited_clip.filter(|_| !self.around.hidden),
