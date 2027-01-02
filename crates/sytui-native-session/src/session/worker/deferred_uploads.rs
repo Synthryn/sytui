@@ -1,10 +1,12 @@
 //! Follow-up frames for graphics uploads the per-frame budget deferred.
 //!
-//! A commit uploads only as many image bytes as one frame admits and paints the
-//! deferred surfaces with cells. Nothing else wakes a static screen, so the
-//! worker re-renders the committed scene on its own until every image is
-//! resident. The follow-up is bounded, yields to any queued work, waits for the
-//! host to drain the previous frame, and ends with the session.
+//! A commit uploads only as many image bytes as one frame admits. It paints the
+//! deferred surfaces with cells, or leaves the earlier frame on the screen.
+//! Nothing else wakes a static screen, so the worker goes on by itself until
+//! every image is resident: it sends more of a frame that waits, and renders
+//! the committed scene again otherwise. The follow-up is bounded, yields to any
+//! queued work, waits for the host to drain the previous frame, and ends with
+//! the session.
 //!
 //! Lines printed under an open menu clear its rows, and nothing in the app may change after that, so
 //! the same frame draws the menu again.
@@ -18,19 +20,20 @@ use sytui_engine::{CommittedFrame, Engine, RichStyleBudget};
 use super::super::types::{OutputRecord, PendingCommit, SessionState, ViewportSnapshot};
 use super::super::{
     CommitContext, CommittedFrameError, DEFAULT_OUTPUT_BYTES, commit_frame_for, solve_layout,
-    text_sizing_enabled,
+    take_route, text_sizing_enabled,
 };
 use super::dispatch::WakeNotifier;
 use super::input::{publish_terminal_observation, refresh_native_graphics_evidence};
 use super::rich_budget::RichExecutionBudget;
 use super::runtime::WorkerRuntime;
 use crate::BindingError;
+use crate::terminal::FooterChange;
 
 /// Pause between follow-up frames: about one display frame.
 const DEFERRED_UPLOAD_DELAY: Duration = Duration::from_millis(16);
-/// Every follow-up admits at least one more image, and a frame carries at least half of what it
-/// may send while more is owed: enough for the most pixels the terminal budget holds.
-const MAX_DEFERRED_UPLOAD_FRAMES: u32 = 384;
+/// Every follow-up sends at least 32 KiB of images while more is owed: enough for the most pixels
+/// the terminal budget holds.
+const MAX_DEFERRED_UPLOAD_FRAMES: u32 = 2048;
 
 pub(crate) struct DeferredUploads {
     context: CommitContext,
@@ -45,7 +48,7 @@ pub(crate) struct DeferredUploads {
 }
 
 impl DeferredUploads {
-    /// `deferred` counts visible surfaces painted with cells for want of upload budget.
+    /// `deferred` tells how much the frame lacks for want of upload budget.
     #[expect(
         clippy::disallowed_methods,
         reason = "The deferred-upload follow-up needs a real monotonic deadline for the worker wait."
@@ -109,6 +112,12 @@ impl DeferredUploads {
         self.due.saturating_duration_since(Instant::now())
     }
 
+    /// What follows this frame, which left `deferred` visible surfaces on cells.
+    pub(super) fn after(mut self, deferred: usize) -> Option<Self> {
+        self.deferred = usize::MAX;
+        self.next(Step::Wrote(deferred))
+    }
+
     /// The output of a follow-up frame, queued as part of the commit that deferred the uploads.
     fn record(&self, bytes: Vec<u8>) -> OutputRecord {
         OutputRecord {
@@ -130,7 +139,7 @@ enum Step {
     Wait,
     /// A transient condition wrote nothing: try again a frame later, bounded.
     Retry,
-    /// A frame went out leaving this many visible surfaces on cells.
+    /// A frame went out that lacks this much of its images.
     Wrote(usize),
 }
 
@@ -178,35 +187,102 @@ fn follow_up_frame(
     cancel: &Arc<AtomicBool>,
     deferred: &DeferredUploads,
 ) -> Step {
+    if runtime.terminal.is_holding_frame() {
+        return Step::Wait;
+    }
+    match draw_committed_scene(state, signal, notifier, runtime, cancel, deferred, None) {
+        Ok(left) => Step::Wrote(left),
+        Err(Undrawn::Waits) => Step::Wait,
+        Err(Undrawn::Later) => Step::Retry,
+        Err(Undrawn::Never) => Step::End,
+        Err(Undrawn::Output(error)) => {
+            fail_closed(state, signal, notifier, error);
+            Step::End
+        }
+    }
+}
+
+/// Why the committed scene was not drawn.
+pub(super) enum Undrawn {
+    /// The host has not drained the previous frame, or uploads are held.
+    Waits,
+    /// A transient condition wrote nothing.
+    Later,
+    /// The session is gone or the frame cannot ever be sent.
+    Never,
+    /// The write failed.
+    Output(BindingError),
+}
+
+/// Whether the committed scene can be drawn now, `columns` wide.
+fn admit_frame(
+    state: &Mutex<SessionState>,
+    runtime: &mut WorkerRuntime,
+    columns: u16,
+    change: Option<&FooterChange<'_>>,
+) -> Result<(), Undrawn> {
     if runtime.pending_engine.is_some() || runtime.terminal.needs_positioned_repaint() {
-        return Step::Retry;
+        return Err(Undrawn::Later);
     }
     let maximum_output = {
         let guard = crate::lock::lock(state);
         if guard.output_desynchronized || guard.disposed {
-            return Step::End;
+            return Err(Undrawn::Never);
         }
         // A held terminal admits no upload, so a frame now would only look like no progress.
         if !guard.output.is_empty()
             || runtime.terminal.graphics_uploads_held()
             || runtime.terminal.footer_holds_operation()
         {
-            return Step::Wait;
+            return Err(Undrawn::Waits);
         }
         guard.maximum_output
     };
     if !terminal_output_fits_session(runtime.terminal.maximum_output().ok(), maximum_output) {
-        return Step::End;
+        return Err(Undrawn::Never);
+    }
+    if let Some(change) = change {
+        if !runtime.terminal.draws_with(change, columns) {
+            return Err(Undrawn::Later);
+        }
+        runtime.terminal.place_pictures_again();
+    }
+    Ok(())
+}
+
+/// Draw the committed scene as `drawn` says, in one write with `change` if that is given, or send more of a
+/// frame that waits for its pictures. Returns how much it still lacks of them.
+pub(super) fn draw_committed_scene(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    cancel: &AtomicBool,
+    drawn: &DeferredUploads,
+    change: Option<&FooterChange<'_>>,
+) -> Result<usize, Undrawn> {
+    admit_frame(state, runtime, drawn.viewport.columns, change)?;
+    // No frame waits above a footer, so there is none where that changes.
+    if change.is_none()
+        && let Some(written) = runtime.terminal.continue_waiting_frame(
+            DEFAULT_OUTPUT_BYTES,
+            cancel,
+            drawn.cursor_requires_physical_proof,
+        )
+    {
+        let output = written_output(state, runtime, written)?;
+        publish_output(state, signal, notifier, drawn, output, |_| ());
+        return Ok(runtime.terminal.owed_uploads(0));
     }
     let mut rich_budget = RichExecutionBudget::new(state, 0);
     let Ok(mut candidate) = runtime.engine.try_fork_rich_for_commit(&mut rich_budget) else {
-        return Step::Retry;
+        return Err(Undrawn::Later);
     };
     let composed = compose_committed_scene(
         &mut candidate,
         runtime,
-        &deferred.context,
-        deferred.viewport,
+        &drawn.context,
+        drawn.viewport,
         &mut rich_budget,
     )
     .and_then(|frame| {
@@ -214,64 +290,93 @@ fn follow_up_frame(
         Some((frame, rich_budget.prepare_candidate(&guard, &candidate).ok()?))
     });
     // The screen shows pictures that such a frame would take away.
-    if runtime.terminal.composed_without_pictures() {
+    if runtime.terminal.composed_without_pictures().is_some() {
         runtime.engine.reclaim_layout(candidate);
-        return Step::End;
+        return Err(Undrawn::Never);
     }
-    let Some((frame, charge)) = composed else {
+    let Some((frame, retained)) = composed else {
         runtime.engine.reclaim_layout(candidate);
-        return Step::Retry;
+        return Err(Undrawn::Later);
     };
     // The verdict this frame was composed under: surfaces still on cells need another frame.
     let composed_deferred = runtime.terminal.deferred_upload_count(frame.graphics());
-    let written = runtime.terminal.write_committed_graphics_frame_checked(
-        frame.ansi().bytes(),
-        Some(frame.graphics()),
-        Some(frame.screen()),
-        DEFAULT_OUTPUT_BYTES,
-        cancel,
-        deferred.cursor_requires_physical_proof,
-    );
+    let written = match change {
+        Some(change) => {
+            runtime.terminal.write_frame_with_change(&frame, change, DEFAULT_OUTPUT_BYTES, cancel)
+        }
+        None => runtime.terminal.write_committed_graphics_frame_checked(
+            frame.ansi().bytes(),
+            Some(frame.graphics()),
+            Some(frame.screen()),
+            DEFAULT_OUTPUT_BYTES,
+            cancel,
+            drawn.cursor_requires_physical_proof,
+        ),
+    };
+    let output = match written_output(state, runtime, written) {
+        Ok(output) => output,
+        Err(undrawn) => {
+            runtime.engine.reclaim_layout(candidate);
+            return Err(undrawn);
+        }
+    };
+    let replaced = publish_output(state, signal, notifier, drawn, output, |guard| {
+        guard.last_frame_revision = Some(frame.revision());
+        #[cfg(test)]
+        {
+            guard.last_graphics = Some(frame.graphics().clone());
+        }
+        rich_budget.retain_candidate(guard, runtime, candidate, retained, false)
+    });
+    drop(replaced);
+    Ok(runtime.terminal.owed_uploads(composed_deferred))
+}
+
+/// The bytes of a write for the host, or why there are none.
+fn written_output(
+    state: &Arc<Mutex<SessionState>>,
+    runtime: &mut WorkerRuntime,
+    written: Result<sytui_terminal::WriteReceipt, CommittedFrameError>,
+) -> Result<Vec<u8>, Undrawn> {
     refresh_native_graphics_evidence(state, runtime);
     publish_terminal_observation(state, runtime);
     match written {
-        Ok(_) => {}
-        Err(CommittedFrameError::Preparation(_)) => {
-            runtime.engine.reclaim_layout(candidate);
-            return Step::Retry;
-        }
-        Err(CommittedFrameError::Output(error)) => {
+        Ok(_) => runtime.terminal.take_output(usize::MAX).map_err(Undrawn::Output),
+        Err(CommittedFrameError::Preparation(_)) => Err(Undrawn::Later),
+        Err(CommittedFrameError::Output(error) | CommittedFrameError::Written(_, error)) => {
             #[expect(
                 clippy::let_underscore_must_use,
                 reason = "the outcome is asserted separately; this only drains pending state"
             )]
             let _ = runtime.terminal.take_output(usize::MAX);
-            fail_closed(state, signal, notifier, error);
-            return Step::End;
+            Err(Undrawn::Output(if error.is_output_cut() {
+                BindingError::output_fenced(error.message())
+            } else {
+                error
+            }))
         }
     }
-    let output = match runtime.terminal.take_output(usize::MAX) {
-        Ok(output) => output,
-        Err(error) => {
-            fail_closed(state, signal, notifier, error);
-            return Step::End;
-        }
-    };
+}
 
+/// Queue `output` and note in the session what came with it, unless that is gone. It is written either
+/// way. Gives back what `note` replaced, to be freed after the session is released.
+fn publish_output<Replaced>(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    drawn: &DeferredUploads,
+    output: Vec<u8>,
+    note: impl FnOnce(&mut SessionState) -> Replaced,
+) -> Option<Replaced> {
     let _dispatch = crate::lock::lock(&notifier.dispatch);
     let mut guard = crate::lock::lock(state);
     if guard.disposed {
-        return Step::End;
+        return None;
     }
     if !output.is_empty() {
-        guard.output.push_back(deferred.record(output));
+        guard.output.push_back(drawn.record(output));
     }
-    guard.last_frame_revision = Some(frame.revision());
-    #[cfg(test)]
-    {
-        guard.last_graphics = Some(frame.graphics().clone());
-    }
-    rich_budget.retain_candidate(&mut guard, runtime, candidate, charge, false);
+    let replaced = note(&mut guard);
     drop(guard);
     signal.notify_all();
     #[expect(
@@ -279,7 +384,7 @@ fn follow_up_frame(
         reason = "best-effort wake notification after the outcome is already recorded"
     )]
     let _ = notifier.dispatch_held();
-    Step::Wrote(composed_deferred)
+    Some(replaced)
 }
 
 /// The committed scene drawn again by `candidate`, or `None` when it cannot be drawn now.
@@ -290,9 +395,7 @@ pub(super) fn compose_committed_scene(
     viewport: ViewportSnapshot,
     rich_budget: &mut dyn RichStyleBudget,
 ) -> Option<CommittedFrame> {
-    candidate.set_pixel_text(runtime.terminal.draws_pixel_text());
-    candidate.set_pixel_layout(runtime.terminal.lays_out_in_pixels());
-    candidate.set_pixel_route(runtime.terminal.lays_out_for_pictures());
+    take_route(candidate, &runtime.terminal);
     candidate.set_text_sizing(runtime.terminal.draws_scaled_text() && text_sizing_enabled(context));
     let layout = solve_layout(candidate, viewport, context).ok()?;
     let (frame, _) = commit_frame_for(

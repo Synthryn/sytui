@@ -582,7 +582,7 @@ impl LayoutTree {
         let (Some(source), Some(cache)) = (entry.source.as_ref(), entry.kid_cache.as_ref()) else {
             return;
         };
-        if cache.stack_blocked || entry.kids.len() != cache.sources.len() {
+        if cache.keeps_from_stacking() || entry.kids.len() != cache.sources.len() {
             return;
         }
         let fits = parent_fits(source, entry.parent)

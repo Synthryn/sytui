@@ -101,7 +101,7 @@ export interface StdioWaitingInput {
 
 /** Frames input chunks and terminal events into bounded, ordered reads. */
 export class StdioInputFraming {
-  readonly #queuedReads: QueuedRead[] = [];
+  #queuedReads: QueuedRead[] = [];
   readonly #pendingReads: PendingRead[] = [];
   #eof = false;
   #queueFailure: string | null = null;
@@ -261,7 +261,7 @@ export class StdioInputFraming {
     const overtaking = now === undefined ? null : this.#overtaking.overtake(this.#queuedReads, now);
     if (overtaking === null) return;
     this.#overtaken = true;
-    this.#queuedReads.splice(0, overtaking.replaced, ...overtaking.reads);
+    this.#queuedReads = [...overtaking.reads, ...this.#queuedReads.slice(overtaking.replaced)];
     this.#queuedResizeIndex = this.#queuedReads.findIndex((read) => read.outcome === "resize");
     this.#queuedLosslessReads = this.#queuedReads.length - (this.#queuedResizeIndex < 0 ? 0 : 1);
     this.#queuedInputBytes = this.#queuedReads.reduce(

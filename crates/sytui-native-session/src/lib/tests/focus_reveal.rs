@@ -16,7 +16,7 @@ pub(super) fn size(node: u64, width: i64, height: i64) -> [Mutation; 2] {
 }
 
 /// An empty box that keeps its size in a scroll area with too little room for it.
-fn rigid(node: u64, width: i64, height: i64) -> [Mutation; 3] {
+pub(super) fn rigid(node: u64, width: i64, height: i64) -> [Mutation; 3] {
     let [width, height] = size(node, width, height);
     [width, height, style(node, "flex-shrink", PropertyValue::Integer(0))]
 }
@@ -73,7 +73,7 @@ fn nested_owner_scene() -> Vec<u8> {
     wire(1, operations)
 }
 
-fn touch(transaction: u64) -> Vec<u8> {
+pub(super) fn touch(transaction: u64) -> Vec<u8> {
     wire(
         transaction,
         vec![Mutation::SetProperty {
@@ -148,7 +148,7 @@ pub(super) fn commit(
     events.remove(0).applied.assert_value("applied frame")
 }
 
-fn offset_rows(applied: &crate::NativeAppliedCommit, node: u64) -> u32 {
+pub(super) fn offset_rows(applied: &crate::NativeAppliedCommit, node: u64) -> u32 {
     let node = node.to_string();
     applied
         .geometry
@@ -160,7 +160,7 @@ fn offset_rows(applied: &crate::NativeAppliedCommit, node: u64) -> u32 {
         .rows
 }
 
-fn on_screen(applied: &crate::NativeAppliedCommit, node: u64) -> bool {
+pub(super) fn on_screen(applied: &crate::NativeAppliedCommit, node: u64) -> bool {
     let node = node.to_string();
     applied
         .geometry
@@ -173,7 +173,7 @@ fn on_screen(applied: &crate::NativeAppliedCommit, node: u64) -> bool {
 }
 
 /// The reveal lands in the commit, as a host that turned animation off asks.
-fn immediate(mut context: crate::NativeCommitContext) -> crate::NativeCommitContext {
+pub(super) fn immediate(mut context: crate::NativeCommitContext) -> crate::NativeCommitContext {
     context.scroll = Some(crate::NativeScrollInput {
         feel: Some(crate::NativeScrollFeel { notch_rows: None, animate: Some(false) }),
         commands: Vec::new(),
@@ -200,8 +200,10 @@ fn revealed_focus_scrolls_its_owner_just_enough_and_the_offset_persists() {
     assert_eq!(offset_rows(&revealed, 2), 7);
     assert!(on_screen(&revealed, 12));
     assert!(!on_screen(&revealed, 3));
+    assert_eq!(revealed.revealed, ["2"]);
     let later = commit(&session, &touch(3), context(Some(12), None));
     assert_eq!(offset_rows(&later, 2), 7);
+    assert_eq!(later.revealed, [] as [std::string::String; 0]);
     session.dispose_handle().assert_value("dispose");
 }
 
@@ -215,6 +217,7 @@ fn revealed_focus_moves_every_nested_owner() {
     assert_eq!(offset_rows(&revealed, 6), 4);
     assert_eq!(offset_rows(&revealed, 2), 2);
     assert!(on_screen(&revealed, 12));
+    assert_eq!(revealed.revealed, ["2", "6"]);
     session.dispose_handle().assert_value("dispose");
 }
 
@@ -440,6 +443,23 @@ fn a_thumb_naming_no_container_is_not_placed() {
     let first = commit(&session, &thumb_scene(false, "missing"), context(None, None));
     // Unlinked, the thumb is never given rows (linked, the same scene gives it `(0, 1)`).
     assert_eq!(thumb(&first), (0, 0));
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[test]
+fn a_thumb_goes_with_its_container_and_comes_back() {
+    let named = |name: &str| Mutation::SetProperty {
+        handle: handle(2),
+        name: text("scrollId"),
+        value: PropertyValue::Text(text(name)),
+    };
+    let session = NativeSession::with_event_limit(4);
+    let first = commit(&session, &thumb_scene(false, "panel"), context(None, None));
+    assert_eq!(thumb(&first), (0, 1));
+    let renamed = commit(&session, &wire(2, vec![named("other")]), context(None, None));
+    assert_eq!(thumb(&renamed), (0, 0));
+    let back = commit(&session, &wire(3, vec![named("panel")]), context(None, None));
+    assert_eq!(thumb(&back), (0, 1));
     session.dispose_handle().assert_value("dispose");
 }
 

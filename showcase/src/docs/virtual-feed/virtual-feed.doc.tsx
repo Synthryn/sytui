@@ -104,7 +104,8 @@ const doc: ComponentDoc = {
       name: "initialItems",
       type: "number",
       default: "24",
-      description: "Items mounted before the viewport is measured, and around a jump.",
+      description:
+        "Items mounted before the viewport is measured, and around a jump; at least one.",
     },
     {
       name: "initialPosition",

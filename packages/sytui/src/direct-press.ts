@@ -8,7 +8,7 @@ import type { InputModifier } from "./host/input-types.ts";
 import { POINTER_PROPS, type NativePointer } from "./direct-event-records.ts";
 import type { DirectPressEvent } from "./direct-event-types.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
-import type { DirectInstance, PointerPlace, PointerPoint } from "./react/index.ts";
+import type { DirectInstance } from "./react/index.ts";
 import { overColumn } from "./core/pointer-column.ts";
 import { reachable } from "./direct-focus.ts";
 import {
@@ -18,7 +18,7 @@ import {
   nearestWithHandler,
   pressCommandId,
 } from "./direct-interaction-props.ts";
-import { underPointer } from "./direct-pointer-buttons.ts";
+import type { PointerGround } from "./direct-pointer-buttons.ts";
 
 export const NO_MODIFIERS: readonly InputModifier[] = Object.freeze([]);
 
@@ -54,7 +54,7 @@ export interface PointerPressesOptions {
   readonly field: (node: bigint) => DirectInstance | null;
   /** The link a press on `hit` opens by itself. */
   readonly link: (hit: DirectInstance) => DirectInstance | null;
-  readonly place: (node: bigint, point: PointerPoint) => PointerPlace | null;
+  readonly ground: PointerGround;
   readonly fire: (
     instance: DirectInstance,
     name: "onPressStart" | "onPressEnd" | "onPress",
@@ -117,12 +117,12 @@ export class PointerPresses {
     this.end(input.pointer, false, null, input.modifiers);
   }
 
-  /** Whether the pointer is over the element it pressed: by hit target, or by its box while captured. */
+  /** Whether the pointer is over the element it pressed: by hit target, or by where it is while captured. */
   over(input: NativePointer, captured: boolean): boolean {
     const instance = this.#pressed.get(input.pointer);
     if (instance === undefined) return false;
     if (input.target !== null && !captured) return this.#target(input.target) === instance;
-    return underPointer(this.#options.place, instance.handle.node, input);
+    return this.#options.ground.under(instance.handle.node, input);
   }
 
   /** As in a browser with React Aria: leaving the element ends the press, returning starts it again. */

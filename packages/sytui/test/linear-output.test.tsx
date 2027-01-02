@@ -85,6 +85,7 @@ describe("linear mode run", () => {
         advanced: {
           input,
           output,
+          remote: false,
           interrupts: {
             jobControl: true,
             jobControlSource: signals,
@@ -116,7 +117,7 @@ describe("linear mode run", () => {
     vi.stubEnv("TERM", "xterm-256color");
     const output = new RecordingOutput(80, 24);
     const handle = run(h(Button, { autoFocus: true }, "Go"), {
-      advanced: { input: new TestInputStream(80, 24), output },
+      advanced: { input: new TestInputStream(80, 24), output, remote: false },
     });
     await handle.whenIdle();
     expect(output.text).toContain("Go, button\r\n");
@@ -127,7 +128,11 @@ describe("linear mode run", () => {
   it("refuses a value of SYTUI_LINEAR it cannot read", async () => {
     vi.stubEnv("SYTUI_LINEAR", "yes");
     const handle = run(h(Button, null, "Go"), {
-      advanced: { input: new TestInputStream(80, 24), output: new TestOutputStream(80, 24) },
+      advanced: {
+        input: new TestInputStream(80, 24),
+        output: new TestOutputStream(80, 24),
+        remote: false,
+      },
     });
     await expect(handle.waitUntilExit()).rejects.toThrow(/SYTUI_LINEAR/u);
   });
@@ -189,7 +194,7 @@ describe("linear mode echo", () => {
     const input = new TestInputStream(80, 24);
     const output = new RecordingOutput(80, 24);
     if (!tty) Object.defineProperty(output, "isTTY", { value: false });
-    const handle = run(h(Prompt), { linear: true, advanced: { input, output } });
+    const handle = run(h(Prompt), { linear: true, advanced: { input, output, remote: false } });
     exits.push(async () => {
       handle.exit();
       await handle.waitUntilExit();

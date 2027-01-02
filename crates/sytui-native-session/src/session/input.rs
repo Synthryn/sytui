@@ -11,7 +11,7 @@ use super::{
     BindingError, BindingResult, CompositionPhase, HitTestResult, HostHandle, InputControlKind,
     InputErrorClass, InputErrorCode, InputEvent, InputParser, InputReplyKind, Key, MouseAction,
     MouseButton, NativeHitTestReceipt, NativeInputEvent, NativeInputTarget, NativeResizeAck,
-    NativeSession, Ordering, ProtocolSemanticEvent, TargetBinding, TerminalInputEvent,
+    NativeSession, Ordering, ProtocolSemanticEvent, TargetBindings, TerminalInputEvent,
     TerminalSignal, VisualLayer, assemble_input,
 };
 use crate::session::types::lock_state;
@@ -240,8 +240,10 @@ impl NativeSession {
         state.next_input_timestamp = next_timestamp;
         state.input_deadline_generation = next_deadline_generation;
         if let Some(admission_id) = admission_id {
-            // Input may carry a correlated negative probe reply; republish after worker correlation.
-            state.native_graphics_evidence = None;
+            // A reply may be a correlated negative one; republish after worker correlation.
+            if pending_inputs.iter().any(PendingInput::may_answer) {
+                state.native_graphics_evidence = None;
+            }
             for pending in &mut pending_inputs {
                 pending.admission_id = admission_id;
             }
@@ -473,7 +475,9 @@ impl NativeSession {
             state.next_input_timestamp = next_timestamp;
             state.input_deadline_generation = next_deadline_generation;
             if let Some(admission_id) = admission_id {
-                state.native_graphics_evidence = None;
+                if pending_inputs.iter().any(PendingInput::may_answer) {
+                    state.native_graphics_evidence = None;
+                }
                 for pending in &mut pending_inputs {
                     pending.admission_id = admission_id;
                 }

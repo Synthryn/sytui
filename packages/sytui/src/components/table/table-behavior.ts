@@ -68,6 +68,7 @@ export function useTableBehavior<Item extends object>(
   const { collectionProps, tabStopKey } = useSelectableCollection({
     selectionManager: rowsOnly(state.selectionManager, state.collection),
     keyboardDelegate: delegate,
+    root,
     autoFocus: options.autoFocus,
     shouldFocusWrap: options.shouldFocusWrap,
     escapeKeyBehavior: options.escapeKeyBehavior,

@@ -70,11 +70,10 @@ fn overlap_uses_layer_paint_order_and_node_tie_break() {
 }
 
 #[test]
-fn clipping_owner_span_and_scroll_translation_bound_visible_hit() {
+fn clipping_and_scroll_translation_bound_visible_hit() {
     let target = handle(1, 1);
     let mut clipped = region(target, InteractionRect::new(0, 0, 10, 10));
-    clipped.clip_rect = Some(InteractionRect::new(2, 2, 6, 6));
-    clipped.owner_span = Some(InteractionRect::new(3, 3, 2, 2));
+    clipped.clip_rect = Some(InteractionRect::new(3, 3, 2, 2));
     clipped.scroll_offset = Some(ScrollOffset::new(1, 1));
 
     let mut index = HitTestIndex::new();
@@ -87,11 +86,10 @@ fn clipping_owner_span_and_scroll_translation_bound_visible_hit() {
 }
 
 #[test]
-fn disjoint_clip_then_owner_span_stays_empty_without_overflow_error() {
+fn disjoint_clip_stays_empty_without_overflow_error() {
     let target = handle(1, 1);
     let mut clipped = region(target, InteractionRect::new(0, 0, 4, 4));
     clipped.clip_rect = Some(InteractionRect::new(8, 0, 1, 1));
-    clipped.owner_span = Some(InteractionRect::new(0, 0, 4, 4));
 
     let mut index = HitTestIndex::new();
     index.replace(&[clipped]).expect("region");

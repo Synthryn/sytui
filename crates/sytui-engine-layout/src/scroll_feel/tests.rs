@@ -1,7 +1,7 @@
 //! Wheel, keys, glides and the choice of container.
 
 use super::*;
-use crate::{LayoutRect, LayoutScroll, LayoutScrollAxes, LayoutSize};
+use crate::{LayoutRect, LayoutScroll, LayoutSize};
 
 const MS: u64 = 1_000;
 
@@ -40,8 +40,8 @@ fn command(intent: ScrollIntent) -> ScrollCommand {
 }
 
 /// A list of 60 rows in a 10-row view, with one leaf under the pointer.
-fn list(rows: u32) -> Vec<LayoutPlacement> {
-    vec![container(1, None, 60, 10, rows), leaf(2, 1)]
+fn list(rows: u32) -> LayoutPlacements {
+    vec![container(1, None, 60, 10, rows), leaf(2, 1)].into()
 }
 
 fn rows_of(requests: &[ScrollOffsetRequest]) -> Vec<u32> {
@@ -88,11 +88,46 @@ fn a_burst_in_one_commit_accumulates_and_clamps_at_both_ends() {
 }
 
 #[test]
+fn a_wheel_report_moves_no_further_than_its_container_shows() {
+    for (view, step) in [(0, 1), (1, 1), (2, 2), (3, 3), (10, 3)] {
+        let list: LayoutPlacements = vec![container(1, None, 60, view, 20), leaf(2, 1)].into();
+        let moved = |commands: &[ScrollCommand]| {
+            rows_of(&ScrollFeel::default().run(commands, &list, false, 0))
+        };
+        assert_eq!(moved(&[wheel(2, 1, 0)]), [20 + step], "down in {view} rows");
+        assert_eq!(moved(&[wheel(2, -1, 0)]), [20 - step], "up in {view} rows");
+        let two_notches = [wheel(2, 1, 0), wheel(2, 1, 100)];
+        assert_eq!(moved(&two_notches), [20 + 2 * step], "two notches in {view} rows");
+        let stream = [wheel(2, 1, 0), wheel(2, 1, 16), wheel(2, 1, 32)];
+        assert_eq!(moved(&stream), [20 + step + 2], "a stream in {view} rows");
+        assert_eq!(moved(&[wheel(2, 4, 0)]), [20 + 4 * step], "four at once in {view} rows");
+    }
+}
+
+#[test]
+fn a_sideways_wheel_report_moves_no_further_than_its_container_shows() {
+    for (view, step) in [(1, 1), (4, 4), (6, 6), (20, 6)] {
+        let axes = LayoutScrollAxes { columns: true, rows: false };
+        let strip = LayoutPlacement {
+            content_rect: LayoutRect { x: 0, y: 0, width: view, height: 1 },
+            scroll_extent: LayoutSize { width: 60, height: 1 },
+            scroll_axes: axes,
+            user_scroll_axes: axes,
+            ..container(1, None, 1, 1, 0)
+        };
+        let report = ScrollCommand { axis: ScrollAxis::Columns, ..wheel(2, 1, 0) };
+        let strip = vec![strip, leaf(2, 1)].into();
+        let moved = ScrollFeel::default().run(&[report], &strip, false, 0);
+        assert_eq!(rows_of(&moved), [step], "{view} columns");
+    }
+}
+
+#[test]
 fn the_container_that_cannot_move_leaves_the_wheel_to_the_one_around_it() {
     let mut feel = ScrollFeel::default();
     // Inner list (id 2) at its end, outer (id 1) with room.
     let placements =
-        vec![container(1, None, 40, 10, 0), container(2, Some(1), 20, 10, 10), leaf(3, 2)];
+        vec![container(1, None, 40, 10, 0), container(2, Some(1), 20, 10, 10), leaf(3, 2)].into();
     let requests = feel.run(&[wheel(3, 1, 0)], &placements, false, 0);
     assert_eq!(requests.len(), 1);
     assert_eq!((requests[0].container, requests[0].offset), (1, 3));
@@ -102,7 +137,7 @@ fn the_container_that_cannot_move_leaves_the_wheel_to_the_one_around_it() {
 fn a_scope_keeps_a_gesture_inside_its_subtree() {
     let mut feel = ScrollFeel::default();
     let placements =
-        vec![container(1, None, 40, 10, 0), container(2, Some(1), 20, 10, 10), leaf(3, 2)];
+        vec![container(1, None, 40, 10, 0), container(2, Some(1), 20, 10, 10), leaf(3, 2)].into();
     let scoped = ScrollCommand { scope: Some(2), ..wheel(3, 1, 0) };
     assert_eq!(feel.run(&[scoped], &placements, false, 0).len(), 0);
 }
@@ -233,6 +268,15 @@ fn a_plain_scroll_to_ends_a_glide_and_a_smooth_one_glides() {
     let top = at.first().map_or(0, |request| request.offset);
     let plain = feel.run(&[to(40, false)], &list(top), false, 0);
     assert_eq!(rows_of(&plain), vec![40]);
+    assert!(!feel.is_active());
+}
+
+#[test]
+fn a_plain_scroll_to_where_a_container_stands_ends_the_glide_asked_before_it() {
+    let mut feel = ScrollFeel::default();
+    let stay = command(ScrollIntent::To { offset: 40, smooth: false });
+    let asked = feel.run(&[command(ScrollIntent::Page(-1)), stay], &list(40), false, 0);
+    assert_eq!(asked, []);
     assert!(!feel.is_active());
 }
 

@@ -1,4 +1,5 @@
 mod encoding;
+mod lookup;
 mod model;
 mod planning;
 mod validation;

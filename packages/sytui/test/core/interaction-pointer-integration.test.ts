@@ -36,7 +36,7 @@ describe("SyTUI pointer interaction integration", () => {
     expect(target(4, 1)).toMatchObject(behind);
   });
 
-  it("hits only visible owner spans in final layer/paint order and activates on matching release", () => {
+  it("hits only what shows in final layer/paint order and activates on matching release", () => {
     const hitTester = new HitTester();
     expect(
       hitTester.replace([
@@ -44,7 +44,7 @@ describe("SyTUI pointer interaction integration", () => {
           targetId: 1n,
           ownerId: 1n,
           rect: { column: 0, row: 0, width: 8, height: 2 },
-          ownerSpan: { column: 0, row: 0, width: 4, height: 1 },
+          clipRect: { column: 0, row: 0, width: 4, height: 1 },
           layer: "content",
           paintOrder: 1,
           visible: true,

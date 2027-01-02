@@ -21,6 +21,8 @@ import type { CanvasColorObject } from "../shared/canvas-codec.ts";
 import { useThemeValues } from "../../theme-provider/theme-colors.ts";
 import { textWidth } from "../shared/utils.ts";
 import { usePixelRoute } from "../shared/route.ts";
+import { PARTIAL_BLOCKS, trackGlyphs } from "../shared/bar-track.ts";
+import { cn } from "../../jsx/class-names.ts";
 import {
   padChartText,
   type ChartCellRun,
@@ -128,18 +130,19 @@ function statusText(
   return state === "invalid" ? invalidLabel : undefined;
 }
 
-/** One `label  ####... value` row per point, or `label: value` when narrow. */
+/** One `label  ███▌... value` row per point (`###` in ASCII), or `label: value` when narrow. */
 function barRows(
   model: ChartModel,
   props: ChartProps,
   width: number,
   suffix: string,
+  ascii: boolean,
 ): readonly string[] {
   const points = model.series.flatMap((series) => series.points);
   const values = points.map((point) =>
     point.state === "valid" && point.value !== null ? point.value : 0,
   );
-  const observedMax = Math.max(0, ...values);
+  const observedMax = values.reduce((most, value) => Math.max(most, value), 0);
   const scale = Math.max(1, Number.isFinite(props.maxValue) ? (props.maxValue ?? 0) : observedMax);
   const showValues = props.showValues ?? true;
   const barWidth = Math.max(1, Math.min(MAX_BAR_WIDTH, width - 17 - (showValues ? 12 : 0)));
@@ -148,8 +151,11 @@ function barRows(
     if (width < NARROW_COLUMNS) {
       return truncateChartText(`${point.label}${showValues ? `: ${value}` : ""}`, width);
     }
-    const filled = Math.round(Math.max(0, Math.min(1, (values[index] ?? 0) / scale)) * barWidth);
-    const bar = "#".repeat(filled).padEnd(barWidth, ".");
+    const fraction = (values[index] ?? 0) / scale;
+    const { filled } = trackGlyphs(fraction, barWidth, ascii ? "ascii" : "block");
+    // A value above zero keeps a sliver, however small its share.
+    const sliver = !ascii && filled === "" && fraction > 0 ? PARTIAL_BLOCKS[0] : filled;
+    const bar = sliver.padEnd(barWidth, ".");
     const label = padChartText(truncateChartText(point.label, 16), 16);
     return truncateChartText(`${label} ${bar}${showValues ? ` ${value}` : ""}`, width);
   });
@@ -171,7 +177,7 @@ function seriesRow(
           ? { key: index, className: "shrink-0 whitespace-pre" }
           : {
               key: index,
-              className: "shrink-0 whitespace-pre",
+              className: cn("shrink-0 whitespace-pre", run.inverse && "inverse"),
               style: { color: chartSeriesColor(colors, run.series) },
             },
         run.text,
@@ -326,7 +332,7 @@ export function Chart(props: ChartProps): ReactElement {
       ? textRows([status])
       : (plot?.map((runs, row) => seriesRow(runs, row, colors)) ??
         textRows([
-          ...barRows(model, props, width, suffix),
+          ...barRows(model, props, width, suffix, glyphs === "ascii"),
           ...(state === "filtered" ? [filteredLabel] : []),
         ]));
   const fallback =

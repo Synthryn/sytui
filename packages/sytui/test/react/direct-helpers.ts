@@ -54,6 +54,7 @@ export function createHarness(
     errors,
     take: () => {
       const commit = root.take();
+      root.sent();
       // Name nodes when they are created, so later commits read the same labels.
       if (commit !== null) {
         for (const op of decode(commit)) {
