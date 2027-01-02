@@ -392,7 +392,7 @@ impl Engine {
         // size it is drawn in.
         let cell = geometry.identity().cell_dimensions();
         let moved = under_graphics
-            .then(|| super::cells_under::under_pictures(&self.state, &layout.placements, cell))
+            .then(|| super::cells_under::under_pictures(&self.state, layout, cell))
             .flatten();
         let painted = moved.map_or(Cow::Borrowed(layout), |placements| {
             Cow::Owned(LayoutResult { placements, ..layout.clone() })

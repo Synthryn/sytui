@@ -1,4 +1,5 @@
-//! Where pictures are drawn: what the cells under them and a pointer on them find, where a transform draws a box elsewhere than layout placed it.
+//! What the cells under pictures and a pointer on them find where a transform draws a box elsewhere
+//! than layout placed it.
 //!
 //! The terminal draws letters above pictures, so the cells hold a box where its picture is and in
 //! the size that has, and take the letters from there and from nowhere else. Where a box is drawn
@@ -10,28 +11,31 @@ use sytui_protocol::NodeId;
 use super::Engine;
 use super::cell_translate::cells;
 use crate::node::RetainedNode;
-use crate::retained_render::device_edge;
+use crate::retained_render::{OffCells, device_edge};
 use crate::tree::FrameRoute;
 use crate::{
     DrawnBox, DrawnRegion, EngineState, LayoutPlacement, LayoutPlacements, LayoutRect,
     LayoutResult, LayoutUnits, PixelDimensions,
 };
 
-/// The boxes of `placements` with those that transforms move held by the cells of `cell` pixels
+/// The boxes of `layout` with those that transforms move held by the cells of `cell` pixels
 /// they are drawn on; `None` when none of them is moved.
 pub(super) fn under_pictures(
     state: &EngineState,
-    placements: &LayoutPlacements,
+    layout: &LayoutResult,
     cell: PixelDimensions,
 ) -> Option<LayoutPlacements> {
+    let placements = &layout.placements;
     let units = placements.units();
+    let off_cells = OffCells::of(state, layout, cell);
     let grid = Grid { cell: (cell.width(), cell.height()), units };
     let held = placements.in_view().iter().filter_map(|index| {
         let drawn = placements.drawn_box(*index)?;
         let placement = placements.at(*index)?;
         let node = node_of(state, &placement)?;
         let keeps = keeps_size(placements, *index, node);
-        Some((*index, grid.holding(&placement, &drawn, keeps)))
+        let below = off_cells.below(*index, &placement);
+        Some((*index, grid.holding(&placement, &drawn, keeps, below)))
     });
     let held: Vec<_> = held.collect();
     (!held.is_empty()).then(|| placements.told_as(held))
@@ -89,7 +93,7 @@ impl Engine {
             let at = drawn.drawn_box(index)?;
             let placement = drawn.at(index)?;
             let keeps = keeps_size(&drawn, index, node_of(state, &placement)?);
-            let held = grid.holding(&placement, &at, keeps);
+            let held = grid.holding(&placement, &at, keeps, 0);
             let pixels = grid.shown(&placement, &at);
             // A sliver at the edge of its clip can round out of it, and still shows.
             let touched = grid.touched(pixels).filter(|_| !at.hidden);
@@ -122,22 +126,28 @@ impl Grid {
     }
 
     /// `placement` in the cells it is `drawn` on. A box of `parts` of lines keeps its size, and so
-    /// does the content of one of `letters`.
+    /// does the content of one of `letters`. The box is painted `below` its cells by so many pixels,
+    /// which the transforms scale as well.
     fn holding(
         &self,
         placement: &LayoutPlacement,
         drawn: &DrawnBox,
         (parts, letters): (bool, bool),
+        below: i32,
     ) -> LayoutPlacement {
         let pixels = self.pixels(drawn.rect);
-        let rect = self.held(placement.rect, pixels, parts);
+        let painted = self.painted(placement, drawn, below);
+        let mut rect = self.held(placement.rect, pixels, parts);
+        if below != 0 && !parts {
+            rect = self.under(rect, painted);
+        }
         let content_rect =
             self.held(placement.content_rect, self.pixels(drawn.content), parts || letters);
         let window = self.pixels(drawn.clip);
         // What it holds is cut by the same window, so that is told whole.
         let inherited_clip = self.touched(window);
         // A box thinner than a cell still takes one, so only the pixels tell whether it shows.
-        let shows = !drawn.hidden && (letters || rect_of(common(window, pixels)).is_some());
+        let shows = !drawn.hidden && (letters || rect_of(common(window, painted)).is_some());
         let clipped_rect = inherited_clip.filter(|_| shows).and_then(|clip| {
             let told = LayoutPlacement { rect, content_rect, ..*placement };
             let reach = if placement.is_overlay { rect } else { told.shown_rect() };
@@ -151,6 +161,39 @@ impl Grid {
             visible: clipped_rect.is_some(),
             ..*placement
         }
+    }
+
+    /// The pixels of the box where it is painted `below` the cells it has before it is transformed.
+    fn painted(&self, placement: &LayoutPlacement, drawn: &DrawnBox, below: i32) -> Edges {
+        if below == 0 || placement.rect.height == 0 {
+            return self.pixels(drawn.rect);
+        }
+        let DrawnRegion { left, top, right, bottom } = drawn.rect;
+        let rows = f64::from(placement.rect.height) * f64::from(self.units.rows);
+        let by = f64::from(below) * (bottom - top) / rows * f64::from(self.units.rows)
+            / f64::from(self.cell.1);
+        self.pixels(DrawnRegion { left, top: top + by, right, bottom: bottom + by })
+    }
+
+    /// `rect` of a box that is `painted` half a row off it. Half a row from layout and half a row
+    /// from a transform are a whole one: it has every row it is painted over and none it is not
+    /// painted on. A row it is painted on in part stays as the transform alone has it.
+    fn under(&self, rect: LayoutRect, [_, top, _, bottom]: Edges) -> LayoutRect {
+        if top >= bottom {
+            return rect;
+        }
+        let size = signed(self.cell.1);
+        let near =
+            |edge: i32, pixel: i32| edge.clamp(pixel.div_euclid(size), -(-pixel).div_euclid(size));
+        let [_, first, _, last] = edges(rect);
+        let (first, last) = (near(first, top), near(last, bottom));
+        let (first, last) = if first < last {
+            (first, last)
+        } else {
+            let middle = (top + bottom).div_euclid(2 * size);
+            (middle, middle + 1)
+        };
+        LayoutRect { y: first, height: last.abs_diff(first), ..rect }
     }
 
     /// The device pixels that show of `placement` where it is `drawn`: of its box, and of its text past

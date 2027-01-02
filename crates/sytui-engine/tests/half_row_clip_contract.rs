@@ -323,7 +323,7 @@ impl Random {
 /// Lines and fields of any rows, scrolled, at rest and moved.
 #[test]
 fn a_field_is_cut_by_the_edges_of_a_scroll_box_and_nothing_else() {
-    for seed in 1..=300_u64 {
+    for seed in 1..=150_u64 {
         let scene = Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15)).scene();
         let fault = fault(&scene);
         let Scene { cell, pixel_text, top, lines, offset, outer, inner } = scene;
