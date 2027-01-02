@@ -174,3 +174,26 @@ fn a_frame_that_waited_when_a_menu_opened_does_not_wait_again_under_it() {
         }
     }
 }
+
+/// tmux may give the pane another height while it reads such a frame, as with any other.
+#[test]
+fn a_frame_drawn_with_a_change_of_height_asks_tmux_like_one_that_nobody_waits_for() {
+    for typed in [false, true] {
+        let mut inline = with_reply(Emulated::Tmux, false);
+        inline.pass(200);
+        assert!(!inline.terminal.split_footer.as_ref().expect("footer").asks(), "nothing in doubt");
+        if typed {
+            for record in sytui_terminal::InputParser::new().feed(b"k", 1).events {
+                inline.terminal.note_typing(&record.event);
+            }
+        }
+        // It is as tall as the screen shows it: nothing moves.
+        let change = FooterChange { rows: Some(5), lines: &[] };
+        let bytes = inline
+            .terminal
+            .changed_footer_frame(&change, frame(&WITH_REPLY).as_bytes())
+            .expect("split footer");
+        let questions = bytes.windows(5).filter(|piece| piece == b"\x1b[18t").count();
+        assert_eq!(questions > 2, !typed, "typed: {typed}, {questions} questions");
+    }
+}

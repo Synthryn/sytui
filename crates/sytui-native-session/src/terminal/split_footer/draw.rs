@@ -136,6 +136,14 @@ pub(super) fn after_clear(frame: &[u8]) -> Option<&[u8]> {
 }
 
 impl SplitFooter {
+    /// A frame goes out with a change of the height or with lines. It asks as one that has waited does, unless
+    /// it may show what was typed.
+    pub(super) fn note_frame_with_change(&mut self) {
+        if !std::mem::take(&mut self.together.typed) {
+            self.check.note_idle_frame();
+        }
+    }
+
     /// The frame drawn on the footer's rows. A complete frame opens by clearing the screen; on the
     /// footer that clear covers its rows only, so the rows above keep what was written there.
     pub(super) fn frame(&mut self, size: (u16, u16), frame: &[u8]) -> Vec<u8> {
