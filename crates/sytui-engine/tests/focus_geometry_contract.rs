@@ -355,11 +355,10 @@ fn container(id: u64, rows: u32, offset: u32, owner_id: Option<u64>) -> LayoutPl
 }
 
 /// The containers a reveal of node 9 moves and the rows it has them at then.
-fn revealed(placements: &[LayoutPlacement], only_shown: bool) -> Vec<(u64, u32)> {
+fn revealed(placements: &[LayoutPlacement], only_shown: bool) -> Option<Vec<(u64, u32)>> {
     let placements = placements.to_vec().into();
-    let adjustments =
-        FocusGeometry::scroll_into_view(&placements, 9, None, only_shown).expect("reveal");
-    adjustments.iter().map(|to| (to.container_id, to.requested_offset.rows)).collect()
+    let adjustments = FocusGeometry::scroll_into_view(&placements, 9, None, only_shown).ok()?;
+    Some(adjustments.iter().map(|to| (to.container_id, to.requested_offset.rows)).collect())
 }
 
 #[test]
@@ -368,11 +367,11 @@ fn a_target_longer_than_its_container_comes_to_rest() {
         revealed(&[container(1, 4, offset, None), placement(9, 0, y, 4, 9, Some(1))], false)
     };
     // From below its start shows, from above its end, and nothing moves while it covers the view.
-    assert_eq!(from(10, 6), [(1, 16)]);
-    assert_eq!(from(16, 0), []);
-    assert_eq!(from(20, -12), [(1, 13)]);
-    assert_eq!(from(13, -5), []);
-    assert_eq!(from(13, -2), []);
+    assert_eq!(from(10, 6), Some(vec![(1, 16)]));
+    assert_eq!(from(16, 0), Some(vec![]));
+    assert_eq!(from(20, -12), Some(vec![(1, 13)]));
+    assert_eq!(from(13, -5), Some(vec![]));
+    assert_eq!(from(13, -2), Some(vec![]));
 }
 
 #[test]
@@ -383,15 +382,15 @@ fn a_target_beside_the_box_that_holds_it_is_revealed_itself() {
     let page = [container(1, 4, 16, None), around, placement(9, 0, 2, 4, 1, Some(2))];
     // The box that holds the target is brought back first; where that has hidden the target
     // before, the target stays.
-    assert_eq!(revealed(&page, false), [(1, 4)]);
-    assert_eq!(revealed(&page, true), []);
+    assert_eq!(revealed(&page, false), Some(vec![(1, 4)]));
+    assert_eq!(revealed(&page, true), Some(vec![]));
 }
 
 #[test]
 fn a_container_shows_the_part_of_the_target_that_the_inner_one_shows() {
     let inner = container(2, 4, 3, Some(1));
     let page = [container(1, 6, 0, None), inner, placement(9, 0, 0, 4, 9, Some(2))];
-    assert_eq!(revealed(&page, true), []);
+    assert_eq!(revealed(&page, true), Some(vec![]));
 }
 
 #[test]
@@ -399,7 +398,7 @@ fn a_box_elsewhere_with_wider_text_does_not_stop_the_reveal() {
     let mut wider = placement(3, 0, 1, 1, 1, Some(1));
     wider.clipped_rect = Some(LayoutRect { x: 0, y: 1, width: 2, height: 1 });
     let page = [container(1, 4, 0, None), wider, placement(9, 0, 6, 4, 1, Some(1))];
-    assert_eq!(revealed(&page, false), [(1, 3)]);
+    assert_eq!(revealed(&page, false), Some(vec![(1, 3)]));
 }
 
 /// Why directional focus from the first placement is refused, which admits all of them.
