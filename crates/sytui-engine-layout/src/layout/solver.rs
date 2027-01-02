@@ -38,6 +38,7 @@ mod measure;
 mod refine;
 mod solved;
 mod stack;
+pub(crate) use convert::PARTS;
 use convert::float;
 pub(crate) use inline::InlineKid;
 use lower::lower_style;
@@ -172,13 +173,14 @@ pub(crate) struct SolvedBox {
     pub(crate) y: i64,
     pub(crate) width: i64,
     pub(crate) height: i64,
-    /// Rows the cell grid put the box below (positive) or above its exact offset in its parent.
-    pub(crate) row_error: f32,
+    /// How far the cell grid put the box below (positive) or above its exact offset in its parent, in
+    /// [`PARTS`] of a row.
+    pub(crate) row_error: i64,
     /// Whether `row_error` is the half row a centred box is left with.
     pub(crate) half_row: bool,
-    /// How many columns right of its exact place rounding put the box; zero unless that is the
-    /// half column a centred box is left with.
-    pub(crate) column_error: f32,
+    /// How far right of its exact place rounding put the box, in [`PARTS`] of a column; zero unless
+    /// that is the half column a centred box is left with.
+    pub(crate) column_error: i64,
     pub(crate) margin: [i64; 4],
     /// How far the content reaches past the top, right, bottom and left edge of the box.
     pub(crate) reach: [i64; 4],
@@ -474,7 +476,8 @@ impl LayoutTree {
     }
 
     /// Mirror one child and what is below it; returns its runtime node unless it is laid out
-    /// outside `node`, in the viewport or as a display fallback.
+    /// outside `node`, in the viewport or as a display fallback. A fallback fills the box it stands
+    /// for, whatever its position, and takes no room in the viewport.
     fn sync_child(
         &mut self,
         child: &Rc<LayoutNode>,
@@ -482,17 +485,16 @@ impl LayoutTree {
         depth: usize,
         visited: &mut usize,
     ) -> Result<Option<NodeId>, LayoutError> {
-        let fallback = child.cell_fallback;
-        let id = if fallback {
-            self.sync_apart(child, own, depth, visited)?
-        } else {
-            self.sync_node(child, Some(child), own, depth + 1, None, visited)?
-        };
+        if child.cell_fallback {
+            self.sync_apart(child, own, depth, visited)?;
+            return Ok(None);
+        }
+        let id = self.sync_node(child, Some(child), own, depth + 1, None, visited)?;
         if child.is_viewport_rooted() {
             self.overlays.push(id);
             return Ok(None);
         }
-        Ok((!fallback).then_some(id))
+        Ok(Some(id))
     }
 
     /// Whether a box in `node` is placed against one around `node`, or in the viewport: it can move

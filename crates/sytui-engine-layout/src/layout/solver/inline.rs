@@ -4,10 +4,10 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use taffy::ExpandedLengthPercentageAuto;
 use taffy::prelude::{
     AvailableSpace, Dimension, LengthPercentageAuto, NodeId, Position, Size, Style,
 };
-use taffy::{ExpandedLengthPercentageAuto, Point};
 
 use super::super::helpers::{IdMap, overflow_axes};
 use super::super::inline::{Atom, InlineContent, Level, Segment, level};
@@ -17,7 +17,7 @@ use super::super::style::{LayoutCalc, LayoutDisplay};
 use super::convert::{columns, float};
 use super::measure::Measure;
 use super::refine::CalcBasis;
-use super::solved::nearest_row;
+use super::solved::Origin;
 use super::{FRAME, LayoutTree, Leaf, ParentContext, SolvedBox, SyncedKids};
 
 /// Times the lines may be solved again because a box on them had to fit their width.
@@ -470,7 +470,7 @@ impl LayoutTree {
                     atom.atom.least = whole(least.unwrap_or(size.width)).min(atom.atom.most);
                 }
                 let end = match atom.sits_on {
-                    Some(line) => self.text_end(node, line)?.map(nearest_row),
+                    Some(line) => self.text_end(node, line)?.map(|end| (end - 0.5).ceil()),
                     None => None,
                 };
                 atom.atom.below = end.map_or(0, |end| whole((size.height - end).max(0.0)));
@@ -611,7 +611,7 @@ impl LayoutTree {
         &self,
         container: u64,
         group: &InlineKid,
-        origin: Point<f32>,
+        origin: Origin,
     ) -> Result<(SolvedBox, Rc<InlineContent>, usize), LayoutError> {
         let layout = self.layout_of(group.node);
         let solved = Self::box_of(layout, origin, Some(self.layout_by_id(container)?));

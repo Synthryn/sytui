@@ -14,9 +14,8 @@ use super::placements::frames::{
     Frame, FrameKind, Frames, VIEWPORT, drawn_between, narrow, number, of_tree, place, unscrolled,
 };
 use super::placements::items::{Item, moved_rect};
-use super::solver::Origin;
 use super::types::{
-    Absolute, ContainingBlock, NodeBox, NodeGeometry, NodePlacement, Rooted, Stands,
+    Absolute, ContainingBlock, Fraction, NodeBox, NodeGeometry, NodePlacement, Rooted, Stands,
 };
 use super::work::LayoutSnapshot;
 
@@ -198,7 +197,7 @@ impl SolveContext<'_, '_> {
     /// [`Fractions`](super::types::Fractions). Two exact sizes can round to the same cells and
     /// still break the text in the box differently, and the same boxes round to other cells when
     /// the one they are in starts at another part of a cell.
-    pub(crate) fn fraction_of(&self, node: &LayoutNode) -> Option<[u32; 4]> {
+    pub(crate) fn fraction_of(&self, node: &LayoutNode) -> Option<Fraction> {
         if self.around.hidden {
             return None;
         }
@@ -206,32 +205,14 @@ impl SolveContext<'_, '_> {
         let in_flow = !node.cell_fallback
             && !node.is_viewport_rooted()
             && node.position != LayoutPosition::Absolute;
-        let Origin { x, y } = match self.around.origin {
-            Some(around) if in_flow => {
-                Origin { x: around.x + layout.location.x, y: around.y + layout.location.y }
-            }
+        let origin = match self.around.origin {
+            Some(around) if in_flow => around.of(layout),
             _ => self.tree.origin(node.id).ok()?,
         };
-        let size = layout.size;
-        let exact = [size.width, size.height, x - x.floor(), y - y.floor()];
-        exact.iter().any(|cells| cells.fract() != 0.0).then(|| exact.map(f32::to_bits))
-    }
-
-    /// Whether one of the boxes at `from` of the previous result has an edge inside a cell along an
-    /// axis that `shift` moves it on. The place of such an edge is a sum that is rounded at every
-    /// step, and can come out on the other side of half a cell elsewhere.
-    fn rounds_anew(previous: &LayoutSnapshot, from: &Range<u32>, shift: (i64, i64)) -> bool {
-        let inside = |bits: u32| f32::from_bits(bits).fract() != 0.0;
-        shift != (0, 0)
-            && !previous.fractions.is_empty()
-            && previous.result.placements.items().range(place(from.start)..place(from.end)).any(
-                |item| {
-                    previous.fractions.get(&item.id).is_some_and(|[width, height, x, y]| {
-                        shift.0 != 0 && (inside(*width) || inside(*x))
-                            || shift.1 != 0 && (inside(*height) || inside(*y))
-                    })
-                },
-            )
+        let size = [layout.size.width, layout.size.height];
+        let past = origin.fraction();
+        (past != [0, 0] || size.iter().any(|cells| cells.fract() != 0.0))
+            .then(|| (size.map(f32::to_bits), past))
     }
 
     /// How the boxes at `from` of the previous result are boxes of this one after they move by
@@ -245,19 +226,13 @@ impl SolveContext<'_, '_> {
     ) -> Option<Copied> {
         let old_frames = &**previous.result.placements.frames();
         let outer = (placed_in(&previous.result.placements, place(from.start))?.0, placement.frame);
-        let stood = (unscrolled(old_frames, outer.0), unscrolled(&self.frames, outer.1));
-        // A box rounds where the page has it, and the scroll box around it can have moved too.
-        let by = (stood.1.0 - stood.0.0 + shift.0, stood.1.1 - stood.0.1 + shift.1);
-        if Self::rounds_anew(previous, &from, by) {
-            return None;
-        }
+        let same_start = unscrolled(old_frames, outer.0) == unscrolled(&self.frames, outer.1);
         // Whether what stands in the frame `to` is drawn elsewhere with what is around these boxes.
         let drawn = |was: u32, now: u32| {
             drawn_between(old_frames, outer.0, was) == drawn_between(&self.frames, outer.1, now)
         };
         // What the first box itself refers to is settled by the caller.
         let inside = from.start + 1..from.end;
-        let same_start = stood.0 == stood.1;
         let mut block = None;
         let mut reaching = previous
             .apart

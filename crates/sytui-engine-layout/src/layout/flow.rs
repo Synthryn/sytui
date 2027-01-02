@@ -16,7 +16,7 @@ use super::placements::frames::{
 use super::placements::items::Item;
 use super::reuse::Run;
 use super::scrolling::Standing;
-use super::solver::{LayoutTree, Origin, SolvedBox};
+use super::solver::{LayoutTree, Origin, PARTS, SolvedBox};
 use super::types::{ContainingBlock, NodeBox, NodePlacement, Room, ScrollBounds, ScrollGeometry};
 
 /// The unscrolled absolute boxes of a node's children, in source order, with their extent.
@@ -42,15 +42,15 @@ pub(crate) struct ChildPlans {
 #[derive(Clone, Copy)]
 pub(crate) enum RowError {
     None,
-    Alike(f32),
+    Alike(i64),
     Mixed,
 }
 
 impl RowError {
-    pub(crate) fn note(&mut self, error: f32) {
+    pub(crate) fn note(&mut self, error: i64) {
         *self = match *self {
             Self::None => Self::Alike(error),
-            Self::Alike(first) if (first - error).abs() < 1.0 / 128.0 => Self::Alike(first),
+            Self::Alike(first) if (first - error).abs() < PARTS / 128 => Self::Alike(first),
             _ => Self::Mixed,
         };
     }
@@ -58,10 +58,12 @@ impl RowError {
     /// The decoration offset in 64ths of a row that keeps the box where CSS has it around its
     /// content: the content sits `error` rows from its exact place, so the box moves as far.
     /// More than half a row is not a rounding remainder; nothing moves then.
-    #[expect(clippy::cast_possible_truncation, reason = "bounded to half a row of 64ths")]
     fn paint_lift(self) -> i32 {
         match self {
-            Self::Alike(error) if error.abs() <= 0.5 => (error * 64.0).round() as i32,
+            Self::Alike(error) if error.abs() <= PARTS / 2 => {
+                let lift = (error.abs() * 64 + PARTS / 2) / PARTS * error.signum();
+                i32::try_from(lift).unwrap_or(0)
+            }
             _ => 0,
         }
     }
@@ -106,11 +108,11 @@ impl ChildPlans {
         {
             self.row_error.note(solved.row_error);
             if solved.half_row {
-                self.row_shifts.push((index, if solved.row_error > 0.0 { -32 } else { 32 }));
+                self.row_shifts.push((index, if solved.row_error > 0 { -32 } else { 32 }));
             }
         }
-        if child.text.is_some() && solved.column_error != 0.0 {
-            self.column_shifts.push((index, if solved.column_error > 0.0 { -32 } else { 32 }));
+        if child.text.is_some() && solved.column_error != 0 {
+            self.column_shifts.push((index, if solved.column_error > 0 { -32 } else { 32 }));
         }
         let [top, right, bottom, left] = solved.reach;
         let (columns, rows) = overflow_escapes(child);
@@ -355,7 +357,7 @@ impl SolveContext<'_, '_> {
                 let solved = LayoutTree::box_of(layout, origin, Some(frame));
                 plans.plan(index, child, solved, node_box, content, scrolls_absolute);
             }
-            let whole = origin.x.fract() == 0.0 && origin.y.fract() == 0.0;
+            let whole = origin.fraction() == [0, 0];
             plans.stacked = Some(StackedChildren {
                 changed: view.changed.listed(),
                 origin_whole: view.origin_whole && whole,
