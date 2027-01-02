@@ -14,12 +14,17 @@ pub enum VisitStage {
     Containers,
     /// Assembling hit regions and what a pointer may hit.
     HitRegions,
+    /// Naming and ranking the boxes of a layout that places other nodes than the one before.
+    Names,
     /// The scene, focus and semantic snapshot of a commit.
     Observables,
     /// The callback routes of a commit.
     Routes,
     /// Choosing what a frame paints and laying out its text.
     Paint,
+    /// Holding the region of a whole stretch of boxes against the view. There is a stretch for
+    /// every [`SHARED_BLOCK`](crate::SHARED_BLOCK) boxes, so these do follow the size of the tree.
+    Stretches,
 }
 
 /// Nodes visited per [`VisitStage`].
@@ -33,12 +38,16 @@ pub struct StageVisits {
     pub containers: usize,
     /// Of [`VisitStage::HitRegions`].
     pub hit_regions: usize,
+    /// Of [`VisitStage::Names`].
+    pub names: usize,
     /// Of [`VisitStage::Observables`].
     pub observables: usize,
     /// Of [`VisitStage::Routes`].
     pub routes: usize,
     /// Of [`VisitStage::Paint`].
     pub paint: usize,
+    /// Of [`VisitStage::Stretches`]; not of nodes.
+    pub stretches: usize,
 }
 
 std::thread_local! {
@@ -47,9 +56,11 @@ std::thread_local! {
         evidence: 0,
         containers: 0,
         hit_regions: 0,
+        names: 0,
         observables: 0,
         routes: 0,
         paint: 0,
+        stretches: 0,
     }) };
 }
 
@@ -62,9 +73,11 @@ pub fn count_visits(stage: VisitStage, nodes: usize) {
             VisitStage::Evidence => &mut next.evidence,
             VisitStage::Containers => &mut next.containers,
             VisitStage::HitRegions => &mut next.hit_regions,
+            VisitStage::Names => &mut next.names,
             VisitStage::Observables => &mut next.observables,
             VisitStage::Routes => &mut next.routes,
             VisitStage::Paint => &mut next.paint,
+            VisitStage::Stretches => &mut next.stretches,
         };
         *count = count.saturating_add(nodes);
         visits.set(next);

@@ -40,7 +40,7 @@ pub(super) struct RunGrid<'a> {
     /// See [`align_share`].
     pub(super) share: Option<f32>,
     /// The text's placement as it was solved; `None` where that is cells.
-    pub(super) solved: Option<OffGrid<'a>>,
+    pub(super) solved: Option<OffGrid>,
 }
 
 /// Where one run goes, in device pixels.
@@ -122,7 +122,8 @@ impl RunGrid<'_> {
     /// How far right of the cells that stand for it `run` goes when a glyph takes a cell: its part
     /// of a shared line starts between two cells, or the line is aligned in a box that does.
     fn cells_shift(&self, run: &Run) -> i64 {
-        let Some(solved) = self.solved.filter(|_| self.face != Face::Shaped) else { return 0 };
+        let solved = self.solved.as_ref().filter(|_| self.face != Face::Shaped);
+        let Some(solved) = solved else { return 0 };
         let across = |cells: usize| i64::try_from(cells).unwrap_or(0) * self.cell.0;
         if let Some(parts) = self.parts {
             let exact = self.part_index(parts, run).and_then(|index| {
@@ -143,6 +144,7 @@ impl RunGrid<'_> {
 
     fn start(&self) -> (i64, i64) {
         self.solved
+            .as_ref()
             .map_or((0, 0), |solved| solved.start(self.placement.content_rect, self.layout_cell))
     }
 
@@ -153,7 +155,7 @@ impl RunGrid<'_> {
         } else {
             run.row
         };
-        self.solved?.part_top(index, self.layout_cell.1)
+        self.solved.as_ref()?.part_top(index, self.layout_cell.1)
     }
 
     /// How far from `left` the glyphs of a line in an exact box start, and the width they may

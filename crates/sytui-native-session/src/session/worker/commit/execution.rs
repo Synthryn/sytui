@@ -1,6 +1,7 @@
 //! The render, event-room, presentation and discard stages of one worker commit.
 
 use crate::session::types::lock_state;
+use crate::types::KeptGeometry;
 use std::sync::{Arc, Condvar, Mutex};
 use sytui_engine::{CommittedFrame, Engine, FramePhase, FramePhaseTrace};
 
@@ -8,8 +9,8 @@ use super::super::super::apply_pending_commit;
 use super::super::super::types::{CommitContext, PendingCommit, SessionState};
 use super::super::super::{
     AuthoritySnapshot, CompactNativeAppliedCommit, CompactNativeEvent, HitTestIndex, HostHandle,
-    NativeEvent, NativeInputDispatcher, NativeInteractionGeometry, PreviousReceipt,
-    compact_native_applied_resident_bytes, compact_native_event_resident_bytes,
+    NativeEvent, NativeInputDispatcher, PreviousReceipt, compact_native_applied_resident_bytes,
+    compact_native_event_resident_bytes,
 };
 use super::super::dispatch::WakeNotifier;
 use super::super::outcome::{WorkerOutcome, finish_in_flight, publish_worker_outcome};
@@ -150,7 +151,7 @@ impl<'a> CommitExecution<'a> {
             hit_test,
             focused_node,
             cursor_requires_physical_proof,
-            shared_geometry,
+            geometry,
         ) = applied;
         candidate.motion_frame_drawn(crate::lock::lock(reporter.state).motion_clock.now_micros());
         if let Some(applied) = event.applied.as_mut() {
@@ -161,7 +162,7 @@ impl<'a> CommitExecution<'a> {
         let observable_text_bytes = observables.text_bytes();
         let authority = observables.clone();
         let (event, applied_witness, applied_resident_bytes, completed_event_bytes) =
-            reporter.report(compact_rendered_event(event, &frame, shared_geometry))?;
+            reporter.report(compact_rendered_event(event, &frame, &geometry))?;
         Some(Self {
             reporter,
             pending,
@@ -349,11 +350,11 @@ fn may_be_refused(pending: &PendingCommit, prior: Option<&CommitContext>) -> boo
         || context.style_states.any_active()
 }
 
-/// The presented engine's last commit is the one whose geometry a text-only commit can share.
+/// The presented engine's last commit is the one whose geometry the next one can share.
 fn prior_geometry(
     state: &Arc<Mutex<SessionState>>,
     presented: bool,
-) -> Option<(Arc<CommitContext>, Arc<NativeInteractionGeometry>)> {
+) -> Option<(Arc<CommitContext>, Arc<KeptGeometry>)> {
     presented
         .then(|| {
             let guard = crate::lock::lock(state);
@@ -377,12 +378,9 @@ type CompactedEvent = (CompactNativeEvent, Option<Arc<CompactNativeAppliedCommit
 fn compact_rendered_event(
     event: NativeEvent,
     frame: &CommittedFrame,
-    shared_geometry: Option<Arc<NativeInteractionGeometry>>,
+    geometry: &Arc<KeptGeometry>,
 ) -> Result<CompactedEvent, BindingError> {
-    let mut event = CompactNativeEvent::from_native(event, Some(frame.screen()))?;
-    if let Some(shared) = shared_geometry {
-        event.share_geometry(shared);
-    }
+    let event = CompactNativeEvent::from_native(event, Some((frame.screen(), geometry)))?;
     let applied_witness = event.applied.clone();
     let applied_resident_bytes = event
         .applied

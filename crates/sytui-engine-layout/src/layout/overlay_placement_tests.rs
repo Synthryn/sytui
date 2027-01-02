@@ -231,7 +231,7 @@ fn a_box_in_an_overlay_is_clipped_by_its_containing_block_as_on_the_page() {
         root.set_children(vec![node(ANCHOR, 2, 1, 4, 1), menu]);
         let mut request = LayoutRequest::new(LayoutViewport { columns: 30, rows: 10 }, root);
         let rule = beside(Side::Bottom, Align::Start);
-        request.overlays = [(90, MENU), (91, 6), (PROJECTED, 7)]
+        request.overlays = [(91, MENU), (92, 6), (PROJECTED, 7)]
             .map(|(id, owner)| LayoutOverlay::placed(id, owner, MENU, rule, 1))
             .into();
         placed(&request, PROJECTED).visible

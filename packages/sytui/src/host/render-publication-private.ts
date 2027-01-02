@@ -1,3 +1,4 @@
+import { absoluteArtifacts } from "./absolute-artifacts.ts";
 import type { FocusManager } from "../core/interaction-focus.ts";
 import type { InteractionResult } from "../core/interaction-shared.ts";
 import { projectNativeEvidence, stageRenderProjection } from "./native-interaction-projection.ts";
@@ -305,10 +306,16 @@ function samePresentationArtifacts(
 ): boolean {
   const a = left.lifecycleTargets ?? [],
     b = right.lifecycleTargets ?? [];
+  const { places, ...known } = left,
+    { places: nextPlaces, ...next } = right;
   return (
+    // Where the hit regions are is no plain data: a deep comparison would find any two alike.
+    (places === nextPlaces ||
+      (places !== undefined && nextPlaces?.sameAs(places) === true) ||
+      isDeepStrictEqual(absoluteArtifacts(left).hitRegions, absoluteArtifacts(right).hitRegions)) &&
     a.length === b.length &&
     a.every((value, index) => value.metadata === b[index]?.metadata) &&
-    isDeepStrictEqual(left, right)
+    isDeepStrictEqual(known, next)
   );
 }
 
