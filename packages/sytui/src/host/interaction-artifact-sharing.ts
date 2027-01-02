@@ -29,6 +29,8 @@ const ARTIFACT_FIELDS: Readonly<Record<string, SharedField>> = {
       ? previous
       : freezeLifecycleTargets(value),
   parents: keyedArray("childId"),
+  // It never changes, and a copy of it would be that of another commit.
+  places: (value) => value,
   targets: keyedArray("nodeId"),
 };
 

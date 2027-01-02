@@ -1,3 +1,4 @@
+import { accessibilityByNode } from "./accessibility-index.ts";
 import { announcedAlready } from "../core/accessibility.ts";
 import type { InteractionResult } from "../core/interaction-shared.ts";
 import {
@@ -197,7 +198,13 @@ export class InputInteractionPublicationState {
       this.#unchanged.has(preparation) &&
       (this.#focusRequest === null || this.#focusRequest.barredPublicationsLeft !== null)
     ) {
-      // The registries already hold exactly these arrays; only the scalars and accessibility move.
+      // The registries already hold exactly these arrays; only the scalars, accessibility and where
+      // the hit regions are move.
+      const { hitRegions, places } = preparation.artifacts;
+      if (places !== this.#snapshot?.places) {
+        const moved = this.#registries.hitTester.replace(hitRegions, places);
+        if (!moved.ok) return moved;
+      }
       const barred = this.#focusRequest;
       if (barred !== null && barred.barredPublicationsLeft !== null) {
         this.#focusRequest =
@@ -295,14 +302,20 @@ export class InputInteractionPublicationState {
     const base = this.#snapshot;
     const hitRegions =
       base === null ? null : freezeHitRegions(artifacts.hitRegions, base.hitRegions);
+    const { places } = artifacts;
     // Identical regions are already in the hit tester: skip its O(regions) validation and rebuild.
     const replaced =
-      base !== null && hitRegions === base.hitRegions
+      base !== null && hitRegions === base.hitRegions && places === base.places
         ? success(true)
-        : this.#registries.hitTester.replace(artifacts.hitRegions);
+        : this.#registries.hitTester.replace(artifacts.hitRegions, places);
     if (!replaced.ok) return replaced;
     if (base !== null && hitRegions !== null) {
-      this.#snapshot = Object.freeze({ ...base, hitRegions });
+      const { places: _, ...kept } = base;
+      this.#snapshot = Object.freeze({
+        ...kept,
+        hitRegions,
+        ...(places === undefined ? {} : { places }),
+      });
     }
     this.#generation += 1;
     return replaced;
@@ -313,11 +326,9 @@ function committedArtifactSnapshot(
   artifacts: InputInteractionArtifactSnapshot,
   focusedNodeId: bigint | null,
 ): InputInteractionArtifactSnapshot {
-  const focused =
-    focusedNodeId === null ||
-    !artifacts.accessibility.nodes.some((node) => node.id === focusedNodeId.toString(10))
-      ? null
-      : focusedNodeId.toString(10);
+  const { nodes } = artifacts.accessibility;
+  const id = focusedNodeId === null ? null : focusedNodeId.toString(10);
+  const focused = id !== null && accessibilityByNode(nodes).has(id) ? id : null;
   if (artifacts.accessibility.focusedNodeId === focused) return artifacts;
   return Object.freeze({
     ...artifacts,

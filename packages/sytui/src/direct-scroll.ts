@@ -3,9 +3,16 @@ import type {
   NativeScrollCommand,
   NativeScrollInput,
 } from "./host/index.ts";
-import { PlacementList, type PlacementIdentity, placementsOf } from "./host/placement-list.ts";
+import { framesChanged } from "./host/commit-places.ts";
+import {
+  portsByFrame,
+  scrollPorts,
+  type PlacementIdentity,
+  type PlacementItems,
+} from "./host/placement-items.ts";
+import { PlacementList, placementsOf } from "./host/placement-list.ts";
 import { positionIndex, type PositionIndex } from "./runtime/incremental-index.ts";
-import { listEdit } from "./runtime/list-edit.ts";
+import { carried, listEdit, merged } from "./runtime/list-edit.ts";
 import type {
   DirectInstance,
   DirectRect,
@@ -138,11 +145,14 @@ class Scroll implements DirectScroll {
   readonly #gestureClock: (() => number) | undefined;
   #placements = PlacementList.of([]);
   readonly #byNode = positionIndex(
-    (placements: PlacementList, position) => placements.identityAt(position),
+    (items: PlacementItems, position) => items.identityAt(position),
     (placement) => placement.nativeNode,
     false,
   );
-  /** Where each node stands in `#placements`: built on the first read, then led from commit to commit. */
+  /**
+   * Where each node stands in `#placements`: built on the first read, then led from commit to
+   * commit. A scroll leaves it, for the list of records stays the same.
+   */
   #positions: PositionIndex<PlacementIdentity, string> | null = null;
   #commands: NativeScrollCommand[] = [];
   /** When wheel reports were last handed to a commit, and how long the event loop had idled then. */
@@ -156,8 +166,7 @@ class Scroll implements DirectScroll {
   readonly selectionScroller: TextSelectionScroller = {
     // The smallest scrollable box under the cell is the innermost one; its border and bar are of it.
     at: ({ column, row }) =>
-      this.#placements
-        .toArray()
+      this.#ports()
         .filter((placement) => {
           const box = placement.clippedRect;
           return (
@@ -198,7 +207,7 @@ class Scroll implements DirectScroll {
     const placements = placementsOf(commit?.geometry) ?? PlacementList.of([]);
     this.#scrolled = scrolledNodes(this.#placements, placements);
     this.#placements = placements;
-    if (this.#positions !== null) this.#positions = this.#byNode(placements);
+    if (this.#positions !== null) this.#positions = this.#byNode(placements.items);
   }
 
   scrolled(): readonly string[] {
@@ -348,7 +357,7 @@ class Scroll implements DirectScroll {
     const modal = this.#graph.topModal()?.handle.node;
     let page: NativeGeometryPlacement | undefined;
     let largest = 0;
-    for (const placement of this.#placements.toArray()) {
+    for (const placement of this.#ports()) {
       const area = placement.contentRect.width * placement.contentRect.height;
       if (area <= largest || maxRow(placement) === 0) continue;
       if (modal !== undefined && !this.#isWithin(placement.nativeNode, String(modal))) continue;
@@ -470,29 +479,53 @@ class Scroll implements DirectScroll {
     return this.#readAt;
   }
 
+  /** The placements that can scroll, in order. */
+  #ports(): readonly NativeGeometryPlacement[] {
+    return portPositions(this.#placements.items).flatMap((at) => this.#placements.at(at) ?? []);
+  }
+
   #placed(node: string): NativeGeometryPlacement | undefined {
-    this.#positions ??= this.#byNode(this.#placements);
+    this.#positions ??= this.#byNode(this.#placements.items);
     const position = this.#positions.positionOf(node);
     return position === undefined ? undefined : this.#placements.at(position);
   }
 }
 
+const portPositions = (items: PlacementItems): readonly number[] =>
+  [...scrollPorts(items).positions()].toSorted((a, b) => a - b);
+
 /**
- * The nodes of placements present in both commits whose scroll offset changed. Of a commit that
- * differs from the last one in a few placements, only those are compared; one that moved whole
- * keeps its offset.
+ * The nodes of placements present in both commits whose scroll offset changed. One whose record is
+ * that of the last commit has another offset only where the frame it opened is another.
  */
 function scrolledNodes(before: PlacementList, after: PlacementList): readonly string[] {
-  const edit = listEdit(after, before, true);
-  const gone = edit?.gone.flatMap((at) => before.at(at) ?? []) ?? before.toArray();
-  const fresh = edit?.fresh.flatMap((at) => after.at(at) ?? []) ?? after.toArray();
-  const earlier = new Map(gone.map((placement) => [placement.nativeNode, placement]));
-  return fresh.flatMap(({ nativeNode, scrollOffset }) => {
-    const known = earlier.get(nativeNode)?.scrollOffset;
-    return known === undefined ||
-      (known.rows === scrollOffset.rows && known.columns === scrollOffset.columns)
+  const edit = listEdit(after.items, before.items, true) ?? {
+    gone: [...before.items.toArray().keys()],
+    fresh: [...after.items.toArray().keys()],
+  };
+  const fresh = new Set(edit.fresh);
+  const ports = portsByFrame(after.items);
+  const reframed = framesChanged(before.places.frames, after.places.frames)
+    .flatMap((frame) => ports.get(frame) ?? [])
+    .filter((position) => !fresh.has(position))
+    .toSorted((a, b) => a - b);
+  const replaced = new Map(
+    edit.gone.map((position) => [before.identityAt(position)?.nativeNode, position] as const),
+  );
+  const stood = new Map(
+    carried(reframed, edit.fresh, edit.gone).map((old, at) => [reframed[at], old] as const),
+  );
+  return merged(edit.fresh, reframed).flatMap((position) => {
+    const node = after.identityAt(position)?.nativeNode;
+    const earlier = fresh.has(position) ? replaced.get(node) : stood.get(position);
+    const known = earlier === undefined ? undefined : before.at(earlier)?.scrollOffset;
+    const offset = known === undefined ? undefined : after.at(position)?.scrollOffset;
+    return node === undefined ||
+      known === undefined ||
+      offset === undefined ||
+      (known.rows === offset.rows && known.columns === offset.columns)
       ? []
-      : nativeNode;
+      : node;
   });
 }
 

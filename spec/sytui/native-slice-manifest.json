@@ -157,7 +157,7 @@
     "style-parameter-update",
     "custom-paint-update"
   ],
-  "manifestDigest": "32b3bb72902bec81efd2d5624066204b6674d6ca20bc10a7e6fc721bb9dc0e90",
+  "manifestDigest": "7d55af42271f70b246d4452828868e58cf4518a072d16eccdff574ad023544e2",
   "richStyleContract": {
     "minimumProtocolRevision": {
       "major": 0,
@@ -297,33 +297,48 @@
       "recovery": "A context-free commit, a failed commit, a session generation change, a full-frame commit and a recovery commit make the next context self-contained."
     },
     "geometry": {
-      "field": "applied geometry entries: packed { delta:boolean, placements:Uint32Array, hitRegions:Uint32Array, masks:Uint8Array, removedPlacements:Uint32Array, removedHitRegions:Uint32Array, shifts:Uint32Array }; the sibling placements and hitRegions object lists are empty whenever packed is present",
-      "base": "The event drain always sends packed. It sends every entry (delta:false) when no baseline exists, after a host baseline reset, when the session generation, columns or rows differ from the baseline, when an entry has no numeric key, when a key repeats, and when a keyed delta would send more than half of the current entries again although the baseline holds them. Otherwise it sends delta:true with the changed and new entries in current order and the keys the baseline holds and the current geometry dropped, in ascending order. Entries keep their place up to the first one that is new or stands ahead of one it followed in the baseline; from there on every entry is sent, and those the baseline holds are among the removed keys too. A run of at least sixteen consecutive placements that all moved whole by one offset (rect, content rect and clipped rect, nothing else changed) is sent as one shift record instead of as entries: the position of the first placement in the baseline list, the count, then the column and row offset. A shifted placement is not among the changed ones. A hit region that is invisible in the baseline and in the current geometry and differs only in its rectangles is not among the changed ones either; its position is sent once it is visible or changes otherwise. Every other read returns one object per entry without packed.",
-      "apply": "The host applies every drained witness in order. delta:false replaces its placements and hit regions and carries no shifts. delta:true first applies the shifts, then deletes the removed keys, then replaces a changed entry in place and appends a new one: placements by native node, hit regions by target/owner native node key. Each shift record replaces the placements at its positions of the host's list, as it stood before this witness, with those placements moved by the offset (rect, content rect and clipped rect); a run that reaches past the end of the list fails the drain. The envelope fields (geometryHash, witness, activeConditions) are always complete.",
-      "failure": "A delta:true geometry without packed, a table that is not the named typed array, a table length that is not a multiple of its record width, more records than a table's limit, a flag bit the layout does not name, a non-zero word in an absent field, a zero identity in a present field, mask bytes that are truncated, left unused or not bounds width times height long, mask bounds that differ from a present clip rect, a delta without a baseline, a removal of an unknown placement or hit region, a duplicate native node or node id in the merged result, or a merged set above the limits fails the drain; the host drops its baseline and native resends every entry from its next drain. Native fails the drain instead of packing an identity that is not a decimal u64 or a pointer-events value other than auto or none.",
+      "field": "applied geometry entries: packed { header:Uint32Array, placements:Uint32Array, frames:Uint32Array, hitRegions:Uint32Array, hitRegionParts?:Uint32Array, halfRows?:Uint32Array, inView:Uint32Array, scrollStyles?:Uint32Array, masks:Uint8Array, removedPlacements:Uint32Array, removedHitRegions:Uint32Array, shifts:Uint32Array }; an optional table is left out when it is empty; the sibling placements and hitRegions object lists are empty whenever packed is present",
+      "base": "The event drain always sends packed. It sends every entry (delta 0) when no baseline exists, after a host baseline reset, when the session generation, columns or rows differ from the baseline, when an entry has no numeric key, when a key repeats, and when a keyed delta would send more than half of the current entries again although the baseline holds them. Otherwise it sends delta 1 with the changed and new entries in current order and the keys the baseline holds and the current geometry dropped, in ascending order. Entries keep their place up to the first one that is new or stands ahead of one it followed in the baseline; from there on every entry is sent, and those the baseline holds are among the removed keys too. A run of at least sixteen consecutive placements that all moved whole by one offset inside their frames (rect, content rect and local clip, nothing else changed) is sent as one shift record instead of as entries: the position of the first placement in the baseline list, the count, then the column and row offset in units. A shifted placement is not among the changed ones. Positions are those inside a frame, so a scroll changes one frame record and no entry. The frames that changed, and whole tables of what is in view, of half rows and of hit region parts come with every message. Every other read returns one object per entry without packed.",
+      "apply": "The host applies every drained witness in order. delta 0 replaces its placements, frames and hit regions and carries no shifts. delta 1 first applies the shifts, then deletes the removed keys, then replaces a changed entry in place and appends a new one: placements by native node, hit regions by target/owner native node key. Each shift record replaces the placements at its positions of the host's list, as it stood before this witness, with those placements moved by the offset (rect, content rect and local clip); a run that reaches past the end of the list fails the drain. Changed frames replace those of the same index, and frames from frameCount on are dropped. The tables inView, halfRows and hitRegionParts replace the ones before. An absolute position is the one in the frame plus the shifts of that frame and of every frame around it; an absolute clip is what the local clip and the clips of all those frames share. A hit region has the rectangles of the placements it names. The envelope fields (geometryHash, witness, activeConditions) are always complete.",
+      "failure": "A delta geometry without packed, a header of another version, a table that is not the named typed array, a table length that is not a multiple of its record width, more records than a table's limit, a flag bit the layout does not name, a non-zero word in an absent field or in one no field uses, a frame whose parent is unknown or that stands in itself, an entry that names an unknown frame or placement, a zero identity in a present field, mask bytes that are truncated, left unused or not bounds width times height long, a delta without a baseline, a removal of an unknown placement or hit region, a duplicate native node or node id in the merged result, or a merged set above the limits fails the drain; the host drops its baseline and native resends every entry from its next drain. Native fails the drain instead of packing an identity that is not a decimal u64 or a pointer-events value other than auto or none.",
       "packed": {
-        "encoding": "Tables are typed arrays passed in-process across the Node-API boundary and are never serialized: a word is one Uint32Array element in host byte order. u64 is two words, low then high, read as canonical decimal. i32 keeps its two's-complement bits in one word. rect is four words: column:i32, row:i32, width:u32, height:u32. target is six words: node:u64, generation:u64, nativeNode:u64. flags is one word of presence and boolean bits; the bits a record does not name are zero. An optional field is present when the flag bit of its name, or of the first segment of its path, is set; an absent field is all zero words. Field names are the host property paths.",
+        "encoding": "Tables are typed arrays passed in-process across the Node-API boundary and are never serialized: a word is one Uint32Array element in host byte order. u64 is two words, low then high, read as canonical decimal. i32 keeps its two's-complement bits in one word. rect is four words: column:i32, row:i32, width:u32, height:u32. target is six words: node:u64, generation:u64, nativeNode:u64. flags is one word of presence and boolean bits; the bits a record does not name are zero. An optional field is present when the flag bit of its name, or of the first segment of its path, is set; an absent field is all zero words. Field names are the host property paths. Positions are units inside a frame: the header says how many units a cell has, and frame 0 is the viewport. A clip without a flag lets everything through; the flag ending in Nothing says that it lets nothing through. zero is one word that no field uses.",
         "maximumRecords": {
+          "header": 1,
           "placements": 65536,
+          "frames": 131073,
           "hitRegions": 65536,
+          "hitRegionParts": 65536,
+          "halfRows": 65536,
+          "inView": 65536,
+          "scrollStyles": 65536,
           "removedPlacements": 65536,
           "removedHitRegions": 65536,
-          "shifts": 65536,
-          "scrollStyles": 65536,
-          "hitRegionParts": 65536,
-          "pixelBoxes": 65536
+          "shifts": 65536
+        },
+        "header": {
+          "words": 7,
+          "layout": [
+            "version:u32",
+            "delta:u32",
+            "units.columns:u32",
+            "units.rows:u32",
+            "cell.width:u32",
+            "cell.height:u32",
+            "frameCount:u32"
+          ]
         },
         "placement": {
-          "words": 43,
+          "words": 37,
           "flags": {
             "owner": 0,
             "nativeOwner": 1,
-            "clippedRect": 2,
-            "visible": 3,
+            "localClip": 2,
+            "localClipNothing": 3,
             "isOverlay": 4,
             "backdrop": 5,
             "modalScope": 6,
-            "visibleChildAnchor": 7
+            "portFrame": 7
           },
           "layout": [
             "flags:flags",
@@ -332,71 +347,90 @@
             "owner:u64",
             "nativeNode:u64",
             "nativeOwner:u64",
+            "frame:u32",
             "rect:rect",
             "contentRect:rect",
-            "clippedRect:rect",
+            "localClip:rect",
             "scrollExtent.width:u32",
             "scrollExtent.height:u32",
-            "scrollOffset.columns:u32",
-            "scrollOffset.rows:u32",
             "zIndex:i32",
             "sourceOrder:u32",
             "modalScope:target",
+            "portFrame:u32",
+            "unused:zero",
+            "unused:zero"
+          ]
+        },
+        "frame": {
+          "words": 22,
+          "flags": {
+            "clip": 0,
+            "clipNothing": 1,
+            "visibleChildAnchor": 2
+          },
+          "layout": [
+            "index:u32",
+            "parent:u32",
+            "opener:u64",
+            "flags:flags",
+            "shiftColumns:i32",
+            "shiftRows:i32",
+            "clip:rect",
+            "scrollOffset.columns:u32",
+            "scrollOffset.rows:u32",
             "visibleChildAnchor.child:target",
             "visibleChildAnchor.intraChildRow:u32",
-            "visibleChildAnchor.viewportRow:u32"
+            "visibleChildAnchor.viewportRow:u32",
+            "unused:zero"
           ]
         },
         "hitRegion": {
-          "words": 42,
+          "words": 34,
           "flags": {
-            "clipRect": 0,
-            "ownerSpan": 1,
-            "visible": 2,
-            "backdrop": 3,
-            "modalScope": 4,
-            "pointerEventsNone": 5,
-            "disabled": 6,
-            "roundedMask": 7
+            "place.owner": 0,
+            "backdrop": 1,
+            "modalScope": 2,
+            "pointerEventsNone": 3,
+            "disabled": 4,
+            "roundedMask": 5
           },
           "layout": [
             "flags:flags",
             "target:target",
             "owner:target",
-            "rect:rect",
-            "clipRect:rect",
-            "ownerSpan:rect",
-            "scrollOffset.columns:u32",
-            "scrollOffset.rows:u32",
+            "place.placement:u64",
+            "place.owner:u64",
             "paintOrder:u32",
             "modalScope:target",
             "roundedMask.bounds:rect",
             "roundedMask.depth:u32",
             "roundedMask.shapeGeneration:u64",
-            "roundedMask.data:maskByteCount"
+            "roundedMask.data:maskByteCount",
+            "unused:zero",
+            "unused:zero"
           ]
         },
         "masks": "The rounded mask bytes of every hit region with the roundedMask flag, concatenated in record order. maskByteCount is one word: the number of bytes that record takes, zero without the flag.",
-        "removedPlacement": {
+        "hitRegionPart": {
+          "words": 7,
+          "layout": ["nativeNode:u64", "part:rect", "unused:zero"]
+        },
+        "halfRow": {
+          "words": 3,
+          "layout": ["nativeNode:u64", "pixels:i32"]
+        },
+        "inView": {
           "words": 2,
           "layout": ["nativeNode:u64"]
         },
-        "removedHitRegion": {
-          "words": 4,
-          "layout": ["target.nativeNode:u64", "owner.nativeNode:u64"]
-        },
-        "shift": {
-          "words": 4,
-          "layout": ["start:u32", "count:u32", "columns:i32", "rows:i32"]
-        },
         "scrollStyle": {
-          "words": 10,
+          "words": 11,
           "flags": {
             "scrollLocked.columns": 0,
             "scrollLocked.rows": 1
           },
           "layout": [
-            "placementIndex:u32",
+            "nativeNode:u64",
             "flags:flags",
             "scrollMargin.top:i32",
             "scrollMargin.right:i32",
@@ -408,21 +442,17 @@
             "scrollPadding.left:i32"
           ]
         },
-        "hitRegionPart": {
-          "words": 5,
-          "layout": ["hitRegionIndex:u32", "part:rect"]
+        "removedPlacement": {
+          "words": 2,
+          "layout": ["nativeNode:u64"]
         },
-        "pixelBox": {
-          "words": 7,
-          "layout": [
-            "placementIndex:u32",
-            "left:i32",
-            "top:i32",
-            "width:u32",
-            "height:u32",
-            "cellWidth:u32",
-            "cellHeight:u32"
-          ]
+        "removedHitRegion": {
+          "words": 4,
+          "layout": ["target.nativeNode:u64", "owner.nativeNode:u64"]
+        },
+        "shift": {
+          "words": 4,
+          "layout": ["start:u32", "count:u32", "columns:i32", "rows:i32"]
         }
       }
     }
