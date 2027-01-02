@@ -72,4 +72,7 @@ pub use model::MAX_LAYOUT_TOTAL_NODES;
 mod tests;
 
 #[cfg(test)]
+mod page_tests;
+
+#[cfg(test)]
 mod stack_tests;

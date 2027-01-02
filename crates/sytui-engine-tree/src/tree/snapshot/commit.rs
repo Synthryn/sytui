@@ -264,6 +264,23 @@ impl Engine {
         self.commit_cells_with_rich_budget(&options, Some(budget))
     }
 
+    /// What the page laid out in `layout` asks of the graphics layer, where `geometry` shows it;
+    /// `None` when it cannot be painted.
+    #[must_use]
+    pub fn picture_demand(
+        &self,
+        layout: &crate::LayoutResult,
+        geometry: &PixelGeometry,
+    ) -> Option<crate::PictureDemand> {
+        let paint = crate::retained_render::build_retained_paint(
+            &self.state,
+            layout,
+            Some(geometry),
+            &mut None,
+        );
+        Some(crate::PictureDemand::of(paint.ok()?.paint(), geometry))
+    }
+
     fn commit_graphics_with_rich_budget(
         &mut self,
         options: &FramePipelineOptions,
@@ -384,10 +401,11 @@ impl Engine {
         // differ from device pixels, and pixel-to-cell inference cannot recover them. The
         // device-pixel paint only says which placements graphics owns.
         self.diagnostics.enter(crate::FramePhase::Style);
-        // A picture takes the letters under it, so the cells hold a translated box where that
-        // is drawn, as the cell route does.
+        // A picture takes the letters under it, so the cells hold a box where its picture is, in the
+        // size it is drawn in.
         let offsets = if under_graphics {
-            cell_translate::cell_offsets(&self.state, layout)
+            let cell = geometry.identity().cell_dimensions();
+            cell_translate::cell_offsets(&self.state, layout, cell_translate::Drawn::Pictures(cell))
         } else {
             Vec::new()
         };

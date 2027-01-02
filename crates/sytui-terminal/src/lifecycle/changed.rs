@@ -1,6 +1,7 @@
 //! What a session has changed on the terminal beyond the modes that are simply switched off again,
 //! and the bytes that put back what was there before.
 
+use super::bidi::BIDI_LAYOUT_DISABLE;
 use super::model::{LifecycleState, TerminalSession};
 use crate::output::{RESET_BACKGROUND_COLOR, RESET_CURSOR_COLOR};
 use crate::{TerminalIo, TerminalPlatform};
@@ -16,6 +17,8 @@ pub struct ChangedSettings {
     cursor_shape: Option<u8>,
     /// The Kitty keyboard flags of the program that started this one.
     key_flags: u8,
+    /// Bidi was switched on, which the terminal had off.
+    bidi_layout: bool,
 }
 
 impl ChangedSettings {
@@ -32,6 +35,9 @@ impl ChangedSettings {
         bytes.extend(self.cursor_shape.into_iter().flat_map(cursor_shape_bytes));
         if self.key_flags != 0 {
             bytes.extend_from_slice(format!("\x1b[={};1u", self.key_flags).as_bytes());
+        }
+        if self.bidi_layout {
+            bytes.extend_from_slice(BIDI_LAYOUT_DISABLE);
         }
         bytes
     }
@@ -83,6 +89,7 @@ where
             cursor_color: self.output.cursor_colored(),
             cursor_shape: self.shape_to_restore(),
             key_flags: if self.input_lease { self.outer_key_flags } else { 0 },
+            bidi_layout: self.bidi_layout,
         }
     }
 }

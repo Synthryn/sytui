@@ -9,6 +9,7 @@ mod bytes;
 mod climb;
 mod cut;
 mod draw;
+mod hand_over;
 mod hidden;
 mod kept;
 mod overlay;
@@ -28,6 +29,8 @@ use sytui_terminal::{KittyFrameEnvelope, KittyScrollGuard};
 use self::asked::SizeCheck;
 use self::bytes::{Cell, PaintedRow, csi};
 use self::draw::{Together, Waiting};
+pub(crate) use self::hand_over::FooterChange;
+pub(super) use self::hand_over::FrameCells;
 use self::hidden::Hidden;
 pub(super) use self::overlay::Keys;
 use self::overlay::{Overlay, Overlays};
@@ -367,6 +370,7 @@ impl SplitFooter {
         self.check.drop_questions();
         // Whatever borrows the terminal next draws here, so the footer is placed afresh.
         self.together.waiting = None;
+        self.together.held = None;
         self.settings = after;
         self.placed = None;
         self.since = Since::only(size);
@@ -433,6 +437,7 @@ impl NativeTerminal {
             footer.doubt_rows(size, true);
             // The app lays the next one out for that size.
             footer.repaint |= footer.together.waiting.take().is_some();
+            footer.stop_holding();
             footer.resized(size);
             footer.note_told();
         }
@@ -553,6 +558,15 @@ impl NativeTerminal {
     /// clear that spares the static proof's image. ED 2 frees every image on screen, while
     /// erasing from the home cell down blanks the same cells and keeps them.
     pub(crate) fn frame_cells(&mut self, frame: &[u8]) -> Option<Vec<u8>> {
+        self.cells_to_write(FrameCells { bytes: frame, change: None })
+    }
+
+    pub(super) fn cells_to_write(&mut self, cells: FrameCells<'_>) -> Option<Vec<u8>> {
+        let frame = cells.bytes;
+        if let Some(change) = cells.change {
+            self.graphics.invalidate_cell_cache();
+            return self.changed_footer_frame(change, frame);
+        }
         if self.split_footer.is_some() {
             if self.split_footer_needs_repaint() {
                 // The footer's rows were cleared since: a frame with the same bytes has to go out again.
