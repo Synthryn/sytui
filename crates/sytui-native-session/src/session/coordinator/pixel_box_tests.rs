@@ -14,13 +14,13 @@ use crate::config::PixelSettings;
 use crate::session::worker::shape_at;
 use crate::session::{CommitContext, NativeTerminal};
 
-const COLUMNS: u16 = 40;
-const ROWS: u16 = 10;
+pub(super) const COLUMNS: u16 = 40;
+pub(super) const ROWS: u16 = 10;
 /// The cell of a 16 px font at a scale where no class of the spacing scale is whole cells.
-const CELL: (u32, u32) = (10, 22);
+pub(super) const CELL: (u32, u32) = (10, 22);
 
 /// A length as the class compiler lowers `pixels` CSS pixels.
-fn px(pixels: u32) -> PropertyValue {
+pub(super) fn px(pixels: u32) -> PropertyValue {
     PropertyValue::Text(text(&format!("sum({pixels},0,0,0,0,0)")))
 }
 
@@ -43,7 +43,7 @@ fn squares() -> Vec<Mutation> {
     operations
 }
 
-fn terminal() -> NativeTerminal {
+pub(super) fn terminal() -> NativeTerminal {
     terminal_with(true)
 }
 
@@ -78,7 +78,7 @@ fn context() -> CommitContext {
 }
 
 /// The node drawn at a pixel, as a mouse report in pixels asks for it.
-fn node_at(engine: &Engine, x: u32, y: u32) -> Option<HostHandle> {
+pub(super) fn node_at(engine: &Engine, x: u32, y: u32) -> Option<HostHandle> {
     let part = |at: u32, cell: u32| {
         let offset = u8::try_from((at % cell * 2 + 1) * 128 / cell).expect("offset in a cell");
         (i64::from(at / cell), offset)

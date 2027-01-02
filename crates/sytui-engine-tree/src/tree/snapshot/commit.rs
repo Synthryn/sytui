@@ -11,7 +11,8 @@ use sytui_engine_css::style_css::{Rgba, css_color};
 use sytui_protocol::NodeId;
 
 use crate::{
-    LayoutRect, PictureCaret, ROOT_THEME_SCOPE, SelectionColors, ThemeScopeId, ansi_text_color,
+    LayoutRect, LayoutResult, PictureCaret, ROOT_THEME_SCOPE, SelectionColors, ThemeScopeId,
+    ansi_text_color,
 };
 
 const SELECTION: &str = "--color-selection";
@@ -66,14 +67,15 @@ impl Engine {
                 let start = selection.start();
                 let cell = (start.row(), start.column());
                 state.current_layout_for_columns(options.columns).and_then(|layout| {
-                    let under = layout.placements.iter().filter(|placement| {
-                        placement.clipped_rect.is_some_and(|rect| holds(rect, cell))
-                    });
+                    let under = layout.placements.shown().map(|(_, placement)| placement);
                     under
+                        .filter(|placement| {
+                            placement.clipped_rect.is_some_and(|rect| holds(rect, cell))
+                        })
                         .max_by_key(|placement| {
                             (placement.is_overlay, placement.z_index, placement.source_order)
                         })
-                        .and_then(|placement| placement.paint_source_id())
+                        .and_then(crate::LayoutPlacement::paint_source_id)
                         .and_then(|id| NodeId::new(id).ok())
                 })
             }
@@ -156,6 +158,7 @@ impl Engine {
                 &self.state,
                 options,
                 crate::frame_pipeline::CellLayer::Complete,
+                (&layout, &layout),
                 paint.paint(),
                 None,
                 (None, &self.text_frames),
@@ -386,18 +389,24 @@ impl Engine {
         self.diagnostics.enter(crate::FramePhase::Style);
         // A picture takes the letters under it, so the cells hold a translated box where that
         // is drawn, as the cell route does.
-        let offsets = if under_graphics {
-            cell_translate::cell_offsets(&self.state, layout)
+        let steps = if under_graphics {
+            cell_translate::cell_steps(&self.state, layout)
         } else {
             Vec::new()
         };
-        let layout = if offsets.is_empty() {
+        let painted = if steps.is_empty() {
             Cow::Borrowed(layout)
         } else {
-            Cow::Owned(cell_translate::moved(layout.clone(), &offsets))
+            Cow::Owned(LayoutResult {
+                placements: layout
+                    .placements
+                    .moved(&steps)
+                    .map_err(|error| EngineError::invalid_state(error.message()))?,
+                ..layout.clone()
+            })
         };
         let cell_paint =
-            crate::retained_render::build_retained_paint(&self.state, &layout, None, &mut None)?;
+            crate::retained_render::build_retained_paint(&self.state, &painted, None, &mut None)?;
         let proportional = crate::retained_render::ProportionalText::new(
             std::rc::Rc::clone(&self.text_fonts),
             geometry.identity().cell_dimensions(),
@@ -418,6 +427,7 @@ impl Engine {
             &self.state,
             options,
             layer,
+            (layout, &painted),
             cell_paint.paint(),
             sidecar,
             ((under_graphics && self.state.pixel_text).then_some(&proportional), &self.text_frames),
