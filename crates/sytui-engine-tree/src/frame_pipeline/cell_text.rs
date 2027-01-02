@@ -24,16 +24,12 @@ use crate::{
 
 mod input;
 mod memo;
-mod overlay_budget;
 mod room;
 mod run;
 mod source_map;
 
 use input::{input_layout_options, input_viewport};
 pub(crate) use memo::TextFrameCache;
-use overlay_budget::{
-    estimate_overlay_frame_bytes, overlay_memory_limit_error, overlay_metadata_bytes,
-};
 pub(crate) use room::TextRoom;
 pub(crate) use run::{has_source_text, text_run_for_node};
 use run::{painted_flow_text, painted_run, shared_line_text};
@@ -104,8 +100,6 @@ pub(crate) fn build_cell_sidecar(
         .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
     let overlay_plans = plan_overlay_paint(state, layout, options.profile, &visibilities)?;
     let mut overlay_frames: BTreeMap<OverlayPaintKey, TextFrame> = BTreeMap::new();
-    let mut materialized_frame_bytes = 0_usize;
-    let metadata_bytes = overlay_metadata_bytes(layout, overlay_plans.len())?;
     let mut sidecar = CellSidecar::default();
     let mut memo = text_frames.borrow_mut().begin();
     count_visits(VisitStage::Paint, visibilities.len());
@@ -154,8 +148,7 @@ pub(crate) fn build_cell_sidecar(
                     options.profile,
                     &overlay_plans,
                     &mut overlay_frames,
-                    &mut materialized_frame_bytes,
-                    (metadata_bytes, proportional),
+                    proportional,
                 )
             })
             .transpose()?
@@ -256,7 +249,7 @@ pub(crate) fn text_frame_for_node(
         }
         let frame = lay_out_cells(node, text, columns, profile, None)?;
         return Ok(frame
-            .map(|frame| frame.scaled(1, columns, crate::without_text_scale))
+            .map(|frame| frame.scaled(1, frame.columns(), crate::without_text_scale))
             .transpose()?);
     }
     match viewport {
@@ -274,7 +267,7 @@ pub(crate) fn shared_rows(
     profile: UnicodeProfile,
 ) -> Result<TextFrame, FramePipelineError> {
     let shown = shared_line_text(parts);
-    let widest = crate::layout_mapping::text_cells(&shown).map_or(1, |(widest, _)| widest);
+    let widest = crate::layout_mapping::painted_columns(&shown);
     let run = painted_run(node, text, Some(&shown))?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
     let options = input_layout_options(node, text, buffer.source_length())?;
@@ -439,7 +432,7 @@ impl<'a> ProportionalShape<'a> {
             )?
         } else {
             // Lines are already broken by shaped width; one grapheme per cell must not wrap them.
-            let wide = crate::layout_mapping::text_cells(shown).map_or(width, |(widest, _)| widest);
+            let wide = crate::layout_mapping::painted_columns(shown);
             let wide = wide.max(width).min(crate::MAX_LINE_COLUMNS);
             match row_limit {
                 Some(rows) => buffer.layout_with_row_limit_and_alignment(
@@ -472,9 +465,7 @@ impl<'a> ProportionalShape<'a> {
     }
 }
 
-/// Lay out one overlay's text, reusing an identical overlay's frame and
-/// charging new frames against the overlay paint memory limit.
-#[expect(clippy::too_many_arguments, reason = "one overlay frame needs its whole paint plan")]
+/// Lay out one overlay's text, reusing an identical overlay's frame.
 fn overlay_text_frame(
     node: &crate::node::RetainedNode,
     room: TextRoom,
@@ -482,8 +473,7 @@ fn overlay_text_frame(
     profile: UnicodeProfile,
     overlay_plans: &BTreeMap<OverlayPaintKey, OverlayPaintPlan>,
     overlay_frames: &mut BTreeMap<OverlayPaintKey, TextFrame>,
-    materialized_frame_bytes: &mut usize,
-    (metadata_bytes, proportional): (usize, Option<&ProportionalText>),
+    proportional: Option<&ProportionalText>,
 ) -> Result<TextFrame, FramePipelineError> {
     let shape = proportional.and_then(|proportional| ProportionalShape::of(node, proportional));
     let plan_key = overlay_paint_key(node, room, profile);
@@ -512,31 +502,14 @@ fn overlay_text_frame(
                 key.alignment,
             )?
         };
-        *materialized_frame_bytes =
-            materialized_frame_bytes.checked_add(frame.memory_bytes()).ok_or_else(|| {
-                FramePipelineError::Engine(EngineError::invalid_input(
-                    "overlay paint resident-byte accounting overflowed",
-                ))
-            })?;
-        if metadata_bytes
-            .checked_add(*materialized_frame_bytes)
-            .is_none_or(|bytes| bytes > MAX_OVERLAY_PAINT_MEMORY_BYTES)
-        {
-            return Err(overlay_memory_limit_error(
-                metadata_bytes.saturating_add(*materialized_frame_bytes),
-            ));
-        }
         overlay_frames.insert(key, frame.clone());
         Ok(frame)
     }
 }
 
-const MAX_OVERLAY_PAINT_CELLS: usize = crate::MAX_TEXT_CELLS;
-const MAX_OVERLAY_PAINT_MEMORY_BYTES: usize = crate::MAX_SCREEN_MEMORY_BYTES.saturating_mul(2);
-// Account for allocator metadata on the immutable frame backing allocations.
-const OVERLAY_ALLOCATION_OVERHEAD_BYTES: usize = size_of::<usize>().saturating_mul(2);
-// Reserve cache-node space not represented by the key/value sizes.
-const OVERLAY_MAP_ENTRY_OVERHEAD_BYTES: usize = 128;
+/// The cells the texts of a frame's overlays are laid out in, together. Rows past them are cut off,
+/// as in any text that is too large to lay out whole.
+const MAX_OVERLAY_TEXT_CELLS: usize = crate::MAX_TEXT_CELLS.saturating_mul(2);
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct OverlayPaintKey {
@@ -555,9 +528,6 @@ struct OverlayPaintKey {
 struct OverlayPaintPlan {
     width: usize,
     max_rows: usize,
-    uses: usize,
-    source_bytes: usize,
-    estimated_frame_bytes: usize,
 }
 
 fn plan_overlay_paint(
@@ -594,55 +564,15 @@ fn plan_overlay_paint(
         let width = room.width;
         let max_rows = materialization_rows(placement, content_clip)?;
         let key = overlay_paint_key(node, room, profile);
-        let entry = plans.entry(key).or_insert(OverlayPaintPlan {
-            width,
-            max_rows,
-            uses: 0,
-            source_bytes: text.len(),
-            estimated_frame_bytes: 0,
-        });
+        let entry = plans.entry(key).or_insert(OverlayPaintPlan { width, max_rows });
         entry.max_rows = entry.max_rows.max(max_rows);
-        entry.uses = entry.uses.checked_add(1).ok_or_else(|| {
-            FramePipelineError::Engine(EngineError::invalid_input(
-                "overlay paint use count overflowed",
-            ))
-        })?;
     }
 
-    let mut resident_cells = 0_usize;
-    let mut resident_bytes = overlay_metadata_bytes(layout, plans.len())?;
+    let mut left = MAX_OVERLAY_TEXT_CELLS;
     for plan in plans.values_mut() {
-        let cells_per_surface = plan.width.checked_mul(plan.max_rows).ok_or_else(|| {
-            FramePipelineError::Engine(EngineError::invalid_input(
-                "overlay paint surface cell count overflowed",
-            ))
-        })?;
-        let cells = cells_per_surface.checked_mul(plan.uses).ok_or_else(|| {
-            FramePipelineError::Engine(EngineError::invalid_input(
-                "overlay paint cell budget overflowed",
-            ))
-        })?;
-        resident_cells = resident_cells.checked_add(cells).ok_or_else(|| {
-            FramePipelineError::Engine(EngineError::invalid_input(
-                "overlay paint cell budget overflowed",
-            ))
-        })?;
-        if resident_cells > MAX_OVERLAY_PAINT_CELLS {
-            return Err(FramePipelineError::Engine(EngineError::invalid_input(format!(
-                "overlay paint cells {resident_cells} exceed maximum {MAX_OVERLAY_PAINT_CELLS}"
-            ))));
-        }
-        plan.estimated_frame_bytes =
-            estimate_overlay_frame_bytes(plan.source_bytes, plan.width, plan.max_rows, profile)?;
-        resident_bytes =
-            resident_bytes.checked_add(plan.estimated_frame_bytes).ok_or_else(|| {
-                FramePipelineError::Engine(EngineError::invalid_input(
-                    "overlay paint resident-byte accounting overflowed",
-                ))
-            })?;
-        if resident_bytes > MAX_OVERLAY_PAINT_MEMORY_BYTES {
-            return Err(overlay_memory_limit_error(resident_bytes));
-        }
+        let width = plan.width.max(1);
+        plan.max_rows = plan.max_rows.min(left / width).max(1);
+        left = left.saturating_sub(plan.max_rows.saturating_mul(width));
     }
     Ok(plans)
 }
@@ -708,12 +638,7 @@ fn materialization_rows(
             "overlay paint row bounds are invalid",
         ))
     })?;
-    if rows == 0 || rows > crate::MAX_TEXT_ROWS {
-        return Err(FramePipelineError::Engine(EngineError::invalid_input(
-            "overlay paint row bounds are outside the admitted range",
-        )));
-    }
-    Ok(rows)
+    Ok(rows.clamp(1, crate::MAX_TEXT_ROWS))
 }
 pub(super) fn empty_surface_frame(
     profile: UnicodeProfile,

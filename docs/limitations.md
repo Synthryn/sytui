@@ -125,7 +125,10 @@ or 11 columns. Without a reported size a column is 8.
   what grows row by row, and for a menu of two or three rows that no key or click has opened or that something
   was printed under. It is so too in a Ghostty whose window was made taller, while the footer does not
   stand at the foot of it yet. A plain script that erases the rows it had printed leaves as many blank, below
-  its prompt instead of above it: the footer stays at the bottom of the terminal.
+  its prompt instead of above it: the footer stays at the bottom of the terminal. Measured with a footer that
+  grew by 6, 12 and 18 rows and shrank again: 6, 12 and 18 blank rows, 3, 9 and 15 after three printed lines,
+  0, 0 and 6 after twelve, and the same numbers from the plain script. So a message of eight lines that is
+  written and then deleted leaves up to seven; one that is sent leaves none.
 - **Lines printed under an open menu in Ghostty.** They appear within a second, together, because the menu's
   pictures have to be sent again each time. They are printed at once when the menu closes or the app exits; an
   app that is killed meanwhile loses them.
@@ -295,8 +298,10 @@ vowel signs of Bengali, Tamil and Burmese (`মা`, `மொ`, `ဘာ`), also i
 
 ## Behaviour notes
 
-- **Long documents.** An element tree holds at most 65,536 elements; past that the app ends with a
-  render error. Decoded pictures are kept within 32 MiB. Put long content in `VirtualFeed` or a
+- **Long documents.** An element tree holds at most 65,536 elements. More is a render error for the nearest
+  error boundary; without one the app ends. `Markdown` shows the beginning of a text that is too long
+  and says how many lines are shown: a guide with lists, tables and links fits up to about 10,900
+  lines, one-line paragraphs up to about 18,400. See [Hard limits](performance.md#hard-limits). Decoded pictures are kept within 32 MiB. Put long content in `VirtualFeed` or a
   `Virtualizer`, which mount only the visible rows.
 - **Fast scrolling in a `Virtualizer`.** It mounts rows up to four pages ahead. A hard fling in a long
   list can pass them and show blank rows for a frame, on a slow machine a blank screen.
@@ -365,7 +370,7 @@ The terminal is the user agent, and the engine evaluates these against it.
 
 ### Element depth
 
-The element tree can be at most 48 levels deep, counted from the app root; a deeper tree fails
+The element tree can be at most 256 levels deep, counted from the app root; a deeper tree fails
 with `element tree depth exceeds the limit`. `Markdown` draws deeply nested quotes and lists
 flat instead: once they take 12 element levels (a quote takes one, a list three), further
 quotes lose their frame and further lists their indentation.

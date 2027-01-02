@@ -75,26 +75,28 @@ pub(crate) fn thumb_edits(
     for id in linked {
         let Some(node) = nodes.get(id) else { continue };
         let Some(name) = text(node, PROPERTY_SCROLL_THUMB_FOR) else { continue };
-        // The first container of that name in node order; names are meant to be unique.
-        let Some(container_id) = linked.iter().find(|other| {
-            nodes
-                .get(other)
-                .is_some_and(|candidate| text(candidate, PROPERTY_SCROLL_ID) == Some(name))
-        }) else {
-            continue;
-        };
         let Some(thumb) = placements.of_node(id.get()) else { continue };
         let Some(track) = thumb.owner_id.and_then(|owner| placements.of_node(owner)) else {
             continue;
         };
-        let container = placements.of_node(container_id.get()).filter(|p| p.scroll_axes.rows);
-        let Some(container) = container else { continue };
-        let (top, size) = thumb_rows(
-            container.scroll_offset.rows,
-            container.scroll_extent.height,
-            container.content_rect.height,
-            track.content_rect.height,
-        );
+        // The first container of that name in node order; names are meant to be unique.
+        let container = linked
+            .iter()
+            .find(|other| {
+                nodes
+                    .get(other)
+                    .is_some_and(|candidate| text(candidate, PROPERTY_SCROLL_ID) == Some(name))
+            })
+            .and_then(|id| placements.of_node(id.get()).filter(|p| p.scroll_axes.rows));
+        // Without a list that scrolls there is no thumb, also where there was one before.
+        let (top, size) = container.map_or((0, 0), |container| {
+            thumb_rows(
+                container.scroll_offset.rows,
+                container.scroll_extent.height,
+                container.content_rect.height,
+                track.content_rect.height,
+            )
+        });
         if integer(node, PROPERTY_THUMB_TOP) == Some(top)
             && integer(node, PROPERTY_THUMB_SIZE) == Some(size)
         {

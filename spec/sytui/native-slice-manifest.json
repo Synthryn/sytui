@@ -157,7 +157,7 @@
     "style-parameter-update",
     "custom-paint-update"
   ],
-  "manifestDigest": "7d55af42271f70b246d4452828868e58cf4518a072d16eccdff574ad023544e2",
+  "manifestDigest": "ada40f6716bbb82deb9ed803ad81efb291139ae9fbfd26eb890637df741be9e9",
   "richStyleContract": {
     "minimumProtocolRevision": {
       "major": 0,
@@ -305,16 +305,16 @@
         "encoding": "Tables are typed arrays passed in-process across the Node-API boundary and are never serialized: a word is one Uint32Array element in host byte order. u64 is two words, low then high, read as canonical decimal. i32 keeps its two's-complement bits in one word. rect is four words: column:i32, row:i32, width:u32, height:u32. target is six words: node:u64, generation:u64, nativeNode:u64. flags is one word of presence and boolean bits; the bits a record does not name are zero. An optional field is present when the flag bit of its name, or of the first segment of its path, is set; an absent field is all zero words. Field names are the host property paths. Positions are units inside a frame: the header says how many units a cell has, and frame 0 is the viewport. A clip without a flag lets everything through; the flag ending in Nothing says that it lets nothing through. zero is one word that no field uses.",
         "maximumRecords": {
           "header": 1,
-          "placements": 65536,
-          "frames": 131073,
+          "placements": 65537,
+          "frames": 131075,
           "hitRegions": 65536,
           "hitRegionParts": 65536,
-          "halfRows": 65536,
-          "inView": 65536,
-          "scrollStyles": 65536,
-          "removedPlacements": 65536,
+          "halfRows": 65537,
+          "inView": 65537,
+          "scrollStyles": 65537,
+          "removedPlacements": 65537,
           "removedHitRegions": 65536,
-          "shifts": 65536
+          "shifts": 65537
         },
         "header": {
           "words": 7,

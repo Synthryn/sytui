@@ -34,7 +34,7 @@ use sample::{
     Edges, composite_clip, edges, intersect, layer_of, layout_rect, mul255, paint_rect,
     rgb_background, rgb_foreground, sample_gradient, sample_gradient_at, surround, within,
 };
-use shading::{Canvas, Half, half_surfaces};
+use shading::{Canvas, Half, insert_halves};
 
 type Rgb = (u8, u8, u8);
 
@@ -224,9 +224,8 @@ pub(super) fn lower_to_composite(
     let under_lines = surfaces.len();
     let outlines = push_borders(borders, &mut surfaces, &mut lines, (columns, rows), target)?;
     let canvas = Canvas { columns, rows, depth, backdrop };
-    let halves = half_surfaces(halves, &text_extents, target)?;
     if outlines.is_empty() && caps_drawn.is_empty() {
-        surfaces.splice(under_lines..under_lines, halves);
+        insert_halves(&mut surfaces, under_lines, halves, &text_extents, target)?;
         return canvas.finish(&surfaces, warnings);
     }
     // Rings, outlines and caps are decoration: CSS never draws them over content text. The
@@ -249,7 +248,7 @@ pub(super) fn lower_to_composite(
             })
         })
     };
-    surfaces.splice(under_lines..under_lines, halves);
+    insert_halves(&mut surfaces, under_lines, halves, &text_extents, target)?;
     let mut joins = Joins::new();
     for ((order, _), mut border) in outlines {
         border.stands_on(|clip, edge| canvas.backdrop.at(intersect(clip, edge)?));
