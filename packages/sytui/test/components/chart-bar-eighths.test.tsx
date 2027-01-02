@@ -16,11 +16,12 @@ function heights(values: readonly number[], height: number, mode: ChartCellMode)
     { id: "bars", kind: "bar", points: values.map((value) => ({ value })) },
   ]);
   const columns = new Map<number, number>();
+  const blocks: readonly string[] = LOWER_BLOCKS;
   for (const row of renderChartRuns(model, { height, mode, showAxes: false, width: 20 })) {
     let x = 0;
     for (const run of row) {
       for (const glyph of run.text) {
-        const drawn = LOWER_BLOCKS.indexOf(glyph as (typeof LOWER_BLOCKS)[number]) + 1;
+        const drawn = blocks.indexOf(glyph) + 1;
         if (drawn > 0) {
           columns.set(x, (columns.get(x) ?? 0) + (run.inverse === true ? 8 - drawn : drawn));
         }
