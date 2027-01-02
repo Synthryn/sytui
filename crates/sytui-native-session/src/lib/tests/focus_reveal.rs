@@ -16,7 +16,7 @@ pub(super) fn size(node: u64, width: i64, height: i64) -> [Mutation; 2] {
 }
 
 /// An empty box that keeps its size in a scroll area with too little room for it.
-fn rigid(node: u64, width: i64, height: i64) -> [Mutation; 3] {
+pub(super) fn rigid(node: u64, width: i64, height: i64) -> [Mutation; 3] {
     let [width, height] = size(node, width, height);
     [width, height, style(node, "flex-shrink", PropertyValue::Integer(0))]
 }
@@ -73,7 +73,7 @@ fn nested_owner_scene() -> Vec<u8> {
     wire(1, operations)
 }
 
-fn touch(transaction: u64) -> Vec<u8> {
+pub(super) fn touch(transaction: u64) -> Vec<u8> {
     wire(
         transaction,
         vec![Mutation::SetProperty {
@@ -148,7 +148,7 @@ pub(super) fn commit(
     events.remove(0).applied.assert_value("applied frame")
 }
 
-fn offset_rows(applied: &crate::NativeAppliedCommit, node: u64) -> u32 {
+pub(super) fn offset_rows(applied: &crate::NativeAppliedCommit, node: u64) -> u32 {
     let node = node.to_string();
     applied
         .geometry
@@ -160,7 +160,7 @@ fn offset_rows(applied: &crate::NativeAppliedCommit, node: u64) -> u32 {
         .rows
 }
 
-fn on_screen(applied: &crate::NativeAppliedCommit, node: u64) -> bool {
+pub(super) fn on_screen(applied: &crate::NativeAppliedCommit, node: u64) -> bool {
     let node = node.to_string();
     applied
         .geometry
@@ -173,7 +173,7 @@ fn on_screen(applied: &crate::NativeAppliedCommit, node: u64) -> bool {
 }
 
 /// The reveal lands in the commit, as a host that turned animation off asks.
-fn immediate(mut context: crate::NativeCommitContext) -> crate::NativeCommitContext {
+pub(super) fn immediate(mut context: crate::NativeCommitContext) -> crate::NativeCommitContext {
     context.scroll = Some(crate::NativeScrollInput {
         feel: Some(crate::NativeScrollFeel { notch_rows: None, animate: Some(false) }),
         commands: Vec::new(),

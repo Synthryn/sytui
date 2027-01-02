@@ -73,6 +73,12 @@ fn the_first_frames_hide_fallbacks_only_for_the_pending_window() {
     let mut terminal = NativeTerminal::new_probing_for_test();
     assert!(terminal.graphics_pending_window(), "the first frame is not held for the proof");
     terminal.note_pending_fallbacks_hidden();
+    // Drawing a long page takes longer than the window lasts.
+    let begun = terminal.runtime_kitty_clock.now_ms();
+    terminal.set_runtime_kitty_time_for_test(begun + 2_000);
+    assert!(terminal.graphics_pending_window(), "the frame ends as it was laid out");
+    assert!(!terminal.settle_pending_frame(), "the frame is not written yet");
+    terminal.note_painted_frame(terminal.graphics_route(), true);
     assert!(terminal.pending_frame_deadline().is_some());
     assert!(!terminal.settle_pending_frame(), "window open, nothing proven");
     let now = terminal.runtime_kitty_clock.now_ms();
@@ -95,6 +101,7 @@ fn a_window_that_hid_nothing_owes_no_repaint() {
     assert!(terminal.graphics_pending_window());
     assert_eq!(terminal.graphics_proof(), "pending");
     let before = terminal.graphics_route();
+    terminal.note_painted_frame(before, true);
     let now = terminal.runtime_kitty_clock.now_ms();
     terminal.set_runtime_kitty_time_for_test(now + 100);
     assert!(terminal.settle_pending_frame(), "the host hears that frames are cells now");
@@ -667,6 +674,7 @@ fn start_layouts(expects_pictures: bool, answer: Option<bool>) -> Vec<(&'static 
         (terminal.graphics_proof(), pictures)
     };
     let mut seen = vec![(terminal.graphics_proof(), false), layout(&terminal)];
+    terminal.note_painted_frame(terminal.graphics_route(), true);
     let now = terminal.runtime_kitty_clock.now_ms();
     terminal.set_runtime_kitty_time_for_test(now + 100);
     terminal.settle_pending_frame();

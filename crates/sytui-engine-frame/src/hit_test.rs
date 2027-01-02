@@ -418,13 +418,24 @@ impl HitTestIndex {
     ///
     /// Returns an error when a region is invalid or the region bound is exceeded.
     pub fn replace_owned(&mut self, regions: Vec<HitRegion>) -> EngineResult<bool> {
+        self.move_regions(regions)?;
+        self.prune_captures();
+        Ok(true)
+    }
+
+    /// Takes the regions of a page that only moved. The index holds what shows, so a target that
+    /// went out of view has no region; it keeps its pointers for when it comes back.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a region is invalid or the region bound is exceeded.
+    pub fn move_regions(&mut self, regions: Vec<HitRegion>) -> EngineResult<()> {
         self.ensure_region_limit(regions.len())?;
         for region in &regions {
             region.validate()?;
         }
         self.regions = RegionStore::from_vec(regions);
-        self.prune_captures();
-        Ok(true)
+        Ok(())
     }
 
     /// The region at `index` in retained order.
@@ -433,46 +444,10 @@ impl HitTestIndex {
         self.regions.get(index)
     }
 
-    /// Whether a region has an [`ExactArea`].
+    /// The position of the first region over `target`.
     #[must_use]
-    pub fn has_exact(&self) -> bool {
-        self.regions.iter().any(|region| region.exact.is_some())
-    }
-
-    /// Swaps the regions at the given retained positions, and all from the position of `tail` on,
-    /// leaving every other region and its position alone, after validating only the swapped ones.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when a position is absent, a region is invalid or the region bound is
-    /// exceeded; nothing changes.
-    pub fn edit(
-        &mut self,
-        updates: Vec<(usize, HitRegion)>,
-        tail: Option<(usize, Vec<HitRegion>)>,
-    ) -> EngineResult<()> {
-        let replaces_tail = tail.is_some();
-        let kept = tail.as_ref().map_or(self.regions.len(), |(kept, _)| *kept);
-        if kept > self.regions.len() || updates.iter().any(|(index, _)| *index >= kept) {
-            return Err(EngineError::invalid_input(
-                "hit region replacement is absent from the retained index",
-            ));
-        }
-        for (_, region) in &updates {
-            region.validate()?;
-        }
-        if let Some((kept, tail)) = tail {
-            self.ensure_region_limit(kept + tail.len())?;
-            for region in &tail {
-                region.validate()?;
-            }
-            self.regions.replace_from(kept, tail);
-        }
-        self.regions.replace_at(updates);
-        if replaces_tail {
-            self.prune_captures();
-        }
-        Ok(())
+    pub fn position_of(&self, target: HostHandle) -> Option<usize> {
+        self.regions.iter().position(|region| region.target == target)
     }
 
     fn ensure_region_limit(&self, count: usize) -> EngineResult<()> {

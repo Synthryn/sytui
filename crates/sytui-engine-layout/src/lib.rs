@@ -30,12 +30,13 @@ pub use layout::{
     LayoutOverflowWrap, LayoutOverlay, LayoutOverlayAlign, LayoutOverlayGeometry,
     LayoutOverlayInset, LayoutOverlayRule, LayoutOverlaySide, LayoutPercentBounds, LayoutPlacement,
     LayoutPlacements, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest,
-    LayoutResult, LayoutScroll, LayoutScrollAxes, LayoutScrollIntent, LayoutSize, LayoutText,
-    LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutUsedBox, LayoutUsedLength,
-    LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak, LayoutWorkStats,
-    LineMeasure, MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES, MAX_INTRINSIC_VISITS,
-    MAX_INTRINSIC_WEIGHT, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
-    PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions, TextMeasure,
+    LayoutResult, LayoutScroll, LayoutScrollAsk, LayoutScrollAxes, LayoutScrollIntent, LayoutSize,
+    LayoutText, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutUsedBox,
+    LayoutUsedLength, LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak,
+    LayoutWorkStats, LineMeasure, LocalClip, LocalFrame, LocalPlacement, MAX_INTRINSIC_DEPTH,
+    MAX_INTRINSIC_ENTRIES, MAX_INTRINSIC_VISITS, MAX_INTRINSIC_WEIGHT, MAX_LAYOUT_DEPTH,
+    MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions,
+    TextMeasure,
 };
 pub use responsive_variant::{MAX_RESPONSIVE_VARIANT_NAME_BYTES, ResponsiveRange};
 pub use scroll_feel::{
@@ -46,7 +47,7 @@ pub use scroll_feel::{
 
 pub use layout::{
     InlineFragment, LayoutInlineFlow, LayoutScrollMargin, LayoutScrollPadding, LayoutScrollSnap,
-    LayoutScrollStyle, LayoutShift, LayoutSnapAlign, LayoutTextAlign, LayoutUnits,
-    MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_TOTAL_NODES, MappingBase, holds_right_to_left,
-    mirrored_mark, paint_text, right_to_left_parts, turned_row,
+    LayoutScrollStyle, LayoutShift, LayoutSnapAlign, LayoutTextAlign, LayoutTransform, LayoutUnits,
+    MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_TOTAL_NODES, MappingBase, MovedClip, MovedClips,
+    holds_right_to_left, mirrored_mark, paint_text, right_to_left_parts, turned_row,
 };
