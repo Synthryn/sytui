@@ -80,7 +80,7 @@ function Screen() {
       }, 500);
     };
     // Shown while the terminal still reads. Their restores at exit must not wait for it either.
-    if (mode.startsWith("stalled")) {
+    if (mode.startsWith("stalled") && !mode.includes("linear")) {
       void title("stalled").then(() => progress({ value: 0.5 }));
     }
     if (goFile === undefined) {
@@ -97,9 +97,11 @@ function Screen() {
 }
 
 function endStalled(app, setBroken) {
-  openLink();
-  // Nothing more fits, so not one byte of the restore goes out now.
-  fillTerminal(true);
+  if (!mode.includes("linear")) openLink();
+  // Nothing more fits, so not one byte of the restore goes out now. Or, as after Ctrl+S, a little
+  // is queued that nobody reads.
+  if (mode.endsWith("unread")) writeSync(1, "unread-output");
+  else fillTerminal(true);
   if (mode.endsWith("exit")) process.exit(7);
   process.exitCode = 7;
   if (mode === "stalled-failure") setBroken(true);
@@ -136,9 +138,19 @@ const options = {
   "split-kill": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   "split-exit": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   "linear-kill": { linear: true },
+  "stalled-linear-exit": { linear: true },
+  "stalled-linear-close": { linear: true },
+  "stalled-linear-unread": { linear: true },
+  "linear-goes-on": { linear: true },
   "stalled-split-exit": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   suspend: { advanced: { interrupts: { jobControl: true, jobControlStop } } },
 };
 const handle = run(createElement(Screen), options[mode] ?? {});
 // With nobody waiting for the end, the run says itself why it failed.
 if (mode !== "stalled-failure") await handle.waitUntilExit();
+if (mode === "linear-goes-on") {
+  spawnSync("stty", ["-a"], { stdio: "inherit" });
+  log("line-mode-reported");
+  // The process goes on until the test has read that.
+  setInterval(() => {}, 1000);
+}

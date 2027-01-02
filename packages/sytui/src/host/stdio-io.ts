@@ -1,3 +1,4 @@
+import { ReadStream } from "node:tty";
 import { shiftClickSetting } from "../env/env.ts";
 import { startImmediate } from "../runtime/timers.ts";
 import { CapturedOutput } from "./captured-output.ts";
@@ -7,6 +8,7 @@ import { fromTerminalMode, toTerminalMode, type StdioTerminalMode } from "./stdi
 import { concatBytes, describeCause, modeReportError, streamIsRaw } from "./stdio-utils.ts";
 import type { StdioInputStream, StdioOutputStream } from "./stdio.ts";
 import type { TerminalScreenGeometry, TerminalScreenOptions } from "./screen.ts";
+import { setNativeConsoleRaw } from "./native-loader.ts";
 import { createStdioWriter } from "./stdio-writer.ts";
 import type { WriterSink } from "./writer.ts";
 
@@ -39,6 +41,7 @@ export class StdioOutputIo {
   readonly #modeManager: ModeLeaseManager;
   #modeBatch: Uint8Array[] | null = null;
   #openedModes = false;
+  #nativeRaw = false;
   #openedRaw = false;
   #heldFrame: Uint8Array | null = null;
 
@@ -233,10 +236,26 @@ export class StdioOutputIo {
     return this.#capturedOutput.restoreError;
   }
 
+  /**
+   * The native module holds the raw mode of the process's own terminal: `setRawMode(false)` waits
+   * for queued output to drain.
+   */
+  #setRaw(enabled: boolean): void {
+    // The module acts on descriptor 0: only for the stream Node itself reads it with.
+    const own =
+      this.#input === process.stdin &&
+      this.#input instanceof ReadStream &&
+      (enabled || this.#nativeRaw);
+    if (own && setNativeConsoleRaw(enabled)) this.#nativeRaw = enabled;
+    else this.#input.setRawMode?.(enabled);
+  }
+
   #createModeController(): ModeController {
     return {
       read: (mode) => {
-        if (mode === "raw") return streamIsRaw(this.#input) ? "enabled" : "disabled";
+        if (mode === "raw") {
+          return this.#nativeRaw || streamIsRaw(this.#input) ? "enabled" : "disabled";
+        }
         return "unknown";
       },
       set: (mode, enabled) => {
@@ -244,7 +263,7 @@ export class StdioOutputIo {
           if (typeof this.#input.setRawMode !== "function") {
             throw new Error("stdio input does not support raw mode");
           }
-          this.#input.setRawMode(enabled);
+          this.#setRaw(enabled);
           return;
         }
         const stdioMode = fromTerminalMode(mode);

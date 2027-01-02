@@ -450,11 +450,18 @@ function markupProvider(
 /** The process terminal's line mode and input, apart from any session. */
 function consoleProvider(
   candidate: NonNullable<ReturnType<typeof bindingCandidate>>,
-): Pick<NativeBinding, "restoreConsole" | "reclaimConsole" | "takeUnreadInput"> {
+): Pick<NativeBinding, "restoreConsole" | "reclaimConsole" | "setConsoleRaw" | "takeUnreadInput"> {
   const nativeRestoreConsole = candidate.restoreConsole;
   const nativeReclaimConsole = candidate.reclaimConsole;
   const nativeTakeUnreadInput = candidate.takeUnreadInput;
+  const nativeSetConsoleRaw = candidate.setConsoleRaw;
   return {
+    ...(typeof nativeSetConsoleRaw === "function"
+      ? {
+          setConsoleRaw: (raw: boolean): boolean =>
+            Reflect.apply(nativeSetConsoleRaw, undefined, [raw]) === true,
+        }
+      : {}),
     ...(typeof nativeRestoreConsole === "function"
       ? {
           restoreConsole: (): void => {

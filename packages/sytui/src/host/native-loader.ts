@@ -77,6 +77,7 @@ const NATIVE_TARGETS: Readonly<Record<string, string>> = Object.freeze({
 const nativeBindingCache = createNativeBindingCache<NativeBinding>(16);
 let restoreConsole: (() => void) | undefined;
 let reclaimConsole: (() => boolean) | undefined;
+let setConsoleRaw: ((raw: boolean) => boolean) | undefined;
 let takeUnread: (() => Uint8Array) | undefined;
 
 /**
@@ -94,6 +95,15 @@ export function restoreNativeConsole(): void {
  */
 export function reclaimNativeConsole(): boolean {
   return reclaimConsole?.() ?? false;
+}
+
+/**
+ * Turn raw mode on or off through the loaded native module for input no session draws for. Unlike
+ * `setRawMode`, it does not wait for queued output, which a terminal that stopped reading never
+ * drains. `false` when the caller has to do it itself. Throws what the terminal refused.
+ */
+export function setNativeConsoleRaw(raw: boolean): boolean {
+  return setConsoleRaw?.(raw) ?? false;
 }
 
 /** The input that came while the session last gave the terminal back, as it arrived. Returns it once. */
@@ -794,6 +804,7 @@ function loadVerifiedBinding(options: NativeLoaderOptions): NativeBinding {
   );
   restoreConsole = binding.restoreConsole;
   reclaimConsole = binding.reclaimConsole;
+  setConsoleRaw = binding.setConsoleRaw;
   takeUnread = binding.takeUnreadInput;
   return binding;
 }

@@ -234,7 +234,7 @@ pub use platform::{
 };
 pub use platform::{TmuxClientDiscards, tmux_discards, tmux_graphics};
 #[cfg(unix)]
-pub use platform::{output_refused_bytes, reclaim_console, take_unread_input};
+pub use platform::{output_refused_bytes, reclaim_console, set_console_raw, take_unread_input};
 
 /// Turn raw mode on again. Nothing but the session changes it on this platform.
 ///

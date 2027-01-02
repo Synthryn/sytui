@@ -109,6 +109,22 @@ pub fn reclaim_console() -> BindingResult<bool> {
     sytui_terminal::reclaim_console()
         .map_err(|error| BindingError::internal(format!("console reclaim failed: {error}")))
 }
+/// Turn raw mode on or off for input no session draws for; `false` leaves that to the caller.
+///
+/// # Errors
+///
+/// Returns an error naming what the terminal refused.
+#[cfg(feature = "napi")]
+pub fn set_console_raw(raw: bool) -> BindingResult<bool> {
+    #[cfg(unix)]
+    return sytui_terminal::set_console_raw(raw)
+        .map_err(|error| BindingError::internal(format!("console raw mode failed: {error}")));
+    #[cfg(not(unix))]
+    {
+        let _ = raw;
+        Ok(false)
+    }
+}
 #[cfg(feature = "napi")]
 pub use sytui_terminal::take_unread_input;
 #[cfg(feature = "napi")]

@@ -12,16 +12,14 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
-use rustix::io::{Errno, retry_on_intr};
-use rustix::termios::{
-    LocalModes, OptionalActions, QueueSelector, Termios, isatty, tcflush, tcgetattr, tcgetwinsize,
-    tcsetattr,
-};
+use rustix::io::Errno;
+use rustix::termios::{Termios, isatty, tcgetattr, tcgetwinsize};
 
 mod closing_answer;
 
 use closing_answer::{read_until_answered, read_waiting};
 
+use super::line_mode::{KeptMode, keep_mode, leave_kept_mode, set_mode};
 use super::refused::note_dropped_controls;
 use super::{
     TerminalAdapterError, TerminalHandleCount, TerminalObservation, TerminalOwnershipLease,
@@ -73,10 +71,6 @@ struct PosixState {
     control_write_window: Duration,
 }
 
-/// The line mode and input flags from before raw mode, while it is on. Apart from the state, which
-/// stays locked while a write waits for the terminal.
-static ORIGINAL_MODE: Mutex<Option<(Termios, OFlags)>> = Mutex::new(None);
-
 /// The input that came while the terminal was last given back. The shell must not get it.
 static UNREAD_INPUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 
@@ -85,51 +79,6 @@ static UNREAD_INPUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 #[must_use]
 pub fn take_unread_input() -> Vec<u8> {
     std::mem::take(&mut UNREAD_INPUT.lock().unwrap_or_else(PoisonError::into_inner))
-}
-
-fn keep_original_mode(mode: Option<(Termios, OFlags)>) {
-    *ORIGINAL_MODE.lock().unwrap_or_else(PoisonError::into_inner) = mode;
-}
-
-/// Put back the line mode and input flags from before raw mode, for a process that ends at once.
-///
-/// Its session stays open. Does nothing when raw mode is off. Writes nothing, and is safe to call
-/// while a write is blocked.
-///
-/// # Errors
-///
-/// Returns the operating-system error when the terminal refuses them.
-pub fn restore_console() -> io::Result<()> {
-    let original = ORIGINAL_MODE.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    let Some((termios, flags)) = original else { return Ok(()) };
-    let input = io::stdin();
-    restore_termios(&input, &termios)?;
-    fcntl_setfl(&input, flags)?;
-    Ok(())
-}
-
-/// Turn raw mode on again if a session holds it and someone else turned it off, and tell whether.
-///
-/// A shell does that to a process it did not see stop by itself (`kill -STOP`, then `fg`). Writes
-/// nothing, and is safe to call while a write is blocked.
-///
-/// # Errors
-///
-/// Returns the operating-system error when the terminal refuses.
-pub fn reclaim_console() -> io::Result<bool> {
-    // Held throughout: a session that leaves raw mode meanwhile must come last.
-    let original = ORIGINAL_MODE.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some((termios, flags)) = original.as_ref() else { return Ok(false) };
-    let input = io::stdin();
-    if !tcgetattr(&input)?.local_modes.contains(LocalModes::ICANON) {
-        return Ok(false);
-    }
-    let mut raw = termios.clone();
-    raw.make_raw();
-    set_mode(&input, &raw)?;
-    fcntl_setfl(&input, *flags | OFlags::NONBLOCK)?;
-    drop(original);
-    Ok(true)
 }
 
 /// Byte IO backed by the process's POSIX standard streams.
@@ -321,10 +270,14 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         }
         let mut raw = state.original_termios.clone();
         raw.make_raw();
-        keep_original_mode(Some((state.original_termios.clone(), state.original_flags)));
+        keep_mode(Some(KeptMode {
+            original: state.original_termios.clone(),
+            raw: raw.clone(),
+            flags: state.original_flags,
+        }));
         // Not after the queued output: a terminal that stopped reading never drains it.
         if set_mode(&state.input, &raw).is_err() {
-            keep_original_mode(None);
+            keep_mode(None);
             return Err(PlatformError::Failed);
         }
         state.raw_mode = true;
@@ -336,7 +289,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         if fcntl_setfl(&state.input, flags).is_err() {
             if set_mode(&state.input, &state.original_termios).is_ok() {
                 state.raw_mode = false;
-                keep_original_mode(None);
+                keep_mode(None);
             }
             return Err(PlatformError::Failed);
         }
@@ -515,39 +468,8 @@ fn hung_up(descriptor: impl AsFd) -> bool {
 }
 
 fn leave_raw_mode(state: &mut PosixState) -> Result<(), Errno> {
-    let mut kept = ORIGINAL_MODE.lock().unwrap_or_else(PoisonError::into_inner);
-    restore_termios(&state.input, &state.original_termios)?;
-    fcntl_setfl(&state.input, state.original_flags)?;
+    leave_kept_mode(&state.input, &state.original_termios, state.original_flags)?;
     state.raw_mode = false;
-    *kept = None;
-    drop(kept);
-    Ok(())
-}
-
-/// Set the line mode at once.
-///
-/// A process that a shell continued in the background is stopped here until it is in the
-/// foreground again, and the call then reports an interruption.
-fn set_mode(input: &Stdin, mode: &Termios) -> Result<(), Errno> {
-    retry_on_intr(|| tcsetattr(input, OptionalActions::Now, mode))
-}
-
-/// Restore the saved terminal mode and discard unread input.
-///
-/// `TCSAFLUSH` also waits for queued output to drain, which never ends on a
-/// terminal that has stopped reading, so the mode is applied immediately and
-/// the input queue is flushed afterwards. The order matters: the line
-/// discipline sets `PENDIN` when canonical mode returns and clears it when the
-/// input queue is flushed, so flushing first would leave the restored mode
-/// differing from the saved one.
-fn restore_termios(input: &Stdin, original: &Termios) -> Result<(), Errno> {
-    set_mode(input, original)?;
-    // Best effort: leftover typeahead is not worth failing restoration for.
-    #[expect(
-        clippy::let_underscore_must_use,
-        reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
-    )]
-    let _ = tcflush(input, QueueSelector::IFlush);
     Ok(())
 }
 
