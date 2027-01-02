@@ -25,6 +25,9 @@ export interface Setup {
   readonly steps?: (id: number) => number;
   /** The message that starts with a line that takes the focus; default 138. */
   readonly control?: number;
+  /** What message `id` has above its lines; default nothing. */
+  readonly inside?: (id: number) => ReactNode;
+  readonly initialItems?: number;
   /** What stands around the feed. */
   readonly around?: (feed: ReactElement) => ReactNode;
 }
@@ -40,6 +43,7 @@ function Late(props: {
   readonly control: ((element: DirectHandle | null) => void) | undefined;
   readonly measured: (step: number) => void;
   readonly mounted: (handle: DirectHandle) => void;
+  readonly children: ReactNode;
 }): ReactElement {
   const [step, setStep] = useState(0);
   return (
@@ -52,6 +56,7 @@ function Late(props: {
         setStep((at) => Math.min(props.steps, at + 1));
       }}
     >
+      {props.children}
       <div
         {...(props.control === undefined ? {} : { tabIndex: 0, ref: props.control })}
       >{`m${props.id}.0`}</div>
@@ -66,7 +71,7 @@ function Late(props: {
 export async function openFeed(setup: Setup = {}) {
   const { length = 160, rows = 30, followTail = true, from = 20, control = 138 } = setup;
   const { opens = "head" } = setup;
-  const { steps = () => 0, around = (feed) => feed } = setup;
+  const { steps = () => 0, around = (feed) => feed, inside = () => null, initialItems } = setup;
   const handle = createRef<VirtualFeedHandle>();
   const messages = new Map<number, DirectHandle>();
   /** What takes the focus in the message that has it. */
@@ -95,10 +100,13 @@ export async function openFeed(setup: Setup = {}) {
             control={id === control ? (element) => void (focusable = element) : undefined}
             measured={(step) => measured(id, step)}
             mounted={(element) => messages.set(id, element)}
-          />
+          >
+            {inside(id)}
+          </Late>
         )}
         followTail={followTail}
         initialPosition={opens}
+        {...(initialItems === undefined ? {} : { initialItems })}
         aria-label="feed"
       />,
     );
@@ -153,8 +161,12 @@ export const topLine = (result: RenderResult): string =>
 /** The last line of message `id` once it has grown `steps` times. */
 export const lastLine = (id: number, steps = 0): string => `m${id}.${1 + steps}`;
 
+export interface StoppedClock {
+  readonly pass: (millis: number) => void;
+}
+
 /** Stops the clock the feed reads; only `pass` moves it. A slow machine then ends no jump early. */
-export function stopClock(): { pass: (millis: number) => void } {
+export function stopClock(): StoppedClock {
   const real = performance.now.bind(performance);
   let now = real();
   vi.spyOn(performance, "now").mockImplementation(() => now);
