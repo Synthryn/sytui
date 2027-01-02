@@ -7,6 +7,7 @@ use sytui_terminal::{
     KittyFrameResource, WriteReceipt,
 };
 
+use super::split_footer::{FooterChange, FrameCells};
 use super::{CommittedFrameError, KittyGraphicsCleanup, NativeTerminal};
 use crate::{BindingError, BindingResult};
 
@@ -314,7 +315,7 @@ impl NativeTerminal {
     ) -> Result<WriteReceipt, CommittedFrameError> {
         self.write_footer_frame(|terminal| {
             terminal.write_graphics_frame(
-                cell_bytes,
+                FrameCells { bytes: cell_bytes, change: None },
                 graphics,
                 screen,
                 maximum_writes,
@@ -324,9 +325,29 @@ impl NativeTerminal {
         })
     }
 
+    /// Write the complete `frame` in one update with `change`, which the footer [`Self::draws_with`].
+    pub(crate) fn write_frame_with_change(
+        &mut self,
+        frame: &sytui_engine::CommittedFrame,
+        change: &FooterChange<'_>,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+    ) -> Result<WriteReceipt, CommittedFrameError> {
+        self.write_footer_frame(|terminal| {
+            terminal.write_graphics_frame(
+                FrameCells { bytes: frame.ansi().bytes(), change: Some(change) },
+                Some(frame.graphics()),
+                Some(frame.screen()),
+                maximum_writes,
+                cancel,
+                false,
+            )
+        })
+    }
+
     fn write_graphics_frame(
         &mut self,
-        cell_bytes: &[u8],
+        cells: FrameCells<'_>,
         graphics: Option<&sytui_engine::GraphicsFramePlan>,
         screen: Option<&sytui_engine::ScreenBuffer>,
         maximum_writes: usize,
@@ -338,8 +359,8 @@ impl NativeTerminal {
             self.begin_graphics_frame(maximum_writes, cancel, cursor_requires_physical_proof)?;
         // The footer's cells go out confined to its region; its images are placed absolutely. They
         // are laid out once nothing else goes ahead of them.
-        let rewritten_cells = self.frame_cells(cell_bytes);
-        let cell_bytes = rewritten_cells.as_deref().unwrap_or(cell_bytes);
+        let rewritten_cells = self.cells_to_write(cells);
+        let cell_bytes = rewritten_cells.as_deref().unwrap_or(cells.bytes);
         let maximum_encoded_bytes = graphics
             .map_or(sytui_terminal::MAX_KITTY_ENCODED_BYTES, |graphics| {
                 graphics.budget().max_encoded_bytes

@@ -1,0 +1,97 @@
+//! Rows that go from the footer to the lines above it: a reader has them at every moment.
+
+use super::super::super::FooterChange;
+use super::super::super::draw::after_clear;
+use super::*;
+
+const BEGIN: &str = "\x1b[?2026h";
+const END: &str = "\x1b[?2026l";
+
+/// What the screen shows between two synchronized updates of `bytes`.
+fn moments(inline: &mut Inline, bytes: &[u8]) -> Vec<Vec<String>> {
+    let bytes = String::from_utf8(bytes.to_vec()).expect("text");
+    let mut shown = Vec::new();
+    let mut open = false;
+    for part in bytes.split_inclusive(['h', 'l']) {
+        inline.screen.apply(part.as_bytes());
+        if part.ends_with(BEGIN) {
+            open = true;
+        } else if part.ends_with(END) {
+            open = false;
+        }
+        if !open {
+            shown.push(inline.screen.text());
+        }
+    }
+    shown.push(inline.screen.text());
+    inline.answer_sizes();
+    shown
+}
+
+fn frame(rows: &[&str]) -> String {
+    let mut frame = format!("{BEGIN}\x1b[2J\x1b[H");
+    for (row, text) in rows.iter().enumerate() {
+        write!(frame, "\x1b[{};1H{text}", row + 1).expect("a string takes text");
+    }
+    frame + "\x1b[?25l" + END
+}
+
+const WITH_REPLY: [&str; 5] = ["reply one", "reply two", "", "~status", "~input"];
+const WITHOUT: [&str; 2] = ["~status", "~input"];
+
+/// A footer with a reply, at the foot of the screen or under the cursor.
+fn with_reply(terminal: Emulated, anchor_cursor: bool) -> Inline {
+    let mut inline = Inline::new(anchor_cursor, if anchor_cursor { 2 } else { 20 }, terminal);
+    inline.set_rows(5);
+    inline.paint_changes(&frame(&WITH_REPLY));
+    inline.pass(200);
+    inline.paint_changes(&frame(&WITH_REPLY));
+    inline
+}
+
+#[test]
+fn a_reply_is_on_the_screen_once_at_every_moment_of_its_way_out_of_the_footer() {
+    let lines = ["reply one".to_owned(), "reply two".to_owned()];
+    for terminal in
+        [Emulated::Tmux, Emulated::WezTerm, Emulated::Ghostty, Emulated::Kitty, Emulated::Xterm]
+    {
+        for anchor_cursor in [false, true] {
+            let case = format!("{terminal:?}, under the cursor: {anchor_cursor}");
+            let mut inline = with_reply(terminal, anchor_cursor);
+            assert!(after_clear(frame(&WITHOUT).as_bytes()).is_some());
+            let change = FooterChange { rows: Some(2), lines: &lines };
+            assert!(inline.terminal.draws_with(&change, COLUMNS), "{case}");
+            let bytes = inline
+                .terminal
+                .changed_footer_frame(&change, frame(&WITHOUT).as_bytes())
+                .expect("split footer");
+            for shown in moments(&mut inline, &bytes) {
+                for text in ["reply one", "reply two", "~status", "~input"] {
+                    let times = shown.iter().filter(|row| row.as_str() == text).count();
+                    assert_eq!(times, 1, "{case}: {text}: {shown:#?}");
+                }
+            }
+            assert!(!inline.terminal.split_footer_needs_repaint(), "{case}");
+        }
+    }
+}
+
+#[test]
+fn a_frame_waits_for_its_lines_and_no_longer_than_they_may_take() {
+    let mut inline = with_reply(Emulated::Kitty, false);
+    assert!(!inline.terminal.holds_frame(1, false), "nothing is printed from it");
+    assert!(inline.terminal.holds_frame(2, true));
+    assert!(inline.terminal.holds_frame(3, false), "a key was typed before they came");
+    assert!(inline.terminal.holds_frame_after(Some(1)), "lines of an older frame");
+    assert!(!inline.terminal.holds_frame_after(Some(2)));
+    inline.terminal.runtime_kitty_clock.set_for_test(inline.terminal.runtime_now_ms() + 99);
+    assert!(!inline.terminal.held_frame_is_due());
+    // Painting a long reply takes its time.
+    inline.terminal.wait_on_for_lines();
+    inline.terminal.runtime_kitty_clock.set_for_test(inline.terminal.runtime_now_ms() + 99);
+    assert!(!inline.terminal.held_frame_is_due());
+    inline.terminal.runtime_kitty_clock.set_for_test(inline.terminal.runtime_now_ms() + 1);
+    assert!(inline.terminal.held_frame_is_due());
+    assert!(!inline.terminal.holds_frame(4, false), "the next frame is drawn");
+    assert!(inline.terminal.split_footer_needs_repaint(), "in full");
+}

@@ -94,6 +94,10 @@ pub(crate) fn write_commit_output(
     cancel: &Arc<AtomicBool>,
     context: CommitOutputContext,
 ) -> Result<(Vec<u8>, usize), BindingError> {
+    if runtime.terminal.is_holding_frame() {
+        runtime.terminal.discard_prepared_uploads();
+        return Ok((Vec::new(), 0));
+    }
     let route = runtime.terminal.graphics_route();
     let (write_result, expected_bytes) = submit_frame(runtime, frame, cancel, context);
     // A failed margin write is cleaned up like a failed frame write, so it is reported as one.

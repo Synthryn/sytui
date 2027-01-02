@@ -518,7 +518,7 @@ impl NativeTerminal {
         self.footer_asked_ms().is_some()
     }
 
-    fn footer_asked_ms(&self) -> Option<u64> {
+    pub(super) fn footer_asked_ms(&self) -> Option<u64> {
         let check = &self.split_footer.as_ref()?.check;
         check.asked.filter(|asked| asked.whole).map(|asked| asked.at_ms)
     }
