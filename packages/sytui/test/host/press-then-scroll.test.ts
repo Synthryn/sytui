@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { CommandRegistry } from "../../src/core/interaction-commands.ts";
 import { EventDispatcher } from "../../src/core/interaction-events.ts";
 import { FocusManager } from "../../src/core/interaction-focus.ts";
@@ -22,33 +22,23 @@ const port = storedPlacement(3, 0, {
 });
 const items = PlacementItems.of([port, storedPlacement(2, 5, { frame: 1 })]);
 
-/** The row in its box, scrolled by `rows`, once it can take focus and while it cannot. */
-function shown(
-  places: CommitPlaces,
-  facts: Pick<InputInteractionArtifactSnapshot, "hitRegions" | "focusOrder" | "targets">,
-): InputInteractionArtifactSnapshot {
+/** A field and the row, which shows at `places` and can take focus when it is `focusable`. */
+function shown(places: CommitPlaces, focusable: boolean): InputInteractionArtifactSnapshot {
+  const target = { parentId: null, layer: "content", visible: true, disabled: false } as const;
+  const focusOrder = focusable ? [FIELD, ROW] : [FIELD];
   return {
-    ...facts,
     places,
+    focusOrder,
     accessibility: accessibilityFixture(),
     bindings: [],
-    focusScopes: [{ id: "root", nodeIds: facts.focusOrder }],
-    parents: facts.targets.map(({ nodeId }) => ({ childId: nodeId, parentId: null })),
+    focusScopes: [{ id: "root", nodeIds: focusOrder }],
+    parents: [FIELD, ROW].map((childId) => ({ childId, parentId: null })),
     sceneRevision: "1",
     sessionGeneration: "1",
-  };
-}
-
-function facts(
-  focusable: boolean,
-): Pick<InputInteractionArtifactSnapshot, "hitRegions" | "focusOrder" | "targets"> {
-  const target = { parentId: null, layer: "content", visible: true, disabled: false } as const;
-  return {
     targets: [
       { ...target, nodeId: FIELD, pointerEvents: "auto", focusable: true },
       { ...target, nodeId: ROW, pointerEvents: "auto", focusable },
     ],
-    focusOrder: focusable ? [FIELD, ROW] : [FIELD],
     hitRegions: [
       {
         targetId: ROW,
@@ -72,11 +62,10 @@ function focusAfter(scrolls: number): bigint | null {
     hitTester: new HitTester(),
   });
   let { places } = commitOf(items, [VIEWPORT, portFrame(port, 0)]);
-  const still = facts(false);
   const publish = (next: InputInteractionArtifactSnapshot): void => {
     expect(host.replaceArtifacts(next)).toEqual({ ok: true, value: true });
   };
-  publish(shown(places, still));
+  publish(shown(places, false));
   const press = { type: "mouse", action: "press", button: "primary", column: 2, row: 5 } as const;
   expect(host.dispatch({ ...press, delta: 0, modifiers: [], routeGeneration: "0" })).toMatchObject({
     ok: true,
@@ -84,13 +73,15 @@ function focusAfter(scrolls: number): bigint | null {
   });
   for (let rows = 1; rows <= scrolls; rows += 1) {
     ({ places } = commitOf(items, [VIEWPORT, portFrame(port, rows)], places));
-    publish(shown(places, still));
+    publish(shown(places, false));
   }
-  publish(shown(places, facts(true)));
+  publish(shown(places, true));
   return focus.state.focusedNodeId;
 }
 
-it("gives a pressed row focus when it can take it soon, and not after the page scrolled on", () => {
-  expect(focusAfter(1)).toBe(ROW);
-  expect(focusAfter(4)).toBe(FIELD);
+describe("a press on a row that cannot take focus yet", () => {
+  it("gives it focus when it can soon, and not after the page scrolled on", () => {
+    expect(focusAfter(1)).toBe(ROW);
+    expect(focusAfter(4)).toBe(FIELD);
+  });
 });
