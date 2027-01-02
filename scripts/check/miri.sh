@@ -16,12 +16,9 @@ miri -p sytui-native-session --lib -- session::worker \
   --skip worker::commit::output:: --skip worker::footer_redraw:: --skip worker::input:: \
   --skip the_follow_up_that_lands_the_last_picture_publishes_that_none_is_pending
 # The pure modules of the terminal crate. The two clipboard tests stay out: they must send more than
-# the megabyte that is kept, and the interpreter needs more than ten minutes for that. So do the
-# two tests that give each of 262,144 cells, and each letter of 1,100 rows, a colour.
+# the megabyte that is kept, and the interpreter needs more than ten minutes for that.
 miri -p sytui-terminal --lib -- capabilit capability_ child_vt cursor_position_probe:: \
   geometry_probe:: graphics_resource:: key:: motion:: passthrough:: probe_ route:: sha256:: \
   terminal_placement:: terminal_residency:: \
   --skip a_long_clipboard_write_is_kept_and_an_endless_one_is_dropped \
-  --skip a_dropped_clipboard_text_is_reported \
-  --skip new_colours_stay_cheap_when_every_cell_of_the_largest_pane_has_its_own \
-  --skip a_program_with_a_colour_for_every_letter_keeps_its_history
+  --skip a_dropped_clipboard_text_is_reported
