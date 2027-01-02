@@ -161,6 +161,11 @@ impl SolveContext<'_, '_> {
             overflow_axes(node),
             scrollbar_gutters(node) != (0, 0),
         );
+        let scrolled = self.scrolled;
+        let is_inner = sytui_engine_core::has_fault(3) && overflow_axes(node).1.clips() && scrolled.1 != 0;
+        let child_clip = child_clip.filter(|_| is_inner).map_or(child_clip, |clip| {
+            Some(LayoutRect { y: clip.y + i32::try_from(scrolled.1).unwrap_or(0), ..clip })
+        });
         let absolute_containing_block =
             if node.position == LayoutPosition::Static && !self.around.hidden {
                 containing_block.unwrap_or((geometry.content, child_clip))

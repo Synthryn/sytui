@@ -110,7 +110,13 @@ impl LayoutUnits {
     }
 
     /// The scroll offset as the host is told it: the last cell is reached with the last unit.
-    pub(super) const fn scroll_cells(self, units: LayoutScroll) -> LayoutScroll {
+    pub(super) fn scroll_cells(self, units: LayoutScroll) -> LayoutScroll {
+        if sytui_engine_core::has_fault(11) {
+            return LayoutScroll {
+                columns: units.columns / self.columns,
+                rows: units.rows / self.rows,
+            };
+        }
         LayoutScroll {
             columns: units.columns.div_ceil(self.columns),
             rows: units.rows.div_ceil(self.rows),
@@ -270,8 +276,8 @@ fn extent(value: i64) -> u32 {
 }
 
 /// The cell edge nearest to `value` units; halves go up.
-const fn nearest(value: i64, unit: i64) -> i64 {
-    (2 * value + unit).div_euclid(2 * unit)
+fn nearest(value: i64, unit: i64) -> i64 {
+    (2 * value + unit - if sytui_engine_core::has_fault(5) { 1 } else { 0 }).div_euclid(2 * unit)
 }
 
 fn nearest_span(start: i32, size: u32, unit: u32) -> (i32, u32) {

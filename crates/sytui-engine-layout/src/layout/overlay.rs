@@ -11,7 +11,7 @@ use super::helpers::{
 };
 use super::limits::LayoutError;
 use super::model::{
-    LayoutAlign, LayoutAxis, LayoutInset, LayoutInsets, LayoutJustify, LayoutNode, LayoutPlacement,
+    LayoutAlign, LayoutAxis, LayoutInset, LayoutInsets, LayoutJustify, LayoutNode, LayoutPlacement, LayoutPosition,
     LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes, LayoutSize,
 };
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
@@ -166,6 +166,9 @@ impl SolveContext<'_, '_> {
                 node_box.y = flow.y(node, node_box.height);
             }
         }
+        if sytui_engine_core::has_fault(6) && node.position == LayoutPosition::Fixed {
+            node_box.y -= self.scrolled.1;
+        }
         // The scrolling around it does not move it.
         let scrolled = std::mem::take(&mut self.scrolled);
         self.place_or_reuse(
@@ -222,6 +225,20 @@ impl SolveContext<'_, '_> {
             (viewport_clip.unwrap_or_default(), self.units),
             shifts,
         )?;
+        let mut placed = placed;
+        if sytui_engine_core::has_fault(7) {
+            thread_local! {
+                static LAST: std::cell::RefCell<BTreeMap<u64, (i32, i32)>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+            }
+            LAST.with_borrow_mut(|last| {
+                if self.scroll_intents.is_empty() {
+                    last.clear();
+                }
+                for (root, origin) in &mut placed {
+                    *origin = *last.entry(*root).or_insert(*origin);
+                }
+            });
+        }
         for overlay in overlays {
             let owner = owners
                 .get(&overlay.owner_id)

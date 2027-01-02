@@ -14,6 +14,8 @@ import { createRandom, type Random } from "./random.ts";
 
 const ROW = 16;
 const COLUMN = 8;
+/** Pages from this seed on also centre what they hold. */
+const CENTRED = 100_000;
 /** More boxes than this are not added. */
 const MOST_BOXES = 60;
 const WORDS = [
@@ -107,12 +109,14 @@ const FLOWS: readonly Flow[] = [
 
 class Page {
   readonly #random: Random;
+  readonly #centres: boolean;
   #last = 1;
   root: Box;
   size: { columns: number; rows: number };
 
   constructor(seed: number) {
     this.#random = createRandom(seed);
+    this.#centres = seed >= CENTRED;
     const random = this.#random;
     this.size = { columns: random.within(14, 34), rows: random.within(6, 14) };
     this.root = {
@@ -172,6 +176,7 @@ class Page {
         ? [random.within(-2, 2) * COLUMN, random.within(-1, 1) * ROW]
         : [0, 0],
       follows: random.chance(25),
+      centres: this.#centres && random.chance(50),
       // A screen has room for a few backgrounds over one another.
       color: random.chance(25) ? random.within(1, 4) : 0,
       children: Array.from({ length: random.within(1, 5) }, () => this.#box(depth + 1)),
