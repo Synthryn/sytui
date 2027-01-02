@@ -217,7 +217,8 @@ function createTestClock(
 /** The terminal's side of a split footer: rows written above it are kept as plain text. */
 function recordedScreen(written: string[], setFooterRows: (rows: number) => void): InlineScreen {
   return {
-    writeAbove: (lines) => {
+    writeAbove: (lines, _underway, frame) => {
+      if (frame !== undefined) setFooterRows(frame.footerRows);
       append(
         written,
         lines.map((line) => stripVTControlCharacters(line)),

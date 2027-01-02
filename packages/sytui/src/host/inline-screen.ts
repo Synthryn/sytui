@@ -30,6 +30,12 @@ export interface RowsUnderway {
   onTerminal?: () => boolean;
 }
 
+/** The frame that held out the views some rows are painted from. */
+export interface HeldOutFrame {
+  readonly footerRows: number;
+  readonly transaction: string;
+}
+
 /** Inline split-footer controls: a resizable live footer under rows committed to scrollback. */
 export interface InlineScreen {
   /**
@@ -51,9 +57,10 @@ export interface InlineScreen {
   report(sequence: string): Promise<void>;
   /**
    * Append rows at the bottom of the area above the footer, scrolling older rows into scrollback.
-   * `underway` learns how to ask for them.
+   * `underway` learns how to ask for them. With `frame` the footer gets that height in the same
+   * write: what moves from the footer to these rows is never on neither side.
    */
-  writeAbove(rows: readonly string[], underway?: RowsUnderway): Promise<void>;
+  writeAbove(rows: readonly string[], underway?: RowsUnderway, frame?: HeldOutFrame): Promise<void>;
   /** The app is closing: what is still to be written no longer waits for the terminal's answers. */
   endFooterAnswers?(): void;
   /**
@@ -102,11 +109,15 @@ export function createInlineScreen(
     terminal: NativeInlineSession,
     rows: readonly string[],
     underway: RowsUnderway | undefined,
+    frame: HeldOutFrame | undefined,
   ): Promise<void> => {
     tickets += 1;
     const ticket = tickets;
     if (underway !== undefined) underway.onTerminal = () => terminal.wroteAbove?.(ticket) === true;
-    return terminal.writeAbove?.(rows, ticket) ?? unsupported("writeAbove");
+    return (
+      terminal.writeAbove?.(rows, ticket, frame?.footerRows, frame?.transaction) ??
+      unsupported("writeAbove")
+    );
   };
   const inline: InlineScreen = Object.freeze({
     disturbances: (): number => disturbances,
@@ -131,9 +142,25 @@ export function createInlineScreen(
       if (native === null) handle().report(bytes);
       else await native.writeTerminalSequence?.(bytes);
     },
-    async writeAbove(rows: readonly string[], underway?: RowsUnderway): Promise<void> {
-      disturbances += 1;
-      await (native === null ? handle().writeAbove(rows) : writeNative(native, rows, underway));
+    async writeAbove(
+      rows: readonly string[],
+      underway?: RowsUnderway,
+      frame?: HeldOutFrame,
+    ): Promise<void> {
+      const before = session.snapshot.requestedFooterHeight;
+      const height = frame?.footerRows ?? before;
+      if (native === null) {
+        if (height !== before) await inline.setFooterRows(height);
+        disturbances += 1;
+        if (rows.length > 0) await handle().writeAbove(rows);
+      } else {
+        disturbances += height < before ? 2 : 1;
+        await writeNative(native, rows, underway, frame);
+        if (height !== before) {
+          session.setFooterHeight(height);
+          app.repaintInFull();
+        }
+      }
       const { renderOffset, terminalWidth } = session.snapshot.geometry;
       if (renderOffset <= 1 || rows.some((row) => canOutgrow(row, renderOffset, terminalWidth))) {
         session.invalidateBaseline();

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createProbeResponder } from "../../packages/sytui/src/testing-kitty-responder.ts";
 import { createHash } from "node:crypto";
 import { createRgbaDecoder, replayGraphics } from "../../packages/sytui/src/testing-kitty-model.ts";
-import { drewImage, KITTY_ENV, kittyTerminal, launch, skip } from "./pty-app.mjs";
+import { KITTY_ENV, kittyTerminal, launch, skip } from "./pty-app.mjs";
 
 /** The `i=…,p=…` pairs of every image command of one action in `bytes`. */
 function placements(bytes, action) {
@@ -151,16 +151,26 @@ void test(
           .join("\n");
         return current;
       };
-      // The Button page is long and not the start page: open it from the filter.
-      await app.wrote(drewImage);
-      for (const key of ["b", "u", "t", "t", "o", "n", "\r"]) {
+      // The Button page is long and not the start page: open it from the filter. The start page
+      // stays up until the pictures of the next one are there, and must not be taken for its top.
+      const shown = async (unlike) => {
+        await app.eventually(() => {
+          alive();
+          assert.ok(!["", ...unlike].includes(page()), "the page never came");
+        });
+        // The spinner on the Button page keeps the output from ever going quiet.
+        await app.stable(page);
+        return page();
+      };
+      const start = await shown([]);
+      for (const key of ["b", "u", "t", "t", "o", "n"]) {
         app.terminal.write(key);
         await app.pace(100);
       }
-      // The spinner on this page keeps the output from ever going quiet.
-      await app.eventually(() => assert.notEqual(page(), "", "no page images on the first screen"));
       await app.stable(page);
-      const top = page();
+      const found = page();
+      app.terminal.write("\r");
+      const top = await shown([start, found]);
       let left = false;
       let returned = 0;
       const watch = () => {
