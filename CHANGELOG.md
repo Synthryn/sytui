@@ -350,6 +350,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Selecting in a long text that is `uppercase`, `lowercase` or `capitalize` and wraps inside its words no longer fails near its end.
 - Many quick clicks on a button that the next frame moves or removes no longer end the app.
 - An open popover or menu whose trigger disappears stays where it was until the app closes it. Before, the app ended with an error.
+- `whenIdle()` and the calls of `user` in `@synthryn/sytui/testing` also resolve while a spinner turns on a slow machine: they wait for what was asked for by then, not for the app to rest. A text selection is painted then too.
 - `whenIdle()` called in a hook the app waits for, such as `onKeyAsync`, only rejects. Before, it also closed the app.
 - An app that is closed while it starts restores the terminal also when its input queue is full.
 - Many keys at once no longer end an app whose key handler is slow and asynchronous. Before, more than 64 waiting groups of keys did.

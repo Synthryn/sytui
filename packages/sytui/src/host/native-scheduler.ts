@@ -133,6 +133,7 @@ export class NativeSliceScheduler {
           this.#state.followupScheduled = null;
         }
         this.#lifecycle.resolveIdleIfReady();
+        this.#state.endTurn();
       });
     this.#state.active = tracked;
     return tracked;
@@ -143,9 +144,44 @@ export class NativeSliceScheduler {
     return this.#lifecycle.waitForIdle();
   }
 
+  /** Whether no later turn can settle anything. */
+  get ended(): boolean {
+    const { closed, idleFailed, session } = this.#state;
+    return closed || idleFailed || session.isDisposed();
+  }
+
+  /** Whether a later turn may still settle a commit: a failed write drops those behind it untold. */
+  get owesCommits(): boolean {
+    const { active, followupScheduled, session } = this.#state;
+    return (
+      !this.ended && (active !== null || followupScheduled !== null || session.pendingEvents() > 0)
+    );
+  }
+
+  /** Throws the failure that ended the handling of native work. */
+  assertSound(): void {
+    if (this.#state.idleFailed) throw this.#state.idleFailure;
+  }
+
+  /** The end of the turn under way or of the next one, or the end of them all. */
+  turnEnd(): Promise<void> {
+    return this.#state.turnEnd.promise;
+  }
+
+  /** Waits until the input the session holds by now has been handed over; later input is not waited for. */
+  async whenInputTaken(): Promise<void> {
+    if (this.ended) return;
+    const { session } = this.#state;
+    const last = this.#state.inputTaken + session.pendingInputEvents();
+    while (!this.ended && this.#state.inputTaken < last && session.pendingInputEvents() > 0) {
+      await this.turnEnd();
+    }
+  }
+
   /** Ends a wait for native work after its session was disposed from outside. */
   settleDisposedSession(): void {
     this.#lifecycle.resolveIdleIfReady();
+    this.#state.endTurn();
   }
 
   dispose(): void {

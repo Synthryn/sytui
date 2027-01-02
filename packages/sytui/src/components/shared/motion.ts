@@ -19,20 +19,38 @@ const BACKGROUND_DIVISOR = 4;
 const moving = new Map<() => void, TerminalFocus | undefined>();
 let clock: Timer | undefined;
 let ticks = 0;
+let holds = 0;
+let stepOwed = false;
 
 function startClock(): Timer {
-  return startInterval(
-    () => {
-      if (awaitingProcessIdle()) return;
-      ticks += 1;
-      const everyone = ticks % BACKGROUND_DIVISOR === 0;
-      for (const [advance, focus] of moving) {
-        if (everyone || focus?.focused !== false) advance();
-      }
-    },
-    FRAME_MS,
-    { unref: true },
-  );
+  return startInterval(step, FRAME_MS, { unref: true });
+}
+
+function step(): void {
+  if (awaitingProcessIdle()) return;
+  if (holds > 0) {
+    stepOwed = true;
+    return;
+  }
+  ticks += 1;
+  const everyone = ticks % BACKGROUND_DIVISOR === 0;
+  for (const [advance, focus] of moving) {
+    if (everyone || focus?.focused !== false) advance();
+  }
+}
+
+/**
+ * Keeps everything that moves in its place until the returned call, which makes one step if any
+ * fell due meanwhile: a wait for what an event caused must not take a spinner's frames for it.
+ */
+export function holdMotion(): () => void {
+  holds += 1;
+  return () => {
+    holds -= 1;
+    if (holds > 0 || !stepOwed) return;
+    stepOwed = false;
+    step();
+  };
 }
 
 function joinClock(advance: () => void, focus: TerminalFocus | undefined): () => void {

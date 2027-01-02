@@ -680,9 +680,11 @@ export interface SytuiApp<State> {
   close(): Promise<SytuiCloseReport>;
   invalidate(): Promise<SytuiWriteReceipt | null>;
   /**
-   * Join rendering and native input completion. Native input callbacks cannot
-   * join themselves: use invalidate for repaint and await whenIdle outside the callback.
-   * It does not settle for an app that never rests, one that asks for a new frame from every frame.
+   * Resolves once every change made and all input received by the call is handled and on the
+   * screen, and so is what showing it asks for at once, such as a layout that answers a measured
+   * size. Later changes are not waited for, so it also resolves while an app keeps drawing. Native
+   * input callbacks cannot join themselves: use invalidate for repaint and await whenIdle outside
+   * the callback.
    */
   whenIdle(): Promise<void>;
   /** Close the terminal and restore owned input/mode/listener state. */

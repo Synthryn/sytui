@@ -30,7 +30,13 @@ export interface PointerInput {
   readonly to?: Pick<PointerInput, "target" | "column" | "row">;
 }
 
-/** Simulated user input; every call resolves once the application has settled its frame. */
+/**
+ * Simulated user input. Every call resolves once the effects of its input are on the screen, with
+ * those that showing them causes: state an effect sets after the first commit, a layout that
+ * answers a measured size, and what promises resolved by then set. It does not wait for timers, for
+ * work that is still running, or for a spinner to stop: SyTUI's own stand still during the call. An
+ * app that draws on an interval of its own is followed for a fixed number of turns.
+ */
 export interface User {
   /** Point at the target, press the primary button and release it. */
   press: (target: TestHandle) => Promise<void>;

@@ -75,9 +75,9 @@ input it triggered is handled, and at once for an app that already closed.
 must not compete with the first paint (loading code, opening connections)
 waits for it. It rejects when called from inside an `onCommitted` or input
 callback; start the wait from a promise continuation created outside them.
-It waits for the app to have nothing left to do, so for an app that never rests (one that sets state
-again after every frame, without a timer between) the promise does not settle. Work that only has to
-follow one change belongs in `onCommitted` there.
+It waits for what was asked for by the time of the call and for the frame that showing it asks for,
+not for the app to rest: it also resolves while a spinner turns or the app sets state again after
+every frame.
 
 ```tsx
 import { run } from "@synthryn/sytui";

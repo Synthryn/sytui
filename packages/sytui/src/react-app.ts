@@ -134,7 +134,8 @@ export interface SytuiHandle {
   waitUntilExit(): Promise<SytuiRunReceipt>;
   /**
    * Resolves once every frame requested so far is painted and the input it triggered is handled
-   * (immediately when the app already closed). `onCommitted` runs before the frame is written, so
+   * (immediately when the app already closed). Frames asked for later are not waited for, so it
+   * also resolves while an app keeps drawing. `onCommitted` runs before the frame is written, so
    * this is how work that must not compete with the first paint waits for it. It rejects when called
    * from inside an `onCommitted` or input callback: start the wait from a continuation made outside.
    */

@@ -1,5 +1,6 @@
 import { writeSync } from "node:fs";
 import { setImmediate } from "node:timers/promises";
+import { holdMotion } from "./components/shared/motion.ts";
 import { logSuppressedFailure } from "./core/logging.ts";
 import { environmentValue } from "./env/env.ts";
 import type { SytuiApp } from "./facade-types.ts";
@@ -9,16 +10,27 @@ import { waitFor } from "./testing-wait.ts";
 const QUIET_TURNS = 3;
 const TURN_LIMIT = 64;
 
-/** Wait until no frame is written for a few event-loop turns. */
+/**
+ * Resolves once everything asked for by now is on the screen, and so is what showing it caused: a
+ * state an effect of the first commit sets, a layout that answers a measured size, a promise either
+ * of them resolved. That is over when no frame is written for a few event-loop turns. Spinners and
+ * other motion of SyTUI stand still meanwhile; an app that draws on an interval of its own is
+ * followed for a fixed number of turns, so it always resolves.
+ */
 export async function settle(app: Pick<SytuiApp<unknown>, "snapshot" | "whenIdle">): Promise<void> {
-  let written = app.snapshot.framesWritten;
-  let quiet = 0;
-  for (let turn = 0; turn < TURN_LIMIT && quiet < QUIET_TURNS; turn += 1) {
-    await setImmediate();
-    await app.whenIdle();
-    const now = app.snapshot.framesWritten;
-    quiet = now === written ? quiet + 1 : 0;
-    written = now;
+  const release = holdMotion();
+  try {
+    let written = app.snapshot.framesWritten;
+    let quiet = 0;
+    for (let turn = 0; turn < TURN_LIMIT && quiet < QUIET_TURNS; turn += 1) {
+      await setImmediate();
+      await app.whenIdle();
+      const now = app.snapshot.framesWritten;
+      quiet = now === written ? quiet + 1 : 0;
+      written = now;
+    }
+  } finally {
+    release();
   }
 }
 
