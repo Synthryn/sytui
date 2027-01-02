@@ -38,6 +38,10 @@ pub(super) struct Held {
     due_ms: u64,
     /// The height the footer was to get meanwhile.
     rows: Option<u16>,
+    /// Painting its lines has given it more time already.
+    extended: bool,
+    /// Lines of an earlier frame came while it waited.
+    passed: bool,
 }
 
 impl SplitFooter {
@@ -89,7 +93,13 @@ impl NativeTerminal {
             footer.stop_holding();
         } else if hands_over && footer.placed.is_some() && !footer.check.is_ended() {
             let due_ms = now.saturating_add(LINES_WAIT_MS);
-            let held = footer.together.held.get_or_insert(Held { transaction, due_ms, rows: None });
+            let held = footer.together.held.get_or_insert(Held {
+                transaction,
+                due_ms,
+                rows: None,
+                extended: false,
+                passed: false,
+            });
             held.transaction = transaction;
         }
         footer.together.held.is_some()
@@ -107,12 +117,15 @@ impl NativeTerminal {
         Some(held.due_ms.max(asked))
     }
 
-    /// The lines for it are being painted, which can take long: they come after that.
+    /// The lines for it are being painted, which can take long: they come after that. Only once, so that an
+    /// app that prints without a pause is drawn too.
     pub(crate) fn wait_on_for_lines(&mut self) {
         let due_ms = self.runtime_now_ms().saturating_add(LINES_WAIT_MS);
         if let Some(held) =
             self.split_footer.as_mut().and_then(|footer| footer.together.held.as_mut())
+            && !held.extended
         {
+            held.extended = true;
             held.due_ms = held.due_ms.max(due_ms);
         }
     }
@@ -130,12 +143,20 @@ impl NativeTerminal {
         rows
     }
 
-    /// Whether a frame waits that lines printed for those up to `transaction` are not all there is for.
-    pub(crate) fn holds_frame_after(&self, transaction: Option<u64>) -> bool {
-        self.split_footer
-            .as_ref()
-            .and_then(|footer| footer.together.held)
-            .is_some_and(|held| transaction.is_none_or(|through| through < held.transaction))
+    /// Whether a frame waits that lines printed for those up to `transaction` are not all there is for. Where
+    /// frames are always ahead of their lines it waits for no more than one such print: what is typed
+    /// would not be seen.
+    pub(crate) fn holds_frame_after(&mut self, transaction: Option<u64>) -> bool {
+        let Some(held) =
+            self.split_footer.as_mut().and_then(|footer| footer.together.held.as_mut())
+        else {
+            return false;
+        };
+        match transaction {
+            None => true,
+            Some(through) if through >= held.transaction => false,
+            Some(_) => !std::mem::replace(&mut held.passed, true),
+        }
     }
 
     /// The footer is to get `rows` rows once the frame that waits is drawn.

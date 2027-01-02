@@ -84,12 +84,14 @@ fn a_frame_waits_for_its_lines_and_no_longer_than_they_may_take() {
     assert!(inline.terminal.holds_frame(3, false), "a key was typed before they came");
     assert!(inline.terminal.holds_frame_after(Some(1)), "lines of an older frame");
     assert!(!inline.terminal.holds_frame_after(Some(2)));
+    assert!(!inline.terminal.holds_frame_after(Some(1)), "lines that never catch up");
     inline.terminal.runtime_kitty_clock.set_for_test(inline.terminal.runtime_now_ms() + 99);
     assert!(!inline.terminal.held_frame_is_due());
     // Painting a long reply takes its time.
     inline.terminal.wait_on_for_lines();
     inline.terminal.runtime_kitty_clock.set_for_test(inline.terminal.runtime_now_ms() + 99);
     assert!(!inline.terminal.held_frame_is_due());
+    inline.terminal.wait_on_for_lines();
     inline.terminal.runtime_kitty_clock.set_for_test(inline.terminal.runtime_now_ms() + 1);
     assert!(inline.terminal.held_frame_is_due());
     assert!(!inline.terminal.holds_frame(4, false), "the next frame is drawn");
