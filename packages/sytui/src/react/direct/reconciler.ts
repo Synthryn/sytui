@@ -1,7 +1,7 @@
 // First, so an unsupported React is named before the reconciler loads against it.
 import { isProduction } from "../../env/env.ts";
 import { assertReactCompatibility } from "../compatibility.ts";
-import { createContext, type ReactNode } from "react";
+import { createContext, createElement, type ReactNode } from "react";
 import { startTimer, type Timer } from "../../runtime/timers.ts";
 import { createRequire } from "node:module";
 import { VERSION } from "../../runtime/version.ts";
@@ -25,6 +25,7 @@ import { createDirectHostMethods, type DirectHostContext } from "./host-config.t
 import { declarationReason } from "./class-limits.ts";
 import { rootReads, type ComponentTiming } from "./fiber-timings.ts";
 import { classStringNaming, contextOf } from "./class-origin.ts";
+import { RoomSharing, RoomSharingContext } from "./room-sharing.ts";
 import { DirectSink } from "./sink.ts";
 import type { StyleEvidenceMap } from "./style-evidence.ts";
 import type { WebRewrite } from "./web-preset.ts";
@@ -232,6 +233,7 @@ function rethrowLater(error: unknown): void {
 
 function createHostConfig(
   sink: DirectSink,
+  sharing: RoomSharing,
   gate: ReactHostFrameGate,
   deferred: Array<() => void>,
   onCommit: () => void,
@@ -253,7 +255,7 @@ function createHostConfig(
     prepareForCommit: () => null,
     resetAfterCommit: () => {
       onCommit();
-      sink.room.offer();
+      sharing.committed();
     },
     preparePortalMount: noop,
     detachDeletedInstance: noop,
@@ -332,6 +334,7 @@ function createHostConfig(
 
 function frameReports(
   sink: DirectSink,
+  sharing: RoomSharing,
   settle: () => void,
 ): Pick<DirectRoot, "take" | "sent" | "returned"> {
   const { load } = sink;
@@ -340,7 +343,10 @@ function frameReports(
       settle();
       return sink.take();
     },
-    sent: () => sink.room.sent(),
+    sent: () => {
+      load.sentFrame();
+      sharing.sent();
+    },
     returned: (operations) => load.returnFrame(operations),
   };
 }
@@ -357,6 +363,63 @@ function withComponentStack(error: unknown, stack: string | null | undefined): u
   // Not an assignment: a frozen error refuses the new stack rather than throwing here.
   Reflect.set(error, "stack", [error.stack ?? error.message, ...frames].join("\n"));
   return error;
+}
+
+/** What a settle calls of React. */
+interface Flushing {
+  flushSyncWork(): unknown;
+  flushPassiveEffects(): unknown;
+}
+
+/** The sharing of the room among texts, and the settling of React with it. */
+function createSettling(
+  sink: DirectSink,
+  gate: ReactHostFrameGate,
+  deferred: Array<() => void>,
+): {
+  readonly sharing: RoomSharing;
+  readonly settle: (reconciler: Flushing) => void;
+} {
+  let isSettling = false;
+  /** Divides the room anew; what the texts draw then belongs to the same frame. */
+  const share = (): void => {
+    const before = currentUpdatePriority;
+    currentUpdatePriority = DiscreteEventPriority;
+    try {
+      sharing.run();
+    } finally {
+      currentUpdatePriority = before;
+    }
+  };
+  const sharing = new RoomSharing(sink, () => {
+    if (isSettling) return;
+    if (gate.active()) gate.requestFrame();
+    else queueMicrotask(share);
+  });
+  /**
+   * Run React's deferred tasks and trailing passes until neither queues more.
+   * The passes (passive effects, sync work) schedule a task of their own, and a
+   * task left queued stops React from scheduling work, and so from asking the
+   * host for a frame, until something else runs it.
+   */
+  const settle = (reconciler: Flushing): void => {
+    isSettling = true;
+    try {
+      for (let pass = 0; pass < MAX_SETTLE_PASSES; pass += 1) {
+        for (const task of deferred.splice(0)) task();
+        share();
+        reconciler.flushSyncWork();
+        reconciler.flushPassiveEffects();
+        reconciler.flushSyncWork();
+        if (deferred.length === 0 && !sharing.isDue) return;
+      }
+    } finally {
+      isSettling = false;
+    }
+    // Work that outlasts the passes runs in a frame of its own.
+    gate.requestFrame();
+  };
+  return { sharing, settle };
 }
 
 /**
@@ -382,9 +445,10 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
   });
   const listeners = new Set<() => void>();
   const deferred: Array<() => void> = [];
+  const { sharing, settle: settleWith } = createSettling(sink, gate, deferred);
   const outerTransitionHook = reactSharedInternals.S;
   const reconciler = createReconciler(
-    createHostConfig(sink, gate, deferred, () => {
+    createHostConfig(sink, sharing, gate, deferred, () => {
       if (!sink.pending) return;
       for (const listener of listeners) listener();
     }),
@@ -409,24 +473,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
   );
   if (!isOpaqueRoot(candidate)) throw new ReactHostError("react host root is unavailable");
   const root = candidate;
-
-  /**
-   * Run React's deferred tasks and trailing passes until neither queues more.
-   * The passes (passive effects, sync work) schedule a task of their own, and a
-   * task left queued stops React from scheduling work, and so from asking the
-   * host for a frame, until something else runs it.
-   */
-  function settle(): void {
-    for (let pass = 0; pass < MAX_SETTLE_PASSES; pass += 1) {
-      for (const task of deferred.splice(0)) task();
-      reconciler.flushSyncWork();
-      reconciler.flushPassiveEffects();
-      reconciler.flushSyncWork();
-      if (deferred.length === 0) return;
-    }
-    // Work that outlasts the passes runs in a frame of its own.
-    gate.requestFrame();
-  }
+  const settle = (): void => settleWith(reconciler);
 
   return Object.freeze({
     overlays: sink.overlays,
@@ -453,7 +500,11 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     ): void => sink.setThemeScope(scopeId, parentScopeId, variables),
     removeThemeScope: (scopeId: number): void => sink.removeThemeScope(scopeId),
     render(element: ReactNode): void {
-      reconciler.updateContainerSync(element, root, null);
+      const content =
+        element === null
+          ? null
+          : createElement(RoomSharingContext.Provider, { value: sharing }, element);
+      reconciler.updateContainerSync(content, root, null);
       settle();
     },
     flush: settle,
@@ -482,7 +533,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    ...frameReports(sink, settle),
+    ...frameReports(sink, sharing, settle),
     release(): void {
       if (reactSharedInternals.S === ownTransitionHook)
         reactSharedInternals.S = outerTransitionHook;

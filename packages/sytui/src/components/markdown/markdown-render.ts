@@ -133,7 +133,7 @@ function stackedRow(
   );
 }
 
-function Table({
+export function Table({
   node,
   options,
 }: {

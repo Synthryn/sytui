@@ -26,7 +26,13 @@ interface AnchorProps {
 }
 
 /** A link element; it reads the open handler from context so a new handler never redraws a document. */
-function MarkdownAnchor({ href, title, className, kind, children }: AnchorProps): ReactElement {
+export function MarkdownAnchor({
+  href,
+  title,
+  className,
+  kind,
+  children,
+}: AnchorProps): ReactElement {
   const open = useContext(OpenLinkContext);
   const opens = useOpenLinks() && isOpenable(href);
   return createElement(

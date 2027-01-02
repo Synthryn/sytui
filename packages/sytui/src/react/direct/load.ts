@@ -9,7 +9,6 @@ import {
 } from "../host-props.ts";
 import type { SliceMutation } from "../../jsx/index.ts";
 import type { DirectInstance } from "./contract.ts";
-import type { ElementRoom } from "./element-room.ts";
 import { isReserved } from "./props.ts";
 
 // What the native session charges, rounded up; a test compares the sums with what it refuses.
@@ -68,13 +67,22 @@ interface Frame {
 }
 const NO_FRAME: Frame = Object.freeze({ records: 0, sent: 0, programs: 0 });
 
-/** What elements take of the limits of an app: as long as they are mounted, and of the next frame. */
-export class Load {
-  elements = 0;
+/** How much of each limit something takes. */
+export interface Amounts {
+  readonly elements: number;
   /** Bytes of text, as often as the accessible tree repeats it. */
+  readonly text: number;
+  readonly context: number;
+  /** Of the next frame: its mutations, and their encoded bytes. */
+  readonly records: number;
+  readonly sent: number;
+}
+
+/** What elements take of the limits of an app: as long as they are mounted, and of the next frame. */
+export class Load implements Amounts {
+  elements = 0;
   text = 0;
   context = 0;
-  /** Of the next frame: its mutations, and their encoded bytes. */
   records = 0;
   sent = 0;
   /** The encoded programs of its `className`s. */
@@ -138,13 +146,13 @@ export class Load {
   }
 
   /** Adds `part` of another load, or with a negative one takes it off. */
-  merge(other: Load, part: number): void {
+  merge(other: Amounts, part: number): void {
     this.elements += other.elements * part;
     this.text += other.text * part;
     this.context += other.context * part;
     this.records += other.records * part;
     this.sent += other.sent * part;
-    this.programs += other.programs * part;
+    if (other instanceof Load) this.programs += other.programs * part;
   }
 
   become(other: Load): void {
@@ -220,8 +228,12 @@ const MOST: Readonly<Record<Measure, number>> = {
   waiting: MAX_WAITING_BYTES - WAITING_SLACK,
 };
 
+/** What the engine holds for a commit with `more` in it, beside what it holds already. */
+export const waitingFor = (more: Amounts): number =>
+  more.context + more.records * RECORD_BYTES + more.sent;
+
 /** How much there may be of `measure` when `shares` stay free. */
-const limitOf = (measure: Measure, shares: number): number =>
+export const limitOf = (measure: Measure, shares: number): number =>
   Math.floor(MOST[measure] * (1 - shares / ELEMENT_RESERVES));
 
 /** How much there is of `measure` in both together. */
@@ -246,12 +258,6 @@ export function excess(mounted: Load, built: Load, shares: number): Measure | nu
   return null;
 }
 
-/** How much there is of `measure` that does not go by with the next frame. */
-export function lastingOf(measure: Measure, load: Load): number {
-  if (measure === "frame") return 0;
-  return measure === "waiting" ? load.context : load[measure];
-}
-
 /** Whether less waiting for the next frame would help. */
 export const isOfFrame = (measure: Measure | null): boolean =>
   measure === "frame" || measure === "waiting";
@@ -268,32 +274,15 @@ const MOUNT_LESS =
 const HELD_UP =
   "what was mounted before still waits for the terminal: mount less until it is shown, or find out what keeps the terminal from reading";
 
-/** What a boundary that wants to try again may know of a refusal. */
-export interface Refusal {
-  /** How much of its boundary's content React had built, from 0 to 1, by position. */
-  readonly part: number;
-  /** What that content takes; empty for a boundary that does not ask for it. */
-  readonly inside: Load;
-  readonly measure: Measure;
-  readonly shares: number;
-  readonly room: ElementRoom;
-}
-
 /** An element is one too many, or has too much text, for what one app can hold. */
 export class ElementLimitError extends ReactHostError {
-  readonly refusal: Refusal | null;
-
   constructor(
-    { measure, shares }: Pick<Refusal, "measure" | "shares">,
+    { measure, shares }: { readonly measure: Measure; readonly shares: number },
     mounted: Load,
     built: Load,
-    refusal: Refusal | null = null,
   ) {
     const limit = `${limitOf(measure, shares)} ${NAMES[measure]}`;
     const advice = isHeldUp(measure, mounted, built) ? HELD_UP : MOUNT_LESS;
     super(`the element tree exceeds ${limit}; ${advice}`);
-    // An error object can be printed whole.
-    this.refusal = refusal;
-    Object.defineProperty(this, "refusal", { enumerable: false });
   }
 }

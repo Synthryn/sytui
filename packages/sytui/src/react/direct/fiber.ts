@@ -24,8 +24,6 @@ export interface Fiber {
   readonly subtreeFlags: number;
   /** The children of the last commit that are not in the tree being built. */
   readonly deletions: readonly Fiber[] | null;
-  readonly index: number;
-  readonly pendingProps: unknown;
   readonly stateNode: unknown;
   readonly memoizedState: unknown;
   readonly alternate: Fiber | null;
@@ -46,17 +44,6 @@ export const hasThrownAway = ({ tag, flags, memoizedState }: Fiber): boolean =>
 export const mayHaveTaken = ({ flags, subtreeFlags }: Fiber): boolean =>
   ((flags | subtreeFlags) & (CHILD_DELETION | DID_CAPTURE | UPDATE)) !== 0;
 
-/**
- * A boundary class may say with this static method how many shares of the limits it keeps free, by
- * its props; any other keeps one. Its errors also say how much it holds.
- */
-export interface KeepsRoom {
-  sharesKept(props: unknown): number;
-}
-
-const keepsRoom = (type: unknown): type is KeepsRoom =>
-  typeof type === "function" && typeof Reflect.get(type, "sharesKept") === "function";
-
 function catches({ tag, type, flags, stateNode }: Fiber): boolean {
   return (
     tag === CLASS_COMPONENT &&
@@ -73,26 +60,8 @@ function catches({ tag, type, flags, stateNode }: Fiber): boolean {
 export function sharesAround(fiber: Fiber, most: number): number {
   let count = 0;
   for (let at = fiber.return; at !== null && count < most; at = at.return)
-    if (catches(at)) count += keepsRoom(at.type) ? at.type.sharesKept(at.pendingProps) : 1;
-  return Math.min(count, most);
-}
-
-/** How far React is through the content of the nearest boundary: it builds siblings in order. */
-export function partBuilt(fiber: Fiber): number {
-  let part = 0;
-  for (let at = fiber; at.return !== null && !catches(at); at = at.return) {
-    let count = 0;
-    for (let sibling = at.return.child; sibling !== null; sibling = sibling.sibling) count += 1;
-    part = (at.index + part) / Math.max(count, 1);
-  }
-  return part;
-}
-
-/** Adds to `inside` what the nearest boundary holds so far, if it is one that asks for it. */
-export function weighBoundary(fiber: Fiber, inside: Load): void {
-  let at: Fiber | null = fiber;
-  while (at !== null && !catches(at)) at = at.return;
-  if (at !== null && keepsRoom(at.type)) weigh(at.child, "new", inside, inside);
+    if (catches(at)) count += 1;
+  return count;
 }
 
 /** Whether the element around `fiber` is mounted, so that `fiber` may go before another in it. */

@@ -2,7 +2,6 @@ import {
   createElement,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useReducer,
   useState,
   type ReactElement,
@@ -10,10 +9,12 @@ import {
   type Ref,
 } from "react";
 import { useOptionalClipboard, useRenderContext, type DirectHandle } from "../../react/index.ts";
-import { MarkupUnavailableError, type MarkdownNode } from "../../jsx/index.ts";
+import { MarkupUnavailableError, type MarkupProvider } from "../../jsx/index.ts";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { cn } from "../../jsx/class-names.ts";
-import { useAppIdentity, useAscii, useDrawing, usePixelLayout } from "../../react/root-context.ts";
+import { NONE } from "../../react/direct/amounts.ts";
+import { useRoomSharing } from "../../react/direct/room-sharing.ts";
+import { useAscii, useDrawing, usePixelLayout } from "../../react/root-context.ts";
 import { HEADING_CELL_CLASS } from "../heading/heading.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
@@ -31,9 +32,9 @@ import {
 import { useEvent, useMergedRefs } from "../shared/utils.ts";
 import { normalizeAppLinkSchemes } from "../../core/link-policy.ts";
 import { OpenLinkContext } from "./markdown-inline.ts";
-import { copiedText, renderBlock, type MarkdownRenderOptions } from "./markdown-render.ts";
-import { MarkdownFit, shelfOf } from "./markdown-fit.ts";
-import { MarkdownFrame, MarkdownRun } from "./markdown-run.ts";
+import { copiedText } from "./markdown-render.ts";
+import { MarkdownElements, noteOf, type MarkdownPart } from "./markdown-elements.ts";
+import { MarkdownFit, MarkdownFrame } from "./markdown-fit.ts";
 import { MarkdownStream } from "./markdown-stream.ts";
 
 const markdownString = defineStrings("markdown", {
@@ -131,117 +132,10 @@ function pressed(event: DirectKeyEvent, spec: string): boolean {
   );
 }
 
-/** Whether two option values are equal, so an inline literal does not drop the render cache. */
-function same(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
-  if (typeof left !== "object" || left === null || typeof right !== "object" || right === null) {
-    return false;
-  }
-  const entries = Object.entries(left);
-  return (
-    entries.length === Object.keys(right).length &&
-    entries.every(([key, value]) => same(value, Reflect.get(right, key)))
-  );
-}
-
-/** Blocks per keyed run: an unchanged run is one element React skips without visiting its blocks. */
-const CHUNK = 64;
-
-interface Chunk {
-  readonly first: number;
-  readonly nodes: readonly MarkdownNode[];
-  readonly element: ReactElement;
-}
-
-/**
- * Blocks as elements, kept while the options stay the same so a closed block renders once.
- * Blocks sit in fixed runs of `CHUNK` (by position in the document), each a keyed `MarkdownRun`,
- * and a run whose blocks are the same nodes keeps its element, so an update costs the changed
- * runs and one entry per run rather than one per block.
- */
-class ElementCache {
-  #options: MarkdownRenderOptions | null = null;
-  #drawn: MarkdownRenderOptions | null = null;
-  #elements = new WeakMap<MarkdownNode, ReactElement>();
-  #chunks = new Map<number, Chunk>();
-
-  /** Makes every run anew, of the same blocks: one that drew nothing draws again. */
-  dropRuns(): void {
-    this.#chunks.clear();
-  }
-
-  render(
-    nodes: readonly MarkdownNode[],
-    first: number,
-    options: MarkdownRenderOptions,
-    fit: MarkdownFit,
-  ): ReactElement[] {
-    if (this.#options === null || !same(this.#options, options)) {
-      this.#options = options;
-      this.#drawn = { ...options, parts: new WeakMap() };
-      this.#elements = new WeakMap();
-      this.#chunks.clear();
-    }
-    const used = this.#drawn ?? options;
-    const out: ReactElement[] = [];
-    const end = first + nodes.length;
-    for (let start = first - (first % CHUNK); start < end; start += CHUNK) {
-      const lo = Math.max(start, first);
-      const hi = Math.min(start + CHUNK, end);
-      const kept = this.#chunks.get(start);
-      if (kept !== undefined && sameRun(kept, nodes, lo, hi, first)) {
-        out.push(kept.element);
-        continue;
-      }
-      const run = nodes.slice(lo - first, hi - first);
-      const children = run.map((node, index) => this.#block(node, lo + index, used));
-      const element = createElement(
-        MarkdownRun,
-        {
-          key: start,
-          fit,
-          isFirst: lo === first,
-          start: Math.min(...run.map((node) => node.start)),
-          end: Math.max(...run.map((node) => node.end)),
-        },
-        ...children,
-      );
-      this.#chunks.set(start, { first: lo, nodes: run, element });
-      out.push(element);
-    }
-    for (const start of this.#chunks.keys()) {
-      if (start + CHUNK <= first || start >= end) this.#chunks.delete(start);
-    }
-    return out;
-  }
-
-  #block(node: MarkdownNode, key: number, options: MarkdownRenderOptions): ReactElement {
-    let element = this.#elements.get(node);
-    if (element === undefined) {
-      element = renderBlock(node, key, options);
-      this.#elements.set(node, element);
-    }
-    return element;
-  }
-}
-
-function sameRun(
-  kept: Chunk,
-  nodes: readonly MarkdownNode[],
-  lo: number,
-  hi: number,
-  first: number,
-): boolean {
-  if (kept.first !== lo || kept.nodes.length !== hi - lo) return false;
-  for (let index = lo; index < hi; index += 1) {
-    if (kept.nodes[index - lo] !== nodes[index - first]) return false;
-  }
-  return true;
-}
-
-function countLines(text: string): number {
+/** The lines of `text` before `end`, the last one whether it is complete or not. */
+function linesBefore(text: string, end: number): number {
   let count = 0;
-  for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) count += 1;
+  for (let at = 0; at !== -1 && at < end; at = text.indexOf("\n", at) + 1 || -1) count += 1;
   return count;
 }
 
@@ -269,28 +163,30 @@ const CELL_CLASSES: MarkdownClasses = {
   ),
 };
 
+/** More digits than a number of lines has. */
+const MANY = "0,000,000,000";
+const NO_BLOCKS: MarkdownPart = Object.freeze({ elements: [], held: NONE, end: 0 });
+
 /** What one document keeps of its blocks, and how much of it the app has room for. */
-function useFit(givenRef: Ref<DirectHandle> | undefined): {
-  readonly cache: ElementCache;
+function useFit(
+  markup: MarkupProvider,
+  givenRef: Ref<DirectHandle> | undefined,
+): {
+  readonly blocks: MarkdownElements;
   readonly fit: MarkdownFit;
   readonly ref: RefCallback<DirectHandle> | undefined;
 } {
   const [, redraw] = useReducer((count: number) => count + 1, 0);
-  const shelf = shelfOf(useAppIdentity());
-  const [{ cache, fit, rootRef }] = useState(() => {
-    const elements = new ElementCache();
-    const text = new MarkdownFit(shelf, () => {
-      elements.dropRuns();
-      redraw();
-    });
+  const sharing = useRoomSharing();
+  const [{ blocks, fit, rootRef }] = useState(() => {
+    const text = new MarkdownFit(sharing, redraw);
     const setRoot = (root: DirectHandle | null): void => {
       text.root = root;
     };
-    return { cache: elements, fit: text, rootRef: setRoot };
+    return { blocks: new MarkdownElements(sharing, markup), fit: text, rootRef: setRoot };
   });
-  // A text that goes stops waiting in the same commit, before its room is offered.
   useLayoutEffect(() => fit.mount(), [fit]);
-  return { cache, fit, ref: useMergedRefs(givenRef, rootRef) };
+  return { blocks, fit, ref: useMergedRefs(givenRef, rootRef) };
 }
 
 /**
@@ -306,7 +202,7 @@ export function Markdown(props: MarkdownProps): ReactElement {
   if (markup === undefined) throw new MarkupUnavailableError();
   const clipboard = useOptionalClipboard();
   const [stream] = useState(() => new MarkdownStream(markup));
-  const { cache, fit, ref } = useFit(givenRef);
+  const { blocks, fit, ref } = useFit(markup, givenRef);
   const { locale } = useLocale();
   const {
     source,
@@ -323,11 +219,8 @@ export function Markdown(props: MarkdownProps): ReactElement {
   } = merged;
   // One function for the life of the document: a new handler must not render every link again.
   const open = useEvent(onOpenLink);
-  const text = fit.take(source);
-  const isCut = text.length < source.length;
-  const lines = useMemo(() => (isCut ? countLines(text) : 0), [isCut, text]);
-  useEffect(() => fit.drew());
-  const parsed = stream.update(streaming ? settled(text) : text, streaming);
+  const text = streaming ? settled(source) : source;
+  const parsed = stream.update(text, streaming);
   const blockCount = parsed.blocks.length;
   useEffect(() => {
     onBlockCount?.(blockCount);
@@ -364,26 +257,30 @@ export function Markdown(props: MarkdownProps): ReactElement {
       ? parsed.blocks
       : parsed.blocks.slice(shown, shown + Math.max(0, range.count));
   const appLinkSchemes = normalizeAppLinkSchemes(merged.appLinkSchemes);
-  const elements = cache.render(
-    drawn,
-    shown,
-    {
-      classes,
-      markers,
-      imageLabel,
-      alertTitle,
-      scaleHeadings: merged.scaleHeadings ?? 0,
-      taskCells: drawing === "cells" ? 3 : 2,
-      appLinkSchemes,
-      codeBlock: { ...MARKDOWN_DEFAULTS.codeBlock, ...merged.codeBlock },
-    },
-    fit,
-  );
+  const need = blocks.take(drawn, shown, {
+    classes,
+    markers,
+    imageLabel,
+    alertTitle,
+    scaleHeadings: merged.scaleHeadings ?? 0,
+    taskCells: drawing === "cells" ? 3 : 2,
+    appLinkSchemes,
+    codeBlock: { ...MARKDOWN_DEFAULTS.codeBlock, ...merged.codeBlock },
+  });
+  const [noRoom, tooLong] = [markdownString(locale, "noRoom"), markdownString(locale, "tooLong")];
+  const noteCost = blocks.noteCost(`${noRoom}${tooLong}${MANY}`);
+  const share = fit.choose(need, noteCost);
+  const { elements, held, end } =
+    share.kind === "whole"
+      ? blocks.whole(need)
+      : share.kind === "part"
+        ? blocks.beginning(text, fit.within(share.most))
+        : NO_BLOCKS;
+  useLayoutEffect(() => fit.drew(share, need, held, noteCost));
   const onKeyDown = (event: DirectKeyEvent): void => {
     if (!pressed(event, copyKey)) return;
-    const whole = (): readonly MarkdownNode[] =>
-      isCut ? new MarkdownStream(markup).update(source, false).blocks : parsed.blocks;
-    const copied = copyAs === "source" ? source : copiedText(whole(), markers, appLinkSchemes);
+    const copied =
+      copyAs === "source" ? source : copiedText(parsed.blocks, markers, appLinkSchemes);
     void clipboard?.write(copied);
     onCopy?.(copied);
   };
@@ -404,18 +301,16 @@ export function Markdown(props: MarkdownProps): ReactElement {
       { value: onOpenLink === undefined ? undefined : open },
       ...elements,
     ),
-    isCut
-      ? createElement(
-          "p",
-          { className: "text-muted-foreground italic", "data-markdown": "cut" },
-          text === ""
-            ? markdownString(locale, "noRoom")
-            : markdownString(locale, "tooLong").replace(
+    share.kind === "whole" || share.kind === "none"
+      ? null
+      : noteOf(
+          elements.length === 0
+            ? noRoom
+            : tooLong.replace(
                 "{count}",
-                new Intl.NumberFormat(locale).format(Math.max(lines, 1)),
+                new Intl.NumberFormat(locale).format(linesBefore(text, end)),
               ),
-        )
-      : null,
+        ),
   );
-  return createElement(MarkdownFrame, null, document);
+  return createElement(MarkdownFrame, { fit, round: fit.round }, document);
 }

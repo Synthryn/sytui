@@ -5,6 +5,7 @@ import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, shownText, validateText } from
 import { ElementRoom } from "./element-room.ts";
 import { PendingWrites } from "./pending-writes.ts";
 import { tooDeep, writtenIn } from "./fiber.ts";
+import { Weights } from "./weights.ts";
 import { graphemeCount } from "../../runtime/graphemes.ts";
 import { ElementLimitError, Load, type Arrival } from "./load.ts";
 import { PROGRAM_LIMITS } from "../../jsx/program-slice.ts";
@@ -121,6 +122,7 @@ export class DirectSink {
   /** What the emitted nodes, the root among them, and the next commit take of the limits. */
   readonly load = new Load();
   readonly room = new ElementRoom(this.load, () => this.#pending.compact());
+  readonly weights = new Weights();
   readonly #options: DirectSinkOptions;
 
   readonly #pending = new PendingWrites(this.load);
@@ -305,6 +307,7 @@ export class DirectSink {
       change();
     } finally {
       this.load.add(instance, "mounted");
+      this.weights.forget(instance);
     }
     const measure = this.#pending.excess();
     if (measure !== null) throw new ElementLimitError({ measure, shares: 0 }, this.load, NOTHING);
