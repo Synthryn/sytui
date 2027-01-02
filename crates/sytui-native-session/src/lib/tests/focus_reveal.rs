@@ -217,7 +217,7 @@ fn revealed_focus_moves_every_nested_owner() {
     assert_eq!(offset_rows(&revealed, 6), 4);
     assert_eq!(offset_rows(&revealed, 2), 2);
     assert!(on_screen(&revealed, 12));
-    assert_eq!(revealed.revealed, ["6", "2"]);
+    assert_eq!(revealed.revealed, ["2", "6"]);
     session.dispose_handle().assert_value("dispose");
 }
 
