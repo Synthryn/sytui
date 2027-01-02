@@ -1,6 +1,6 @@
 import { ReactHostError } from "../host-props.ts";
 import type { DirectInstance } from "./contract.ts";
-import type { Arrival, Load } from "./load.ts";
+import { Load, type Arrival } from "./load.ts";
 
 // React's work tags of an error boundary and of what has an instance.
 const CLASS_COMPONENT = 1;
@@ -111,8 +111,11 @@ export function weigh(first: Fiber | null, arrival: Arrival, mounted: Load, buil
       const instance = fiber.stateNode as DirectInstance | null;
       if (instance?.emitted === true) {
         mounted.add(instance, "mounted");
-        // A text the element made itself has no fiber.
-        if (fiber.child === null) weighInside(instance, mounted);
+        if (fiber.child === null) {
+          // A text the element made itself has no fiber. Children that all go are in it still.
+          weighInside(instance, mounted);
+          takeOff(fiber.deletions, mounted);
+        }
       } else if (instance !== null) built.add(instance, arrival);
       inside = fiber.alternate === null ? "new" : "inserted";
     }
@@ -128,10 +131,20 @@ export function weighInside(instance: DirectInstance, mounted: Load): void {
   }
 }
 
+/** Takes off what goes with this commit; what went with an earlier one counts nothing. */
+function takeOff(deletions: readonly Fiber[] | null, mounted: Load): void {
+  if (deletions === null) return;
+  const gone = new Load();
+  for (const fiber of deletions) weighMounted(fiber, gone);
+  mounted.merge(gone, -1);
+}
+
 /** Adds the mounted elements of a fiber of the last commit. */
 export function weighMounted(fiber: Fiber, mounted: Load): void {
   if (fiber.tag === HOST_COMPONENT || fiber.tag === HOST_TEXT) {
-    const instance = fiber.stateNode as DirectInstance;
+    const instance = fiber.stateNode as DirectInstance | null;
+    // React clears the fibers of an earlier commit.
+    if (instance === null) return;
     if (instance.emitted) mounted.add(instance, "mounted");
     if (fiber.child === null) weighInside(instance, mounted);
   }
