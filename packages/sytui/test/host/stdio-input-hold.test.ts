@@ -218,14 +218,19 @@ describe("what a busy app reads of a full terminal", () => {
   it("is nothing once the terminal closes, and the host does not call the read stuck", async () => {
     const input = new FakeInput();
     const handle = createStdioTerminalHandle({ input, output: new FakeOutput(), rawMode: false });
+    const reading = Promise.withResolvers<void>();
     const { host } = createHarness({
       handleOpen: () => handle.open(OPEN_PLAN),
-      handleRead: () => handle.read(),
+      handleRead: () => {
+        reading.resolve();
+        return handle.read();
+      },
       handleClose: () => handle.close(CLOSE_PLAN),
     });
     await host.open();
     const terminal = typeByTurns(input, WHEEL, 8);
     const read = host.read();
+    await reading.promise;
     await expect(host.close()).resolves.toMatchObject({ outcome: "closed", issues: [] });
     await expect(read).resolves.toMatchObject({ outcome: "unavailable" });
     terminal.stop();
