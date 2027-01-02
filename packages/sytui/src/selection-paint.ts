@@ -471,7 +471,7 @@ export class SelectionPaintCoordinator<State> {
     const runtime = this.#runtime;
     if (runtime.nativeInputCallbacks.isCurrentRoute()) throw new NativeInputIdleError();
     assertNativeFacadeRuntimeHealthy(runtime);
-    while (this.#running !== null) await this.#running;
+    await this.#running;
     await runtime.rootCommitTail;
     const orchestrator = runtime.orchestrator;
     if (orchestrator !== null) {
@@ -510,6 +510,8 @@ export class SelectionPaintCoordinator<State> {
         continue;
       }
       if (runtime.nativeInputCallbacks.hasDeferredRoutes()) continue;
+      // A frame that began meanwhile would take the baseline away; it may paint the selection too.
+      if (runtime.orchestrator?.quiet === false) continue;
       const latest = this.#dirty;
       if (latest === null || latest.owner !== requested.owner) continue;
       this.#dirty = null;

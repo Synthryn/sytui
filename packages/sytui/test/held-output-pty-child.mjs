@@ -80,7 +80,7 @@ function Screen() {
       }, 500);
     };
     // Shown while the terminal still reads. Their restores at exit must not wait for it either.
-    if (mode.startsWith("stalled")) {
+    if (mode.startsWith("stalled") && !mode.includes("linear")) {
       void title("stalled").then(() => progress({ value: 0.5 }));
     }
     if (goFile === undefined) {
@@ -97,7 +97,7 @@ function Screen() {
 }
 
 function endStalled(app, setBroken) {
-  openLink();
+  if (!mode.includes("linear")) openLink();
   // Nothing more fits, so not one byte of the restore goes out now.
   fillTerminal(true);
   if (mode.endsWith("exit")) process.exit(7);
@@ -136,6 +136,7 @@ const options = {
   "split-kill": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   "split-exit": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   "linear-kill": { linear: true },
+  "stalled-linear-exit": { linear: true },
   "stalled-split-exit": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   suspend: { advanced: { interrupts: { jobControl: true, jobControlStop } } },
 };

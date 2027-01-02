@@ -5,7 +5,7 @@ import {
   terminalVariables,
 } from "./host/process-terminal.ts";
 import { fieldEcho, type LinearFieldSource } from "./linear-echo.ts";
-import { releaseStderr, watchTerminal } from "./host/held-output.ts";
+import { releaseStderr, watchTerminal, writeRestore } from "./host/held-output.ts";
 import type { SytuiFrameAccessibility, SytuiOutputStream } from "./facade-types.ts";
 import {
   describeNode,
@@ -178,9 +178,15 @@ function pasteModeFollower(
 ): (bytes: Uint8Array | string) => void {
   // The line mode, which a killed process leaves raw, is put back with it.
   const watched = terminal === process.stdout;
+  // A terminal that stopped reading must not keep the process from ending: the watcher writes the
+  // sequence once it reads again.
   const off = (): void => {
-    terminal.write(PASTE_MODE_OFF);
-    if (watched) releaseStderr();
+    if (!watched) {
+      terminal.write(PASTE_MODE_OFF);
+      return;
+    }
+    writeRestore(PASTE_MODE_OFF);
+    releaseStderr();
   };
   return (bytes) => {
     const written =
