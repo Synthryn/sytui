@@ -1,6 +1,6 @@
 //! One small page for each fault found in what a solve keeps of the one before.
 
-use super::super::model::{LayoutAxis, LayoutInset, LayoutLength, LayoutPosition};
+use super::super::model::{LayoutAlign, LayoutAxis, LayoutInset, LayoutLength, LayoutPosition};
 use super::super::style::{LayoutDisplay, LayoutText, LayoutTextPolicy, LayoutWhiteSpace};
 use super::{FINE, LayoutNode, LayoutOverflow, LayoutUnits, Solves, Step, first_fault};
 
@@ -248,4 +248,38 @@ fn the_ellipsis_of_a_closed_popup_goes_with_it() {
         element(1, LayoutDisplay::Block, vec![rest])
     };
     assert_fresh(vec![page(true), page(false)]);
+}
+
+#[test]
+fn a_box_has_the_same_rows_however_far_down_it_is() {
+    let page = |rows| {
+        let share = |id, flex_grow| {
+            let mut part = element(id, LayoutDisplay::Block, vec![]);
+            (part.flex_basis, part.flex_grow) = (LayoutLength::Fixed(0), flex_grow);
+            part
+        };
+        // Thirds of a row that end on a half row.
+        let mut shared = element(4, LayoutDisplay::Flex, vec![share(5, 8), share(6, 1)]);
+        (shared.direction, shared.height) = (LayoutAxis::Column, LayoutLength::Fixed(3));
+        (shared.width, shared.flex_shrink) = (LayoutLength::Fixed(4), 0);
+        let mut centred = element(3, LayoutDisplay::Flex, vec![shared]);
+        (centred.direction, centred.align) = (LayoutAxis::Row, LayoutAlign::Center);
+        (centred.position, centred.height) = (LayoutPosition::Relative, LayoutLength::Fixed(4));
+        let mut above = element(2, LayoutDisplay::Block, vec![]);
+        above.height = LayoutLength::Fixed(rows);
+        element(1, LayoutDisplay::Block, vec![above, centred])
+    };
+    assert_fresh([0, 1, 3, 5].map(page).into());
+}
+
+#[test]
+fn a_fixed_box_drawn_from_cells_takes_no_room_in_the_viewport() {
+    let page = |overlay| {
+        let mut drawn = element(2, LayoutDisplay::Block, vec![]);
+        (drawn.position, drawn.cell_fallback) = (LayoutPosition::Fixed, true);
+        let mut popup = element(3, LayoutDisplay::Block, vec![]);
+        popup.overlay = overlay;
+        element(1, LayoutDisplay::Block, vec![drawn, popup])
+    };
+    assert_fresh(vec![page(false), page(true)]);
 }

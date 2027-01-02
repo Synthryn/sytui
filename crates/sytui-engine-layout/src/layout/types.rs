@@ -18,9 +18,12 @@ pub(crate) struct SolveWork {
     pub(crate) result_copy_nodes: usize,
 }
 
-/// What of an exact box its cells do not tell, by node: the bits of its width and height, and for a
-/// node with children those of what its left and top edge are past a whole number of cells.
-pub(crate) type Fractions = Arc<IdMap<u64, [u32; 4]>>;
+/// What of an exact box its cells do not tell: the bits of its width and height, and for a node with
+/// children how far its left and top edge are past a whole number of cells.
+pub(crate) type Fraction = ([u32; 2], [i64; 2]);
+
+/// The [`Fraction`] of each node that has one.
+pub(crate) type Fractions = Arc<IdMap<u64, Fraction>>;
 
 /// What a node takes from the boxes around it: the clip, and whether the nearest scroll container
 /// scrolls sideways.

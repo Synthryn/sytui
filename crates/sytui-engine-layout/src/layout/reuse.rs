@@ -10,8 +10,9 @@ use super::inline::{Level, level};
 use super::limits::LayoutError;
 use super::model::{LayoutNode, LayoutPlacement, LayoutPosition, LayoutPositionInsets, LayoutRect};
 use super::paths::ChildPairs;
+use super::solver::Origin;
 use super::style::LayoutDisplay;
-use super::types::{ContainingBlock, NodeBox, NodeGeometry, NodePlacement};
+use super::types::{ContainingBlock, Fraction, NodeBox, NodeGeometry, NodePlacement};
 use super::work::LayoutSnapshot;
 
 /// `rect` moved by `shift`, or `None` when it leaves the coordinate range.
@@ -170,7 +171,7 @@ impl SolveContext<'_, '_> {
     /// What the cells of the box of `node` do not tell of it; see [`Fractions`]. Two exact sizes
     /// can round to the same cells and still break the text in the box differently, and the same
     /// boxes round to other cells when the one they are in starts at another part of a cell.
-    pub(crate) fn fraction_of(&self, node: &LayoutNode) -> Option<[u32; 4]> {
+    pub(crate) fn fraction_of(&self, node: &LayoutNode) -> Option<Fraction> {
         if self.around.hidden {
             return None;
         }
@@ -178,14 +179,15 @@ impl SolveContext<'_, '_> {
         let in_flow = !node.cell_fallback
             && !node.is_viewport_rooted()
             && node.position != LayoutPosition::Absolute;
-        let (x, y) = match self.around.origin {
-            _ if node.children.is_empty() => (0.0, 0.0),
-            Some(around) if in_flow => (around.x + layout.location.x, around.y + layout.location.y),
-            _ => self.tree.origin(node.id).ok().map(|origin| (origin.x, origin.y))?,
+        let origin = match self.around.origin {
+            _ if node.children.is_empty() => Origin::default(),
+            Some(around) if in_flow => around.of(layout),
+            _ => self.tree.origin(node.id).ok()?,
         };
-        let size = layout.size;
-        let exact = [size.width, size.height, x - x.floor(), y - y.floor()];
-        exact.iter().any(|cells| cells.fract() != 0.0).then(|| exact.map(f32::to_bits))
+        let size = [layout.size.width, layout.size.height];
+        let past = origin.fraction();
+        (past != [0, 0] || size.iter().any(|cells| cells.fract() != 0.0))
+            .then(|| (size.map(f32::to_bits), past))
     }
 
     /// Append the placements of `nodes`, neighbours the previous solve placed as

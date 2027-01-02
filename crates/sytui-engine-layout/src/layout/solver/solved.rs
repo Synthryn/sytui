@@ -4,22 +4,41 @@ use taffy::geometry::Point;
 use taffy::prelude::{Layout, NodeId, Position};
 
 use super::super::limits::LayoutError;
-use super::convert::cells;
+use super::convert::{PARTS, cells, parts};
 use super::{Entry, LayoutTree, SolvedBox};
 
-/// A place in the runtime tree, from the origin of the last solve.
-pub(crate) type Origin = Point<f32>;
-
-/// The runtime's own rounding: halves go up, so a negative half rounds toward zero.
-pub(super) fn nearest(value: f32) -> f32 {
-    (value + 0.5).floor()
+/// A place in the runtime tree, from the origin of the last solve, in [`PARTS`] of a cell. Sums of
+/// whole numbers are exact: boxes that move by whole cells keep every size they are rounded to,
+/// which sums of `f32` do not, as they lose more of a fraction the farther down the page they are.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Origin {
+    x: i64,
+    y: i64,
 }
 
-/// Rounding of a row: halves go down. A box whose free height is odd centres its content on a
-/// half row; the content then keeps the upper of the two rows, where a reader expects the first
+impl Origin {
+    /// The place of the box of `layout`, which is measured from this one.
+    pub(crate) fn of(self, Layout { location, .. }: &Layout) -> Self {
+        Self { x: self.x + parts(location.x), y: self.y + parts(location.y) }
+    }
+
+    /// How far it is past a whole number of columns and rows.
+    pub(crate) const fn fraction(self) -> [i64; 2] {
+        [self.x.rem_euclid(PARTS), self.y.rem_euclid(PARTS)]
+    }
+}
+
+/// The column nearest to a place, as the runtime rounds: halves go up, so a negative half rounds
+/// toward zero.
+const fn nearest(value: i64) -> i64 {
+    (value + PARTS / 2).div_euclid(PARTS)
+}
+
+/// The row nearest to a place: halves go down. A box whose free height is odd centres its content on
+/// a half row; the content then keeps the upper of the two rows, where a reader expects the first
 /// line, and [`SolvedBox::row_error`] tells the pixel route how far that moved it.
-pub(super) fn nearest_row(value: f32) -> f32 {
-    (value - 0.5).ceil()
+const fn nearest_row(value: i64) -> i64 {
+    (value + PARTS / 2 - 1).div_euclid(PARTS)
 }
 
 /// Whether `layout` is centred on a half row of `frame`'s content box: as much free space above
@@ -37,8 +56,8 @@ fn centred_on_half_row(frame: &Layout, layout: &Layout) -> bool {
 /// Row of `layout` below a parent whose unrounded top is `parent`, relative to the parent's
 /// rounded top. Cumulative rounding keeps siblings exact; a box centred on a half row of its
 /// `frame` keeps the upper row even when the parent's own fraction would break the tie.
-fn row_below(parent: f32, layout: &Layout, frame: Option<&Layout>) -> f32 {
-    let own = layout.location.y;
+fn row_below(parent: i64, layout: &Layout, frame: Option<&Layout>) -> i64 {
+    let own = parts(layout.location.y);
     if frame.is_some_and(|frame| centred_on_half_row(frame, layout)) {
         nearest_row(own)
     } else {
@@ -111,13 +130,11 @@ impl LayoutTree {
     }
 
     /// Unrounded position of `node`'s border box measured from the origin of the last solve.
-    fn cumulative(&self, node: NodeId) -> Result<Point<f32>, LayoutError> {
-        let mut total = Point::ZERO;
+    fn cumulative(&self, node: NodeId) -> Result<Origin, LayoutError> {
+        let mut total = Origin::default();
         let mut current = Some(node);
         while let Some(at) = current {
-            let location = self.layout_of(at).location;
-            total.x += location.x;
-            total.y += location.y;
+            total = total.of(self.layout_of(at));
             current = if at == self.solved_root { None } else { self.location_parent(at)? };
         }
         Ok(total)
@@ -125,15 +142,14 @@ impl LayoutTree {
 
     /// `node`'s location relative to its location parent after cumulative rounding, so cells
     /// never gain or lose a fraction across siblings.
-    fn rounded_location(&self, node: NodeId) -> Result<Point<f32>, LayoutError> {
+    fn rounded_location(&self, node: NodeId) -> Result<Point<i64>, LayoutError> {
         let parent = match self.location_parent(node)? {
             Some(parent) if node != self.solved_root => self.cumulative(parent)?,
-            _ => Point::ZERO,
+            _ => Origin::default(),
         };
         let layout = self.layout_of(node);
-        let own = layout.location;
         Ok(Point {
-            x: nearest(parent.x + own.x) - nearest(parent.x),
+            x: nearest(parent.of(layout).x) - nearest(parent.x),
             y: row_below(parent.y, layout, self.frame_of(node)?),
         })
     }
@@ -143,7 +159,7 @@ impl LayoutTree {
         let node = self.entry(id)?.node;
         let parent = match self.location_parent(node)? {
             Some(parent) if node != self.solved_root => self.cumulative(parent)?,
-            _ => Point::ZERO,
+            _ => Origin::default(),
         };
         let mut solved = Self::box_of(self.layout_of(node), parent, self.frame_of(node)?);
         // The runtime places an absolute node against its containing block's border box, which
@@ -155,8 +171,8 @@ impl LayoutTree {
                     break;
                 }
                 let offset = self.rounded_location(current)?;
-                solved.x -= cells(offset.x);
-                solved.y -= cells(offset.y);
+                solved.x -= offset.x;
+                solved.y -= offset.y;
                 ancestor = self.parent_of(current);
             }
         }
@@ -173,7 +189,7 @@ impl LayoutTree {
     /// given the parent's [`Self::origin`], which siblings share instead of each walking up.
     pub(crate) fn solved_below(&self, id: u64, origin: Origin) -> Result<SolvedBox, LayoutError> {
         let node = self.entry(id)?.node;
-        let parent = if node == self.solved_root { Point::ZERO } else { origin };
+        let parent = if node == self.solved_root { Origin::default() } else { origin };
         Ok(Self::box_of(self.layout_of(node), parent, self.frame_of(node)?))
     }
 
@@ -208,32 +224,37 @@ impl LayoutTree {
 
     /// The box of `layout` below a parent whose border box sits at `parent` with layout `frame`,
     /// rounded as the runtime would have rounded it.
-    pub(crate) fn box_of(layout: &Layout, parent: Point<f32>, frame: Option<&Layout>) -> SolvedBox {
-        let (x, y) = (parent.x + layout.location.x, parent.y + layout.location.y);
+    pub(crate) fn box_of(layout: &Layout, parent: Origin, frame: Option<&Layout>) -> SolvedBox {
+        let Origin { x, y } = parent.of(layout);
         let row = row_below(parent.y, layout, frame);
         let top = nearest_row(y);
         let column = nearest(x) - nearest(parent.x);
-        let column_error = column - layout.location.x;
-        let (right, bottom) = (x + layout.size.width, y + layout.size.height);
+        let column_error = column * PARTS - parts(layout.location.x);
+        let (right, bottom) = (x + parts(layout.size.width), y + parts(layout.size.height));
         let reach = overhang(layout);
         let reach = if reach.iter().all(|cells| *cells <= 0.0) {
             [0; 4]
         } else {
+            let reach = reach.map(parts);
             [
-                cells(top - nearest_row(y - reach[0])),
-                cells(nearest(right + reach[1]) - nearest(right)),
-                cells(nearest_row(bottom + reach[2]) - nearest_row(bottom)),
-                cells(nearest(x) - nearest(x - reach[3])),
+                top - nearest_row(y - reach[0]),
+                nearest(right + reach[1]) - nearest(right),
+                nearest_row(bottom + reach[2]) - nearest_row(bottom),
+                nearest(x) - nearest(x - reach[3]),
             ]
         };
         SolvedBox {
-            x: cells(column),
-            y: cells(row),
-            width: cells(nearest(right) - nearest(x)),
-            height: cells(nearest_row(bottom) - top),
-            row_error: row - layout.location.y,
+            x: column,
+            y: row,
+            width: nearest(right) - nearest(x),
+            height: nearest_row(bottom) - top,
+            row_error: row * PARTS - parts(layout.location.y),
             half_row: frame.is_some_and(|frame| centred_on_half_row(frame, layout)),
-            column_error: if (column_error.abs() - 0.5).abs() < 1e-3 { column_error } else { 0.0 },
+            column_error: if (column_error.abs() - PARTS / 2).abs() <= 1 {
+                column_error
+            } else {
+                0
+            },
             margin: [
                 cells(layout.margin.top),
                 cells(layout.margin.right),
