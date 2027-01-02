@@ -24,12 +24,15 @@ export async function settle(app: Pick<SytuiApp<unknown>, "snapshot" | "whenIdle
 
 type ScreenObserver = () => NativeTerminalObservation | null;
 type FollowedApp = Pick<SytuiApp<unknown>, "invalidate" | "snapshot" | "whenIdle">;
-let observeScreen: ScreenObserver = () => null;
-let followed: FollowedApp | null = null;
+const observers = new WeakMap<FollowedApp, ScreenObserver>();
+/** Weakly held: an application that ended is let go even when no other starts after it. */
+let followed: WeakRef<FollowedApp> | undefined;
 
 /** The application and terminal observation of the native application started last. */
 export function followedScreen(): Readonly<{ app: FollowedApp | null; observe: ScreenObserver }> {
-  return { app: followed, observe: observeScreen };
+  const app = followed?.deref() ?? null;
+  const observer = app === null ? undefined : observers.get(app);
+  return { app, observe: observer ?? (() => null) };
 }
 
 /**
@@ -62,9 +65,7 @@ export function screenIsFinal(
  * Resolves once the application is idle and, on a real terminal, its screen is final, or once it
  * has ended.
  */
-export async function whenScreenSettled(
-  app: Pick<SytuiApp<unknown>, "snapshot" | "whenIdle">,
-): Promise<void> {
+export async function whenScreenSettled(app: FollowedApp): Promise<void> {
   await waitFor(
     async () => {
       const { state } = app.snapshot;
@@ -74,7 +75,7 @@ export async function whenScreenSettled(
       // An application that ended has nothing left to draw.
       if (state !== "active") return;
       await settle(app);
-      const observed = observeScreen();
+      const observed = observers.get(app)?.() ?? null;
       if (observed !== null && !observed.headless && !screenIsFinal(observed)) {
         throw new Error(
           `the screen did not settle: graphics proof ${observed.graphicsProof}, drawing ${observed.renderBackend}, painted ${observed.paintedBackend ?? "partly"}`,
@@ -90,9 +91,9 @@ export async function whenScreenSettled(
  * Follow a native application's screen, and under `SYTUI_SETTLED_FD` write the line `settled` to
  * that descriptor once its first screen is final, for a recorder that waits for it.
  */
-export function followScreen(app: FollowedApp, observe: ScreenObserver): void {
-  followed = app;
-  observeScreen = observe;
+export function followScreen(app: FollowedApp, observer: ScreenObserver): void {
+  followed = new WeakRef(app);
+  observers.set(app, observer);
   const descriptor = Number(environmentValue("SYTUI_SETTLED_FD") ?? Number.NaN);
   // The first three belong to the terminal and its error output: a line there would be on screen.
   if (!Number.isSafeInteger(descriptor) || descriptor < 3) return;
