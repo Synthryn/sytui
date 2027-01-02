@@ -19,6 +19,10 @@ its own process. This recipe was not run against this version.
 
 ## One process, many channels
 
+Use this only for sessions that all belong to the same person. To serve different people, use
+[one process per login](#one-process-per-login): one process for several people is not supported
+yet.
+
 A server that accepts SSH itself (for example with the `ssh2` package) passes each channel to `run`.
 This draws character cells only: the pixel route needs a terminal the process owns. With
 `SYTUI_LOG=info` the app logs `sytui.native.session-skipped` with the option that caused it.
