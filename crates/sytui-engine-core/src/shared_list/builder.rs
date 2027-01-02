@@ -64,6 +64,19 @@ impl<T: Clone, C: Default> SharedListBuilder<T, C> {
         self.list.push(value);
     }
 
+    /// Append `value`, sharing what `other` has at the same place where that is the same.
+    pub fn push_shared(&mut self, value: T, other: &SharedList<T, C>)
+    where
+        T: PartialEq,
+    {
+        let at = self.len();
+        if other.get(at) == Some(&value) {
+            self.extend_from(other, at..at + 1);
+        } else {
+            self.push(value);
+        }
+    }
+
     /// Append the entries of `other` at `range`.
     pub fn extend_from(&mut self, other: &SharedList<T, C>, range: Range<usize>) {
         let mut at = range.start;
@@ -169,6 +182,25 @@ mod tests {
         let removed = [row(0, 300), row(301, len)].concat();
         assert_eq!(shared(&built(&base, &removed), &base), 1);
         assert_eq!(base, (0..len).collect());
+    }
+
+    #[test]
+    fn entries_that_stay_the_same_share_their_block() {
+        let base: List = (0..SHARED_BLOCK * 2 + 9).collect();
+        let built = |changed: usize| {
+            let mut builder = SharedListBuilder::default();
+            for at in 0..3 {
+                builder.push_shared(if at == changed { 7 } else { at }, &base);
+            }
+            builder.extend_from(&base, 3..base.len());
+            builder.push_shared(base.len(), &base);
+            let list = builder.finish();
+            let told = |at: usize| if at == changed { 7 } else { at };
+            assert_eq!(list, (0..=base.len()).map(told).collect::<List>());
+            shared(&list, &base)
+        };
+        assert_eq!((built(usize::MAX), built(0), built(2)), (2, 1, 1));
+        assert_eq!(base, (0..base.len()).collect());
     }
 
     #[test]
