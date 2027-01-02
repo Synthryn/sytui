@@ -1,6 +1,5 @@
-import { patchStep } from "../runtime/array-patch.ts";
-import { alsoReplacing, patchedArray, sameEntries, type ListEdit } from "../runtime/list-edit.ts";
-import { positionIndex, type PositionIndex } from "../runtime/incremental-index.ts";
+import { alsoReplacing, patchedArray, sameEntries } from "../runtime/list-edit.ts";
+import { positionIndex } from "../runtime/incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
 import { sameArtifactData } from "./interaction-artifact-sharing.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
@@ -15,6 +14,7 @@ import {
   goneArtifactTargets,
   isProduced,
   matchingArtifactRegion,
+  samePlaces,
   type EvidenceArrays,
   type EvidenceEdits,
 } from "./native-evidence-edits.ts";
@@ -22,14 +22,15 @@ import { projectedHitRegion } from "./native-interaction-hit-projection.ts";
 import {
   isOffScreen,
   isScrollRevealable,
-  revealsClipped,
   scrollRevealableNodeIds,
+  type PlacementsByNode,
   type ScreenSize,
 } from "./native-interaction-reveal.ts";
 import { artifactTarget, projectNativeModalFocusScopes } from "./native-modal-scope.ts";
 import { PlacementList, placementsOf, regionsOf } from "./placement-list.ts";
-import type { NativeGeometryWitness } from "./native-geometry-model.ts";
-import type { NativeInteractionGeometry } from "./native.ts";
+import { placedByNode } from "./placement-items.ts";
+import { changedVisibility } from "./placement-visibility.ts";
+import type { NativeGeometryPlacement, NativeGeometryWitness } from "./native-geometry-model.ts";
 
 interface NativeProjection extends EvidenceArrays, Projected {
   readonly artifactFocusOrder: InputInteractionArtifactSnapshot["focusOrder"];
@@ -72,7 +73,7 @@ export function projectNativeEvidence(
       known.targets === arrays.targets &&
       known.hitRegions === arrays.hitRegions &&
       known.focusCandidates === arrays.focusCandidates &&
-      known.placements === arrays.placements &&
+      samePlaces(known.placements, arrays.placements) &&
       known.geometryHitRegions === arrays.geometryHitRegions &&
       sameScreen(known.screen, screen),
   )?.parts;
@@ -88,7 +89,15 @@ export function projectNativeEvidence(
       screen,
     });
   }
-  return Object.freeze({ ...artifacts, ...parts, sessionGeneration: expectedSession });
+  const { places: _, ...kept } = artifacts;
+  // Without geometry the regions stay those of the last commit, and so does where they are.
+  const places = arrays.placements?.places ?? artifacts.places;
+  return Object.freeze({
+    ...kept,
+    ...parts,
+    ...(places === undefined ? {} : { places }),
+    sessionGeneration: expectedSession,
+  });
 }
 
 function projectRegion(
@@ -106,65 +115,6 @@ function projectRegion(
     throw new Error("native hit region target is not in the semantic target map");
   }
   return projectedHitRegion(region, targetWitness, ownerWitness, original, targetArtifact);
-}
-
-/**
- * The nodes whose placements came, went, show differently or crossed the edge of the screen without
- * showing, which is all the projection of targets reads of them while the scroll owners they are
- * revealed through stay. `undefined` when a placement moved in the tree, names a modal scope, or
- * started or stopped revealing what it clips.
- */
-function changedVisibility(
-  before: PlacementList,
-  after: PlacementList,
-  edit: ListEdit,
-  screen: ScreenSize | undefined,
-): readonly string[] | undefined {
-  const old = new Map(
-    edit.gone.flatMap((position) => {
-      const placement = before.at(position);
-      return placement === undefined ? [] : [[placement.node, placement] as const];
-    }),
-  );
-  const nodes: string[] = [];
-  for (const position of edit.fresh) {
-    const now = after.at(position);
-    if (now === undefined || (now.modalScope !== undefined && now.modalScope !== null)) {
-      return undefined;
-    }
-    const was = old.get(now.node);
-    old.delete(now.node);
-    if (was !== undefined) {
-      if (was.owner !== now.owner || revealsClipped(was) !== revealsClipped(now)) return undefined;
-      if (was.visible === now.visible && (now.visible || !crossed(was, now, screen))) continue;
-    }
-    nodes.push(now.node);
-  }
-  return [...nodes, ...old.keys()];
-}
-
-const crossed = (
-  before: NativeGeometryPlacement,
-  after: NativeGeometryPlacement,
-  screen: ScreenSize | undefined,
-): boolean =>
-  screen !== undefined && isOffScreen(before.rect, screen) !== isOffScreen(after.rect, screen);
-
-/** The nodes that came onto the screen or left it, showing nowhere, as `after` came from `before`. */
-function crossedByMoves(
-  before: PlacementList,
-  after: PlacementList,
-  screen: ScreenSize,
-): readonly string[] {
-  const nodes: string[] = [];
-  // Without recorded steps the lists were compared, and each moved placement is named as replaced.
-  for (let list = after; list !== before;) {
-    const step = patchStep(list);
-    if (!(step?.base instanceof PlacementList)) return [];
-    for (const run of step.shifts) nodes.push(...list.crossedScreen(run, screen));
-    list = step.base;
-  }
-  return nodes;
 }
 
 const sameRegionFacts = (before: ProjectedTarget, after: ProjectedTarget): boolean =>
@@ -315,7 +265,7 @@ function projectNativeParts(
   // Unchanged parts keep the published objects so a steady scene republishes in O(parts).
   return {
     enabledTargetIds,
-    noModalScope: placements?.hasModalScope() === false,
+    noModalScope: placements?.items.hasModalScope() === false,
     parts: {
       targets: sharedIfSame(targets, artifacts.targets),
       focusOrder: sharedIfSame(focus.focusOrder, artifacts.focusOrder),
@@ -332,14 +282,20 @@ function sharedIfSame<Value extends readonly unknown[]>(next: Value, previous: V
 interface RenderProjection {
   readonly projected: InputInteractionArtifactSnapshot;
   readonly evidence: NativeInteractionEvidence;
-  prepared: ProjectedParts | null;
+  prepared: InputInteractionArtifactSnapshot | null;
 }
 
 const renderProjections = new WeakMap<object, RenderProjection>();
 
-/** Whether projection left every part of `artifacts` as it was. */
-export function sameProjectedParts(projected: ProjectedParts, artifacts: ProjectedParts): boolean {
+/** Whether projection left every part of `artifacts` as it was, and where it was. */
+export function sameProjectedParts(
+  projected: InputInteractionArtifactSnapshot,
+  artifacts: InputInteractionArtifactSnapshot,
+): boolean {
+  const { places } = projected;
   return (
+    (places === artifacts.places ||
+      (places !== undefined && artifacts.places?.sameAs(places) === true)) &&
     projected.targets === artifacts.targets &&
     projected.focusOrder === artifacts.focusOrder &&
     projected.hitRegions === artifacts.hitRegions &&
@@ -384,21 +340,36 @@ export function isRenderProjection(
     staged.evidence.targets === evidence.targets &&
     staged.evidence.hitRegions === evidence.hitRegions &&
     staged.evidence.focusCandidates === evidence.focusCandidates &&
-    placementsOf(known) === placementsOf(geometry) &&
+    samePlaces(placementsOf(known), placementsOf(geometry)) &&
     sameScreen(known?.witness, geometry?.witness) &&
     regionsOf(known) === regionsOf(geometry)
   );
 }
 
 const NO_PLACEMENTS = PlacementList.of(Object.freeze([]));
-// The last placement of a node wins, as when the map was filled in order.
-const geometryPlacements = positionIndex(
-  (placements: PlacementList, position) => placements.at(position),
-  (placement) => placement.node,
-  false,
-);
 
-type NativeGeometryPlacement = NativeInteractionGeometry["placements"][number];
+/** The placements of one commit by their nodes, each built when it is read. */
+interface CommitPlacements extends PlacementsByNode {
+  readonly size: number;
+}
+
+function placementsByNode(placements: PlacementList): CommitPlacements {
+  const index = placedByNode(placements.items);
+  return {
+    size: index.size,
+    get: (node) => {
+      const position = index.positionOf(node);
+      return position === undefined ? undefined : placements.at(position);
+    },
+    *[Symbol.iterator]() {
+      for (const [node] of index) {
+        const placement = this.get(node);
+        if (placement !== undefined) yield [node, placement];
+      }
+    },
+  };
+}
+
 type ProjectedTarget = InputInteractionArtifactSnapshot["targets"][number];
 
 interface ProjectedTargets {
@@ -436,7 +407,7 @@ function projectNativeTargets(
   artifacts: InputInteractionArtifactSnapshot,
   evidence: NativeInteractionEvidence,
 ): ProjectedTargets {
-  const placements = geometryPlacements(placementsOf(evidence.commit.geometry) ?? NO_PLACEMENTS);
+  const placements = placementsByNode(placementsOf(evidence.commit.geometry) ?? NO_PLACEMENTS);
   const revealable = scrollRevealableNodeIds(placements);
   const targets = Object.freeze(
     artifacts.targets.map((target) => {
@@ -478,19 +449,15 @@ function patchTargets(
   if (placements === undefined || base.placements === undefined) return undefined;
   if ((placements.length === 0) !== (base.placements.length === 0)) return undefined;
   const screen = evidence.commit.geometry?.witness;
-  const nodes = changedVisibility(base.placements, placements, edits.placements, screen);
-  const byNode = geometryPlacements(placements);
-  if (nodes === undefined || byNode.size !== placements.length) return undefined;
-  const crossing = screen === undefined ? [] : crossedByMoves(base.placements, placements, screen);
-  const moved = crossing.filter((node) => {
-    // One a scroll owner reveals may be focused on the screen and off it.
-    const placement = byNode.get(node);
-    return placement !== undefined && !isScrollRevealable(placement, byNode);
-  });
-  const positions = targetPositions(artifacts.targets);
-  const shown = [...new Set([...nodes, ...moved])].flatMap(
-    (node) => positions.positionOf(node) ?? [],
+  const byNode = placementsByNode(placements);
+  if (byNode.size !== placements.length) return undefined;
+  const nodes = changedVisibility(
+    { before: base.placements, after: placements, edit: edits.placements },
+    screen,
   );
+  if (nodes === undefined) return undefined;
+  const positions = targetPositions(artifacts.targets);
+  const shown = [...new Set(nodes)].flatMap((node) => positions.positionOf(node) ?? []);
   const edit = alsoReplacing(
     edits.artifactTargets,
     shown.toSorted((a, b) => a - b),
@@ -517,7 +484,7 @@ function patchTargets(
 
 function projectedAt(
   target: ProjectedTarget | undefined,
-  placements: PositionIndex<NativeGeometryPlacement, string>,
+  placements: CommitPlacements,
   screen: NativeGeometryWitness | undefined,
 ): ProjectedTarget | undefined {
   if (target === undefined) return undefined;

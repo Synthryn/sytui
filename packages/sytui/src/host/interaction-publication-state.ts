@@ -197,7 +197,13 @@ export class InputInteractionPublicationState {
       this.#unchanged.has(preparation) &&
       (this.#focusRequest === null || this.#focusRequest.barredPublicationsLeft !== null)
     ) {
-      // The registries already hold exactly these arrays; only the scalars and accessibility move.
+      // The registries already hold exactly these arrays; only the scalars, accessibility and where
+      // the hit regions are move.
+      const { hitRegions, places } = preparation.artifacts;
+      if (places !== this.#snapshot?.places) {
+        const moved = this.#registries.hitTester.replace(hitRegions, places);
+        if (!moved.ok) return moved;
+      }
       const barred = this.#focusRequest;
       if (barred !== null && barred.barredPublicationsLeft !== null) {
         this.#focusRequest =
@@ -208,6 +214,7 @@ export class InputInteractionPublicationState {
       this.#snapshot = committedArtifactSnapshot(
         preparation.artifacts,
         this.#registries.focus.state.focusedNodeId,
+        this.#snapshot,
       );
       this.#generation += 1;
       return success(true);
@@ -277,6 +284,7 @@ export class InputInteractionPublicationState {
     this.#snapshot = committedArtifactSnapshot(
       preparation.artifacts,
       this.#registries.focus.state.focusedNodeId,
+      previous,
     );
     this.#generation += 1;
     return success(true);
@@ -295,14 +303,20 @@ export class InputInteractionPublicationState {
     const base = this.#snapshot;
     const hitRegions =
       base === null ? null : freezeHitRegions(artifacts.hitRegions, base.hitRegions);
+    const { places } = artifacts;
     // Identical regions are already in the hit tester: skip its O(regions) validation and rebuild.
     const replaced =
-      base !== null && hitRegions === base.hitRegions
+      base !== null && hitRegions === base.hitRegions && places === base.places
         ? success(true)
-        : this.#registries.hitTester.replace(artifacts.hitRegions);
+        : this.#registries.hitTester.replace(artifacts.hitRegions, places);
     if (!replaced.ok) return replaced;
     if (base !== null && hitRegions !== null) {
-      this.#snapshot = Object.freeze({ ...base, hitRegions });
+      const { places: _, ...kept } = base;
+      this.#snapshot = Object.freeze({
+        ...kept,
+        hitRegions,
+        ...(places === undefined ? {} : { places }),
+      });
     }
     this.#generation += 1;
     return replaced;
@@ -312,12 +326,14 @@ export class InputInteractionPublicationState {
 function committedArtifactSnapshot(
   artifacts: InputInteractionArtifactSnapshot,
   focusedNodeId: bigint | null,
+  previous: InputInteractionArtifactSnapshot | null,
 ): InputInteractionArtifactSnapshot {
-  const focused =
-    focusedNodeId === null ||
-    !artifacts.accessibility.nodes.some((node) => node.id === focusedNodeId.toString(10))
-      ? null
-      : focusedNodeId.toString(10);
+  const { nodes } = artifacts.accessibility;
+  const id = focusedNodeId === null ? null : focusedNodeId.toString(10);
+  // The last snapshot had the same nodes, and this one among them.
+  const known =
+    previous?.accessibility.nodes === nodes && previous.accessibility.focusedNodeId === id;
+  const focused = known || nodes.some((node) => node.id === id) ? id : null;
   if (artifacts.accessibility.focusedNodeId === focused) return artifacts;
   return Object.freeze({
     ...artifacts,

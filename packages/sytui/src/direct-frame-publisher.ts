@@ -1,9 +1,7 @@
+import type { AbsoluteArtifactSnapshot } from "./host/absolute-artifacts.ts";
 import { DEFAULT_TERMINAL_DIMENSIONS } from "./host/platform-adapter.ts";
 import { announcedAlready } from "./core/accessibility.ts";
-import type {
-  InputInteractionArtifactSnapshot,
-  NativeMutationTransactionAllocator,
-} from "./host/index.ts";
+import type { NativeMutationTransactionAllocator } from "./host/index.ts";
 import {
   SLICE_PROTOCOL_REVISION,
   encodeSliceMutationCommit,
@@ -72,7 +70,7 @@ export class DirectFramePublisher {
     return this.#staged;
   }
   #revision = 0n;
-  #previous: InputInteractionArtifactSnapshot | null = null;
+  #previous: AbsoluteArtifactSnapshot | null = null;
   /** Mutations of frames aborted before the native session saw them, oldest first. */
   #lost: SliceMutation[] = [];
   /** Each published frame's mutations (commit last) while it may still be given back. */
@@ -81,7 +79,7 @@ export class DirectFramePublisher {
   #paintedFocus: bigint | null = null;
   #peeked: {
     readonly commit: DirectCommit | null;
-    readonly artifacts: InputInteractionArtifactSnapshot;
+    readonly artifacts: AbsoluteArtifactSnapshot;
   } | null = null;
 
   constructor(options: DirectFramePublisherOptions) {
@@ -115,7 +113,7 @@ export class DirectFramePublisher {
   }
 
   /** The interaction artifacts the staged commit will publish; `publish` reuses them. */
-  peek(): InputInteractionArtifactSnapshot {
+  peek(): AbsoluteArtifactSnapshot {
     const commit = this.#staged;
     if (this.#peeked?.commit !== commit || commit === null) {
       this.#peeked = { commit, artifacts: this.#artifacts(commit, this.#revision + 1n) };
@@ -178,7 +176,7 @@ export class DirectFramePublisher {
     });
   }
 
-  #artifacts(commit: DirectCommit | null, revision: bigint): InputInteractionArtifactSnapshot {
+  #artifacts(commit: DirectCommit | null, revision: bigint): AbsoluteArtifactSnapshot {
     const { graph, sessionGeneration } = this.#options;
     if (this.#previous === null || (commit?.interaction ?? null) !== null) {
       return graph.snapshot(revision, sessionGeneration);

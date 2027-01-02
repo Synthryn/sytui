@@ -3,14 +3,22 @@ import { incrementalIndex } from "../runtime/incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
 import type { FocusDirection, FocusScopeDefinition } from "../core/interaction-focus.ts";
 import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
-import type { InteractionRect, VisualLayer } from "../core/interaction-pointer.ts";
-import { nativeRect, safeInteger } from "./native-interaction-hit-projection.ts";
+import type {
+  HitBox,
+  HitPlace,
+  InteractionRect,
+  VisualLayer,
+} from "../core/interaction-pointer.ts";
+import { validateHitRegionShape } from "./native-hit-region-shape.ts";
+import { safeInteger } from "./native-interaction-hit-projection.ts";
 import {
   evidenceArrays,
   evidenceEdits,
   goneArtifactTargets,
   isProduced,
   matchingArtifactRegion,
+  sameRecords,
+  samePlaces,
   type EvidenceArrays,
 } from "./native-evidence-edits.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
@@ -21,6 +29,7 @@ import {
   artifactTarget,
   validateNativeModalGeometry,
   validateNativeModalGeometryDelta,
+  type CheckedModalGeometry,
 } from "./native-modal-scope.ts";
 import { placementsOf, regionsOf } from "./placement-list.ts";
 import { success, failure } from "../runtime/result.ts";
@@ -52,6 +61,16 @@ export interface NativeInteractionHitRegion {
     readonly data: Uint8Array;
   } | null;
 }
+
+/** One that takes its rectangles from placements of its commit, so that a scroll leaves it as it is. */
+export interface PlacedInteractionHitRegion extends Omit<
+  NativeInteractionHitRegion,
+  keyof HitBox | "scrollOffset"
+> {
+  readonly place: HitPlace;
+}
+
+export type InteractionHitRecord = NativeInteractionHitRegion | PlacedInteractionHitRegion;
 
 export interface NativeInteractionFocusCandidate {
   readonly source: NativeInteractionTarget;
@@ -87,7 +106,7 @@ export interface NativeInteractionEvidence {
   readonly sceneRevision: bigint | string;
   readonly targets: readonly NativeInteractionTarget[];
   readonly commit: NativeCommitEvidence;
-  readonly hitRegions?: readonly NativeInteractionHitRegion[];
+  readonly hitRegions?: readonly InteractionHitRecord[];
   readonly focusCandidates?: readonly NativeInteractionFocusCandidate[];
 }
 
@@ -123,7 +142,7 @@ export function hasNativeModalGeometry(
 ): boolean {
   return (
     geometry !== undefined &&
-    (placementsOf(geometry).hasModalScope() ||
+    (placementsOf(geometry).items.hasModalScope() ||
       regionsOf(geometry).some(
         ({ modalScope, backdrop }) =>
           (modalScope !== undefined && modalScope !== null) || backdrop === true,
@@ -131,11 +150,16 @@ export function hasNativeModalGeometry(
   );
 }
 
-interface ValidatedEvidence extends EvidenceArrays {
+interface ValidatedEvidence extends EvidenceArrays, CheckedModalGeometry {
   readonly session: string;
-  /** The geometry held no modal scope, so a commit that changed a few entries need not recheck all. */
-  readonly noModalScope: boolean;
 }
+
+/**
+ * Whether the modal check of `known` holds for the same records where `next` has them: only content
+ * that was hidden then, and so not checked, can fail it after a scroll.
+ */
+const modalHolds = (known: ValidatedEvidence, next: EvidenceArrays): boolean =>
+  !known.hidesModal || samePlaces(known.placements, next.placements);
 
 // A text-only commit republishes the same target, hit-region and focus arrays against the same
 // semantic arrays, which already passed; only the commit scalars are checked again.
@@ -401,36 +425,6 @@ function validateEvidenceTargets(
   }
 }
 
-const SHAPE_VALIDATED_HIT_REGIONS = new WeakSet<NativeInteractionHitRegion>();
-
-/** The context-free checks of one hit region; a frozen region passes once. */
-function validateHitRegionShape(region: NativeInteractionHitRegion): void {
-  if (SHAPE_VALIDATED_HIT_REGIONS.has(region)) return;
-  nativeRect(region.rect, "evidence.hit-region.rect");
-  if (region.clipRect !== undefined && region.clipRect !== null)
-    nativeRect(region.clipRect, "evidence.hit-region.clipRect");
-  if (region.ownerSpan !== undefined && region.ownerSpan !== null)
-    nativeRect(region.ownerSpan, "evidence.hit-region.ownerSpan");
-  for (const part of region.parts ?? []) nativeRect(part, "evidence.hit-region.parts");
-  if (region.scrollOffset !== undefined) {
-    safeInteger(region.scrollOffset.column, "evidence.hit-region.scrollOffset.column");
-    safeInteger(region.scrollOffset.row, "evidence.hit-region.scrollOffset.row");
-  }
-  if (
-    region.paintOrder !== undefined &&
-    (!Number.isSafeInteger(region.paintOrder) || region.paintOrder < 0)
-  )
-    throw new TypeError("evidence.hit-region.paintOrder must be non-negative");
-  if (region.visible !== undefined && typeof region.visible !== "boolean")
-    throw new TypeError("evidence.hit-region.visible must be boolean");
-  if (region.pointerEvents !== undefined && !["auto", "none"].includes(region.pointerEvents))
-    throw new TypeError("evidence.hit-region.pointerEvents is invalid");
-  if (region.disabled !== undefined && typeof region.disabled !== "boolean")
-    throw new TypeError("evidence.hit-region.disabled must be boolean");
-  validateNativeRoundedMask(region);
-  if (Object.isFrozen(region)) SHAPE_VALIDATED_HIT_REGIONS.add(region);
-}
-
 /** The failure for a native region whose target/owner pair the artifact hit map does not hold. */
 function outsideArtifactHitMap(
   artifacts: InputInteractionArtifactSnapshot,
@@ -456,7 +450,7 @@ function outsideArtifactHitMap(
 
 function validateHitRegion(
   artifacts: InputInteractionArtifactSnapshot,
-  region: NativeInteractionHitRegion,
+  region: InteractionHitRecord,
   expectedSession: string,
   index: NativeIdentityIndex,
 ): InteractionResult<boolean> {
@@ -486,27 +480,6 @@ function validateHitRegion(
       ),
     );
   }
-}
-
-function validateNativeRoundedMask(region: NativeInteractionHitRegion): void {
-  const mask = region.roundedMask;
-  if (mask === undefined || mask === null) return;
-  nativeRect(mask.bounds, "evidence.hit-region.roundedMask.bounds");
-  if (!/^[1-9][0-9]*$/u.test(mask.shapeGeneration))
-    throw new TypeError("evidence.hit-region.roundedMask.shapeGeneration is invalid");
-  if (mask.data.length !== mask.bounds.width * mask.bounds.height)
-    throw new TypeError("evidence.hit-region.roundedMask.data is stale");
-  if (mask.data.some((coverage) => coverage !== 0 && coverage !== 255))
-    throw new TypeError("evidence.hit-region.roundedMask.data is not binary");
-  if (
-    region.clipRect !== undefined &&
-    region.clipRect !== null &&
-    (region.clipRect.column !== mask.bounds.column ||
-      region.clipRect.row !== mask.bounds.row ||
-      region.clipRect.width !== mask.bounds.width ||
-      region.clipRect.height !== mask.bounds.height)
-  )
-    throw new TypeError("evidence.hit-region.roundedMask.bounds are stale");
 }
 
 function isFocusDirection(value: unknown): value is FocusDirection {
@@ -618,8 +591,9 @@ function validateEvidenceContents(
         entry.targets === arrays.targets &&
         entry.hitRegions === arrays.hitRegions &&
         entry.focusCandidates === arrays.focusCandidates &&
-        entry.placements === arrays.placements &&
-        entry.geometryHitRegions === arrays.geometryHitRegions,
+        sameRecords(entry.placements, arrays.placements) &&
+        entry.geometryHitRegions === arrays.geometryHitRegions &&
+        modalHolds(entry, arrays),
     );
   if (elsewhere.some((entry) => entry.artifactHitRegions === arrays.artifactHitRegions)) {
     return success(identities);
@@ -663,7 +637,7 @@ function validateEvidenceContents(
   recentValidations.remember({
     ...arrays,
     session: expectedSession,
-    noModalScope: modalGeometry.value,
+    ...modalGeometry.value,
   });
   return success(identities);
 }
@@ -757,6 +731,7 @@ function validatePatchedEvidence(
   for (const base of recentValidations.entries().toReversed()) {
     if (
       !base.noModalScope ||
+      !modalHolds(base, arrays) ||
       base.session !== expectedSession ||
       !(sameCandidates(base, arrays) || (withoutCandidates(base) && withoutCandidates(arrays)))
     ) {
@@ -786,7 +761,12 @@ function validatePatchedEvidence(
       const valid = validateHitRegion(artifacts, region, expectedSession, identities);
       if (!valid.ok) return valid;
     }
-    recentValidations.remember({ ...arrays, session: expectedSession, noModalScope: true });
+    recentValidations.remember({
+      ...arrays,
+      session: expectedSession,
+      noModalScope: true,
+      hidesModal: base.hidesModal || modal.value.hidesModal,
+    });
     return success(identities);
   }
   return undefined;

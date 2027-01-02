@@ -3,8 +3,12 @@ import { incrementalIndex, positionIndex } from "../runtime/incremental-index.ts
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type { NativeInteractionEvidence } from "./native-interaction-evidence.ts";
 import { artifactTarget, artifactTargetsByNode } from "./native-modal-scope.ts";
-import type { NativeInteractionGeometry } from "./native.ts";
-import { placementsOf, regionsOf, type PlacementList } from "./placement-list.ts";
+import {
+  placementsOf,
+  regionsOf,
+  type HitRegionRecord,
+  type PlacementList,
+} from "./placement-list.ts";
 
 type Artifacts = InputInteractionArtifactSnapshot;
 type ArtifactRegion = Artifacts["hitRegions"][number];
@@ -19,8 +23,22 @@ export interface EvidenceArrays {
   readonly hitRegions: NativeInteractionEvidence["hitRegions"];
   readonly focusCandidates: NativeInteractionEvidence["focusCandidates"];
   readonly placements: PlacementList | undefined;
-  readonly geometryHitRegions: NativeInteractionGeometry["hitRegions"] | undefined;
+  readonly geometryHitRegions: readonly HitRegionRecord[] | undefined;
 }
+
+type Placements = EvidenceArrays["placements"];
+
+/** Whether two commits hold the same placements, be it in other places: nothing but a scroll. */
+export const sameRecords = (known: Placements, next: Placements): boolean =>
+  known?.items === next?.items;
+
+/** Whether everything stands where it stood, too. */
+export const samePlaces = (known: Placements, next: Placements): boolean =>
+  known === next ||
+  (known !== undefined &&
+    next !== undefined &&
+    known.items === next.items &&
+    known.places.sameAs(next.places));
 
 /**
  * Whether the semantic snapshot is a producer's, which has no hit regions, or a projected one. What
@@ -49,7 +67,7 @@ export function evidenceArrays(
 /** How the arrays of one commit came from those of an earlier one. */
 export interface EvidenceEdits {
   readonly artifactTargets: ListEdit;
-  /** A placement that only moved keeps its identity, scope and visibility: it is not named. */
+  /** One that only moved keeps its identity and scope, and is not named: what shows of it may differ. */
   readonly placements: ListEdit;
   readonly geometryRegions: ListEdit;
   readonly regions: ListEdit;
@@ -76,7 +94,7 @@ export function evidenceEdits(
     return undefined;
   }
   const artifactTargets = listEdit(next.artifactTargets, base.artifactTargets);
-  const moved = listEdit(placements, base.placements, true);
+  const moved = listEdit(placements.items, base.placements.items, true);
   const geometryRegions = listEdit(
     next.geometryHitRegions ?? MISSING,
     base.geometryHitRegions ?? MISSING,

@@ -327,8 +327,11 @@ export class GeometryFrames {
     };
     if (stored.backdrop !== undefined) placement.backdrop = stored.backdrop;
     if (stored.modalScope !== undefined) placement.modalScope = stored.modalScope;
-    // The node an overlay shows tells it, and not its copy.
-    if (port?.visibleChildAnchor !== undefined && !stored.isOverlay) {
+    // The node an overlay shows tells it, and its copy only once it has the name of that node.
+    if (
+      port?.visibleChildAnchor !== undefined &&
+      (!stored.isOverlay || stored.named !== undefined)
+    ) {
       placement.visibleChildAnchor = port.visibleChildAnchor;
     }
     if (stored.scrollMargin !== undefined) placement.scrollMargin = stored.scrollMargin;

@@ -49,6 +49,19 @@ export interface SelectionInputDecision {
 type Selection = NativeCommitContext["selection"];
 type Reservation = Awaited<ReturnType<ReturnType<typeof terminalPresentationWriter>["reserve"]>>;
 
+type Geometry = NonNullable<NativeCommitEvidence["geometry"]>;
+
+/** Whether the placements and hit regions of two commits are the same and stand where they stood. */
+function samePlacements(left: Geometry, right: Geometry): boolean {
+  const [placements, others] = [placementsOf(left), placementsOf(right)];
+  const sameRecords = placements.items === others.items && regionsOf(left) === regionsOf(right);
+  return (
+    (sameRecords && placements.places.sameAs(others.places)) ||
+    (isDeepStrictEqual(left.placements, right.placements) &&
+      isDeepStrictEqual(left.hitRegions, right.hitRegions))
+  );
+}
+
 function changedGeometry(
   left: NativeCommitEvidence["geometry"],
   right: NativeCommitEvidence["geometry"],
@@ -56,9 +69,7 @@ function changedGeometry(
   return (
     left === undefined ||
     right === undefined ||
-    (placementsOf(left) !== placementsOf(right) &&
-      !isDeepStrictEqual(placementsOf(left).toArray(), placementsOf(right).toArray())) ||
-    !isDeepStrictEqual(regionsOf(left), regionsOf(right)) ||
+    !samePlacements(left, right) ||
     !isDeepStrictEqual(left.activeConditions, right.activeConditions)
   );
 }
