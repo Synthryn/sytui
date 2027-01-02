@@ -469,7 +469,7 @@ impl NativeSession {
     /// Returns a `BindingError` when the session state is unavailable.
     pub fn allow_picture_wait_handle(&self, allowed: bool) -> BindingResult<()> {
         lock_state(&self.state)?.picture_wait_refused = !allowed;
-        self.signal.notify_all();
+        self.worker.signal.notify_all();
         Ok(())
     }
 
