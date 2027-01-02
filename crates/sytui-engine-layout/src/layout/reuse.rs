@@ -1,11 +1,12 @@
 //! Reuse of the previous solve's placements for subtrees that did not change, moved or not.
 
+use std::mem::discriminant;
 use std::ops::Range;
 use std::sync::Arc;
 
 use super::context::SolveContext;
 use super::limits::LayoutError;
-use super::model::{LayoutNode, LayoutPosition};
+use super::model::{LayoutNode, LayoutPosition, LayoutPositionInsets};
 use super::paths::ChildPairs;
 use super::placements::LayoutPlacements;
 use super::placements::clip::Clip;
@@ -13,9 +14,8 @@ use super::placements::frames::{
     Frame, FrameKind, Frames, VIEWPORT, drawn_between, narrow, number, of_tree, place, unscrolled,
 };
 use super::placements::items::{Item, moved_rect};
-use super::solver::Origin;
 use super::types::{
-    Absolute, ContainingBlock, NodeBox, NodeGeometry, NodePlacement, Rooted, Stands,
+    Absolute, ContainingBlock, Fraction, NodeBox, NodeGeometry, NodePlacement, Rooted, Stands,
 };
 use super::work::LayoutSnapshot;
 
@@ -31,6 +31,13 @@ fn same_box(old: &Item, geometry: &NodeGeometry, shift: (i64, i64)) -> bool {
     geometry.rect.width == old.rect.width
         && geometry.rect.height == old.rect.height
         && moved_rect(old.content_rect, shift).is_ok_and(|moved| moved == geometry.content_rect)
+}
+
+/// Whether the edges of a box leave no room in it along an axis. It is then larger than the room it
+/// was given, and a share of its size refers to that room, which the box does not tell.
+fn is_squeezed(geometry: &NodeGeometry) -> bool {
+    let (rect, content) = (geometry.rect, geometry.content_rect);
+    content.width == 0 && rect.width > 0 || content.height == 0 && rect.height > 0
 }
 
 /// The frame and the clip that the box at `index` was placed in.
@@ -115,6 +122,42 @@ impl Copied {
     }
 }
 
+/// Whether the sizes of two states of a box, and of what is in it, are known from the same things:
+/// told, a share of what is around it, stretched, or taken from the content. How large they are
+/// told to be does not count.
+fn sizes_alike(one: &LayoutNode, other: &LayoutNode) -> bool {
+    let layout = |node: &LayoutNode| {
+        let LayoutNode { display, shrink_to_fit, direction, wrap, position, .. } = *node;
+        (display, shrink_to_fit, direction, wrap, position)
+    };
+    let alignment = |node: &LayoutNode| {
+        let LayoutNode { align, align_self, justify_items, justify_self, margin_auto, .. } = *node;
+        (align, align_self, justify_items, justify_self, margin_auto)
+    };
+    let lengths = |node: &LayoutNode| {
+        [node.width, node.height, node.flex_basis].map(|size| discriminant(&size))
+    };
+    let insets = |node: &LayoutNode| {
+        let LayoutPositionInsets { top, right, bottom, left } = node.inset;
+        [top, right, bottom, left].map(|side| discriminant(&side))
+    };
+    let weights = |node: &LayoutNode| [node.flex_grow > 0, node.flex_shrink > 0];
+    // A box that can be no smaller than it can be large is as tall as both say.
+    let exact = |node: &LayoutNode| node.min_height.is_some() && node.min_height == node.max_height;
+    layout(one) == layout(other)
+        && alignment(one) == alignment(other)
+        && lengths(one) == lengths(other)
+        && insets(one) == insets(other)
+        && weights(one) == weights(other)
+        && exact(one) == exact(other)
+        && one.percent_bounds == other.percent_bounds
+        && one.content_sizes == other.content_sizes
+        && one.aspect_ratio.is_some() == other.aspect_ratio.is_some()
+        && one.cell_fallback == other.cell_fallback
+        && one.calc.len() == other.calc.len()
+        && one.calc.iter().zip(&other.calc).all(|(one, other)| one.property == other.property)
+}
+
 impl<'previous> SolveContext<'_, 'previous> {
     /// What the children of `node` were in the previous solve, looked up once for a node with
     /// enough children that matching each by position beats finding each by its place; `None` for
@@ -127,29 +170,34 @@ impl<'previous> SolveContext<'_, 'previous> {
 }
 
 impl SolveContext<'_, '_> {
-    /// Whether `node` lays out its children in another way than in the previous solve. A child of
-    /// the same size can then hold its own children elsewhere: whether a percentage in it has a
-    /// width to refer to depends on how the parent sized it.
-    pub(crate) fn reframes(&self, node: &LayoutNode) -> bool {
+    /// Whether `node`, or a box around it, sizes what is in it in another way than in the previous
+    /// solve. A box of the same size can then hold its own children elsewhere: whether a percentage
+    /// in it has a height to refer to depends on how the boxes around it got theirs.
+    pub(crate) fn reframes(&self, node: &LayoutNode, owner_id: Option<u64>) -> bool {
+        if self.around.reframed {
+            return true;
+        }
         let key = (node.id, node.generation);
         let Some(previous) = self.previous else { return false };
+        let stood = previous.places.range(node.id);
+        let stood = stood.and_then(|range| previous.result.placements.items().get(range.start));
+        if stood.is_none_or(|stood| stood.owner_id != owner_id) {
+            return true;
+        }
         if previous.fingerprints.get(&key) == self.fingerprint(key).as_ref() {
             return false;
         }
-        let frame = |node: &LayoutNode| {
-            (node.display, node.shrink_to_fit, node.direction, node.wrap, node.align)
-        };
         previous
             .places
             .node(&previous.request.root, key)
-            .is_none_or(|prior| frame(prior) != frame(node))
+            .is_none_or(|prior| !sizes_alike(prior, node))
     }
 
     /// What the cells of the box of `node` do not tell of it; see
     /// [`Fractions`](super::types::Fractions). Two exact sizes can round to the same cells and
     /// still break the text in the box differently, and the same boxes round to other cells when
     /// the one they are in starts at another part of a cell.
-    pub(crate) fn fraction_of(&self, node: &LayoutNode) -> Option<[u32; 4]> {
+    pub(crate) fn fraction_of(&self, node: &LayoutNode) -> Option<Fraction> {
         if self.around.hidden {
             return None;
         }
@@ -157,32 +205,14 @@ impl SolveContext<'_, '_> {
         let in_flow = !node.cell_fallback
             && !node.is_viewport_rooted()
             && node.position != LayoutPosition::Absolute;
-        let Origin { x, y } = match self.around.origin {
-            Some(around) if in_flow => {
-                Origin { x: around.x + layout.location.x, y: around.y + layout.location.y }
-            }
+        let origin = match self.around.origin {
+            Some(around) if in_flow => around.of(layout),
             _ => self.tree.origin(node.id).ok()?,
         };
-        let size = layout.size;
-        let exact = [size.width, size.height, x - x.floor(), y - y.floor()];
-        exact.iter().any(|cells| cells.fract() != 0.0).then(|| exact.map(f32::to_bits))
-    }
-
-    /// Whether one of the boxes at `from` of the previous result has an edge inside a cell along an
-    /// axis that `shift` moves it on. The place of such an edge is a sum that is rounded at every
-    /// step, and can come out on the other side of half a cell elsewhere.
-    fn rounds_anew(previous: &LayoutSnapshot, from: &Range<u32>, shift: (i64, i64)) -> bool {
-        let inside = |bits: u32| f32::from_bits(bits).fract() != 0.0;
-        shift != (0, 0)
-            && !previous.fractions.is_empty()
-            && previous.result.placements.items().range(place(from.start)..place(from.end)).any(
-                |item| {
-                    previous.fractions.get(&item.id).is_some_and(|[width, height, x, y]| {
-                        shift.0 != 0 && (inside(*width) || inside(*x))
-                            || shift.1 != 0 && (inside(*height) || inside(*y))
-                    })
-                },
-            )
+        let size = [layout.size.width, layout.size.height];
+        let past = origin.fraction();
+        (past != [0, 0] || size.iter().any(|cells| cells.fract() != 0.0))
+            .then(|| (size.map(f32::to_bits), past))
     }
 
     /// How the boxes at `from` of the previous result are boxes of this one after they move by
@@ -194,18 +224,15 @@ impl SolveContext<'_, '_> {
         shift: (i64, i64),
         placement: &NodePlacement,
     ) -> Option<Copied> {
-        if Self::rounds_anew(previous, &from, shift) {
-            return None;
-        }
         let old_frames = &**previous.result.placements.frames();
         let outer = (placed_in(&previous.result.placements, place(from.start))?.0, placement.frame);
+        let same_start = unscrolled(old_frames, outer.0) == unscrolled(&self.frames, outer.1);
         // Whether what stands in the frame `to` is drawn elsewhere with what is around these boxes.
         let drawn = |was: u32, now: u32| {
             drawn_between(old_frames, outer.0, was) == drawn_between(&self.frames, outer.1, now)
         };
         // What the first box itself refers to is settled by the caller.
         let inside = from.start + 1..from.end;
-        let same_start = || unscrolled(old_frames, outer.0) == unscrolled(&self.frames, outer.1);
         let mut block = None;
         let mut reaching = previous
             .apart
@@ -221,7 +248,7 @@ impl SolveContext<'_, '_> {
                 || (was.frame == outer.0) != (now.frame == outer.1)
                 || (was.frame == VIEWPORT) != (now.frame == VIEWPORT)
                 || unscrolled(old_frames, was.frame) != unscrolled(&self.frames, now.frame)
-                || !same_start()
+                || !same_start
                 || !drawn(was.frame, now.frame)
             {
                 return None;
@@ -232,7 +259,7 @@ impl SolveContext<'_, '_> {
         if !rooted.is_empty() {
             let in_place = rooted.iter().any(|held| held.stands == Stands::InFlow);
             if rooted.iter().any(|held| held.follows_scroll)
-                || in_place && (shift != (0, 0) || !same_start())
+                || in_place && (shift != (0, 0) || !same_start)
                 || (outer.0 == VIEWPORT) != (outer.1 == VIEWPORT)
                 || outer.0 == VIEWPORT && shift != (0, 0)
                 || !drawn(VIEWPORT, VIEWPORT)
@@ -397,6 +424,7 @@ impl SolveContext<'_, '_> {
             || old.scrolls_columns != self.scrolls_columns
             || old.owner_id != placement.owner_id
             || !same_box(old, &geometry, shift)
+            || end > start + 1 && is_squeezed(&geometry)
             || placed_in(&previous.result.placements, start)
                 .is_none_or(|(_, clip)| clip.moved(shift) != placement.clip)
             || previous.fractions.get(&node.id).copied() != self.fraction_of(node)

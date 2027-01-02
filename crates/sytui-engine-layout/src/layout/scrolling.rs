@@ -113,8 +113,17 @@ impl<'a> Standing<'a> {
         if reversed.rows && self.rests_at_main_start(node, asked, LayoutAxis::Column) {
             return Ok(LayoutScroll { rows: max_rows, ..offset });
         }
+        let Some((units, stood)) = self.left_alone(node, asked) else { return Ok(offset) };
+        // What held its child in place has a container elsewhere than its host asked. That ask is
+        // no new one: the container stays there, however often it is solved.
+        let old_end =
+            stood.item.scroll_extent.height.saturating_sub(stood.item.content_rect.height);
+        let stood_at = stood.port.offset.rows;
+        if stood_at != stood.node.scroll.rows.min(old_end) {
+            offset.rows = self.units.rows_from(units, stood_at).min(max_rows);
+        }
         // Keep the previous visible child row fixed unless the prior layout was at its end.
-        let anchor = match self.previous_scroll_anchor(node, asked) {
+        let anchor = match self.previous_scroll_anchor(node, units, &stood) {
             None => return Ok(offset),
             Some(ScrollAnchor::End) => {
                 let rows = if node.follow_end { max_rows } else { offset.rows };
@@ -158,17 +167,24 @@ impl<'a> Standing<'a> {
             && along(stood.port.offset) >= extent.saturating_sub(port)
     }
 
-    fn previous_scroll_anchor(
+    /// How `node` stood, if it scrolls by rows as before and its host asks for the same row.
+    fn left_alone(
         &self,
         node: &LayoutNode,
         asked: LayoutScroll,
-    ) -> Option<ScrollAnchor> {
+    ) -> Option<(LayoutUnits, Stood<'a>)> {
         let (units, stood) = self.stood(node)?;
         let moved = self.units.scroll_from(units, stood.node.scroll).rows != asked.rows
             && self.kept_scroll(node, asked).rows == asked.rows;
-        if moved || !scroll_axes(node).rows || !stood.item.scroll_axes.rows {
-            return None;
-        }
+        (!moved && scroll_axes(node).rows && stood.item.scroll_axes.rows).then_some((units, stood))
+    }
+
+    fn previous_scroll_anchor(
+        &self,
+        node: &LayoutNode,
+        units: LayoutUnits,
+        stood: &Stood<'a>,
+    ) -> Option<ScrollAnchor> {
         let old_end =
             stood.item.scroll_extent.height.saturating_sub(stood.item.content_rect.height);
         // Only a container that follows its end keeps to it; elsewhere a viewport that content

@@ -113,8 +113,8 @@ fn scroll_into_view_reports_nearest_owner_first_and_clamps() {
     inner.scroll_extent = LayoutSize { width: 10, height: 3 };
     let target = placement(12, 9, 0, 2, 2, Some(11));
     let placements = vec![outer, inner, target];
-    let adjustments =
-        FocusGeometry::scroll_into_view(&placements.into(), 12, None).expect("scroll geometry");
+    let adjustments = FocusGeometry::scroll_into_view(&placements.into(), 12, None, false)
+        .expect("scroll geometry");
 
     assert_eq!(adjustments.len(), 2);
     assert_eq!(adjustments[0].container_id, 11);
@@ -135,7 +135,7 @@ fn scroll_into_view_skips_non_containing_outer_axis() {
     let target = placement(12, 9, 0, 2, 2, Some(11));
     let placements = vec![outer, inner, target];
 
-    let adjustments = FocusGeometry::scroll_into_view(&placements.into(), 12, None)
+    let adjustments = FocusGeometry::scroll_into_view(&placements.into(), 12, None, false)
         .expect("non-containing outer axis should remain valid");
 
     assert_eq!(adjustments.len(), 1);
@@ -152,13 +152,14 @@ fn scroll_into_view_uses_padded_content_viewport_and_layout_accepts_offset() {
     root.padding = LayoutInsets { top: 0, right: 1, bottom: 0, left: 1 };
     root.overflow = LayoutOverflow::Scroll;
     let mut target = LayoutNode::new(2);
-    target.width = LayoutLength::fixed(16);
+    target.width = LayoutLength::fixed(8);
     target.height = LayoutLength::fixed(1);
+    target.margin.left = 8;
     root.set_children(vec![target]);
 
     let initial_request = LayoutRequest::new(LayoutViewport { columns: 12, rows: 3 }, root.clone());
     let initial = LayoutAdapter::new().solve(&initial_request).expect("padded layout should solve");
-    let adjustment = FocusGeometry::scroll_into_view(&initial.placements, 2, None)
+    let adjustment = FocusGeometry::scroll_into_view(&initial.placements, 2, None, false)
         .expect("padded focus geometry should solve")
         .into_iter()
         .next()
@@ -173,12 +174,9 @@ fn scroll_into_view_uses_padded_content_viewport_and_layout_accepts_offset() {
         .solve(&LayoutRequest::new(LayoutViewport { columns: 12, rows: 3 }, root))
         .expect("requested padded offset should be accepted by layout");
     assert_eq!(placement_for(&applied, 1).scroll_offset, adjustment.requested_offset);
-    assert_eq!(placement_for(&applied, 2).rect, LayoutRect { x: -6, y: 1, width: 16, height: 1 });
-    assert_eq!(
-        placement_for(&applied, 2).clipped_rect,
-        // Clipped at the padding box (CSS), so the target also paints into the left padding column.
-        Some(LayoutRect { x: 1, y: 1, width: 9, height: 1 })
-    );
+    let shown = placement_for(&applied, 2);
+    assert_eq!(shown.rect, LayoutRect { x: 2, y: 1, width: 8, height: 1 });
+    assert_eq!(shown.clipped_rect, Some(shown.rect));
 }
 
 #[test]
@@ -202,7 +200,7 @@ fn scroll_into_view_handles_partially_clipped_nested_scroll_parents() {
 
     let initial_request = LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root.clone());
     let initial = LayoutAdapter::new().solve(&initial_request).expect("nested layout should solve");
-    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3, None)
+    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3, None, false)
         .expect("nested focus geometry should solve");
 
     assert_eq!(adjustments.len(), 2);
@@ -252,7 +250,7 @@ fn scroll_into_view_continues_through_fully_clipped_nested_owner() {
     assert_eq!(placement_for(&initial, 2).clipped_rect, None);
     assert_eq!(placement_for(&initial, 3).clipped_rect, None);
 
-    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3, None)
+    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3, None, false)
         .expect("fully clipped nested focus geometry should solve");
     assert_eq!(adjustments.len(), 1);
     assert_eq!(adjustments[0].container_id, 1);
@@ -308,7 +306,7 @@ fn scroll_into_view_reveals_hidden_owner_before_existing_inner_scroll() {
     assert_eq!(placement_for(&initial, 2).clipped_rect, None);
     assert_eq!(placement_for(&initial, 3).clipped_rect, None);
 
-    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3, None)
+    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3, None, false)
         .expect("hidden nested focus geometry should solve");
     assert_eq!(adjustments.len(), 1);
     assert_eq!(adjustments[0].container_id, 1);
@@ -325,8 +323,9 @@ fn scroll_into_view_reveals_hidden_owner_before_existing_inner_scroll() {
     );
     assert_eq!(placement_for(&outer_revealed, 3).clipped_rect, None);
 
-    let inner_adjustments = FocusGeometry::scroll_into_view(&outer_revealed.placements, 3, None)
-        .expect("visible owner should now report its inner adjustment");
+    let inner_adjustments =
+        FocusGeometry::scroll_into_view(&outer_revealed.placements, 3, None, false)
+            .expect("visible owner should now report its inner adjustment");
     assert_eq!(inner_adjustments.len(), 1);
     assert_eq!(inner_adjustments[0].container_id, 2);
     assert_eq!(inner_adjustments[0].requested_offset, LayoutScroll::default());
@@ -345,6 +344,63 @@ fn scroll_into_view_reveals_hidden_owner_before_existing_inner_scroll() {
     );
 }
 
+/// A container of ten cells by `rows` from the top of the screen, scrolled down to `offset` of
+/// forty rows.
+fn container(id: u64, rows: u32, offset: u32, owner_id: Option<u64>) -> LayoutPlacement {
+    LayoutPlacement {
+        scroll_extent: LayoutSize { width: 10, height: 40 },
+        scroll_offset: LayoutScroll { columns: 0, rows: offset },
+        ..placement(id, 0, 0, 10, rows, owner_id)
+    }
+}
+
+/// The containers a reveal of node 9 moves and the rows it has them at then.
+fn revealed(placements: &[LayoutPlacement], only_shown: bool) -> Option<Vec<(u64, u32)>> {
+    let placements = placements.to_vec().into();
+    let adjustments = FocusGeometry::scroll_into_view(&placements, 9, None, only_shown).ok()?;
+    Some(adjustments.iter().map(|to| (to.container_id, to.requested_offset.rows)).collect())
+}
+
+#[test]
+fn a_target_longer_than_its_container_comes_to_rest() {
+    let from = |offset: u32, y: i32| {
+        revealed(&[container(1, 4, offset, None), placement(9, 0, y, 4, 9, Some(1))], false)
+    };
+    // From below its start shows, from above its end, and nothing moves while it covers the view.
+    assert_eq!(from(10, 6), Some(vec![(1, 16)]));
+    assert_eq!(from(16, 0), Some(vec![]));
+    assert_eq!(from(20, -12), Some(vec![(1, 13)]));
+    assert_eq!(from(13, -5), Some(vec![]));
+    assert_eq!(from(13, -2), Some(vec![]));
+}
+
+#[test]
+fn a_target_beside_the_box_that_holds_it_is_revealed_itself() {
+    let mut around = placement(2, 0, -12, 10, 1, Some(1));
+    around.scroll_axes = LayoutScrollAxes::default();
+    (around.visible, around.clipped_rect) = (false, None);
+    let page = [container(1, 4, 16, None), around, placement(9, 0, 2, 4, 1, Some(2))];
+    // The box that holds the target is brought back first; where that has hidden the target
+    // before, the target stays.
+    assert_eq!(revealed(&page, false), Some(vec![(1, 4)]));
+    assert_eq!(revealed(&page, true), Some(vec![]));
+}
+
+#[test]
+fn a_container_shows_the_part_of_the_target_that_the_inner_one_shows() {
+    let inner = container(2, 4, 3, Some(1));
+    let page = [container(1, 6, 0, None), inner, placement(9, 0, 0, 4, 9, Some(2))];
+    assert_eq!(revealed(&page, true), Some(vec![]));
+}
+
+#[test]
+fn a_box_elsewhere_with_wider_text_does_not_stop_the_reveal() {
+    let mut wider = placement(3, 0, 1, 1, 1, Some(1));
+    wider.clipped_rect = Some(LayoutRect { x: 0, y: 1, width: 2, height: 1 });
+    let page = [container(1, 4, 0, None), wider, placement(9, 0, 6, 4, 1, Some(1))];
+    assert_eq!(revealed(&page, false), Some(vec![(1, 3)]));
+}
+
 /// Why directional focus from the first placement is refused, which admits all of them.
 fn refusal(placements: &[LayoutPlacement]) -> Option<FocusGeometryErrorKind> {
     let targets = [target(1)];
@@ -360,8 +416,8 @@ fn malformed_focus_geometry_is_rejected_without_partial_results() {
     let mut overflow = placement(2, 0, 0, 4, 2, None);
     overflow.rect.x = i32::MAX;
     overflow.rect.width = 2;
-    let error =
-        FocusGeometry::scroll_into_view(&vec![overflow].into(), 2, None).expect_err("overflow");
+    let error = FocusGeometry::scroll_into_view(&vec![overflow].into(), 2, None, false)
+        .expect_err("overflow");
     assert_eq!(error.kind(), FocusGeometryErrorKind::ArithmeticOverflow);
 }
 

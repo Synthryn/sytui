@@ -107,8 +107,8 @@ pub(crate) struct Around {
     /// Whether an ancestor is not displayed: the runtime tree does not keep the layouts there, and
     /// every box is empty.
     pub(crate) hidden: bool,
-    /// Whether the parent lays out its children in another way than in the previous solve; see
-    /// [`SolveContext::reframes`].
+    /// Whether a box around the node sizes what is in it in another way than in the previous
+    /// solve; see [`SolveContext::reframes`].
     pub(crate) reframed: bool,
     /// Where the runtime tree has the box the node is laid out in, exactly; `None` where the
     /// node has to ask for its own place.

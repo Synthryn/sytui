@@ -9,9 +9,9 @@ use std::fmt::Write;
 
 use super::solver::LayoutTree;
 use super::{
-    LayoutAdapter, LayoutCache, LayoutDisplay, LayoutNode, LayoutOverflow, LayoutOverlay,
-    LayoutOverlayAlign, LayoutOverlayRule, LayoutOverlaySide, LayoutRequest, LayoutResult,
-    LayoutScrollIntent, LayoutUnits, LayoutViewport,
+    LayoutAdapter, LayoutCache, LayoutDisplay, LayoutError, LayoutNode, LayoutOverflow,
+    LayoutOverlay, LayoutOverlayAlign, LayoutOverlayRule, LayoutOverlaySide, LayoutRequest,
+    LayoutResult, LayoutScroll, LayoutScrollIntent, LayoutUnits, LayoutViewport,
 };
 use crate::ScrollAxis;
 
@@ -75,10 +75,49 @@ fn changed(before: &LayoutNode, root: &LayoutNode) -> Vec<u64> {
         .collect()
 }
 
+/// The host's word that each of `nodes` is to scroll to where the node says.
+fn intents<'a>(nodes: impl Iterator<Item = &'a LayoutNode>) -> Vec<LayoutScrollIntent> {
+    nodes
+        .flat_map(|node| {
+            [ScrollAxis::Rows, ScrollAxis::Columns]
+                .map(|axis| LayoutScrollIntent::new(node.id, node.generation, axis))
+        })
+        .collect()
+}
+
+/// The nodes of `root` that were in `before` and say another offset now.
+fn scrolled(before: &LayoutNode, root: &LayoutNode) -> Vec<LayoutScrollIntent> {
+    let held: BTreeMap<u64, &LayoutNode> =
+        nodes_of(before).into_iter().map(|node| (node.id, node)).collect();
+    let moved =
+        |node: &&LayoutNode| held.get(&node.id).is_some_and(|old| old.scroll != node.scroll);
+    intents(nodes_of(root).into_iter().filter(moved))
+}
+
+/// Lay out the page of `request` from nothing, its scroll boxes told to stand where `kept` has them:
+/// a fresh solve knows no earlier offset.
+fn from_nothing(
+    request: &LayoutRequest,
+    kept: &LayoutResult,
+    cache: &mut LayoutCache,
+) -> Result<LayoutResult, LayoutError> {
+    fn tell(node: &mut LayoutNode, offsets: &BTreeMap<u64, LayoutScroll>) {
+        node.scroll = offsets.get(&node.id).copied().unwrap_or(node.scroll);
+        for index in 0..node.children.len() {
+            tell(node.child_mut(index), offsets);
+        }
+    }
+    let exact = kept.placements.exact().map_or(&kept.placements, |(_, exact)| exact);
+    let places = exact.iter().filter(|place| !place.is_overlay);
+    let offsets = places.map(|place| (place.id, place.scroll_offset)).collect();
+    let mut request = request.clone();
+    tell(&mut request.root, &offsets);
+    let told = intents(nodes_of(&request.root).into_iter());
+    LayoutAdapter::new().solve_incremental_with_scroll_intents(&request, cache, &[], &told)
+}
+
 impl Step {
-    /// The request of this step, and what the host scrolls: every scroll box to where its node
-    /// says, so that a fresh solve, which knows no earlier offset, has to agree.
-    fn request(&self, units: LayoutUnits) -> (LayoutRequest, Vec<LayoutScrollIntent>) {
+    fn request(&self, units: LayoutUnits) -> LayoutRequest {
         let viewport = LayoutViewport { columns: self.columns, rows: 12 };
         let mut request =
             LayoutRequest { units, ..LayoutRequest::new(viewport, self.root.clone()) };
@@ -96,15 +135,7 @@ impl Step {
             };
             LayoutOverlay::placed(1_000_000 + node.id, node.id, node.id, rule, 1)
         }));
-        let scrolls = |node: &&&LayoutNode| {
-            node.overflow_x.or(node.overflow_y).is_some()
-                || node.overflow != LayoutOverflow::Visible
-        };
-        let intents = nodes.iter().filter(scrolls).flat_map(|node| {
-            [ScrollAxis::Rows, ScrollAxis::Columns]
-                .map(|axis| LayoutScrollIntent::new(node.id, node.generation, axis))
-        });
-        (request, intents.collect())
+        request
     }
 }
 
@@ -118,32 +149,27 @@ fn first_fault(steps: &[Step], units: LayoutUnits, solves: &Solves) -> Option<Fa
     let mut before: Option<&LayoutNode> = None;
     for (index, step) in steps.iter().enumerate() {
         let fault = |kind, what| Some(Fault { step: index, kind, what });
-        let (request, intents) = step.request(units);
+        let request = step.request(units);
+        let told = before.map_or_else(Vec::new, |old| scrolled(old, &step.root));
         let dirty =
             before.filter(|_| step.told).map_or_else(Vec::new, |old| changed(old, &step.root));
-        let mut fresh_cache = LayoutCache::new();
-        let fresh = LayoutAdapter::new().solve_incremental_with_scroll_intents(
-            &request,
-            &mut fresh_cache,
-            &[],
-            &intents,
-        );
         let solve = std::panic::AssertUnwindSafe(|| {
-            adapter.solve_incremental_with_scroll_intents(&request, &mut cache, &dirty, &intents)
+            adapter.solve_incremental_with_scroll_intents(&request, &mut cache, &dirty, &told)
         });
         // The seed has to be told whatever goes wrong.
         let Ok(kept) = std::panic::catch_unwind(solve) else {
             return fault("panic", String::new());
         };
         solves.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let (kept, fresh) = match (kept, fresh) {
-            (Ok(kept), Ok(fresh)) => (kept, fresh),
+        let mut fresh_cache = LayoutCache::new();
+        let (kept, fresh) = match kept {
+            Ok(kept) => match from_nothing(&request, &kept, &mut fresh_cache) {
+                Ok(fresh) => (kept, fresh),
+                Err(error) => return fault("only one failed", format!("{error:?}")),
+            },
             // No layout fits the limits.
-            (Err(_), Err(_)) => return None,
-            (kept, fresh) => {
-                let error = kept.err().or(fresh.err());
-                return fault("only one failed", format!("{error:?}"));
-            }
+            Err(_) if LayoutAdapter::new().solve(&request).is_err() => return None,
+            Err(error) => return fault("only one failed", format!("{error:?}")),
         };
         let (Some(tree), Some(other)) = (&cache.tree, &fresh_cache.tree) else {
             return fault("no tree", String::new());

@@ -1,6 +1,6 @@
 //! One small page for each fault found in what a solve keeps of the one before.
 
-use super::super::model::{LayoutAxis, LayoutInset, LayoutLength, LayoutPosition};
+use super::super::model::{LayoutAlign, LayoutAxis, LayoutInset, LayoutLength, LayoutPosition};
 use super::super::style::{LayoutDisplay, LayoutText, LayoutTextPolicy, LayoutWhiteSpace};
 use super::{FINE, LayoutNode, LayoutOverflow, LayoutUnits, Solves, Step, first_fault};
 
@@ -150,4 +150,161 @@ fn a_box_drawn_from_cells_takes_its_own_size_again_afterwards() {
         element(1, LayoutDisplay::Block, vec![drawn])
     };
     assert_fresh(vec![page(false), page(true), page(false)]);
+}
+
+#[test]
+fn a_box_offset_by_a_share_of_a_height_moves_when_that_height_is_told() {
+    let page = |height| {
+        let mut offset = element(4, LayoutDisplay::Block, vec![]);
+        offset.position = LayoutPosition::Relative;
+        offset.inset.top = LayoutInset::Percent(5_000);
+        offset.height = LayoutLength::Fixed(4);
+        let kept = element(3, LayoutDisplay::Block, vec![offset]);
+        let mut around = element(2, LayoutDisplay::Flex, vec![kept]);
+        (around.direction, around.height) = (LayoutAxis::Column, height);
+        element(1, LayoutDisplay::Block, vec![around])
+    };
+    let (own, told) = (LayoutLength::Auto, LayoutLength::Fixed(4));
+    assert_fresh(vec![page(own), page(told), page(own)]);
+}
+
+#[test]
+fn a_box_offset_by_a_share_of_a_height_moves_when_its_part_gets_another_parent() {
+    let page = |told: bool| {
+        let mut offset = element(4, LayoutDisplay::Block, vec![]);
+        offset.position = LayoutPosition::Relative;
+        offset.inset.top = LayoutInset::Percent(5_000);
+        offset.height = LayoutLength::Fixed(4);
+        let mut whole = element(6, LayoutDisplay::Block, vec![offset]);
+        whole.height = LayoutLength::Percent(10_000);
+        let kept = element(3, LayoutDisplay::Block, vec![whole]);
+        let column = |id, height, children| {
+            let mut column = element(id, LayoutDisplay::Flex, children);
+            (column.direction, column.height) = (LayoutAxis::Column, height);
+            column
+        };
+        let told_column = |children| column(2, LayoutLength::Fixed(4), children);
+        let own_column = |children| column(5, LayoutLength::Auto, children);
+        let columns = if told {
+            vec![told_column(vec![kept]), own_column(vec![])]
+        } else {
+            vec![own_column(vec![kept]), told_column(vec![])]
+        };
+        element(1, LayoutDisplay::Block, columns)
+    };
+    assert_fresh(vec![page(false), page(true), page(false)]);
+}
+
+#[test]
+fn a_fixed_box_without_insets_follows_the_scrolling_around_the_part_it_is_in() {
+    let page = |rows| {
+        let mut fixed = element(6, LayoutDisplay::Block, vec![text(7, "fixed")]);
+        fixed.position = LayoutPosition::Fixed;
+        let mut kept = element(5, LayoutDisplay::Block, vec![fixed]);
+        kept.position = LayoutPosition::Relative;
+        let mut apart = element(4, LayoutDisplay::Block, vec![kept]);
+        apart.position = LayoutPosition::Absolute;
+        let mut long = element(3, LayoutDisplay::Block, vec![]);
+        long.height = LayoutLength::Fixed(9);
+        let mut port = element(2, LayoutDisplay::Block, vec![long, apart]);
+        (port.overflow, port.height) = (LayoutOverflow::Scroll, LayoutLength::Fixed(4));
+        port.scroll.rows = rows;
+        element(1, LayoutDisplay::Block, vec![port])
+    };
+    assert_fresh(vec![page(0), page(3), page(1)]);
+}
+
+#[test]
+fn a_share_of_a_box_without_room_follows_what_the_box_was_given() {
+    let page = |columns| {
+        let mut offset = element(5, LayoutDisplay::Block, vec![text(6, "a")]);
+        offset.position = LayoutPosition::Relative;
+        offset.inset.left = LayoutInset::Percent(5_000);
+        let mut narrow = element(4, LayoutDisplay::Flex, vec![offset]);
+        (narrow.width, narrow.flex_shrink) = (LayoutLength::Fixed(8), 1);
+        narrow.min_width = Some(0);
+        (narrow.padding.left, narrow.padding.right) = (3, 3);
+        let mut wide = element(3, LayoutDisplay::Block, vec![]);
+        (wide.width, wide.flex_shrink) = (LayoutLength::Fixed(12), 0);
+        let mut row = element(2, LayoutDisplay::Flex, vec![wide, narrow]);
+        (row.direction, row.width) = (LayoutAxis::Row, LayoutLength::Fixed(columns));
+        element(1, LayoutDisplay::Block, vec![row])
+    };
+    assert_fresh(vec![page(12), page(16), page(12)]);
+}
+
+#[test]
+fn the_ellipsis_of_a_closed_popup_goes_with_it() {
+    let page = |open: bool| {
+        let boxes = [4, 6].map(|id| {
+            let mut held = element(id, LayoutDisplay::Block, vec![text(id + 1, "twelve cells")]);
+            held.shrink_to_fit = true;
+            held
+        });
+        let mut popup = element(3, LayoutDisplay::Block, boxes.into());
+        popup.overlay = true;
+        popup.inline_flow.policy.truncate = true;
+        let rest = element(2, LayoutDisplay::Block, if open { vec![popup] } else { vec![] });
+        element(1, LayoutDisplay::Block, vec![rest])
+    };
+    assert_fresh(vec![page(true), page(false)]);
+}
+
+#[test]
+fn a_box_has_the_same_rows_however_far_down_it_is() {
+    let page = |rows| {
+        let share = |id, flex_grow| {
+            let mut part = element(id, LayoutDisplay::Block, vec![]);
+            (part.flex_basis, part.flex_grow) = (LayoutLength::Fixed(0), flex_grow);
+            part
+        };
+        // Thirds of a row that end on a half row.
+        let mut shared = element(4, LayoutDisplay::Flex, vec![share(5, 8), share(6, 1)]);
+        (shared.direction, shared.height) = (LayoutAxis::Column, LayoutLength::Fixed(3));
+        (shared.width, shared.flex_shrink) = (LayoutLength::Fixed(4), 0);
+        let mut centred = element(3, LayoutDisplay::Flex, vec![shared]);
+        (centred.direction, centred.align) = (LayoutAxis::Row, LayoutAlign::Center);
+        (centred.position, centred.height) = (LayoutPosition::Relative, LayoutLength::Fixed(4));
+        let mut above = element(2, LayoutDisplay::Block, vec![]);
+        above.height = LayoutLength::Fixed(rows);
+        element(1, LayoutDisplay::Block, vec![above, centred])
+    };
+    assert_fresh([0, 1, 3, 5].map(page).into());
+}
+
+#[test]
+fn a_fixed_box_drawn_from_cells_takes_no_room_in_the_viewport() {
+    let page = |overlay| {
+        let mut drawn = element(2, LayoutDisplay::Block, vec![]);
+        (drawn.position, drawn.cell_fallback) = (LayoutPosition::Fixed, true);
+        let mut popup = element(3, LayoutDisplay::Block, vec![]);
+        popup.overlay = overlay;
+        element(1, LayoutDisplay::Block, vec![drawn, popup])
+    };
+    assert_fresh(vec![page(false), page(true)]);
+}
+
+#[test]
+fn a_box_in_a_scroll_box_has_the_same_rows_wherever_that_stands() {
+    let page = |rows| {
+        let share = |id, flex_grow| {
+            let mut part = element(id, LayoutDisplay::Block, vec![]);
+            (part.flex_basis, part.flex_grow) = (LayoutLength::Fixed(0), flex_grow);
+            part
+        };
+        let mut shared = element(4, LayoutDisplay::Flex, vec![share(5, 8), share(6, 1)]);
+        (shared.direction, shared.height) = (LayoutAxis::Column, LayoutLength::Fixed(3));
+        (shared.width, shared.flex_shrink) = (LayoutLength::Fixed(4), 0);
+        let mut centred = element(3, LayoutDisplay::Flex, vec![shared]);
+        (centred.direction, centred.align) = (LayoutAxis::Row, LayoutAlign::Center);
+        centred.height = LayoutLength::Fixed(4);
+        // What changes in it has the scroll box placed anew and the centred box kept.
+        let told = element(8, LayoutDisplay::Block, vec![text(9, &format!("below row {rows}"))]);
+        let mut scrolls = element(7, LayoutDisplay::Block, vec![centred, told]);
+        (scrolls.height, scrolls.overflow) = (LayoutLength::Fixed(4), LayoutOverflow::Scroll);
+        let mut above = element(2, LayoutDisplay::Block, vec![]);
+        above.height = LayoutLength::Fixed(rows);
+        element(1, LayoutDisplay::Block, vec![above, scrolls])
+    };
+    assert_fresh([0, 1, 3, 5].map(page).into());
 }

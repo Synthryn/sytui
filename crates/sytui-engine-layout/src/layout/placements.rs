@@ -17,11 +17,13 @@ use super::units::LayoutUnits;
 use super::work::LayoutShift;
 
 pub(crate) mod clip;
+mod drawn;
 pub(crate) mod frames;
 pub(crate) mod items;
 mod local;
 mod view;
 
+pub use drawn::{LayoutTransform, MovedClip, MovedClips};
 pub use local::{LocalClip, LocalFrame, LocalPlacement};
 
 use clip::Clip;
@@ -62,6 +64,8 @@ struct Facts {
     told: OnceLock<Vec<LayoutPlacement>>,
     told_parts: OnceLock<IdMap<u64, Arc<[InlineFragment]>>>,
     exact: OnceLock<LayoutPlacements>,
+    /// How the boxes that are drawn elsewhere are, when that is known.
+    drawn: drawn::ByFrame,
 }
 
 /// What a solve found of one layout.
@@ -180,6 +184,32 @@ impl LayoutPlacements {
     /// The placements [`in_view`](Self::in_view), each with its position.
     pub fn shown(&self) -> impl Iterator<Item = (usize, LayoutPlacement)> + '_ {
         self.in_view().iter().filter_map(|index| Some((*index, self.at(*index)?)))
+    }
+
+    /// These placements with [`in_view`](Self::in_view) told by where transforms draw the boxes:
+    /// with those one brings into view, and the boxes around each that say where it goes. `by` says
+    /// how a box that can be drawn elsewhere is, from its identity and its rectangle; both are in
+    /// the units of the solve. `None` when no transform moves anything.
+    #[must_use]
+    pub fn transformed(
+        &self,
+        by: impl Fn(u64, super::model::LayoutRect) -> Option<LayoutTransform>,
+    ) -> Option<Self> {
+        let (in_view, drawn) = drawn::in_view(self, by)?;
+        let facts = Facts {
+            digest: self.facts.digest.clone(),
+            in_view: OnceLock::from(in_view),
+            drawn,
+            ..Facts::default()
+        };
+        Some(Self { facts: Arc::new(facts), ..self.clone() })
+    }
+
+    /// What clips the box at `index` and where each clip goes, by the transforms that
+    /// [`transformed`](Self::transformed) was told; `None` when none of them moves the box.
+    #[must_use]
+    pub fn moved_clips(&self, index: usize) -> Option<MovedClips> {
+        drawn::clips(self, &self.facts.drawn, index)
     }
 
     /// Whether any box stands, or holds its content, half a row off its cells.

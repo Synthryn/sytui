@@ -163,14 +163,12 @@ test(
       queue = queue.then(() => consume(text)).catch(fail);
     });
     // The child writes why it ended before it exits: read all of that first.
-    const ended = async (exitCode) => {
+    const explain = async (exitCode) => {
       await queue;
       const output = withoutPixels(sent.join("") + pending).slice(-2_000);
       fail(new Error(`child exited ${exitCode} after ${compared} seeds: ${output}`));
     };
-    terminal.onExit(({ exitCode }) => {
-      queue = ended(exitCode);
-    });
+    terminal.onExit(({ exitCode }) => void explain(exitCode));
     try {
       await finished;
       assert.deepEqual(failures, []);

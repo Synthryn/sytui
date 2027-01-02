@@ -304,15 +304,16 @@ impl<'a> CommitExecution<'a> {
         candidate.restore_frame_baseline(
             runtime.pending_engine.as_ref().unwrap_or(&runtime.engine).frame_baseline(),
         );
+        let mut replaced = None;
         let result = match reporter.state.lock() {
             Ok(mut guard) if !guard.disposed => {
-                rich_budget.retain_candidate(
+                replaced = Some(rich_budget.retain_candidate(
                     &mut guard,
                     runtime,
                     candidate,
                     candidate_charge,
                     true,
-                );
+                ));
                 runtime.pending_authority = Some(authority);
                 Ok(())
             }
@@ -324,6 +325,7 @@ impl<'a> CommitExecution<'a> {
             reason = "the receiver may already be gone; its side owns the outcome"
         )]
         let _ = reply.send(result);
+        drop(replaced);
     }
 }
 
