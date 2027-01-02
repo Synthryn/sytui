@@ -110,6 +110,9 @@ pub(crate) struct Around {
     /// Whether a box around the node sizes what is in it in another way than in the previous
     /// solve; see [`SolveContext::reframes`].
     pub(crate) reframed: bool,
+    /// Whether the box the node is laid out in may give it another width to fit in than in the
+    /// previous solve; see [`SolveContext::rerooms`].
+    pub(crate) reroomed: bool,
     /// Where the runtime tree has the box the node is laid out in, exactly; `None` where the
     /// node has to ask for its own place.
     pub(crate) origin: Option<Origin>,

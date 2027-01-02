@@ -99,6 +99,38 @@ fn a_container_the_screen_cuts_off_shows_the_field_in_the_rest_of_it() {
 }
 
 #[test]
+fn a_container_stays_where_the_one_inside_it_shows_the_field() {
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::CreateView { handle: handle(3), parent: handle(2) },
+        Mutation::CreateView { handle: handle(4), parent: handle(2) },
+        Mutation::CreateView { handle: handle(5), parent: handle(4) },
+        Mutation::CreateView { handle: handle(6), parent: handle(4) },
+        Mutation::CreateView { handle: handle(FIELD), parent: handle(6) },
+        Mutation::CreateView { handle: handle(7), parent: handle(2) },
+        column(1),
+        column(2),
+        scroll(2),
+        column(4),
+        scroll(4),
+    ];
+    operations.extend(size(1, 10, 6));
+    operations.extend(rigid(2, 10, 4));
+    operations.extend(rigid(3, 10, 1));
+    operations.extend(rigid(4, 10, 1));
+    operations.extend(rigid(5, 10, 1));
+    // The box of the field is hidden, and longer than either container.
+    operations.extend(rigid(6, 10, 5));
+    operations.extend(rigid(FIELD, 4, 1));
+    operations.extend(rigid(7, 10, 3));
+    let revealed = revealed(&wire(1, operations));
+    assert!(on_screen(&revealed, FIELD));
+    assert_eq!(offset_rows(&revealed, 4), 1);
+    assert_eq!(offset_rows(&revealed, 2), 0);
+}
+
+#[test]
 fn a_field_longer_than_the_visible_part_of_its_container_shows_whole() {
     let mut operations = vec![
         Mutation::CreateRoot { handle: handle(1) },

@@ -244,11 +244,13 @@ impl SolveContext<'_, '_> {
             scrolls_columns: self.scrolls_columns,
             ..Item::of(node, geometry.rect, geometry.content_rect)
         });
+        let reroomed = self.rerooms(node, &geometry, self.fraction_of(node));
         let around = self.around;
         self.around = Around {
             // What has no containing block is laid out in the viewport, whatever it is in.
             hidden: node.display == LayoutDisplay::None || around.hidden && block.is_some(),
             reframed: self.reframes(node, owner_id),
+            reroomed,
             origin: None,
         };
         let axes = scroll_axes(node);

@@ -393,7 +393,9 @@ impl LayoutTree {
             .filter_map(|id| Some((self.entries.get(id)?.depth, *id)))
             .collect();
         holders.sort_unstable();
-        self.unfit_atoms(root, &holders)?;
+        if !self.unfit_atoms(root, &holders)? {
+            return self.solve_refined(root, available, measure);
+        }
         // A box can hold lines with boxes of their own, which are sized first.
         for (_, id) in holders.iter().rev() {
             self.fit_atoms(*id, false, measure)?;
@@ -509,8 +511,9 @@ impl LayoutTree {
 
     /// Give the boxes that had to fit their line in the last solve the room they ask for again,
     /// when `root` has to be solved anew: a line can be as wide as what is on it, and would
-    /// otherwise stay as narrow as its boxes were made then.
-    fn unfit_atoms(&mut self, root: NodeId, holders: &[(usize, u64)]) -> Result<(), LayoutError> {
+    /// otherwise stay as narrow as its boxes were made then. Returns whether it has to be: where a
+    /// box and its line never agree, fitting them once more would end at another of their sizes.
+    fn unfit_atoms(&mut self, root: NodeId, holders: &[(usize, u64)]) -> Result<bool, LayoutError> {
         let mut stale = Self::runtime(self.tree.dirty(root))?;
         let mut fitted = Vec::new();
         // The container whose lines hold each box.
@@ -531,7 +534,7 @@ impl LayoutTree {
         }
         self.on_line = on_line;
         if !stale {
-            return Ok(());
+            return Ok(false);
         }
         for (id, index) in fitted {
             if !self.is_solved_with(id, root, &holder_of) {
@@ -543,7 +546,7 @@ impl LayoutTree {
             }
             self.take_atoms(id, index, atoms)?;
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Whether the lines of `id` are laid out when `root` is, on their own or in boxes on lines.

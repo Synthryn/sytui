@@ -264,8 +264,8 @@ impl FocusGeometry {
     /// `overlay` names the root of the overlay that holds it: that is drawn from where it is
     /// placed, so the page neither hides nor clips what is in it, and is not scrolled for it.
     ///
-    /// A box around the target that is out of view is brought into it first, and a container
-    /// shows the target whole, even what the one inside it cuts off. Both can undo what the
+    /// A box around the target that is out of view is brought into it first if there is room for
+    /// it, and a container shows the target whole, even what the one inside it cuts off. Both can undo what the
     /// other did, for ever: `only_shown` asks for what can be in view together, which is the part
     /// of the target its containers show, past every box that does not scroll. A container that
     /// does not hold the target, as it is placed by a box further out, is always passed by.
@@ -297,6 +297,8 @@ impl FocusGeometry {
         let target = admitted(target_id)?;
         let target_index = target.source_order;
         let mut target_rect = target.rect;
+        // A box around the target that is out of view, which comes into view whole if it can.
+        let mut hidden_box: Option<LayoutRect> = None;
         let mut owner_id = around(&target);
         let mut adjustments = Vec::new();
         let mut depth = 0;
@@ -317,9 +319,12 @@ impl FocusGeometry {
                 continue;
             }
             let Some(mut viewport) = effective_viewport(&current)? else {
-                // A clipped-away owner has no viewport to scroll: carry its own box upward, not
-                // the descendant already translated by its scroll offset.
-                target_rect = current.rect;
+                // A clipped-away owner has no viewport to scroll: carry its own box upward. In
+                // place of the target where that owner scrolls, as it moves the target yet.
+                if scrolls {
+                    target_rect = current.rect;
+                }
+                hidden_box = Some(current.rect);
                 continue;
             };
             let max_columns = if current.scroll_axes.columns {
@@ -332,6 +337,10 @@ impl FocusGeometry {
             } else {
                 0
             };
+            // One with no room in this container stays hidden in part, whatever those further out do.
+            hidden_box = hidden_box.filter(|held| {
+                !scrolls || held.width <= viewport.width && held.height <= viewport.height
+            });
             if target_rect.width > viewport.width || target_rect.height > viewport.height {
                 // The part of the container in view cannot hold the target, and the ones around it
                 // can show more of it.
@@ -347,7 +356,7 @@ impl FocusGeometry {
                     (viewport.y, viewport.height) = (whole.y, whole.height);
                 }
             }
-            let delta = reveal_delta(target_rect, viewport);
+            let delta = reveal_delta(hidden_box.unwrap_or(target_rect), viewport);
             let requested_offset = LayoutScroll {
                 columns: scrolled(current.scroll_offset.columns, delta.columns, max_columns),
                 rows: scrolled(current.scroll_offset.rows, delta.rows, max_rows),
@@ -367,6 +376,7 @@ impl FocusGeometry {
                     target_rect,
                 });
                 target_rect = translate(target_rect, applied)?;
+                hidden_box = hidden_box.map(|held| translate(held, applied)).transpose()?;
             }
             if only_shown && let Some(part) = intersect(target_rect, current.content_rect) {
                 target_rect = part;

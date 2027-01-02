@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::context::SolveContext;
 use super::limits::LayoutError;
-use super::model::{LayoutNode, LayoutPosition, LayoutPositionInsets};
+use super::model::{LayoutLength, LayoutNode, LayoutPosition, LayoutPositionInsets};
 use super::paths::ChildPairs;
 use super::placements::LayoutPlacements;
 use super::placements::clip::Clip;
@@ -14,6 +14,7 @@ use super::placements::frames::{
     Frame, FrameKind, Frames, VIEWPORT, drawn_between, narrow, number, of_tree, place, unscrolled,
 };
 use super::placements::items::{Item, moved_rect};
+use super::style::LayoutDisplay;
 use super::types::{
     Absolute, ContainingBlock, Fraction, NodeBox, NodeGeometry, NodePlacement, Rooted, Stands,
 };
@@ -191,6 +192,24 @@ impl SolveContext<'_, '_> {
             .places
             .node(&previous.request.root, key)
             .is_none_or(|prior| !sizes_alike(prior, node))
+    }
+
+    /// Whether what is in `node` may have another width to fit in than in the previous solve, as in a
+    /// grid, whose areas are not known here. A box as wide as its content can then have the size it
+    /// had, and still hold lines that break elsewhere.
+    pub(crate) fn rerooms(
+        &self,
+        node: &LayoutNode,
+        geometry: &NodeGeometry,
+        fraction: Option<Fraction>,
+    ) -> bool {
+        let Some(previous) = self.previous.filter(|_| self.allow_reuse) else { return false };
+        let exact = |fraction: Option<Fraction>| fraction.map(|([width, _], _)| width);
+        let stood = previous.places.range(node.id);
+        let stood = stood.and_then(|range| previous.result.placements.items().get(range.start));
+        node.display == LayoutDisplay::Grid
+            || stood.is_none_or(|stood| stood.content_rect.width != geometry.content_rect.width)
+            || exact(previous.fractions.get(&node.id).copied()) != exact(fraction)
     }
 
     /// What the cells of the box of `node` do not tell of it; see
@@ -413,6 +432,7 @@ impl SolveContext<'_, '_> {
         }
         let key = (node.id, node.generation);
         let geometry = self.node_geometry(node, node_box)?;
+        let fits = self.around.reroomed && node.width == LayoutLength::Auto;
         let Some(Range { start, end }) = previous.places.range(node.id) else {
             return Ok(false);
         };
@@ -424,7 +444,7 @@ impl SolveContext<'_, '_> {
             || old.scrolls_columns != self.scrolls_columns
             || old.owner_id != placement.owner_id
             || !same_box(old, &geometry, shift)
-            || end > start + 1 && is_squeezed(&geometry)
+            || end > start + 1 && (fits || is_squeezed(&geometry))
             || placed_in(&previous.result.placements, start)
                 .is_none_or(|(_, clip)| clip.moved(shift) != placement.clip)
             || previous.fractions.get(&node.id).copied() != self.fraction_of(node)
