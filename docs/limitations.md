@@ -125,7 +125,10 @@ or 11 columns. Without a reported size a column is 8.
   what grows row by row, and for a menu of two or three rows that no key or click has opened or that something
   was printed under. It is so too in a Ghostty whose window was made taller, while the footer does not
   stand at the foot of it yet. A plain script that erases the rows it had printed leaves as many blank, below
-  its prompt instead of above it: the footer stays at the bottom of the terminal.
+  its prompt instead of above it: the footer stays at the bottom of the terminal. Measured with a footer that
+  grew by 6, 12 and 18 rows and shrank again: 6, 12 and 18 blank rows, 3, 9 and 15 after three printed lines,
+  0, 0 and 6 after twelve, and the same numbers from the plain script. So a message of eight lines that is
+  written and then deleted leaves up to seven; one that is sent leaves none.
 - **Lines printed under an open menu in Ghostty.** They appear within a second, together, because the menu's
   pictures have to be sent again each time. They are printed at once when the menu closes or the app exits; an
   app that is killed meanwhile loses them.
