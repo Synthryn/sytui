@@ -1,6 +1,6 @@
 import { alsoReplacing, patchedArray, sameEntries } from "../runtime/list-edit.ts";
 import { positionIndex } from "../runtime/incremental-index.ts";
-import { RecentMemo } from "./recent-memo.ts";
+import { NativeEvidenceMemory } from "./native-evidence-memory.ts";
 import { sameArtifactData } from "./interaction-artifact-sharing.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import {
@@ -12,8 +12,8 @@ import {
   evidenceArrays,
   evidenceEdits,
   goneArtifactTargets,
-  isProduced,
   matchingArtifactRegion,
+  sameModalScopes,
   samePlaces,
   type EvidenceArrays,
   type EvidenceEdits,
@@ -32,7 +32,7 @@ import { placedByNode } from "./placement-items.ts";
 import { changedVisibility } from "./placement-visibility.ts";
 import type { NativeGeometryPlacement, NativeGeometryWitness } from "./native-geometry-model.ts";
 
-interface NativeProjection extends EvidenceArrays, Projected {
+export interface NativeProjection extends EvidenceArrays, Projected {
   readonly artifactFocusOrder: InputInteractionArtifactSnapshot["focusOrder"];
   /** The size of the screen, past whose edges a hidden node may be focused. */
   readonly screen: ScreenSize | undefined;
@@ -47,24 +47,23 @@ interface Projected {
   readonly parts: ProjectedParts;
   /** The targets `parts` leaves enabled: the focus order and scopes were filtered through them. */
   readonly enabledTargetIds: ReadonlySet<string>;
-  /** No placement names a modal scope, so changing a few placements cannot reorder focus scopes. */
+  /** No placement names a modal scope, which the focus scopes would be ordered by. */
   readonly noModalScope: boolean;
 }
 
 const sameScreen = (left: ScreenSize | undefined, right: ScreenSize | undefined): boolean =>
   left?.columns === right?.columns && left?.rows === right?.rows;
 
-const recentProjections = new RecentMemo<NativeProjection>(4, isProduced);
-
 export function projectNativeEvidence(
   artifacts: InputInteractionArtifactSnapshot,
   evidence: NativeInteractionEvidence,
   expectedSession: string,
   index: NativeIdentityIndex,
+  { projections } = new NativeEvidenceMemory(),
 ): InputInteractionArtifactSnapshot {
   const arrays = evidenceArrays(artifacts, evidence);
   const screen = evidence.commit.geometry?.witness;
-  let parts = recentProjections.find(
+  let parts = projections.find(
     (known) =>
       known.artifactTargets === arrays.artifactTargets &&
       known.artifactHitRegions === arrays.artifactHitRegions &&
@@ -79,10 +78,10 @@ export function projectNativeEvidence(
   )?.parts;
   if (parts === undefined) {
     const projected =
-      patchProjection(artifacts, evidence, arrays, index) ??
+      patchProjection(artifacts, evidence, arrays, index, projections) ??
       projectNativeParts(artifacts, evidence, index);
     parts = projected.parts;
-    recentProjections.remember({
+    projections.remember({
       ...arrays,
       ...projected,
       artifactFocusOrder: artifacts.focusOrder,
@@ -126,20 +125,22 @@ const sameRegionFacts = (before: ProjectedTarget, after: ProjectedTarget): boole
 /**
  * The projection of evidence that differs in a few entries from that of an earlier projection: the
  * targets and regions that are new, or whose placements changed what they show, are projected
- * alone, and the focus order and scopes only when what they read changed. `undefined` when more did.
+ * alone, and the focus order and scopes only when what they read changed. `undefined` when more did:
+ * a modal scope that opened, closed or changed, or another focus order under one.
  */
 function patchProjection(
   artifacts: InputInteractionArtifactSnapshot,
   evidence: NativeInteractionEvidence,
   arrays: EvidenceArrays,
   index: NativeIdentityIndex,
+  projections: NativeEvidenceMemory["projections"],
 ): Projected | undefined {
   // The newest differs least.
-  for (const base of recentProjections.entries().toReversed()) {
-    if (!base.noModalScope || base.parts.hitRegions.length !== base.hitRegions?.length) continue;
+  for (const base of projections.entries().toReversed()) {
+    if (base.parts.hitRegions.length !== base.hitRegions?.length) continue;
     if (!sameScreen(base.screen, evidence.commit.geometry?.witness)) continue;
     const edits = evidenceEdits(arrays, base);
-    if (edits === undefined) continue;
+    if (edits === undefined || !sameModalScopes(base, arrays, edits)) continue;
     const gone = goneArtifactTargets(
       base.artifactTargets,
       artifacts,
@@ -155,6 +156,7 @@ function patchProjection(
       base.artifactFocusOrder === artifacts.focusOrder &&
       base.artifactFocusScopes === artifacts.focusScopes &&
       base.focusCandidates === evidence.focusCandidates;
+    if (!focusStays && !base.noModalScope) continue;
     const focus = focusStays ? undefined : projectFocus(artifacts, evidence, enabledTargetIds);
     return {
       enabledTargetIds,
@@ -176,8 +178,7 @@ function patchProjection(
               ),
         hitRegions: patchRegions(artifacts, arrays, index, base, edits),
       },
-      // `base` has none, and a new placement that names one is not patched.
-      noModalScope: true,
+      noModalScope: base.noModalScope,
     };
   }
   return undefined;

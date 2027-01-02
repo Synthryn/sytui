@@ -9,6 +9,7 @@ import type {
   NativeGeometryHitRegion,
   NativeGeometryPlacement,
 } from "../../src/host/native-geometry-model.ts";
+import { NativeEvidenceMemory } from "../../src/host/native-evidence-memory.ts";
 import { projectNativeEvidence } from "../../src/host/native-interaction-projection.ts";
 import type { StoredPlacement } from "../../src/host/geometry-frames.ts";
 import { PlacementItems } from "../../src/host/placement-items.ts";
@@ -19,6 +20,9 @@ import {
   evidence as baseEvidence,
 } from "./native-interaction-fixtures.ts";
 import { VIEWPORT, commitOf, portFrame, storedPlacement } from "./stored-geometry-fixtures.ts";
+
+/** What the commits of one session leave for the next one. */
+const SESSION = new NativeEvidenceMemory();
 
 const ITEMS = 50;
 const OWNER = "1000";
@@ -131,8 +135,8 @@ describe("projecting targets of placements that came into or left view", () => {
     const artifacts = scene();
     const sharedIndex = index();
 
-    const first = projectNativeEvidence(artifacts, evidenceOf(before), "1", sharedIndex);
-    const patched = projectNativeEvidence(artifacts, evidenceOf(after), "1", sharedIndex);
+    const first = projectNativeEvidence(artifacts, evidenceOf(before), "1", sharedIndex, SESSION);
+    const patched = projectNativeEvidence(artifacts, evidenceOf(after), "1", sharedIndex, SESSION);
     const whole = projectNativeEvidence(scene(), evidenceOf(after), "1", index());
 
     expect(patched.targets).toEqual(whole.targets);
@@ -149,8 +153,8 @@ describe("projecting targets of placements that came into or left view", () => {
     const artifacts = scene();
     const sharedIndex = index();
 
-    projectNativeEvidence(artifacts, evidenceOf(before), "1", sharedIndex);
-    const patched = projectNativeEvidence(artifacts, evidenceOf(after), "1", sharedIndex);
+    projectNativeEvidence(artifacts, evidenceOf(before), "1", sharedIndex, SESSION);
+    const patched = projectNativeEvidence(artifacts, evidenceOf(after), "1", sharedIndex, SESSION);
     const whole = projectNativeEvidence(scene(), evidenceOf(after), "1", index());
 
     expect(patched.targets).toEqual(whole.targets);
@@ -221,8 +225,14 @@ describe("hidden nodes that cross the edge of the screen", () => {
   it.each(cases)("may be focused only where they are off it, when they %s", (_, after) => {
     const artifacts = controls();
     const sharedIndex = index();
-    const first = projectNativeEvidence(artifacts, evidenceFrom(start), "1", sharedIndex);
-    const patched = projectNativeEvidence(artifacts, evidenceFrom(after), "1", sharedIndex);
+    const first = projectNativeEvidence(artifacts, evidenceFrom(start), "1", sharedIndex, SESSION);
+    const patched = projectNativeEvidence(
+      artifacts,
+      evidenceFrom(after),
+      "1",
+      sharedIndex,
+      SESSION,
+    );
     const whole = projectNativeEvidence(controls(), evidenceFrom(after), "1", index());
 
     expect(patchStep(patched.targets)?.base).toBe(first.targets);
@@ -234,8 +244,14 @@ describe("hidden nodes that cross the edge of the screen", () => {
   it("follow the edge when the screen grows over the same placements", () => {
     const artifacts = controls();
     const sharedIndex = index();
-    projectNativeEvidence(artifacts, evidenceFrom(start), "1", sharedIndex);
-    const grown = projectNativeEvidence(artifacts, evidenceFrom(start, 40), "1", sharedIndex);
+    projectNativeEvidence(artifacts, evidenceFrom(start), "1", sharedIndex, SESSION);
+    const grown = projectNativeEvidence(
+      artifacts,
+      evidenceFrom(start, 40),
+      "1",
+      sharedIndex,
+      SESSION,
+    );
 
     expect(grown.focusOrder).toEqual(
       Array.from({ length: ITEMS - 40 }, (_, at) => BigInt(at + 41)),

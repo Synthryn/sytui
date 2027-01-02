@@ -1,6 +1,6 @@
 import { listEdit } from "../runtime/list-edit.ts";
 import { incrementalIndex } from "../runtime/incremental-index.ts";
-import { RecentMemo } from "./recent-memo.ts";
+import { NativeEvidenceMemory } from "./native-evidence-memory.ts";
 import type { FocusDirection, FocusScopeDefinition } from "../core/interaction-focus.ts";
 import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
 import type {
@@ -15,9 +15,9 @@ import {
   evidenceArrays,
   evidenceEdits,
   goneArtifactTargets,
-  isProduced,
   matchingArtifactRegion,
   sameRecords,
+  sameModalScopes,
   samePlaces,
   type EvidenceArrays,
 } from "./native-evidence-edits.ts";
@@ -150,7 +150,7 @@ export function hasNativeModalGeometry(
   );
 }
 
-interface ValidatedEvidence extends EvidenceArrays, CheckedModalGeometry {
+export interface ValidatedEvidence extends EvidenceArrays, CheckedModalGeometry {
   readonly session: string;
 }
 
@@ -160,10 +160,6 @@ interface ValidatedEvidence extends EvidenceArrays, CheckedModalGeometry {
  */
 const modalHolds = (known: ValidatedEvidence, next: EvidenceArrays): boolean =>
   !known.hidesModal || samePlaces(known.placements, next.placements);
-
-// A text-only commit republishes the same target, hit-region and focus arrays against the same
-// semantic arrays, which already passed; only the commit scalars are checked again.
-const recentValidations = new RecentMemo<ValidatedEvidence>(4, isProduced);
 
 function validateCommitEvidence(
   evidence: NativeInteractionEvidence,
@@ -578,10 +574,11 @@ function validateEvidenceContents(
   expectedSession: string,
   sceneRevision: string,
   commit: NativeCommitEvidence,
+  { validations }: NativeEvidenceMemory,
 ): InteractionResult<NativeIdentityIndex> {
   const arrays = evidenceArrays(artifacts, evidence);
   const identities = { byNode: witnessIndex(evidence.targets), sceneRevision, commit };
-  const elsewhere = recentValidations
+  const elsewhere = validations
     .entries()
     .filter(
       (entry) =>
@@ -598,7 +595,13 @@ function validateEvidenceContents(
   if (elsewhere.some((entry) => entry.artifactHitRegions === arrays.artifactHitRegions)) {
     return success(identities);
   }
-  const patched = validatePatchedEvidence(artifacts, arrays, expectedSession, identities);
+  const patched = validatePatchedEvidence(
+    artifacts,
+    arrays,
+    expectedSession,
+    identities,
+    validations,
+  );
   if (patched !== undefined) return patched;
   const [known] = elsewhere;
   if (known !== undefined) {
@@ -606,7 +609,7 @@ function validateEvidenceContents(
       const outside = outsideArtifactHitMap(artifacts, region.target, region.owner);
       if (outside !== null) return outside;
     }
-    recentValidations.remember({ ...known, ...arrays });
+    validations.remember({ ...known, ...arrays });
     return success(identities);
   }
   const targets = validateEvidenceTargets(artifacts, evidence.targets, expectedSession);
@@ -634,7 +637,7 @@ function validateEvidenceContents(
       );
     directional.add(key);
   }
-  recentValidations.remember({
+  validations.remember({
     ...arrays,
     session: expectedSession,
     ...modalGeometry.value,
@@ -656,8 +659,8 @@ interface Rechecks {
 }
 
 /**
- * What is new in `arrays` since `base` passed. `undefined` when too much is, or when an entry that
- * stays names a target or witness that does not.
+ * What is new in `arrays` since `base` passed. `undefined` when too much is, when a modal scope
+ * opened, closed or changed, or when an entry that stays names a target or witness that does not.
  */
 function rechecksSince(
   base: ValidatedEvidence,
@@ -666,7 +669,12 @@ function rechecksSince(
 ): Rechecks | undefined {
   const edits = evidenceEdits(arrays, base);
   const witnesses = listEdit(arrays.targets, base.targets);
-  if (edits === undefined || witnesses === undefined || witnesses.fresh.length > MAX_RECHECKS) {
+  if (
+    edits === undefined ||
+    witnesses === undefined ||
+    witnesses.fresh.length > MAX_RECHECKS ||
+    !sameModalScopes(base, arrays, edits)
+  ) {
     return undefined;
   }
   const gone = goneArtifactTargets(
@@ -676,6 +684,8 @@ function rechecksSince(
     sameTreePlace,
   );
   if (gone === undefined) return undefined;
+  // What stays in a modal scope may have been in it through a target that is gone.
+  if (gone.length > 0 && base.scopeNodes.size > 0) return undefined;
   const byNode = witnessesByNode(arrays.targets);
   const lost = new Set(gone);
   if (gone.some((node) => byNode.has(nodeKey(node)))) return undefined;
@@ -689,7 +699,10 @@ function rechecksSince(
     (arrays.hitRegions?.some(
       ({ target, owner }) => lost.has(target.node) || lost.has(owner.node),
     ) === true ||
-      arrays.geometryHitRegions?.some(({ target }) => lost.has(BigInt(target.node))) === true)
+      arrays.geometryHitRegions?.some(
+        ({ target, owner }) => lost.has(BigInt(target.node)) || lost.has(BigInt(owner.node)),
+      ) === true ||
+      [...lost].some((node) => base.scopeNodes.has(nodeKey(node))))
   ) {
     return undefined;
   }
@@ -724,13 +737,13 @@ function validatePatchedEvidence(
   arrays: EvidenceArrays,
   expectedSession: string,
   identities: NativeIdentityIndex,
+  validations: NativeEvidenceMemory["validations"],
 ): InteractionResult<NativeIdentityIndex> | undefined {
   const geometry = identities.commit.geometry;
   if (geometry === undefined) return undefined;
   // The newest differs least.
-  for (const base of recentValidations.entries().toReversed()) {
+  for (const base of validations.entries().toReversed()) {
     if (
-      !base.noModalScope ||
       !modalHolds(base, arrays) ||
       base.session !== expectedSession ||
       !(sameCandidates(base, arrays) || (withoutCandidates(base) && withoutCandidates(arrays)))
@@ -750,10 +763,10 @@ function validatePatchedEvidence(
       artifacts,
       geometry,
       identities,
+      base.scopeNodes,
       rechecks.placements,
       rechecks.geometryRegions,
     );
-    if (modal === undefined) continue;
     if (!modal.ok) return modal;
     for (const position of rechecks.regions) {
       const region = arrays.hitRegions?.[position];
@@ -761,10 +774,10 @@ function validatePatchedEvidence(
       const valid = validateHitRegion(artifacts, region, expectedSession, identities);
       if (!valid.ok) return valid;
     }
-    recentValidations.remember({
+    validations.remember({
       ...arrays,
       session: expectedSession,
-      noModalScope: true,
+      scopeNodes: base.scopeNodes,
       hidesModal: base.hidesModal || modal.value.hidesModal,
     });
     return success(identities);
@@ -776,6 +789,7 @@ export function validateNativeEvidence(
   artifacts: InputInteractionArtifactSnapshot,
   evidence: NativeInteractionEvidence,
   expectedSession: string,
+  memory = new NativeEvidenceMemory(),
 ): InteractionResult<NativeIdentityIndex> {
   let session: string;
   let sceneRevision: string;
@@ -837,6 +851,7 @@ export function validateNativeEvidence(
     expectedSession,
     sceneRevision,
     commit.value,
+    memory,
   );
 }
 
