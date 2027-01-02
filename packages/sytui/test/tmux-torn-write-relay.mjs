@@ -149,7 +149,13 @@ process.stdin.on("data", (chunk) => {
 });
 function tell() {
   untold = false;
-  app.resize(process.stdout.columns, process.stdout.rows);
+  try {
+    app.resize(process.stdout.columns, process.stdout.rows);
+  } catch (error) {
+    // The app has closed its terminal, and `onExit` comes next: it has to be said how it ended.
+    if (!String(error).includes("EBADF")) throw error;
+    return;
+  }
   say(`told ${process.stdout.columns}x${process.stdout.rows}`);
 }
 process.stdout.on("resize", () => {
