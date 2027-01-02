@@ -95,17 +95,28 @@ export class PlacementList implements Entries<NativeGeometryPlacement> {
    */
   crossedScreen(run: PositionShift, screen: ScreenSize): readonly string[] {
     const crossed: string[] = [];
+    const moved = (by: ScreenSize): ScreenSize => ({
+      columns: by.columns - run.columns,
+      rows: by.rows - run.rows,
+    });
+    const replacedBefore = moved(STILL);
     let at = 0;
+    let [move, before] = [this.#moves[0], moved(this.#moves[0] ?? STILL)];
     for (let position = run.start; position < run.start + run.count; position += 1) {
       const replaced = this.#replaced.get(position);
       const placement = replaced ?? this.#settled[position];
       if (placement === undefined || placement.visible) continue;
-      while (position >= endOf(this.#moves[at])) at += 1;
-      const move = this.#moves[at];
-      const by =
-        replaced !== undefined || move === undefined || position < move.start ? STILL : move;
-      const before = { columns: by.columns - run.columns, rows: by.rows - run.rows };
-      if (isOffScreen(placement.rect, screen, by) !== isOffScreen(placement.rect, screen, before)) {
+      while (position >= endOf(move)) {
+        at += 1;
+        move = this.#moves[at];
+        before = moved(move ?? STILL);
+      }
+      const stands = replaced !== undefined || move === undefined || position < move.start;
+      const by = stands ? STILL : move;
+      if (
+        isOffScreen(placement.rect, screen, by) !==
+        isOffScreen(placement.rect, screen, stands ? replacedBefore : before)
+      ) {
         crossed.push(placement.node);
       }
     }

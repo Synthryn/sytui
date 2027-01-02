@@ -4,7 +4,7 @@ import { DEEP_FROZEN } from "../core/interaction-prepared-private.ts";
 import { normalizeJsonValue } from "../spec/index.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import { isUnknownArray } from "../runtime/guards.ts";
-import { listEdit, patchedArray } from "../runtime/list-edit.ts";
+import { listEdit, patchedArray, sameEntries } from "../runtime/list-edit.ts";
 
 // A producer snapshot's empty array (hit regions before projection, say) is the same array in every
 // publication, so identity-keyed validation and projection results still match the next frame.
@@ -158,15 +158,12 @@ function keyedArray(
     const fixed = Array.from(edit?.fresh ?? items.keys(), (position) => items[position]).every(
       (item) => typeof item !== "object" || item === null || adoptFrozenData(item),
     );
-    const shared = [previous, last.shared].find((known) => sameItems(next, known)) ?? next;
+    const shared = [previous, last.shared].find((known) => sameEntries(next, known)) ?? next;
     DEEP_FROZEN.add(Object.freeze(shared));
     last = { items, shared, fixed };
     return shared;
   };
 }
-
-const sameItems = (left: readonly unknown[], right: readonly unknown[]): boolean =>
-  left.length === right.length && left.every((item, at) => item === right[at]);
 
 export function freezeHitRegions<Regions extends readonly unknown[]>(
   next: Regions,

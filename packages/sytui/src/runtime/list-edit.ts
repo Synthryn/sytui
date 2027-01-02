@@ -254,19 +254,37 @@ export function editedList<Entry>(
   edit: ListEdit,
   entries: readonly Entry[],
 ): Entry[] {
-  const list: Entry[] = [];
-  let taken = 0;
+  // Spreading a frozen array copies it whole; a slice of one is read entry by entry.
+  const all = [...base];
+  if (isInPlace(edit)) {
+    for (const [at, position] of edit.fresh.entries()) {
+      const entry = entries[at];
+      if (entry !== undefined) all[position] = entry;
+    }
+    return all;
+  }
+  const parts: (readonly Entry[])[] = [];
+  let [taken, length] = [0, 0];
   for (const { base: from, next, count } of keptRuns(
     edit,
     base.length - edit.gone.length + entries.length,
   )) {
-    const before = taken + next - list.length;
-    for (const entry of entries.slice(taken, before)) list.push(entry);
-    taken = before;
-    for (const entry of base.slice(from, from + count)) list.push(entry);
+    const before = taken + next - length;
+    parts.push(entries.slice(taken, before), all.slice(from, from + count));
+    [taken, length] = [before, next + count];
   }
-  for (const entry of entries.slice(taken)) list.push(entry);
-  return list;
+  parts.push(entries.slice(taken));
+  const none: Entry[] = [];
+  return none.concat(...parts);
+}
+
+/** Whether two lists hold the same entries in the same order. */
+export function sameEntries(left: readonly unknown[], right: readonly unknown[]): boolean {
+  if (left.length !== right.length) return false;
+  for (let at = 0; at < left.length; at += 1) {
+    if (left[at] !== right[at]) return false;
+  }
+  return true;
 }
 
 /**

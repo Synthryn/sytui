@@ -1,5 +1,5 @@
 import { patchStep } from "../runtime/array-patch.ts";
-import { alsoReplacing, patchedArray, type ListEdit } from "../runtime/list-edit.ts";
+import { alsoReplacing, patchedArray, sameEntries, type ListEdit } from "../runtime/list-edit.ts";
 import { positionIndex, type PositionIndex } from "../runtime/incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
 import { sameArtifactData } from "./interaction-artifact-sharing.ts";
@@ -251,14 +251,10 @@ function patchRegions(
   return sharedIfIdentical(next, artifacts.hitRegions);
 }
 
-function sharedIfIdentical<Entry>(
+const sharedIfIdentical = <Entry>(
   next: readonly Entry[],
   previous: readonly Entry[],
-): readonly Entry[] {
-  return next.length === previous.length && next.every((entry, at) => entry === previous[at])
-    ? previous
-    : next;
-}
+): readonly Entry[] => (sameEntries(next, previous) ? previous : next);
 
 /** The focus order and scopes of `artifacts` with the targets that `enabledTargetIds` leaves. */
 function projectFocus(
