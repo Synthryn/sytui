@@ -178,7 +178,8 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
 export interface HeldStderr {
   /** Without `draws` it only watches for the process being killed. */
   hold(restore: string, draws: boolean): boolean;
-  release(): string | null;
+  /** With `unrestored`, the restore bytes are written once the terminal takes bytes again. */
+  release(unrestored: boolean): string | null;
 }
 
 /** What `validatePrograms` found wrong with one declaration of a class. */

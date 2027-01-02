@@ -576,3 +576,100 @@ for (const [mode, ending] of [
     assert.ok(!read(run.files.log).includes("terminal.held_output_lost"));
   });
 }
+
+/**
+ * Ends the app on a terminal that has stopped reading, and reads again 2 s later. `after` is what
+ * the shell does once the app has ended; it stays, as a user's does.
+ */
+async function endWhileStalled(t, mode, after) {
+  assert.ok(nodePty, "node-pty is required");
+  const directory = mkdtempSync(join(tmpdir(), "sytui-held-output-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const go = join(directory, "go");
+  const code = join(directory, "code");
+  // The shell stays, as a user's does: the terminal is taken from its jobs when it ends.
+  const terminal = nodePty.spawn("/bin/sh", ["-c", after, process.execPath, CHILD], {
+    cols: 100,
+    rows: 24,
+    cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+    env: {
+      ...process.env,
+      TERM: "xterm-256color",
+      COLORTERM: "truecolor",
+      SYTUI_TEST_HELD: mode,
+      SYTUI_TEST_HELD_GO: go,
+      CODE: code,
+    },
+    name: "xterm-256color",
+  });
+  answerAsThemed(terminal);
+  const run = { output: "" };
+  terminal.onData((chunk) => {
+    run.output += chunk;
+  });
+  let ended = false;
+  terminal.onExit(() => {
+    ended = true;
+  });
+  t.after(() => {
+    terminal.resume();
+    if (!ended) terminal.kill("SIGKILL");
+  });
+  await seen(t, run, "page-up");
+  await seen(t, run, "\u001b[8h");
+  // A split footer draws no background of its own.
+  if (!mode.includes("split")) await seen(t, run, "\u001b]11;#1014");
+  terminal.pause();
+  writeFileSync(go, "");
+  await until(
+    t.signal,
+    () => existsSync(code) && readFileSync(code, "utf8").trim() === "7",
+    () => "the app never ended",
+  );
+  // lint-tests-allow no-real-sleep: how long the reader stays away is what is tested
+  await pause(2000);
+  terminal.resume();
+  return run;
+}
+
+// Ctrl+S, the app ends, Ctrl+Q much later: the shell must not sit in the app's screen and modes.
+for (const [mode, ending] of [
+  ["stalled-exit", "process.exit()"],
+  ["stalled-close", "a normal exit"],
+  ["stalled-split-exit", "process.exit() in a split footer"],
+  ["stalled-failure", "a failed run that says why"],
+]) {
+  test(`a terminal that reads again after ${ending} is put back as it was`, { skip }, async (t) => {
+    const run = await endWhileStalled(t, mode, `"$0" "$@"; echo $? > "$CODE"; exec sleep 600`);
+    const last = (pattern) =>
+      [...run.output.replaceAll("\u001b", "<ESC>").matchAll(pattern)].at(-1)?.[0];
+    const state = () => ({
+      ...leftChanged(run.output, "9"),
+      background: mode.includes("split") ? null : last(/<ESC>\]11(?:1|;#\w+)/g),
+      cursor: last(/<ESC>\[\d q/g),
+    });
+    const before = {
+      modes: [],
+      flags: "9",
+      background: mode.includes("split") ? null : "<ESC>]11;#203050",
+      cursor: "<ESC>[2 q",
+    };
+    await until(
+      t.signal,
+      () => JSON.stringify(state()) === JSON.stringify(before),
+      () => `not put back: ${JSON.stringify(state())}`,
+    );
+  });
+}
+
+test("a program started since the app ended is not written into", { skip }, async (t) => {
+  // With job control the shell gives the next program the terminal.
+  const run = await endWhileStalled(
+    t,
+    "stalled-exit",
+    `set -m; "$0" "$@"; echo $? > "$CODE"; sleep 600`,
+  );
+  // lint-tests-allow no-real-sleep: nothing may arrive, so there is nothing to wait for
+  await pause(2000);
+  assert.ok(!run.output.includes(LEAVE_ALT), "the restore reached the next program");
+});

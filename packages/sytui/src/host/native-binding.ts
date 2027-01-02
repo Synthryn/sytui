@@ -376,8 +376,8 @@ function heldStderrProvider(candidate: {
   return {
     heldStderr: {
       hold: (restore, draws) => Reflect.apply(holdStderr, undefined, [restore, draws]) === true,
-      release: (): string | null => {
-        const held: unknown = Reflect.apply(releaseStderr, undefined, []);
+      release: (unrestored): string | null => {
+        const held: unknown = Reflect.apply(releaseStderr, undefined, [unrestored]);
         return typeof held === "string" ? held : null;
       },
     },

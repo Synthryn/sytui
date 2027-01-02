@@ -2,8 +2,9 @@ import { spawn, spawnSync } from "node:child_process";
 import { error as logError, log } from "node:console";
 import { existsSync, writeSync } from "node:fs";
 import process from "node:process";
-import { createElement, useEffect } from "react";
+import { createElement, useEffect, useState } from "react";
 import { run, useApp } from "@synthryn/sytui";
+import { fillTerminal } from "./support/fill-terminal.mjs";
 
 const mode = process.env.SYTUI_TEST_HELD;
 /** With this set, the app goes on once the file is there. */
@@ -16,6 +17,8 @@ function flood(write) {
 
 function Screen() {
   const app = useApp();
+  const [broken, setBroken] = useState(false);
+  if (broken) throw new Error("stalled-boom");
   useEffect(() => {
     // Started again after a kill: report the line mode once the watcher has long had its turn.
     if (mode === "restarted") {
@@ -35,6 +38,15 @@ function Screen() {
         flood(mode === "flood-close" ? logError : log);
         process.exitCode = 7;
         app.exit();
+        return;
+      }
+      if (mode.startsWith("stalled")) {
+        // Nothing more fits, so not one byte of the restore goes out now.
+        fillTerminal(true);
+        if (mode.endsWith("exit")) process.exit(7);
+        process.exitCode = 7;
+        if (mode === "stalled-failure") setBroken(true);
+        else app.exit();
         return;
       }
       if (mode === "oom") {
@@ -101,7 +113,9 @@ const options = {
   "split-kill": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   "split-exit": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   "linear-kill": { linear: true },
+  "stalled-split-exit": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   suspend: { advanced: { interrupts: { jobControl: true, jobControlStop } } },
 };
 const handle = run(createElement(Screen), options[mode] ?? {});
-await handle.waitUntilExit();
+// With nobody waiting for the end, the run says itself why it failed.
+if (mode !== "stalled-failure") await handle.waitUntilExit();

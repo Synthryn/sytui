@@ -227,6 +227,20 @@ function writeHeld(
   return true;
 }
 
+/** The terminal did not take all of the restore bytes. */
+let unrestored = false;
+
+/**
+ * Write restore bytes to the terminal. What one that stopped reading does not take, the watcher
+ * writes once it reads again. With no watcher this waits for the terminal, as other terminal
+ * programs do: giving up would leave the shell in the app's modes.
+ */
+export function writeRestore(bytes: string): void {
+  const buffer = Buffer.from(bytes);
+  if (stderr === null) writeAll(1, buffer);
+  else if (writeWithoutHanging(1, buffer) > 0) unrestored = true;
+}
+
 /** Give descriptor 2 back and keep what was written to it. */
 function takeStderr(): void {
   const held = stderr;
@@ -234,7 +248,8 @@ function takeStderr(): void {
   stderr = null;
   if (moved) restoreStreamWrites();
   try {
-    const text = held.release();
+    const text = held.release(unrestored);
+    unrestored = false;
     if (text !== null && text !== "") keptStderr.add(Buffer.from(text));
   } catch (cause: unknown) {
     logEvent("error", "terminal.stderr_release_failed", { cause: String(cause) });
