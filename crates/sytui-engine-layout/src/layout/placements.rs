@@ -19,7 +19,10 @@ use super::work::LayoutShift;
 pub(crate) mod clip;
 pub(crate) mod frames;
 pub(crate) mod items;
+mod local;
 mod view;
+
+pub use local::{LocalClip, LocalFrame, LocalPlacement};
 
 use clip::Clip;
 use frames::{Frame, FrameKind, Frames, Port, VIEWPORT, standing};
