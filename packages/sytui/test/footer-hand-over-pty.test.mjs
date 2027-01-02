@@ -91,12 +91,12 @@ function start(t, version, { anchor, shellLines }, environment = {}) {
     written = written.then(() => show(chunk));
   });
   /** Waits for `text`, and until the terminal has answered everything and nothing more is drawn. */
-  const settled = async (text) => {
-    const shown = () => times(lines(), text) === 1;
+  const settled = async (text, count = 1) => {
+    const shown = () => times(lines(), text) === count;
     await until(t.signal, shown, () => `no "${text}":\n${lines().join("\n")}`);
-    let count = -1;
-    while (count !== seen.length) {
-      count = seen.length;
+    let drawn = -1;
+    while (drawn !== seen.length) {
+      drawn = seen.length;
       // lint-tests-allow no-real-sleep: what comes after the last answer can only be waited for
       await sleep(10 * ANSWER_MS);
     }
@@ -133,9 +133,12 @@ for (const [name, version] of Object.entries(TERMINALS)) {
   }
 }
 
-/** What the app does right after the reply has moved, and what the terminal shows in the end. */
-const NEXT = { loan: "editor", close: "status idle" };
-for (const [then, last] of Object.entries(NEXT)) {
+/**
+ * What the app does right after the reply has moved, and how many footers the terminal shows in the end: a
+ * lent one keeps the footer from before above what the editor wrote.
+ */
+const NEXT = { loan: 2, close: 1 };
+for (const [then, footers] of Object.entries(NEXT)) {
   for (const name of ["tmux", "Kitty"]) {
     for (const after of [0, 5, 20, 40]) {
       test(
@@ -149,8 +152,7 @@ for (const [then, last] of Object.entries(NEXT)) {
           await settled("first item");
           await settled("status running");
           process.kill(Number(/status running (\d+)/u.exec(lines().join("\n"))?.[1]), "SIGUSR2");
-          await settled(last);
-          await settled("status idle");
+          await settled("status idle", footers);
           for (const text of ["first item", "reply 0", "reply 1", "reply 2"]) {
             assert.equal(times(lines(), text), 1, `${text}:\n${lines().join("\n")}`);
           }
