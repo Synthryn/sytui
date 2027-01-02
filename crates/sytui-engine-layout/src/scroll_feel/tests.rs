@@ -1,7 +1,7 @@
 //! Wheel, keys, glides and the choice of container.
 
 use super::*;
-use crate::{LayoutRect, LayoutScroll, LayoutScrollAxes, LayoutSize};
+use crate::{LayoutRect, LayoutScroll, LayoutSize};
 
 const MS: u64 = 1_000;
 

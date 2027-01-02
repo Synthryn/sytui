@@ -109,18 +109,17 @@ impl<T: Clone, C: Default> SharedList<T, C> {
     /// Append `value`.
     pub fn push(&mut self, value: T) {
         let first = self.blocks.is_empty();
-        match self.blocks.last_mut().filter(|block| block.entries.len() < SHARED_BLOCK) {
-            Some(block) => {
-                let block = Arc::make_mut(block);
-                block.facts = C::default();
-                block.entries.push(value);
-            }
-            None => {
-                // A short list stays small; a longer one fills its blocks.
-                let mut entries = Vec::with_capacity(if first { 1 } else { SHARED_BLOCK });
-                entries.push(value);
-                self.blocks.push(Arc::new(Block { entries, facts: C::default() }));
-            }
+        if let Some(block) =
+            self.blocks.last_mut().filter(|block| block.entries.len() < SHARED_BLOCK)
+        {
+            let block = Arc::make_mut(block);
+            block.facts = C::default();
+            block.entries.push(value);
+        } else {
+            // A short list stays small; a longer one fills its blocks.
+            let mut entries = Vec::with_capacity(if first { 1 } else { SHARED_BLOCK });
+            entries.push(value);
+            self.blocks.push(Arc::new(Block { entries, facts: C::default() }));
         }
         self.len += 1;
     }
