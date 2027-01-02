@@ -50,16 +50,34 @@ pub struct MovedClips {
     pub within: Option<usize>,
 }
 
-/// The edges of a region, open ones at infinity.
-#[derive(Clone, Copy)]
-struct Region {
-    left: f64,
-    top: f64,
-    right: f64,
-    bottom: f64,
+/// The edges of a region where it is drawn, in the units of the solve; open ones are at infinity.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DrawnRegion {
+    /// Its first column.
+    pub left: f64,
+    /// Its first row.
+    pub top: f64,
+    /// Past its last column.
+    pub right: f64,
+    /// Past its last row.
+    pub bottom: f64,
 }
 
-impl From<Clip> for Region {
+/// Where a box that a transform moves is drawn, in the viewport.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DrawnBox {
+    /// The box.
+    pub rect: DrawnRegion,
+    /// What its content takes.
+    pub content: DrawnRegion,
+    /// What all that is around it there leaves of the viewport for it. Its last edge can lie before
+    /// its first, when that is nothing.
+    pub clip: DrawnRegion,
+    /// Whether its copies in an overlay show instead of it.
+    pub hidden: bool,
+}
+
+impl From<Clip> for DrawnRegion {
     fn from(clip: Clip) -> Self {
         let edge = |edge: i32| match edge {
             i32::MIN => f64::NEG_INFINITY,
@@ -75,7 +93,7 @@ impl From<Clip> for Region {
     }
 }
 
-impl Region {
+impl DrawnRegion {
     fn shifted(self, (x, y): (f64, f64)) -> Self {
         Self {
             left: self.left + x,
@@ -100,7 +118,10 @@ impl Region {
     }
 
     fn within(self, clip: Clip) -> Self {
-        let clip = Self::from(clip);
+        self.intersect(Self::from(clip))
+    }
+
+    fn intersect(self, clip: Self) -> Self {
         Self {
             left: self.left.max(clip.left),
             top: self.top.max(clip.top),
@@ -166,7 +187,7 @@ impl Moves<'_> {
 
     /// `region`, in the coordinates of the frame `around`, drawn as what stands in `number`
     /// somewhere inside that frame is.
-    fn carried(&self, mut region: Region, mut number: u32, around: u32) -> Region {
+    fn carried(&self, mut region: DrawnRegion, mut number: u32, around: u32) -> DrawnRegion {
         while number != around
             && number != VIEWPORT
             && let Some((held, source, kept)) = self.held(number)
@@ -176,7 +197,7 @@ impl Moves<'_> {
                 let inside = self.carried(region.shifted((-x, -y)), from, held.parent);
                 region = inside.shifted((x, y));
             } else if let Some(by) = self.by.get(&source) {
-                let (x, y) = self.between(held.parent, around);
+                let (x, y) = self.between(number, around);
                 region = region.shifted((-x, -y)).drawn(*by).shifted((x, y));
             }
             number = held.parent;
@@ -192,7 +213,7 @@ impl Moves<'_> {
 
     /// Whether some of `region`, in the frame `number`, is in view where it is drawn.
     fn shows(&self, region: Clip, mut number: u32) -> bool {
-        let mut region = Region::from(region);
+        let mut region = DrawnRegion::from(region);
         while !region.is_nothing()
             && let Some((held, source, kept)) = self.held(number)
         {
@@ -362,4 +383,34 @@ pub(super) fn clips(
         frame = held.parent;
     }
     Some(clips)
+}
+
+/// Where the box at `index` is drawn, where `by` says how boxes are; `None` when it stays where
+/// layout has it.
+pub(super) fn boxed(placements: &LayoutPlacements, by: &ByFrame, index: usize) -> Option<DrawnBox> {
+    let frames = &*placements.frames;
+    let moves = Moves { frames, by };
+    let item = placements.items.get(index)?;
+    moves.mover(item.frame)?;
+    // What stands in a frame, from the coordinates of that.
+    let drawn = |region: Clip, frame: u32| {
+        let at = exact(standing(frames, frame).at);
+        moves.carried(DrawnRegion::from(region).shifted(at), frame, VIEWPORT)
+    };
+    let mut clip = drawn(item.clip, item.frame);
+    let mut frame = item.frame;
+    while let Some(held) = frames.get(place(frame)) {
+        // A frame cuts what is in it where the frame around it stands.
+        clip = clip.intersect(drawn(held.clip, held.parent));
+        if frame == VIEWPORT {
+            break;
+        }
+        frame = held.parent;
+    }
+    Some(DrawnBox {
+        rect: drawn(Clip::of(item.rect), item.frame),
+        content: drawn(Clip::of(item.content_rect), item.frame),
+        clip,
+        hidden: item.hidden,
+    })
 }

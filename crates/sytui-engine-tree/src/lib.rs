@@ -52,7 +52,7 @@ use sytui_engine_inspection::{
     plan_canonical_projection,
 };
 use sytui_engine_layout::{
-    InlineFragment, IntrinsicMeasurementCache, IntrinsicMeasurementLimits,
+    DrawnBox, DrawnRegion, InlineFragment, IntrinsicMeasurementCache, IntrinsicMeasurementLimits,
     IntrinsicMeasurementStats, LayoutAdapter, LayoutAlign, LayoutAspectRatio, LayoutAutoMargin,
     LayoutAxis, LayoutCache, LayoutCalc, LayoutCalcLength, LayoutCalcProperty, LayoutContentSize,
     LayoutContentSizes, LayoutDisplay, LayoutError, LayoutErrorKind, LayoutGridArea,
@@ -140,8 +140,8 @@ pub use sytui_engine_text::CacheCounters;
 #[cfg(feature = "unsent-mutations")]
 pub use tree::StyleClassProducer;
 pub use tree::{
-    ComputedLength, ComputedValue, Engine, FrameBaseline, StyleClassCapture, StyleMergeProducer,
-    StyleStates,
+    ComputedLength, ComputedValue, DrawnHit, Engine, FrameBaseline, StyleClassCapture,
+    StyleMergeProducer, StyleStates,
 };
 
 // For sibling crates only; `sytui-engine` does not re-export these.

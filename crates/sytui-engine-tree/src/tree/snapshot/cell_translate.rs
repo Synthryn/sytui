@@ -4,7 +4,7 @@
 //! The solved placements themselves move, so clips, hit testing and the reported geometry agree with
 //! what is drawn. On the cell route they move by whole cells and paint reads them too. Where
 //! pictures are drawn they move by whole device pixels, and paint transforms each picture in
-//! `retained_render::transform`. What a pointer hits does not grow with `scale`.
+//! `retained_render::transform`; the cells under those are in `cells_under`.
 
 use sytui_protocol::{NodeId, PropertyValue};
 
@@ -64,7 +64,7 @@ impl Translated {
 
 /// Half a cell stays where layout put it: a one-row box centred by `-50%` keeps its row.
 #[expect(clippy::cast_possible_truncation, reason = "clamped before the cast")]
-fn cells(value: f64) -> i32 {
+pub(super) fn cells(value: f64) -> i32 {
     (value.abs() - 0.5).ceil().clamp(0.0, LIMIT).copysign(value) as i32
 }
 

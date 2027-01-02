@@ -13,12 +13,14 @@ use super::{
 };
 
 mod cell_translate;
+mod cells_under;
 mod commit;
 mod computed;
 mod detached;
 mod layout;
 
 pub(crate) use cell_translate::Translated;
+pub use cells_under::DrawnHit;
 pub use computed::{ComputedLength, ComputedValue};
 
 /// The retained record of a presented frame, see [`Engine::frame_baseline`].

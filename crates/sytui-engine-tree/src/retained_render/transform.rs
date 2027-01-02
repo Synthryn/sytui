@@ -9,8 +9,9 @@
 //!   its own text box above it, and returns to cell glyphs the frame the transform ends. The
 //!   terminal's default colours are unknown to pixels: default-colour and reverse-video text
 //!   moves with its box in the colours `text::assumed_defaults` picks for the colour scheme;
-//! - layout keeps the untransformed box, as `transform` does in CSS. What a pointer hits and the host
-//!   is told follows `translate` (`tree::snapshot::cell_translate`), but keeps its size under `scale`;
+//! - layout keeps the untransformed box, as `transform` does in CSS. The cells under the pictures and
+//!   what a pointer hits follow the same transforms (`tree::snapshot::cells_under`); the host is told
+//!   of `translate` only (`tree::snapshot::cell_translate`);
 //! - a box whose children the cell grid left a part of a row off their CSS place (`paint_lift`,
 //!   a centred line on an odd number of free rows) moves its own decorations that part of a row
 //!   while its text stays on cells; hit testing keeps the layout box. Where text is drawn as
@@ -72,16 +73,26 @@ impl Affine {
     }
 }
 
-/// The nearest device pixel. Half a pixel always goes right and down, so that a box keeps its size, and
-/// its picture, as it slides past the edge of the screen.
 #[expect(clippy::cast_possible_truncation, reason = "clamped to the coordinate limit first")]
 pub(super) fn device(value: f64) -> i32 {
-    (value.clamp(-COORDINATE_LIMIT, COORDINATE_LIMIT) + 0.5).floor() as i32
+    value.clamp(-COORDINATE_LIMIT, COORDINATE_LIMIT).round() as i32
+}
+
+/// More than sums of device coordinates are ever off by, and far less than anyone sees.
+const SUM_ERROR: f64 = 1e-6;
+
+/// The device pixel nearest to an edge on the screen. Half a pixel always goes right and down, so that
+/// a box keeps its size, and its picture, as it slides past the edge of the screen.
+///
+/// The picture, the cells under it and what is hit come to the same edge by other sums, so half a
+/// pixel is half a pixel however the last bits of them fell.
+pub(crate) fn device_edge(value: f64) -> i32 {
+    device((value + 0.5 + SUM_ERROR).floor())
 }
 
 #[expect(clippy::cast_precision_loss, reason = "device coordinates are far below 2^52")]
 fn span(scale: f64, shift: f64, start: i64, end: i64) -> (i32, i32) {
-    (device(scale * start as f64 + shift), device(scale * end as f64 + shift))
+    (device_edge(scale * start as f64 + shift), device_edge(scale * end as f64 + shift))
 }
 
 fn extent(end: i32, start: i32) -> u32 {
