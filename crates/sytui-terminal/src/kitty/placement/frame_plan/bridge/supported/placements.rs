@@ -3,24 +3,20 @@
 use super::{
     Arc, BTreeMap, BTreeSet, GraphicsResourceKey, KittyCropResult, KittyDeletePlan,
     KittyFrameBridge, KittyFrameEnvelope, KittyFramePlacement, KittyFramePlanError,
-    KittyFramePlanErrorKind, KittyFrameResource, TerminalImageResidency, TerminalPlacementGeometry,
+    KittyFramePlanErrorKind, TerminalImageResidency, TerminalPlacementGeometry,
     TerminalPlacementSpec, resource_identity,
 };
 
 impl KittyFrameBridge {
     pub(in super::super) fn retire_missing_resources(
         &mut self,
-        desired: &BTreeMap<(u64, u64), &KittyFrameResource>,
+        wanted: &dyn Fn((u64, u64)) -> bool,
         kept_images: &BTreeSet<(u64, u64)>,
         keep_closed: Option<&crate::KittyFramePlan>,
         deletes: &mut Vec<crate::KittyCommand>,
     ) -> Result<Vec<crate::KittyCommand>, KittyFramePlanError> {
-        let stale = self
-            .resource_keys
-            .keys()
-            .copied()
-            .filter(|key| !desired.contains_key(key))
-            .collect::<Vec<_>>();
+        let stale =
+            self.resource_keys.keys().copied().filter(|key| !wanted(*key)).collect::<Vec<_>>();
         let placement_ids_by_resource = self.placement_ids_by_resource();
         let mut retired_resources = Vec::new();
         for key in stale {
@@ -43,16 +39,21 @@ impl KittyFrameBridge {
             {
                 retired_resources.push(old_resource);
             }
-            if let Some(resource) = self.resource_keys.remove(&key) {
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
-                )]
-                let _ = Arc::make_mut(&mut self.resources).release(resource);
-            }
-            self.resource_ids.remove(&key.0);
+            self.release_resource(key);
         }
         self.retire_resource_images_grouped(&retired_resources)
+    }
+
+    /// Forget an application resource. Its image is left to the caller.
+    pub(in super::super) fn release_resource(&mut self, key: (u64, u64)) {
+        if let Some(resource) = self.resource_keys.remove(&key) {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
+            let _ = Arc::make_mut(&mut self.resources).release(resource);
+        }
+        self.resource_ids.remove(&key.0);
     }
 
     /// Point the placements of `old` at `image`, which took over its terminal image.

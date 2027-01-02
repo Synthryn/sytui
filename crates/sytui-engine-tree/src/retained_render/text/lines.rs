@@ -166,13 +166,14 @@ impl TextRaster<'_> {
         }
         let Some((node, placement)) = self.resolve(anchor) else { return Ok(None) };
         let paint = text_paint(self.state, node);
-        let Some(frame) = self.frame_for(node, placement, &paint)? else { return Ok(None) };
+        let Some(frame) = self.frame_for(node, &placement, &paint)? else { return Ok(None) };
         let size = i64::from(paint.size);
         let proportional = paint.proportional;
         // A proportional frame counts layout cells and rows; any other counts glyph cells,
         // each `size` layout cells wide and tall.
         let unit = if proportional { 1 } else { size };
-        let parts = self.parts(placement);
+        let parts = self.parts(&placement);
+        let parts = parts.as_deref();
         let layout_cell = (i64::from(self.cell.width()), i64::from(self.cell.height()));
         let cell = (layout_cell.0 * unit, layout_cell.1 * unit);
         let device_scale = f32::saturating_from(self.cell.height()) / LOGICAL_CELL_HEIGHT;
@@ -193,7 +194,7 @@ impl TextRaster<'_> {
         let grid = RunGrid {
             node,
             anchor,
-            placement,
+            placement: &placement,
             frame: &frame,
             parts,
             starts: part_starts(parts),
@@ -207,7 +208,7 @@ impl TextRaster<'_> {
                 (false, false) => Face::Cells,
             },
             share: align_share(self.state, node),
-            solved: self.solved(placement),
+            solved: self.solved(&placement),
         };
         let mono_advance = f32::saturating_from(cell.0) * ratio / device_scale;
         let sizes = (mono_advance, LOGICAL_CELL_HEIGHT * glyph);

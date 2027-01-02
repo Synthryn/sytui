@@ -308,6 +308,12 @@ fn source_utf16_boundaries(source: &str) -> Vec<usize> {
     boundaries
 }
 
+/// The owner all of `units` have in common.
+fn owner_of(units: &[SourceUnit]) -> Option<u64> {
+    let owner = units.first()?.source_owner;
+    owner.filter(|_| units.iter().all(|unit| unit.source_owner == owner))
+}
+
 pub(super) fn materialize_atoms(
     segmented: &crate::UnicodeText,
     source_units: &[SourceUnit],
@@ -346,9 +352,7 @@ pub(super) fn materialize_atoms(
         let source_utf16_start = first_unit.source_utf16_start;
         let source_utf16_end = last_unit.source_utf16_end;
         let units = &source_units[cluster_unit_start..source_unit_index];
-        let source_owner = first_unit
-            .source_owner
-            .filter(|owner| units.iter().all(|unit| unit.source_owner == Some(*owner)));
+        let source_owner = owner_of(units);
         let replacement = units.iter().any(|unit| unit.replacement);
         while style_ranges.get(style_index).is_some_and(|range| source_start >= range.end) {
             style_index = style_index.saturating_add(1);
@@ -377,15 +381,17 @@ pub(super) fn materialize_atoms(
         }
         let (source_start, source_utf16_start) =
             unseen_start.take().unwrap_or((source_start, source_utf16_start));
-        let is_made = cluster.text == " " && source_utf16_start == source_utf16_end;
+        let is_made = source_utf16_start == source_utf16_end;
         if is_made
+            && cluster.text == " "
             && let Some(tab) = atoms.last_mut()
             && tab.takes_blank(source_utf16_start, style_range, source_owner)
         {
             tab.add_blank(source_end, profile, style_range.run_index);
             continue;
         }
-        // A blank the layout made without one of the source beside it comes from no source.
+        // Such a blank, the ellipsis after a text that ends where its line is cut, and the second
+        // letter of one that takes two in upper case come from no source.
         let source_tracked = style_range.source_tracked && !is_made;
         atoms.push(TextAtom {
             text: if cluster.kind == UnicodeClusterKind::HardBreak {

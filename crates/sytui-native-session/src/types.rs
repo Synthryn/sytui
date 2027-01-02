@@ -1,6 +1,5 @@
 //! Shared native boundary records and frame projections.
 
-mod chunked_list;
 mod computed;
 mod frame_inspection;
 #[cfg(feature = "napi")]
@@ -9,13 +8,15 @@ mod geometry_model;
 #[cfg(feature = "napi")]
 mod geometry_napi;
 mod inspection;
+mod kept_geometry;
 mod model;
 mod options;
 mod receipts;
 mod validation;
-pub(crate) use validation::{BindingEdit, presented_at};
+#[cfg(test)]
+pub(crate) use kept_geometry::Host;
+pub(crate) use kept_geometry::{KeptGeometry, Names};
 
-pub use chunked_list::ChunkedList;
 pub use computed::{NativeComputedStyleProperty, NativeComputedStyleValue};
 pub use frame_inspection::{
     NativeFrameCompactObservation, NativeFrameEncoderObservation, NativeFrameInspectionQuery,

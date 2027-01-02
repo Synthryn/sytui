@@ -7,10 +7,13 @@ use std::{
 };
 
 use super::super::model::{KittyFramePlan, KittyFrameResource, MAX_FRAME_TRANSFER_BYTES};
-use super::KittyFrameBridge;
+use super::super::validation::{KittyFramePlanError, KittyFramePlanErrorKind};
+use super::supported::keepalive_placement;
+use super::{KittyFrameBridge, ahead::AHEAD_BYTES};
 use crate::{
-    GraphicsCapabilityProfile, GraphicsContentHash, KittyImageColorSpace, KittyPayloadError,
-    KittyProbeCapabilities, KittyTransferPayload, TransferMedia,
+    GraphicsCapabilityProfile, GraphicsContentHash, KittyFrameEnvelope, KittyImageColorSpace,
+    KittyPayloadError, KittyProbeCapabilities, KittyTransferFrame, KittyTransferPayload,
+    TerminalImageResidency, TransferLimits, TransferMedia,
     kitty::transfer::deflate::INTERRUPT_STRIDE_BYTES,
 };
 
@@ -128,6 +131,74 @@ impl KittyFrameBridge {
         largest_uploads(uploads, room)
     }
 
+    /// The transfer of one image in the output stream, from `uploads` where it was encoded ahead.
+    pub(super) fn in_band_transfer(
+        &self,
+        resource: &KittyFrameResource,
+        image: TerminalImageResidency,
+        uploads: Option<&KittyPreparedUploads>,
+        graphics: &KittyProbeCapabilities,
+    ) -> Result<KittyTransferFrame, KittyFramePlanError> {
+        let key = (resource.id, resource.generation);
+        let prepared = uploads
+            .and_then(|uploads| uploads.payload(self.image_color_space, &graphics.encoding, key));
+        let built;
+        let payload = if let Some(payload) = prepared {
+            payload
+        } else {
+            built = transfer_payload(self.image_color_space, &graphics.encoding, resource)
+                .map_err(|error| {
+                    KittyFramePlanError::new(KittyFramePlanErrorKind::Framing, error.to_string())
+                })?;
+            &built
+        };
+        let limits = TransferLimits::default_for(TransferMedia::Chunked);
+        KittyTransferFrame::new(payload, limits)?
+            .with_image_id(image.image_id())
+            .map_err(KittyFramePlanError::from)
+    }
+
+    /// Add the transfer of `image` to a frame and note that the terminal holds it.
+    pub(super) fn push_upload(
+        &mut self,
+        image: TerminalImageResidency,
+        transfer: &KittyTransferFrame,
+        envelope: &mut KittyFrameEnvelope,
+    ) -> Result<(), KittyFramePlanError> {
+        envelope.push_transfer(transfer);
+        if self.virtual_placements_on_upload {
+            envelope.push_command(&keepalive_placement(image.image_id())).map_err(|error| {
+                KittyFramePlanError::new(KittyFramePlanErrorKind::Framing, error.to_string())
+            })?;
+        }
+        self.images.confirm(image).map_err(|error| {
+            KittyFramePlanError::new(KittyFramePlanErrorKind::StaleGeneration, error.to_string())
+        })?;
+        Ok(())
+    }
+
+    /// Encode what the next write of a frame that may wait sends, and no more.
+    fn prepare_ahead(
+        &self,
+        plan: &KittyFramePlan,
+        graphics: &KittyProbeCapabilities,
+        stop: &mut dyn FnMut() -> bool,
+    ) -> BTreeMap<(u64, u64), PreparedUpload> {
+        let mut uploads = BTreeMap::new();
+        let late = self.late_photographs(plan);
+        let ahead = self.plan_ahead(plan, late, graphics.supports_frame_edit());
+        let mut encoded = 0;
+        for resource in ahead.required.into_iter().chain(ahead.optional) {
+            if encoded >= AHEAD_BYTES {
+                break;
+            }
+            let Some(upload) = self.prepare_upload(resource, true, graphics, stop) else { break };
+            encoded += upload.payload.as_ref().map_or(0, |payload| payload.bytes().len() / 3 * 4);
+            uploads.insert((resource.id, resource.generation), upload);
+        }
+        uploads
+    }
+
     /// Hash and encode the images a frame of `plan` would upload if it were prepared now.
     ///
     /// This reads the bridge and records nothing: dropping the result leaves no trace, and an
@@ -142,56 +213,67 @@ impl KittyFrameBridge {
         graphics: &KittyProbeCapabilities,
         stop: &mut dyn FnMut() -> bool,
     ) -> KittyPreparedUploads {
-        let mut uploads = BTreeMap::new();
-        if !stop() {
-            let admitted = self.select_frame_resources(&plan);
-            // An image the write will edit in place sends only its changed rectangles, so its
-            // whole-image payload would be compressed and thrown away.
-            let edited = if graphics.supports_frame_edit() && !self.placement_mode.is_placeholder()
-            {
-                let desired = plan
-                    .resources
-                    .iter()
-                    .filter(|resource| admitted.contains(&(resource.id, resource.generation)))
-                    .map(|resource| ((resource.id, resource.generation), resource))
-                    .collect();
-                self.edited_resources(&desired)
-            } else {
-                BTreeSet::new()
-            };
-            let fresh = plan
-                .resources
-                .iter()
-                .map(|resource| ((resource.id, resource.generation), resource))
-                .filter(|(key, _)| {
-                    admitted.contains(key)
-                        && !self.resource_keys.contains_key(key)
-                        && !self.keeps(*key)
-                })
-                .collect::<Vec<_>>();
-            // A temporary file holds raw pixels and is created by the write: no payload needed.
-            let by_file = self.file_uploads(
-                graphics,
-                fresh
-                    .iter()
-                    .filter(|(key, _)| !edited.contains(key))
-                    .map(|(key, resource)| (*key, resource.rgba.len())),
-            );
-            for (key, resource) in fresh {
-                let payload_needed = !by_file.contains(&key) && !edited.contains(&key);
-                let Some(upload) = self.prepare_upload(resource, payload_needed, graphics, stop)
-                else {
-                    break;
-                };
-                let _ = uploads.insert(key, upload);
-            }
-        }
+        let uploads = if stop() {
+            BTreeMap::new()
+        } else if self.waits_for(&plan) {
+            self.prepare_ahead(&plan, graphics, stop)
+        } else {
+            self.prepare_admitted(&plan, graphics, stop)
+        };
         KittyPreparedUploads {
             plan,
             color_space: self.image_color_space,
             encoding: graphics.encoding,
             uploads,
         }
+    }
+
+    /// Encode every image a frame of `plan` admits that the terminal lacks.
+    fn prepare_admitted(
+        &self,
+        plan: &KittyFramePlan,
+        graphics: &KittyProbeCapabilities,
+        stop: &mut dyn FnMut() -> bool,
+    ) -> BTreeMap<(u64, u64), PreparedUpload> {
+        let mut uploads = BTreeMap::new();
+        let admitted = self.select_frame_resources(plan);
+        // An image the write will edit in place sends only its changed rectangles, so its
+        // whole-image payload would be compressed and thrown away.
+        let edited = if graphics.supports_frame_edit() && !self.placement_mode.is_placeholder() {
+            let desired = plan
+                .resources
+                .iter()
+                .filter(|resource| admitted.contains(&(resource.id, resource.generation)))
+                .map(|resource| ((resource.id, resource.generation), resource))
+                .collect();
+            self.edited_resources(plan, &desired)
+        } else {
+            BTreeSet::new()
+        };
+        let fresh = plan
+            .resources
+            .iter()
+            .map(|resource| ((resource.id, resource.generation), resource))
+            .filter(|(key, _)| {
+                admitted.contains(key) && !self.resource_keys.contains_key(key) && !self.keeps(*key)
+            })
+            .collect::<Vec<_>>();
+        // A temporary file holds raw pixels and is created by the write: no payload needed.
+        let by_file = self.file_uploads(
+            graphics,
+            fresh
+                .iter()
+                .filter(|(key, _)| !edited.contains(key))
+                .map(|(key, resource)| (*key, resource.rgba.len())),
+        );
+        for (key, resource) in fresh {
+            let payload_needed = !by_file.contains(&key) && !edited.contains(&key);
+            let Some(upload) = self.prepare_upload(resource, payload_needed, graphics, stop) else {
+                break;
+            };
+            let _ = uploads.insert(key, upload);
+        }
+        uploads
     }
 
     /// One image's digest and payload, or `None` once `stop` answers yes.

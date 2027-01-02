@@ -286,15 +286,14 @@ fn pixel_scroll_projection_preserves_negative_destination_and_current_clip() {
     assert_eq!(placement.visible_destination(), Some(PaintRect::new(0, 0, 32, 16)));
 
     let mut hidden_layout = layout;
-    hidden_layout.placements[0].visible = false;
+    let mut hidden = hidden_layout.placements.to_vec();
+    hidden[0].visible = false;
+    hidden[0].clipped_rect = None;
+    hidden_layout.placements = hidden.into();
     let hidden_geometry = PixelGeometry::from_observed(&hidden_layout, Some(&witness), &generation)
         .expect("hidden pixel projection")
         .expect("observed hidden geometry");
-    let hidden = GraphicsFramePlacement::from_pixel_placement(
-        resource.resource(),
-        &hidden_geometry.placements()[0],
-    );
-    assert_eq!(hidden.visible_destination(), None);
+    assert_eq!(hidden_geometry.placements(), [], "only what is in view is projected");
 }
 
 #[test]

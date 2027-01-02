@@ -20,7 +20,7 @@ Rules for the style, protocol and session layers that a change must keep.
 ## Memory accounting
 
 Rich style values and their owners (queued, presented, executing, cached and computed) are charged to
-the session's 64 MiB resident-work limit until they are destroyed, including the overlap while a value
+the session's 96 MiB resident-work limit until they are destroyed, including the overlap while a value
 is cloned. Reserve before allocating and release after dropping. A refused quota fails the frame; it
 never falls back to cells. This limit is not a process memory limit, and pixel and output budgets are
 separate.

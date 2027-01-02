@@ -138,10 +138,10 @@ impl TextRun {
         })
     }
 
-    /// Name what laying out lines did to the blanks of the source: how many UTF-16 units it
-    /// dropped before the text, and each character of the text that stands for other than its own
-    /// length of the source (none for the break of a cut word, several for a collapsed run of
-    /// blanks), by ascending byte offset. Source offsets then count the source, not the lines.
+    /// Name what laying out lines did to the blanks and the case of the source: how many UTF-16
+    /// units it dropped before the text, and each character of the text that stands for other than
+    /// its own length of the source (none for the break of a cut word, several for a collapsed run
+    /// of blanks), by ascending byte offset. Source offsets then count the source, not the lines.
     #[must_use]
     pub fn with_source_blanks(mut self, before: usize, blanks: Vec<(usize, usize)>) -> Self {
         if let TextRunSource::SelfText { skipped, breaks, .. } = &mut self.source {
@@ -202,9 +202,12 @@ impl TextRun {
     pub(super) fn source_utf16_length(&self) -> Result<usize, TextRunError> {
         match &self.source {
             TextRunSource::SelfText { skipped, breaks, .. } => {
-                let drawn = crate::unicode::decode_utf8(&self.text).text.encode_utf16().count();
-                Ok(breaks.iter().fold(drawn.saturating_add(*skipped), |length, &(_, units)| {
-                    length.saturating_sub(1).saturating_add(units)
+                let text = crate::unicode::decode_utf8(&self.text).text;
+                let drawn = text.encode_utf16().count();
+                Ok(breaks.iter().fold(drawn.saturating_add(*skipped), |length, &(at, units)| {
+                    let own = text.get(at..).and_then(|text| text.chars().next());
+                    let own = own.map_or(0, char::len_utf16);
+                    length.saturating_sub(own).saturating_add(units)
                 }))
             }
             TextRunSource::Mapped { text, .. } => {
@@ -395,10 +398,10 @@ pub(super) fn fnv1a(mut hash: u64, bytes: &[u8]) -> u64 {
 }
 
 fn admit(bytes: &[u8]) -> Result<Vec<u8>, TextRunError> {
-    if bytes.len() > crate::MAX_UNICODE_INPUT_BYTES {
+    if bytes.len() > super::MAX_TEXT_BUFFER_BYTES {
         return Err(TextRunError::InputTooLarge {
             actual: bytes.len(),
-            maximum: crate::MAX_UNICODE_INPUT_BYTES,
+            maximum: super::MAX_TEXT_BUFFER_BYTES,
         });
     }
     Ok(bytes.to_vec())

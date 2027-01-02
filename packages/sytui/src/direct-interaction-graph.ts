@@ -1,5 +1,6 @@
-import { MAX_INTERACTION_TARGETS } from "./core/interaction-shared.ts";
-import type { InputInteractionArtifactSnapshot, NativeGeometryPlacement } from "./host/index.ts";
+import type { AbsoluteArtifactSnapshot } from "./host/absolute-artifacts.ts";
+import { placedByNativeNode } from "./host/placement-items.ts";
+import type { PlacementList } from "./host/placement-list.ts";
 
 import {
   bindInstanceFocus,
@@ -60,7 +61,7 @@ export interface DirectInteractionGraphOptions {
 }
 
 export interface DirectInteractionGraph
-  extends InteractionGraph<InputInteractionArtifactSnapshot>, DirectFocusHost {
+  extends InteractionGraph<AbsoluteArtifactSnapshot>, DirectFocusHost {
   /** The React-visible instance for a native node. */
   resolve(node: bigint): DirectInstance | undefined;
   /** Every element on the page. */
@@ -101,10 +102,7 @@ export interface DirectInteractionGraph
     problems: readonly NativeStyleProblem[],
     batch: (run: () => void) => void,
   ): void;
-  tellArrivals(
-    placements: () => readonly NativeGeometryPlacement[],
-    batch: (run: () => void) => void,
-  ): void;
+  tellArrivals(placements: () => PlacementList, batch: (run: () => void) => void): void;
   /** Tells the commit observers that a commit reached the terminal. */
   observeCommit(): void;
   /** Hands one scrolled container to the scroll observers. */
@@ -320,17 +318,20 @@ class Graph implements DirectInteractionGraph {
     };
   }
 
-  tellArrivals(
-    placements: () => readonly NativeGeometryPlacement[],
-    batch: (run: () => void) => void,
-  ): void {
+  tellArrivals(placements: () => PlacementList, batch: (run: () => void) => void): void {
     if (this.#arrivals.size === 0) return;
-    for (const { nativeNode, rect } of placements()) {
-      const node = BigInt(nativeNode);
-      const listener = this.#arrivals.get(node);
-      if (listener === undefined) continue;
+    const list = placements();
+    const placed = placedByNativeNode(list.items);
+    const arrived = [...this.#arrivals.keys()].flatMap(
+      (node) => placed.positionOf(String(node)) ?? [],
+    );
+    for (const position of arrived.toSorted((a, b) => a - b)) {
+      const placement = list.at(position);
+      const node = placement === undefined ? undefined : BigInt(placement.nativeNode);
+      const listener = node === undefined ? undefined : this.#arrivals.get(node);
+      if (placement === undefined || node === undefined || listener === undefined) continue;
       this.#arrivals.delete(node);
-      batch(() => listener(rect));
+      batch(() => listener(placement.rect));
     }
   }
 
@@ -428,11 +429,6 @@ class Graph implements DirectInteractionGraph {
   mount(instance: DirectInstance): void {
     const node = instance.handle.node;
     if (this.#mounted.has(node)) return;
-    if (this.#mounted.size >= MAX_INTERACTION_TARGETS) {
-      throw new RangeError(
-        `the element tree exceeds ${MAX_INTERACTION_TARGETS} elements; window long lists so only the visible rows mount`,
-      );
-    }
     this.#mounted.set(node, instance);
     const { requestFocus, releaseFocus, onFocusRequest } = this.#options;
     bindInstanceFocus(instance, {
@@ -512,7 +508,7 @@ class Graph implements DirectInteractionGraph {
     for (const instance of above) this.#run(instance, names.bubble, event);
   }
 
-  snapshot(revision: bigint, sessionGeneration: bigint): InputInteractionArtifactSnapshot {
+  snapshot(revision: bigint, sessionGeneration: bigint): AbsoluteArtifactSnapshot {
     if (this.#pendingFocus !== null) this.#builtFrom = this.focusedNode();
     const memo = this.#memo;
     // A build that throws leaves the memo's records half rewritten: the next one starts over.

@@ -20,6 +20,7 @@ import {
   replaceInstalledProjection,
   changedInstalledFocus,
 } from "./app-selection-presentation-support.ts";
+import { hitRegionsOf } from "../support/hit-regions.ts";
 
 describe("authorized route settlement before paint", () => {
   it("refuses paint while an already authorized callback continues, without dropping that callback", async () => {
@@ -339,7 +340,7 @@ describe("ordinary native projection joins selection ownership", () => {
       }
       state.flush();
       expect(state.interaction.artifacts).not.toBe(state.original);
-      expect(state.interaction.artifacts?.hitRegions[1]?.rect).toEqual({
+      expect(hitRegionsOf(state.interaction.artifacts)[1]?.rect).toEqual({
         column: 10,
         row: 1,
         width: 5,

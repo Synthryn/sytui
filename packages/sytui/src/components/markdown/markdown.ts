@@ -1,11 +1,21 @@
-import { Fragment, createElement, useEffect, useState, type ReactElement, type Ref } from "react";
+import {
+  createElement,
+  useEffect,
+  useMemo,
+  useReducer,
+  useState,
+  type ReactElement,
+  type Ref,
+} from "react";
 import { useOptionalClipboard, useRenderContext, type DirectHandle } from "../../react/index.ts";
 import { MarkupUnavailableError, type MarkdownNode } from "../../jsx/index.ts";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { cn } from "../../jsx/class-names.ts";
 import { useAscii, useDrawing, usePixelLayout } from "../../react/root-context.ts";
 import { HEADING_CELL_CLASS } from "../heading/heading.ts";
+import { useLocale } from "../shared/i18n.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import { defineStrings } from "../shared/strings.ts";
 import { SIXTEEN_CODE_FILL, useLostFills } from "../shared/lost-fills.ts";
 import { forwardedAttributes } from "../shared/props-render.ts";
 import type { CodeBlockProps } from "../code-block/index.ts";
@@ -20,7 +30,15 @@ import { useEvent } from "../shared/utils.ts";
 import { normalizeAppLinkSchemes } from "../../core/link-policy.ts";
 import { OpenLinkContext } from "./markdown-inline.ts";
 import { copiedText, renderBlock, type MarkdownRenderOptions } from "./markdown-render.ts";
+import { MarkdownFit, MarkdownRun } from "./markdown-run.ts";
 import { MarkdownStream } from "./markdown-stream.ts";
+
+const markdownString = defineStrings("markdown", {
+  en: { tooLong: "This text is too long to show whole. Lines shown: {count}" },
+  de: { tooLong: "Dieser Text ist zu lang, um ihn ganz zu zeigen. Gezeigte Zeilen: {count}" },
+  ja: { tooLong: "テキストが長すぎるため、全体を表示できません。表示中の行数: {count}" },
+  he: { tooLong: "הטקסט ארוך מכדי להציג את כולו. שורות מוצגות: {count}" },
+});
 
 /** A window of top-level blocks. */
 export interface MarkdownRange {
@@ -111,7 +129,7 @@ function same(left: unknown, right: unknown): boolean {
   );
 }
 
-/** Blocks per keyed fragment: an unchanged run is one element React skips without visiting its blocks. */
+/** Blocks per keyed run: an unchanged run is one element React skips without visiting its blocks. */
 const CHUNK = 64;
 
 interface Chunk {
@@ -122,7 +140,7 @@ interface Chunk {
 
 /**
  * Blocks as elements, kept while the options stay the same so a closed block renders once.
- * Blocks sit in fixed runs of `CHUNK` (by position in the document) wrapped in a keyed fragment,
+ * Blocks sit in fixed runs of `CHUNK` (by position in the document), each a keyed `MarkdownRun`,
  * and a run whose blocks are the same nodes keeps its element, so an update costs the changed
  * runs and one entry per run rather than one per block.
  */
@@ -132,10 +150,16 @@ class ElementCache {
   #elements = new WeakMap<MarkdownNode, ReactElement>();
   #chunks = new Map<number, Chunk>();
 
+  /** Makes every run anew, of the same blocks: one that drew nothing draws again. */
+  dropRuns(): void {
+    this.#chunks.clear();
+  }
+
   render(
     nodes: readonly MarkdownNode[],
     first: number,
     options: MarkdownRenderOptions,
+    fit: MarkdownFit,
   ): ReactElement[] {
     if (this.#options === null || !same(this.#options, options)) {
       this.#options = options;
@@ -156,7 +180,16 @@ class ElementCache {
       }
       const run = nodes.slice(lo - first, hi - first);
       const children = run.map((node, index) => this.#block(node, lo + index, used));
-      const element = createElement(Fragment, { key: start }, ...children);
+      const element = createElement(
+        MarkdownRun,
+        {
+          key: start,
+          fit,
+          start: Math.min(...run.map((node) => node.start)),
+          end: Math.max(...run.map((node) => node.end)),
+        },
+        ...children,
+      );
       this.#chunks.set(start, { first: lo, nodes: run, element });
       out.push(element);
     }
@@ -190,6 +223,12 @@ function sameRun(
   return true;
 }
 
+function countLines(text: string): number {
+  let count = 0;
+  for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) count += 1;
+  return count;
+}
+
 /** A last line that is only a pipe, a number or a list marker so far: what it becomes is unknown. */
 const UNDECIDED = /^[ \t]*(?:\||\d{1,9}[.)]?|[-*+])[ \t]*$/u;
 
@@ -218,7 +257,8 @@ const CELL_CLASSES: MarkdownClasses = {
  * Markdown drawn as SyTUI elements. The block tree comes from the native parser; headings,
  * lists, quotes, tables and the rest are HTML-vocabulary elements whose Tailwind classes all come
  * from one class map (`classes`), and fenced code goes to `CodeBlock`. With `streaming`, text
- * appended to `source` parses only the trailing open blocks.
+ * appended to `source` parses only the trailing open blocks. Of a text with more elements than the
+ * app has room for it draws the beginning, and a line that says how much that is.
  */
 export function Markdown(props: MarkdownProps): ReactElement {
   const [merged, ref] = useContextProps(props, MarkdownContext);
@@ -226,7 +266,16 @@ export function Markdown(props: MarkdownProps): ReactElement {
   if (markup === undefined) throw new MarkupUnavailableError();
   const clipboard = useOptionalClipboard();
   const [stream] = useState(() => new MarkdownStream(markup));
-  const [cache] = useState(() => new ElementCache());
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  const [{ cache, fit }] = useState(() => {
+    const elements = new ElementCache();
+    const onCut = (): void => {
+      elements.dropRuns();
+      redraw();
+    };
+    return { cache: elements, fit: new MarkdownFit(onCut) };
+  });
+  const { locale } = useLocale();
   const {
     source,
     streaming = MARKDOWN_DEFAULTS.streaming,
@@ -242,7 +291,11 @@ export function Markdown(props: MarkdownProps): ReactElement {
   } = merged;
   // One function for the life of the document: a new handler must not render every link again.
   const open = useEvent(onOpenLink);
-  const parsed = stream.update(streaming ? settled(source) : source, streaming);
+  const text = fit.take(source);
+  const isCut = text.length < source.length;
+  const lines = useMemo(() => (isCut ? countLines(text) : 0), [isCut, text]);
+  useEffect(() => fit.drew());
+  const parsed = stream.update(streaming ? settled(text) : text, streaming);
   const blockCount = parsed.blocks.length;
   useEffect(() => {
     onBlockCount?.(blockCount);
@@ -279,21 +332,28 @@ export function Markdown(props: MarkdownProps): ReactElement {
       ? parsed.blocks
       : parsed.blocks.slice(shown, shown + Math.max(0, range.count));
   const appLinkSchemes = normalizeAppLinkSchemes(merged.appLinkSchemes);
-  const elements = cache.render(drawn, shown, {
-    classes,
-    markers,
-    imageLabel,
-    alertTitle,
-    scaleHeadings: merged.scaleHeadings ?? 0,
-    taskCells: drawing === "cells" ? 3 : 2,
-    appLinkSchemes,
-    codeBlock: { ...MARKDOWN_DEFAULTS.codeBlock, ...merged.codeBlock },
-  });
+  const elements = cache.render(
+    drawn,
+    shown,
+    {
+      classes,
+      markers,
+      imageLabel,
+      alertTitle,
+      scaleHeadings: merged.scaleHeadings ?? 0,
+      taskCells: drawing === "cells" ? 3 : 2,
+      appLinkSchemes,
+      codeBlock: { ...MARKDOWN_DEFAULTS.codeBlock, ...merged.codeBlock },
+    },
+    fit,
+  );
   const onKeyDown = (event: DirectKeyEvent): void => {
     if (!pressed(event, copyKey)) return;
-    const text = copyAs === "source" ? source : copiedText(parsed.blocks, markers, appLinkSchemes);
-    void clipboard?.write(text);
-    onCopy?.(text);
+    const whole = (): readonly MarkdownNode[] =>
+      isCut ? new MarkdownStream(markup).update(source, false).blocks : parsed.blocks;
+    const copied = copyAs === "source" ? source : copiedText(whole(), markers, appLinkSchemes);
+    void clipboard?.write(copied);
+    onCopy?.(copied);
   };
   return createElement(
     "div",
@@ -312,5 +372,15 @@ export function Markdown(props: MarkdownProps): ReactElement {
       { value: onOpenLink === undefined ? undefined : open },
       ...elements,
     ),
+    isCut
+      ? createElement(
+          "p",
+          { className: "text-muted-foreground italic", "data-markdown": "cut" },
+          markdownString(locale, "tooLong").replace(
+            "{count}",
+            new Intl.NumberFormat(locale).format(lines),
+          ),
+        )
+      : null,
   );
 }
