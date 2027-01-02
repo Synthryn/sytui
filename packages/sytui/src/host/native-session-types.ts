@@ -91,6 +91,7 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly sessionChanges?: (...args: readonly unknown[]) => unknown;
   readonly restoreConsole?: () => void;
   readonly reclaimConsole?: () => unknown;
+  readonly setConsoleRaw?: (...args: readonly unknown[]) => unknown;
   readonly takeUnreadInput?: () => unknown;
   readonly markdownParse?: (...args: readonly unknown[]) => unknown;
   readonly highlightCode?: (...args: readonly unknown[]) => unknown;
@@ -213,6 +214,8 @@ export interface NativeBinding {
   readonly restoreConsole?: () => void;
   /** Turns raw mode on again after a shell turned it off, and tells whether it had to. */
   readonly reclaimConsole?: () => boolean;
+  /** Raw mode of input no session draws for; `false` leaves it to the caller. */
+  readonly setConsoleRaw?: (raw: boolean) => boolean;
   /** Returns once the input that came while the terminal was last given back. */
   readonly takeUnreadInput?: () => Uint8Array;
   /** Rust-canonical Markdown parsing and highlighting, absent when the artifact predates them. */

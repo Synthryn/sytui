@@ -164,6 +164,17 @@ pub fn reclaim_console() -> napi::Result<bool> {
     core::reclaim_console().map_err(Into::into)
 }
 
+/// Turns raw mode on or off for input no session draws for, without waiting for queued output;
+/// `false` when that stays with the caller.
+///
+/// # Errors
+///
+/// Returns a binding error naming what the terminal refused.
+#[napi(catch_unwind)]
+pub fn set_console_raw(raw: bool) -> napi::Result<bool> {
+    core::set_console_raw(raw).map_err(Into::into)
+}
+
 /// Returns once the input that came while the terminal was last given back: it was read with the
 /// answers that were awaited.
 #[napi(catch_unwind)]

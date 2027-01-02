@@ -686,18 +686,38 @@ for (const [mode, ending] of [
   });
 }
 
-test("a linear app leaves no paste mode on after process.exit()", { skip }, async (t) => {
-  const run = await endWhileStalled(
-    t,
-    "stalled-linear-exit",
-    `"$0" "$@"; echo $? > "$CODE"; exec sleep 600`,
-  );
-  await until(
-    t.signal,
-    () => leftChanged(run.output, "9").modes.length === 0,
-    () => `not put back: ${JSON.stringify(leftChanged(run.output, "9"))}`,
-  );
-});
+// The line mode is looked at by the shell, once the app has ended.
+const THEN_STTY = `"$0" "$@"; echo $? > "$CODE"; stty -a; exec sleep 600`;
+const LINE_MODE = ["icanon", "isig", "echo"].map(
+  (flag) => new RegExp(`(^|\\s)${flag}(\\s|$)`, "m"),
+);
+
+for (const [mode, ending] of [
+  ["stalled-linear-exit", "process.exit()"],
+  ["stalled-linear-close", "a normal exit"],
+  ["stalled-linear-unread", "a normal exit with a little output unread"],
+]) {
+  test(`a linear app gives back its modes after ${ending}`, { skip }, async (t) => {
+    const run = await endWhileStalled(t, mode, THEN_STTY);
+    await until(
+      t.signal,
+      () =>
+        leftChanged(run.output, "9").modes.length === 0 &&
+        LINE_MODE.every((flag) => flag.test(run.output)),
+      () => `not put back: ${JSON.stringify(run.output.slice(-600))}`,
+    );
+  });
+}
+
+test(
+  "a linear app that closes while its process goes on has the line mode back",
+  { skip },
+  async (t) => {
+    const run = await start(t, "linear-goes-on");
+    await seen(t, run, "line-mode-reported");
+    for (const flag of LINE_MODE) assert.match(run.output, flag);
+  },
+);
 
 test("a program started since the app ended is not written into", { skip }, async (t) => {
   // With job control the shell gives the next program the terminal.
