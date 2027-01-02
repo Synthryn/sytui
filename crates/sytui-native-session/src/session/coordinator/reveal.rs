@@ -1,8 +1,8 @@
 //! The layout of a commit, and the scrolling that brings the focused box into view.
 
 use sytui_engine::{
-    Engine, FocusGeometry, FocusScrollAdjustment, LayoutResult, MAX_FOCUS_DEPTH, RichStyleBudget,
-    ScrollAxis, ScrollRevealMove,
+    Engine, FocusGeometry, FocusScrollAdjustment, LayoutResult, LayoutScroll, MAX_FOCUS_DEPTH,
+    RichStyleBudget, ScrollAxis, ScrollRevealMove,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -44,14 +44,30 @@ pub(super) fn reveal_focused_node(
     let overlay = candidate.overlay_around(target);
     let mut moved: Vec<ScrollRevealMove> = Vec::new();
     let mut ports = Vec::new();
+    let mut asked: Vec<(u64, LayoutScroll)> = Vec::new();
+    let mut only_shown = false;
     for _ in 0..MAX_FOCUS_DEPTH {
         let solved = candidate.untranslated_layout(&layout);
         let placements = &solved.as_ref().unwrap_or(&layout).placements;
-        let adjustments = FocusGeometry::scroll_into_view(placements, target, overlay);
-        let Ok(adjustments) = adjustments else { break };
+        let reveal = |only| FocusGeometry::scroll_into_view(placements, target, overlay, only);
+        let Ok(mut adjustments) = reveal(only_shown) else { break };
+        let is_back = |adjustment: &FocusScrollAdjustment| {
+            asked.contains(&(adjustment.container_id, adjustment.requested_offset))
+        };
+        if !adjustments.is_empty() && adjustments.iter().all(is_back) {
+            if only_shown {
+                break;
+            }
+            // Two containers, or a box around the target and the target itself, take turns.
+            only_shown = true;
+            asked.clear();
+            let Ok(shown) = reveal(true) else { break };
+            adjustments = shown;
+        }
         if adjustments.is_empty() {
             break;
         }
+        asked.extend(adjustments.iter().map(|to| (to.container_id, to.requested_offset)));
         for adjustment in &adjustments {
             record_move(&mut moved, adjustment);
             for (axis, delta) in [

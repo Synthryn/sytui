@@ -439,6 +439,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - `VirtualFeed` keeps a reader where they scroll. A scroll closes a tooltip that left the view, and arrow keys keep their focus under a resting pointer.
 - A list that follows its end, or a box you have scrolled, keeps its place when the terminal reports its cell size or graphics after the app has started, or when they change later.
 - Scrolled boxes keep their place after a frame that could not be written.
+- A box you scrolled no longer jumps back to an older place when something else on the page changes after a resize or an edit moved its content.
+- The focus scrolls to its element also when text elsewhere on the page hangs over its box, when the element stands far below the box that holds it, and in two scroll boxes at once. An element longer than its scroll box shows from its start, and nothing moves while it fills the box, as in a browser.
 - `scrollToIndex` puts the item where you asked, also near the first and last items a feed has mounted, and fast Page Downs no longer skip to its end.
 - `followEnd` takes effect from the frame after it is set.
 - The type error for `onClick` on list, menu and tab items, and on a `Breadcrumb`, names what to use instead.

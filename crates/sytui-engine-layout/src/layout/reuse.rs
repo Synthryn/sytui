@@ -247,8 +247,8 @@ impl SolveContext<'_, '_> {
         let outer = (placed_in(&previous.result.placements, place(from.start))?.0, placement.frame);
         let stood = (unscrolled(old_frames, outer.0), unscrolled(&self.frames, outer.1));
         // A box rounds where the page has it, and the scroll box around it can have moved too.
-        let moved = (stood.1.0 - stood.0.0 + shift.0, stood.1.1 - stood.0.1 + shift.1);
-        if Self::rounds_anew(previous, &from, moved) {
+        let by = (stood.1.0 - stood.0.0 + shift.0, stood.1.1 - stood.0.1 + shift.1);
+        if Self::rounds_anew(previous, &from, by) {
             return None;
         }
         // Whether what stands in the frame `to` is drawn elsewhere with what is around these boxes.

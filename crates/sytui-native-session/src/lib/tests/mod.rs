@@ -5,6 +5,7 @@ mod class_residency;
 mod deferred_uploads;
 mod document_bench;
 mod focus_reveal;
+mod focus_reveal_turns;
 mod frame_inspection;
 mod hit_paint_order;
 mod inline_footer;

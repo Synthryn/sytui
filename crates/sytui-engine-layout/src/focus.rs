@@ -264,6 +264,11 @@ impl FocusGeometry {
     /// `overlay` names the root of the overlay that holds it: that is drawn from where it is
     /// placed, so the page neither hides nor clips what is in it, and is not scrolled for it.
     ///
+    /// A box around the target that is out of view is brought into it first, and a container
+    /// shows the target whole, even what the one inside it cuts off. Both can undo what the
+    /// other did, for ever: `only_shown` asks for what can be in view together, which is the part
+    /// of the target its containers show, past every box that does not scroll.
+    ///
     /// # Errors
     ///
     /// Returns an error when `target_id` is not present or the geometry of it and the boxes
@@ -272,6 +277,7 @@ impl FocusGeometry {
         placements: &LayoutPlacements,
         target_id: u64,
         overlay: Option<u64>,
+        only_shown: bool,
     ) -> Result<Vec<FocusScrollAdjustment>, FocusGeometryError> {
         let admitted = |id: u64| {
             let mut placement = placements
@@ -299,8 +305,7 @@ impl FocusGeometry {
             }
             let current = admitted(current_id)?;
             owner_id = around(&current);
-            if !current.scroll_axes.columns && !current.scroll_axes.rows {
-                // What it holds can show where it does not itself, so it says nothing of the target.
+            if only_shown && !current.scroll_axes.columns && !current.scroll_axes.rows {
                 continue;
             }
             let Some(viewport) = effective_viewport(&current)? else {
@@ -339,6 +344,9 @@ impl FocusGeometry {
                     target_rect,
                 });
                 target_rect = translate(target_rect, applied)?;
+            }
+            if only_shown && let Some(part) = intersect(target_rect, current.content_rect) {
+                target_rect = part;
             }
         }
         Ok(adjustments)
@@ -435,14 +443,15 @@ fn axis_gap(first_origin: i32, first_extent: u32, second_origin: i32, second_ext
     u64::try_from(gap).unwrap_or(0)
 }
 
+/// How far the content of `viewport` scrolls to bring `target` into it, as `nearest` does in a
+/// browser: by the nearer edge, and not at all where the target is in view or covers the view.
 fn reveal_delta(target: LayoutRect, viewport: LayoutRect) -> FocusScrollDelta {
     let along = |start: i32, extent: u32, view_start: i32, view_extent: u32| {
-        if start < view_start {
-            i64::from(start) - i64::from(view_start)
-        } else {
-            let end = i64::from(start) + i64::from(extent);
-            (end - i64::from(view_start) - i64::from(view_extent)).max(0)
-        }
+        let to_start = i64::from(start) - i64::from(view_start);
+        let to_end = to_start + i64::from(extent) - i64::from(view_extent);
+        let (nearer, farther) = (to_start.min(to_end), to_start.max(to_end));
+        // Both edges lie on one side of the view; else it holds the target or is covered by it.
+        if nearer > 0 { nearer } else { farther.min(0) }
     };
     FocusScrollDelta {
         columns: along(target.x, target.width, viewport.x, viewport.width),
