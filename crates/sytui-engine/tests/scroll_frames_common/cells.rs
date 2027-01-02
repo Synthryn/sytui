@@ -63,6 +63,8 @@ pub(crate) fn of(units: LayoutUnits, exact: &Seen) -> Seen {
             width: content.width + past(extent.width, port.width, units.columns),
             height: content.height + past(extent.height, port.height, units.rows),
         },
+        // The exact box says where it belongs.
+        beside_cells: [0; 3],
         ..*exact
     }
 }
