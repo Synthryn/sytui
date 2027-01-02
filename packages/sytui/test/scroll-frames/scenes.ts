@@ -243,6 +243,22 @@ const FOCUS: readonly Scene[] = [
     ends: { 2: { at: at(0) }, 4: { at: at(1) }, 6: { shows: "1,2 15x1" } },
   },
   {
+    name: "a field in a box that fits across the view but not down it",
+    size: { columns: 16, rows: 13 },
+    root: box(
+      1,
+      { scroll: "rows" },
+      box(
+        2,
+        { scroll: "rows", height: 72 },
+        box(3, { width: 160, height: 80 }),
+        box(4, { scroll: "clip", height: 88 }, box(5, { scroll: "both", width: 200, height: 80 })),
+      ),
+    ),
+    moves: [{ steps: [{ do: "scroll", id: 2, column: 1 }] }, focus(5)],
+    ends: { 2: { at: at(5, 0) } },
+  },
+  {
     name: "a field that covers the view already",
     size: { columns: 23, rows: 10 },
     root: box(1, {}, box(2, { scroll: "rows", width: 40 }, field(3, { width: 96 }), space(4, 9))),
