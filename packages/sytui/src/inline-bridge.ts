@@ -15,6 +15,7 @@ import type {
   ScrollbackMark,
   ScrollbackSource,
 } from "./react/index.ts";
+import { append } from "./runtime/append.ts";
 
 /** The host side of an inline app: its terminal controls and the native session that paints. */
 export interface InlineHostLink {
@@ -349,7 +350,7 @@ export class InlineBridge implements InlineScrollback {
         for (const entry of source.retained()) {
           if (entry.target === null) continue;
           const lines = this.#marked(entry, session.paintDetached(entry.target, columns));
-          replaced.push(...(this.#painted.get(entry.index) ?? []));
+          append(replaced, this.#painted.get(entry.index) ?? []);
           items.push(lines);
           painted.push([entry.index, lines]);
         }
@@ -424,7 +425,7 @@ export class InlineBridge implements InlineScrollback {
     const { source, items } = print;
     const open = this.#openPrint;
     if (open?.source === source) {
-      open.items.push(...items);
+      append(open.items, items);
       open.claimed = print.claimed;
       return;
     }

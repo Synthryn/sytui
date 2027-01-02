@@ -1,4 +1,5 @@
 import type { MarkdownNode } from "../../jsx/index.ts";
+import { append } from "../../runtime/append.ts";
 
 interface Lifted {
   /** The block without the footnotes inside it, or none for a footnote. */
@@ -54,7 +55,7 @@ export class Footnotes {
       if (note === undefined) continue;
       defined.delete(mark);
       used.push(note.node);
-      marks.push(...note.marks);
+      append(marks, note.marks);
     }
     return used.length === 0 ? body : [...body, RULE, ...used];
   }

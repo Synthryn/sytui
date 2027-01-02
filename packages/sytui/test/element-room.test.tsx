@@ -94,6 +94,21 @@ const message = (index: number, paragraphs: number): ReactElement =>
     source: Array.from({ length: paragraphs }, (_, at) => `Text ${index}.${at}.`).join("\n\n"),
   });
 
+/** A part that breaks after `broken` rows, before two boxes. */
+const emptied = (broken: number, first: number, second: number): ReactElement =>
+  h(
+    "div",
+    null,
+    h(
+      ErrorBoundary,
+      { key: broken, fallback: "gone" },
+      rows(broken, "broken"),
+      broken > 0 ? h(Breaks) : null,
+    ),
+    h("div", { key: "first" }, rows(first, "first")),
+    h("div", { key: "second" }, rows(second, "second")),
+  );
+
 describe("content close to the limit of elements", () => {
   beforeEach(() => void vi.mocked(weigh).mockClear());
   afterEach(unmountAll);
@@ -109,6 +124,15 @@ describe("content close to the limit of elements", () => {
       expect(harness.errors).toEqual([]);
       harness.root.unmount();
     }
+  });
+
+  it("is not refused for a box that is emptied while another is filled", () => {
+    const harness = createHarness();
+    harness.root.render(emptied(0, 500, 0));
+    harness.take();
+    harness.root.render(emptied(700, 0, 900));
+    expect(harness.errors).toEqual([]);
+    expect(harness.lines(harness.take()).join("\n")).toContain('"gone"');
   });
 
   it("is counted in few walks when every row of many boxes is replaced", async () => {

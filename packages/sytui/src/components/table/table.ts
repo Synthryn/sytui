@@ -68,6 +68,7 @@ import { HeaderRow, TableRow } from "./table-parts.ts";
 import { TableHeader, type TableHeaderProps } from "./table-header.ts";
 import type { ColumnProps } from "./column.ts";
 import type { RowProps } from "./row.ts";
+import { createParent } from "../shared/create-parent.ts";
 
 export interface TableRenderProps extends RenderValues {
   isEmpty: boolean;
@@ -352,7 +353,7 @@ function TableContent(
     nodes.push(emptyState(body.renderEmptyState(values)));
   }
   if (natural > 0) nodes.unshift(widthKeeper(natural));
-  return createElement(
+  return createParent(
     "div",
     toIntrinsicProps({
       id: merged.id,
@@ -366,8 +367,7 @@ function TableContent(
       role: "grid",
       ref: behavior.rootRef,
     }),
-    ...nodes,
-    ...dragNodes(dnd),
+    [...nodes, ...dragNodes(dnd)],
   );
 }
 

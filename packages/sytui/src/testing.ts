@@ -38,6 +38,7 @@ import { TestInputStream, TestOutputStream } from "./testing-streams.ts";
 import { createUser, type User } from "./testing-user.ts";
 import { screenAnsi, screenHtml } from "./testing-export.ts";
 import { registerUsableProbe } from "./testing-usable.ts";
+import { append } from "./runtime/append.ts";
 
 export type {
   PointerAction,
@@ -217,7 +218,10 @@ function createTestClock(
 function recordedScreen(written: string[], setFooterRows: (rows: number) => void): InlineScreen {
   return {
     writeAbove: (lines) => {
-      written.push(...lines.map((line) => stripVTControlCharacters(line)));
+      append(
+        written,
+        lines.map((line) => stripVTControlCharacters(line)),
+      );
       return Promise.resolve();
     },
     setFooterRows: (next) => {

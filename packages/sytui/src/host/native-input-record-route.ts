@@ -33,6 +33,7 @@ import {
 } from "./interaction-wheel-receipts.ts";
 import { success, failure } from "../runtime/result.ts";
 import { compareReceiptTarget } from "./native-interaction-events.ts";
+import { append } from "../runtime/append.ts";
 
 export function parsePositiveUint64(value: string, label: string): bigint {
   if (!/^[1-9][0-9]*$/u.test(value)) throw new TypeError(`${label} must be positive decimal`);
@@ -767,7 +768,7 @@ export async function dispatchNativeInputRecordsBatchAsync(
       wheel.burst,
       wheel.routes,
     );
-    results.push(...routed);
+    append(results, routed);
     index += routed.length;
   }
   return Object.freeze(results);

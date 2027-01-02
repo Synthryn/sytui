@@ -1,4 +1,5 @@
 import type { DiffFile, DiffHunk, DiffLine } from "./diff-patch.ts";
+import { append } from "../../runtime/append.ts";
 
 /** What a row draws; the rows of a view are the unit of windowing. */
 export type DiffRow =
@@ -107,7 +108,7 @@ export function diffRows(files: readonly DiffFile[], options: DiffRowOptions): D
       rows.push({ kind: "hunk", header: hunk.header });
       const parts = pieces(hunk, `${String(fileIndex)}:${String(hunkIndex)}`, options);
       if (options.split) {
-        rows.push(...splitRows(hunk, parts));
+        append(rows, splitRows(hunk, parts));
         return;
       }
       for (const part of parts) {
