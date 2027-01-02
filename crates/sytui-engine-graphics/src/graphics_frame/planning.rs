@@ -27,6 +27,7 @@ impl GraphicsFramePlan {
             resource_bytes: 0,
             surface_count: 0,
             placements: Vec::new(),
+            lookup: super::lookup::PlanLookup::new(),
             opacity_raster_coverage: BTreeMap::new(),
             text_raster_coverage: BTreeMap::new(),
             unseen_text: std::collections::BTreeSet::new(),
@@ -202,12 +203,7 @@ impl GraphicsFramePlan {
         &mut self,
         resource: GraphicsFrameResource,
     ) -> Result<usize, GraphicsFramePlanError> {
-        if let Some((index, existing)) = self
-            .resources
-            .iter()
-            .enumerate()
-            .find(|(_, existing)| existing.resource() == resource.resource())
-        {
+        if let Some((index, existing)) = self.resource(resource.resource()) {
             if existing != &resource {
                 return Err(GraphicsFramePlanError::stale(
                     "graphics frame resource identity has different content",
@@ -216,10 +212,8 @@ impl GraphicsFramePlan {
             return Ok(index);
         }
         let resource_bytes = self.admit_new_resource(&resource)?;
-        self.resources.push(resource);
         self.resource_bytes = resource_bytes;
-        self.surface_count += 1;
-        Ok(self.resources.len().saturating_sub(1))
+        Ok(self.append_resource(resource))
     }
 
     /// Check the budget for one more resource and return the new resource byte total.
@@ -277,22 +271,19 @@ impl GraphicsFramePlan {
         &mut self,
         placement: GraphicsFramePlacement,
     ) -> Result<usize, GraphicsFramePlanError> {
-        let Some(resource) =
-            self.resources.iter().find(|resource| resource.resource() == placement.resource())
-        else {
+        let Some((_, resource)) = self.resource(placement.resource()) else {
             return Err(GraphicsFramePlanError::stale(
                 "graphics frame placement references an unknown resource",
             ));
         };
-        validate_placement_for_resource(&placement, resource, &self.placements)?;
+        validate_placement_for_resource(&placement, resource, &self.lookup)?;
         let placement_count = self.placements.len().checked_add(1).ok_or_else(|| {
             GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
                 operation: crate::GraphicsBudgetArithmetic::Count,
             })
         })?;
         self.budget.check_placements(placement_count).map_err(GraphicsFramePlanError::budget)?;
-        self.placements.push(placement);
-        Ok(self.placements.len().saturating_sub(1))
+        Ok(self.append_placement(placement))
     }
 
     /// Atomically append one resource, placement, and damage set.
@@ -314,11 +305,7 @@ impl GraphicsFramePlan {
         I: IntoIterator<Item = PaintRect>,
     {
         self.budget.validate().map_err(GraphicsFramePlanError::budget)?;
-        let existing = self
-            .resources
-            .iter()
-            .enumerate()
-            .find(|(_, current)| current.resource() == resource.resource());
+        let existing = self.resource(resource.resource());
         let resource_index = existing.map(|(index, _)| index);
         let new_resource_bytes = match existing {
             Some((_, current)) if current != &resource => {
@@ -330,7 +317,7 @@ impl GraphicsFramePlan {
             None => Some(self.admit_new_resource(&resource)?),
         };
         let resource_for_placement = existing.map_or(&resource, |(_, current)| current);
-        validate_placement_for_resource(&placement, resource_for_placement, &self.placements)?;
+        validate_placement_for_resource(&placement, resource_for_placement, &self.lookup)?;
         let placement_count = self.placements.len().checked_add(1).ok_or_else(|| {
             GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
                 operation: crate::GraphicsBudgetArithmetic::Count,
@@ -361,12 +348,11 @@ impl GraphicsFramePlan {
         }
 
         if let Some(resource_bytes) = new_resource_bytes {
-            self.resources.push(resource);
+            self.append_resource(resource);
             self.resource_bytes = resource_bytes;
-            self.surface_count += 1;
         }
         let index = resource_index.unwrap_or_else(|| self.resources.len().saturating_sub(1));
-        self.placements.push(placement);
+        self.append_placement(placement);
         self.damage.extend(regions);
         Ok(index)
     }
