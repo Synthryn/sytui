@@ -43,7 +43,7 @@ function Screen() {
         return;
       }
       if (mode.startsWith("stalled")) {
-        endStalled();
+        endStalled(app, setBroken);
         return;
       }
       if (mode === "oom") {
@@ -93,16 +93,17 @@ function Screen() {
       act();
     }, 20);
   }, [app, progress, title]);
-  function endStalled() {
-    openLink();
-    // Nothing more fits, so not one byte of the restore goes out now.
-    fillTerminal(true);
-    if (mode.endsWith("exit")) process.exit(7);
-    process.exitCode = 7;
-    if (mode === "stalled-failure") setBroken(true);
-    else app.exit();
-  }
   return createElement("div", { className: "h-full w-full bg-[#101418]" }, "page-up");
+}
+
+function endStalled(app, setBroken) {
+  openLink();
+  // Nothing more fits, so not one byte of the restore goes out now.
+  fillTerminal(true);
+  if (mode.endsWith("exit")) process.exit(7);
+  process.exitCode = 7;
+  if (mode === "stalled-failure") setBroken(true);
+  else app.exit();
 }
 
 async function markAndDie(progress) {
