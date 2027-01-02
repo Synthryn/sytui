@@ -335,10 +335,10 @@ impl FocusGeometry {
             if target_rect.width > viewport.width || target_rect.height > viewport.height {
                 // The part of the container in view cannot hold the target, and the ones around it
                 // can show more of it.
-                let revealed = placements.index_of(current_id).and_then(|at| {
-                    placements.revealed_at(at).filter(|_| scrolls && overlay.is_none())
+                let reachable = placements.index_of(current_id).and_then(|at| {
+                    placements.reachable_at(at).filter(|_| scrolls && overlay.is_none())
                 });
-                let whole = revealed.as_ref().map(effective_viewport).transpose()?.flatten();
+                let whole = reachable.as_ref().map(effective_viewport).transpose()?.flatten();
                 let whole = whole.unwrap_or(viewport);
                 if target_rect.width > viewport.width {
                     (viewport.x, viewport.width) = (whole.x, whole.width);

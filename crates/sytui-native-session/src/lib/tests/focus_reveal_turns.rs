@@ -6,8 +6,8 @@ use super::{prelude::*, support::*};
 
 const FIELD: u64 = 9;
 
-/// A 10x3 scroll area (2) on a 10x6 screen: six rows (3), then what `inside` adds to it.
-fn scene(inside: Vec<Mutation>) -> Vec<u8> {
+/// A 10x3 scroll area (2) on a 10x6 screen: `above` rows (3), then what `inside` adds to it.
+fn scene(above: i64, inside: Vec<Mutation>) -> Vec<u8> {
     let mut operations = vec![
         Mutation::CreateRoot { handle: handle(1) },
         Mutation::CreateView { handle: handle(2), parent: handle(1) },
@@ -18,7 +18,7 @@ fn scene(inside: Vec<Mutation>) -> Vec<u8> {
     ];
     operations.extend(size(1, 10, 6));
     operations.extend(size(2, 10, 3));
-    operations.extend(rigid(3, 10, 6));
+    operations.extend(rigid(3, 10, above));
     operations.extend(inside);
     wire(1, operations)
 }
@@ -33,19 +33,69 @@ fn revealed(scene: &[u8]) -> crate::NativeAppliedCommit {
 
 #[test]
 fn a_field_that_stands_far_below_its_box_is_shown() {
+    // Three rows never show both. The box starts below the view, then in it: whichever of the two
+    // would have the last turn, the field shows.
+    for (above, offset) in [(6, 16), (2, 12)] {
+        let mut inside = vec![
+            Mutation::CreateView { handle: handle(4), parent: handle(2) },
+            Mutation::CreateView { handle: handle(FIELD), parent: handle(4) },
+            style(4, "position", PropertyValue::Text(text("relative"))),
+            style(FIELD, "position", PropertyValue::Text(text("absolute"))),
+            style(FIELD, "top", PropertyValue::Integer(12)),
+        ];
+        inside.extend(rigid(4, 10, 1));
+        inside.extend(size(FIELD, 4, 1));
+        let revealed = revealed(&scene(above, inside));
+        assert!(on_screen(&revealed, FIELD), "{above} rows above the box");
+        assert_eq!(offset_rows(&revealed, 2), offset, "{above} rows above the box");
+    }
+}
+
+#[test]
+fn text_that_hangs_over_its_box_elsewhere_does_not_stop_the_reveal() {
     let mut inside = vec![
-        Mutation::CreateView { handle: handle(4), parent: handle(2) },
-        Mutation::CreateView { handle: handle(FIELD), parent: handle(4) },
-        style(4, "position", PropertyValue::Text(text("relative"))),
-        style(FIELD, "position", PropertyValue::Text(text("absolute"))),
-        style(FIELD, "top", PropertyValue::Integer(12)),
+        Mutation::CreateText { handle: handle(4), parent: handle(2), text: text("\u{6f22}") },
+        Mutation::CreateView { handle: handle(5), parent: handle(2) },
+        Mutation::CreateView { handle: handle(FIELD), parent: handle(2) },
     ];
-    inside.extend(rigid(4, 10, 1));
-    inside.extend(size(FIELD, 4, 1));
-    let revealed = revealed(&scene(inside));
-    // The box is row 6 and the field row 18: three rows never show both.
+    // A character two columns wide in a box of one, which is in view.
+    inside.extend(rigid(4, 1, 1));
+    inside.extend(rigid(5, 10, 6));
+    inside.extend(rigid(FIELD, 4, 1));
+    let revealed = revealed(&scene(1, inside));
     assert!(on_screen(&revealed, FIELD));
-    assert_eq!(offset_rows(&revealed, 2), 16);
+}
+
+#[test]
+fn a_container_the_screen_cuts_off_shows_the_field_in_the_rest_of_it() {
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::CreateView { handle: handle(7), parent: handle(2) },
+        Mutation::CreateView { handle: handle(3), parent: handle(2) },
+        Mutation::CreateView { handle: handle(4), parent: handle(3) },
+        Mutation::CreateView { handle: handle(5), parent: handle(3) },
+        Mutation::CreateView { handle: handle(FIELD), parent: handle(3) },
+        Mutation::CreateView { handle: handle(6), parent: handle(3) },
+        column(1),
+        column(2),
+        scroll(2),
+        column(3),
+        scroll(3),
+    ];
+    // The page is ten rows high on a screen of six, and has nothing to scroll.
+    operations.extend(size(1, 10, 6));
+    operations.extend(rigid(2, 10, 10));
+    operations.extend(rigid(7, 10, 4));
+    operations.extend(rigid(3, 10, 6));
+    operations.extend(rigid(4, 10, 2));
+    operations.extend(rigid(5, 10, 2));
+    operations.extend(rigid(FIELD, 4, 3));
+    operations.extend(rigid(6, 10, 9));
+    let revealed = revealed(&wire(1, operations));
+    // Two rows of the container are on the screen, and the field starts in the first.
+    assert_eq!(offset_rows(&revealed, 3), 4);
+    assert!(on_screen(&revealed, FIELD));
 }
 
 #[test]
@@ -120,7 +170,7 @@ fn a_field_longer_than_two_containers_shows_in_both() {
     inside.extend(rigid(4, 10, 2));
     inside.extend(rigid(5, 10, 4));
     inside.extend(rigid(FIELD, 4, 7));
-    let revealed = revealed(&scene(inside));
+    let revealed = revealed(&scene(6, inside));
     // The field starts at the top of the inner container, which shows whole in the outer one.
     assert!(on_screen(&revealed, FIELD));
     assert_eq!(offset_rows(&revealed, 4), 4);
