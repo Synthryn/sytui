@@ -443,6 +443,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `followEnd` takes effect from the frame after it is set.
 - The type error for `onClick` on list, menu and tab items, and on a `Breadcrumb`, names what to use instead.
 - `DiffView` keeps its lines inside the block with `layout: "pixels"`, and the grip of a horizontal resize handle is drawn flat.
+- An absolutely positioned box in an open overlay is clipped by its containing block, as on the page, and no longer by every box between the two.
 
 #### Layout, CSS and colours
 
@@ -459,6 +460,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - With a `colorDepth` of `"monochrome"` or `styleEnvironment.noColor`, the app is drawn in cells as under `NO_COLOR`, so fields keep their edge.
 - In 16 colours the scrim of a dialog dims a light page to grey, not to black, and in 16 and 256 colours the corners of a rounded box match the rest of it.
 - In cells a box with a gradient keeps its border.
+- A `sticky` box in a fixed or absolutely positioned box no longer sticks to a scroll container that does not scroll it.
 
 #### Text and languages
 
