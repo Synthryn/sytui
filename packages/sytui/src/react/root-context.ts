@@ -536,6 +536,13 @@ export function useRenderContext<Context extends RenderContext = RenderContext>(
   return React.useSyncExternalStore(store.subscribe, store.get, store.get) as Context;
 }
 
+/** An object that is the same for all components of one app, and of no other app. */
+export function useAppIdentity(): object {
+  const store = React.useContext(StoreContext);
+  if (store === null) throw new TypeError("a component requires a SyTUI React root");
+  return store;
+}
+
 /**
  * Request keyboard focus for a node, such as the field a search result names.
  * The host applies the request when the next frame commits, if the node is

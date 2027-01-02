@@ -1,136 +1,176 @@
-import { MAX_DEPTH, ReactHostError } from "../host-props.ts";
+import { MAX_ELEMENTS, MAX_FRAME_BYTES, MAX_TEXT_BYTES, MAX_WAITING_BYTES } from "../host-props.ts";
 import type { DirectInstance } from "./contract.ts";
-import { ElementLimitError, excess, Load, type Arrival } from "./load.ts";
+import {
+  arrivalOf,
+  isFiber,
+  partBuilt,
+  sharesAround,
+  weigh,
+  weighBoundary,
+  type Fiber,
+} from "./fiber.ts";
+import {
+  ElementLimitError,
+  excess,
+  isOfFrame,
+  lastingOf,
+  Load,
+  MOST_SHARES,
+  type Arrival,
+  type Measure,
+} from "./load.ts";
+import { RenderLedger } from "./render-ledger.ts";
 
-/** The error boundaries around one element that each keep a share of the limits free. */
-const MAX_BOUNDARIES = 4;
+/** How often one render may add up the whole tree; each time what it took for granted was thrown away. */
+const MAX_WALKS = 4;
 
-// React's work tags of an error boundary and of what has an instance, and the flag of a boundary
-// that draws its fallback.
-const CLASS_COMPONENT = 1;
-const HOST_ROOT = 3;
-const HOST_COMPONENT = 5;
-const HOST_TEXT = 6;
-const DID_CAPTURE = 128;
-
-interface Fiber {
-  readonly tag: number;
-  readonly type: unknown;
-  readonly flags: number;
-  readonly index: number;
-  readonly stateNode: unknown;
-  readonly alternate: Fiber | null;
-  readonly return: Fiber | null;
-  readonly child: Fiber | null;
-  readonly sibling: Fiber | null;
+/** What someone waits for. */
+export interface Need {
+  /** What was full. */
+  readonly measure: Measure;
+  readonly shares: number;
+  /** How much of each must be free. */
+  readonly room: Load;
+  /** What {@link ElementRoom.lasting} was when it did not fit; null to try as soon as `room` is free. */
+  readonly tried: number | null;
+  /** Whether the next frame was full, so that there is room only once it has left. */
+  readonly isAfterFrame: boolean;
+  readonly retry: () => void;
 }
 
-function isFiber(value: unknown): value is Fiber {
-  return typeof value === "object" && value !== null && "tag" in value && "return" in value;
-}
-
-export function writtenIn(element: { readonly tag: string; readonly owner: string }): string {
-  return `<${element.tag}>${element.owner === "" ? "" : ` (in ${element.owner})`}`;
-}
-
-export function tooDeep(element: { readonly tag: string; readonly owner: string }): ReactHostError {
-  return new ReactHostError(
-    `element tree depth exceeds the limit of ${MAX_DEPTH} at ${writtenIn(element)}`,
-    "nest fewer elements: flatten wrappers or bound the recursion",
-  );
-}
-
-function catches({ tag, type, flags, stateNode }: Fiber): boolean {
-  return (
-    tag === CLASS_COMPONENT &&
-    (flags & DID_CAPTURE) === 0 &&
-    (typeof Reflect.get(Object(type), "getDerivedStateFromError") === "function" ||
-      typeof Reflect.get(Object(stateNode), "componentDidCatch") === "function")
-  );
-}
-
-/**
- * Each boundary lowers the limits for what is inside it, so that content that fills its boundary
- * leaves room for the fallback and for the rest of the app.
- */
-function boundariesAround(fiber: Fiber): number {
-  let count = 0;
-  for (let at = fiber.return; at !== null && count < MAX_BOUNDARIES; at = at.return)
-    if (catches(at)) count += 1;
-  return count;
-}
-
-/** How far React is through the content of the nearest boundary: it builds siblings in order. */
-function partBuilt(fiber: Fiber): number {
-  let part = 0;
-  for (let at = fiber; at.return !== null && !catches(at); at = at.return) {
-    let count = 0;
-    for (let sibling = at.return.child; sibling !== null; sibling = sibling.sibling) count += 1;
-    part = (at.index + part) / Math.max(count, 1);
-  }
-  return part;
-}
-
-/** Whether the element around `fiber` is mounted, so that `fiber` may go before another in it. */
-function arrivalOf(fiber: Fiber): Arrival {
-  let at = fiber.return;
-  while (at !== null && at.tag !== HOST_COMPONENT && at.tag !== HOST_ROOT) at = at.return;
-  return at === null || at.alternate !== null ? "inserted" : "new";
-}
-
-/** Adds the elements of the tree being built, without those React threw away or takes out. */
-function weigh(first: Fiber | null, arrival: Arrival, mounted: Load, built: Load): void {
-  for (let fiber = first; fiber !== null; fiber = fiber.sibling) {
-    let inside = arrival;
-    if (fiber.tag === HOST_COMPONENT || fiber.tag === HOST_TEXT) {
-      // Its own element follows its children, so it can be missing still.
-      const instance = fiber.stateNode as DirectInstance | null;
-      if (instance?.emitted === true) mounted.add(instance, "mounted");
-      else if (instance !== null) built.add(instance, arrival);
-      inside = fiber.alternate === null ? "new" : "inserted";
-    }
-    weigh(fiber.child, inside, mounted, built);
-  }
+/** A part of the limits. */
+export function shareOfLimits(part: number): Load {
+  const share = new Load();
+  share.elements = Math.ceil(MAX_ELEMENTS * part);
+  share.text = Math.ceil(MAX_TEXT_BYTES * part);
+  share.context = Math.ceil(MAX_WAITING_BYTES * part);
+  share.sent = Math.ceil(MAX_FRAME_BYTES * part);
+  return share;
 }
 
 /**
  * Refuses what passes a limit while React still builds it: after the commit no boundary inside a
- * new subtree can take the error. React does not tell what it builds and throws away, nor what the
- * commit will remove, so the sum is an upper bound; only where that passes a limit is the tree
- * itself added up, and the sum goes on from there.
+ * new subtree can take the error. Far from the limits a sum is enough, although React does not tell
+ * what it takes out or throws away. Near them a ledger follows that.
  */
 export class ElementRoom {
   readonly #mounted: Load;
+  /** Drops from the next frame what it need not carry; false when there is nothing new to drop. */
+  readonly #compact: () => boolean;
   #built = new Load();
+  #ledger: RenderLedger | null = null;
+  #walks = 0;
+  /** Each with the count of frames that had left when it came. */
+  readonly #waiting = new Map<Need, number>();
+  #frames = 0;
+  #isOffering = false;
 
-  constructor(mounted: Load) {
+  constructor(mounted: Load, compact: () => boolean) {
     this.#mounted = mounted;
+    this.#compact = compact;
   }
 
   /** React starts a render from the root: what an earlier one built is mounted or gone. */
   start(): void {
     this.#built = new Load();
+    this.#ledger = null;
+    this.#walks = 0;
   }
 
   add(instance: DirectInstance, source: unknown): void {
-    const mounted = this.#mounted;
-    const arrival = isFiber(source) ? arrivalOf(source) : "inserted";
-    this.#built.add(instance, arrival);
-    if (excess(mounted, this.#built, MAX_BOUNDARIES) === null || !isFiber(source)) return;
-    const boundaries = boundariesAround(source);
-    if (excess(mounted, this.#built, boundaries) === null) return;
-    let top = source;
+    const fiber = isFiber(source) ? source : null;
+    const arrival = fiber === null ? "inserted" : arrivalOf(fiber);
+    if (this.#ledger === null) {
+      this.#built.add(instance, arrival);
+      if (excess(this.#mounted, this.#built, MOST_SHARES) === null || fiber === null) return;
+      // The sum has the instance; the ledger starts with what it takes out.
+      this.#ledger = new RenderLedger(this.#built);
+      this.#ledger.follow(fiber);
+    } else {
+      if (fiber !== null) this.#ledger.follow(fiber);
+      this.#built.add(instance, arrival);
+    }
+    if (fiber === null) return;
+    this.#ledger.add(fiber, instance, arrival);
+    if (excess(this.#mounted, this.#built, MOST_SHARES) === null) return;
+    const shares = sharesAround(fiber, MOST_SHARES);
+    let measure = excess(this.#mounted, this.#built, shares);
+    if (isOfFrame(measure) && this.#compact()) measure = excess(this.#mounted, this.#built, shares);
+    if (measure !== null && this.#ledger.isUnsure && this.#walks < MAX_WALKS) {
+      this.#recount(fiber, instance, arrival);
+      measure = excess(this.#mounted, this.#built, shares);
+    }
+    if (measure !== null) throw this.#refusal(measure, fiber, shares);
+  }
+
+  #refusal(measure: Measure, fiber: Fiber, shares: number): ElementLimitError {
+    const inside = new Load();
+    weighBoundary(fiber, inside);
+    const refusal = { part: partBuilt(fiber), inside, measure, shares, room: this };
+    return new ElementLimitError(refusal, this.#mounted, this.#built, refusal);
+  }
+
+  #recount(fiber: Fiber, instance: DirectInstance, arrival: Arrival): void {
+    this.#walks += 1;
+    let top = fiber;
     while (top.return !== null) top = top.return;
+    const mounted = this.#mounted;
     const kept = new Load();
     const built = new Load();
     weigh(top.child, "inserted", kept, built);
     built.add(instance, arrival);
     // The root has no fiber of its own in the tree.
-    built.elements += kept.elements + 1 - mounted.elements;
-    built.text += kept.text - mounted.text;
-    built.context += kept.context - mounted.context;
-    this.#built = built;
-    const limit = excess(mounted, built, boundaries);
-    if (limit !== null) throw new ElementLimitError(limit, partBuilt(source));
+    kept.elements += 1;
+    built.merge(kept, 1);
+    built.elements -= mounted.elements;
+    built.text -= mounted.text;
+    built.context -= mounted.context;
+    this.#built.become(built);
+    if (this.#ledger !== null) this.#ledger.isUnsure = false;
+  }
+
+  /** How much is mounted of what `measure` limits, without what the next frame carries away. */
+  lasting(measure: Measure): number {
+    return lastingOf(measure, this.#mounted);
+  }
+
+  /** Calls `need.retry` once, when there is room. Returns what stops the wait. */
+  whenFree(need: Need): () => void {
+    this.#waiting.set(need, this.#frames);
+    // The content that took the room may have gone already.
+    this.#offerSoon();
+    return () => void this.#waiting.delete(need);
+  }
+
+  /** The next frame is on its way, and the one after it is empty. */
+  sent(): void {
+    this.#mounted.sentFrame();
+    this.#frames += 1;
+    if (this.#waiting.size > 0) this.#offerSoon();
+  }
+
+  #offerSoon(): void {
+    if (this.#isOffering) return;
+    this.#isOffering = true;
+    queueMicrotask(() => {
+      this.#isOffering = false;
+      this.offer();
+    });
+  }
+
+  /** Content may have gone: those who wait try again, the last to come first, as far as it goes. */
+  offer(): void {
+    if (this.#waiting.size === 0) return;
+    const given = new Load();
+    for (const [need, since] of [...this.#waiting].toReversed()) {
+      const { measure, shares, room, tried, isAfterFrame, retry } = need;
+      if (isAfterFrame && since === this.#frames) continue;
+      if (tried !== null && this.lasting(measure) + lastingOf(measure, room) > tried) continue;
+      given.merge(room, 1);
+      if (excess(this.#mounted, given, shares) === null) {
+        this.#waiting.delete(need);
+        retry();
+      } else given.merge(room, -1);
+    }
   }
 }

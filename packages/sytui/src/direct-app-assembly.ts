@@ -716,6 +716,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     profiler,
     overlays: () => source.direct.overlays(),
     requestFrame: signals.requestFrameSoon,
+    counter: root,
   });
   const renderRoot: SytuiRenderRoot = (_element, context) => {
     assertStyleTheme(style());

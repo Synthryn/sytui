@@ -317,7 +317,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Starting, ending and errors
 
-- More content than an app can hold (65,536 elements, 4 MiB of text, 48 levels) no longer ends the whole app: the nearest error boundary shows its fallback, and the content comes back once it is shorter. `Markdown` shows the beginning of a text that is too long and says how many lines are shown. A `Markdown` of 9,000 short paragraphs, refused before, now fits, and an app with close to 65,536 elements no longer ends at the next key.
+- More content than an app can hold (65,536 elements, 4 MiB of text, 256 levels) no longer ends the whole app: the nearest error boundary shows its fallback, and the content comes back once it is shorter. `Markdown` shows the beginning of a text that is too long, says how many lines are shown, and shows more once there is room; of many, the oldest give way to the newest. A `Markdown` of 9,000 short paragraphs, refused before, now fits, and an app with close to 65,536 elements no longer ends at the next key.
 - Errors in commands, `useAction` handlers, `onKey` and terminal pane handlers no longer end the app (they go to `onError`), and `ErrorBoundary` reports a failure once.
 - Odd values no longer end the app: control characters or odd ARIA values, many thousands of list items, oversized or very tall boxes and texts (a text over 65,536 bytes is replaced by a notice), a cut emoji, and a `<span>` whose content changes between text and elements.
 - A failed run releases the terminal and its log. After exit, `rerender` does nothing and `whenIdle` resolves; an async `app.interaction` dispatch that finishes after a close was asked rejects.
@@ -341,6 +341,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A key pressed while a frame is replaced before it is shown is delivered. Before, the app could end without a message.
 - Any number of boxes with backgrounds may lie over one another. Before, an app ended with `compositor background work exceeds ... cells` when cards, rows and menus together covered more than eight times the screen.
 - Content hidden by `Suspense` or `Activity` is given up with the page around it. Before, an app that changed such pages often ended at 65,536 elements although few were mounted.
+- An app whose rows keep changing while its terminal takes no output no longer ends with "commit bytes … exceed limit": only what is still on the page waits.
 - Elements can be nested 256 levels deep instead of 48, so an app with many wrappers, or components in components, no longer meets the limit.
 - `capture` says which limit a page went over when it is drawn in cells instead of pictures.
 - A page that shows several long texts at once, a dialog with long texts, and a large screen full of a script such as Hindi or Japanese no longer end the app. Neither does a text just below the limit of 65,536 bytes that wraps, nor, in Kitty, a line of more than 32,768 characters.

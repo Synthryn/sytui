@@ -1323,7 +1323,7 @@ likely to meet:
 | Accessibility nodes           | 4,096                 |
 | Elements mounted in one app   | 65,536                |
 | Text mounted in one app       | 4 MiB of UTF-8        |
-| Markdown guide shown whole    | about 10,900 lines    |
+| Markdown guide shown whole    | about 10,700 lines    |
 
 A `span` whose text is over its limit draws a notice naming the limit instead, and the notice is
 logged; the rest of the screen draws.

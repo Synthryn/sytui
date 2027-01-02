@@ -1,17 +1,19 @@
 import {
   createElement,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useState,
   type ReactElement,
+  type RefCallback,
   type Ref,
 } from "react";
 import { useOptionalClipboard, useRenderContext, type DirectHandle } from "../../react/index.ts";
 import { MarkupUnavailableError, type MarkdownNode } from "../../jsx/index.ts";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { cn } from "../../jsx/class-names.ts";
-import { useAscii, useDrawing, usePixelLayout } from "../../react/root-context.ts";
+import { useAppIdentity, useAscii, useDrawing, usePixelLayout } from "../../react/root-context.ts";
 import { HEADING_CELL_CLASS } from "../heading/heading.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
@@ -26,18 +28,31 @@ import {
   type MarkdownDefaults,
   type MarkdownMarkers,
 } from "./markdown-defaults.ts";
-import { useEvent } from "../shared/utils.ts";
+import { useEvent, useMergedRefs } from "../shared/utils.ts";
 import { normalizeAppLinkSchemes } from "../../core/link-policy.ts";
 import { OpenLinkContext } from "./markdown-inline.ts";
 import { copiedText, renderBlock, type MarkdownRenderOptions } from "./markdown-render.ts";
-import { MarkdownFit, MarkdownRun } from "./markdown-run.ts";
+import { MarkdownFit, shelfOf } from "./markdown-fit.ts";
+import { MarkdownFrame, MarkdownRun } from "./markdown-run.ts";
 import { MarkdownStream } from "./markdown-stream.ts";
 
 const markdownString = defineStrings("markdown", {
-  en: { tooLong: "This text is too long to show whole. Lines shown: {count}" },
-  de: { tooLong: "Dieser Text ist zu lang, um ihn ganz zu zeigen. Gezeigte Zeilen: {count}" },
-  ja: { tooLong: "テキストが長すぎるため、全体を表示できません。表示中の行数: {count}" },
-  he: { tooLong: "הטקסט ארוך מכדי להציג את כולו. שורות מוצגות: {count}" },
+  en: {
+    noRoom: "There is no room to show this text.",
+    tooLong: "This text is too long to show whole. Lines shown: {count}",
+  },
+  de: {
+    noRoom: "Für diesen Text ist kein Platz.",
+    tooLong: "Dieser Text ist zu lang, um ihn ganz zu zeigen. Gezeigte Zeilen: {count}",
+  },
+  ja: {
+    noRoom: "このテキストを表示する余裕がありません。",
+    tooLong: "テキストが長すぎるため、全体を表示できません。表示中の行数: {count}",
+  },
+  he: {
+    noRoom: "אין מקום להציג את הטקסט הזה.",
+    tooLong: "הטקסט ארוך מכדי להציג את כולו. שורות מוצגות: {count}",
+  },
 });
 
 /** A window of top-level blocks. */
@@ -185,6 +200,7 @@ class ElementCache {
         {
           key: start,
           fit,
+          isFirst: lo === first,
           start: Math.min(...run.map((node) => node.start)),
           end: Math.max(...run.map((node) => node.end)),
         },
@@ -253,6 +269,30 @@ const CELL_CLASSES: MarkdownClasses = {
   ),
 };
 
+/** What one document keeps of its blocks, and how much of it the app has room for. */
+function useFit(givenRef: Ref<DirectHandle> | undefined): {
+  readonly cache: ElementCache;
+  readonly fit: MarkdownFit;
+  readonly ref: RefCallback<DirectHandle> | undefined;
+} {
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  const shelf = shelfOf(useAppIdentity());
+  const [{ cache, fit, rootRef }] = useState(() => {
+    const elements = new ElementCache();
+    const text = new MarkdownFit(shelf, () => {
+      elements.dropRuns();
+      redraw();
+    });
+    const setRoot = (root: DirectHandle | null): void => {
+      text.root = root;
+    };
+    return { cache: elements, fit: text, rootRef: setRoot };
+  });
+  // A text that goes stops waiting in the same commit, before its room is offered.
+  useLayoutEffect(() => fit.mount(), [fit]);
+  return { cache, fit, ref: useMergedRefs(givenRef, rootRef) };
+}
+
 /**
  * Markdown drawn as SyTUI elements. The block tree comes from the native parser; headings,
  * lists, quotes, tables and the rest are HTML-vocabulary elements whose Tailwind classes all come
@@ -261,20 +301,12 @@ const CELL_CLASSES: MarkdownClasses = {
  * app has room for it draws the beginning, and a line that says how much that is.
  */
 export function Markdown(props: MarkdownProps): ReactElement {
-  const [merged, ref] = useContextProps(props, MarkdownContext);
+  const [merged, givenRef] = useContextProps(props, MarkdownContext);
   const markup = useRenderContext().markup;
   if (markup === undefined) throw new MarkupUnavailableError();
   const clipboard = useOptionalClipboard();
   const [stream] = useState(() => new MarkdownStream(markup));
-  const [, redraw] = useReducer((count: number) => count + 1, 0);
-  const [{ cache, fit }] = useState(() => {
-    const elements = new ElementCache();
-    const onCut = (): void => {
-      elements.dropRuns();
-      redraw();
-    };
-    return { cache: elements, fit: new MarkdownFit(onCut) };
-  });
+  const { cache, fit, ref } = useFit(givenRef);
   const { locale } = useLocale();
   const {
     source,
@@ -355,7 +387,7 @@ export function Markdown(props: MarkdownProps): ReactElement {
     void clipboard?.write(copied);
     onCopy?.(copied);
   };
-  return createElement(
+  const document = createElement(
     "div",
     {
       ...forwardedAttributes(merged),
@@ -376,11 +408,14 @@ export function Markdown(props: MarkdownProps): ReactElement {
       ? createElement(
           "p",
           { className: "text-muted-foreground italic", "data-markdown": "cut" },
-          markdownString(locale, "tooLong").replace(
-            "{count}",
-            new Intl.NumberFormat(locale).format(lines),
-          ),
+          text === ""
+            ? markdownString(locale, "noRoom")
+            : markdownString(locale, "tooLong").replace(
+                "{count}",
+                new Intl.NumberFormat(locale).format(Math.max(lines, 1)),
+              ),
         )
       : null,
   );
+  return createElement(MarkdownFrame, null, document);
 }

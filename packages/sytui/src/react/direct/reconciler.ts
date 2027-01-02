@@ -6,7 +6,7 @@ import { startTimer, type Timer } from "../../runtime/timers.ts";
 import { createRequire } from "node:module";
 import { VERSION } from "../../runtime/version.ts";
 import type ReactReconciler from "react-reconciler";
-import type { SliceHandle } from "../../jsx/index.ts";
+import type { SliceHandle, SliceMutation } from "../../jsx/index.ts";
 import type * as ReconcilerConstants from "react-reconciler/constants.js";
 import { ReactHostError } from "../host-props.ts";
 import type { ReactHostFrameGate, ReactPrimitiveHandle } from "../host-types.ts";
@@ -174,6 +174,10 @@ export interface DirectRoot extends DirectCommitSource {
   removeThemeScope(scopeId: number): void;
   /** The components the last commit rendered with their own time; call it from a `Profiler` `onRender`. */
   renderTimings(): readonly ComponentTiming[];
+  /** What was taken is on its way to the engine; until then the next take joins it in one frame. */
+  sent(): void;
+  /** What was on its way did not go: it joins the next frame. */
+  returned(operations: readonly SliceMutation[]): void;
   /** What React has still to render, a bit for each kind of update; 0 when it is done. */
   pendingWork(): number;
 }
@@ -247,7 +251,10 @@ function createHostConfig(
     NotPendingTransition: null,
     HostTransitionContext: hostTransitionContext,
     prepareForCommit: () => null,
-    resetAfterCommit: onCommit,
+    resetAfterCommit: () => {
+      onCommit();
+      sink.room.offer();
+    },
     preparePortalMount: noop,
     detachDeletedInstance: noop,
     setCurrentUpdatePriority(priority) {
@@ -320,6 +327,21 @@ function createHostConfig(
     afterActiveInstanceBlur: noop,
     prepareScopeUpdate: noop,
     getInstanceFromScope: () => null,
+  };
+}
+
+function frameReports(
+  sink: DirectSink,
+  settle: () => void,
+): Pick<DirectRoot, "take" | "sent" | "returned"> {
+  const { load } = sink;
+  return {
+    take() {
+      settle();
+      return sink.take();
+    },
+    sent: () => sink.room.sent(),
+    returned: (operations) => load.returnFrame(operations),
   };
 }
 
@@ -460,10 +482,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    take() {
-      settle();
-      return sink.take();
-    },
+    ...frameReports(sink, settle),
     release(): void {
       if (reactSharedInternals.S === ownTransitionHook)
         reactSharedInternals.S = outerTransitionHook;

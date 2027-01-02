@@ -69,16 +69,20 @@ error boundary keeps 1/64 of the limits free for its fallback and for the rest o
 
 The 96 MiB are a ceiling: nothing is reserved for it.
 
-`Markdown` does not fail. It shows the beginning of a text that is too long and a line that says how
-many lines are shown. Measured with nothing else in the app, it shows whole:
+`Markdown` shows the beginning of a text that is too long and a line that says how many lines are
+shown. It shows more once other content goes. Measured with nothing else in the app, it shows whole:
 
 | Document                                                       | Lines, blank ones included |
 | -------------------------------------------------------------- | -------------------------- |
-| One-line paragraphs with a bold word and a code word           | 18,400                     |
-| A reference guide with headings, lists, tables, links and code | 10,900                     |
-| One list of short items                                        | 10,000                     |
+| One-line paragraphs with a bold word and a code word           | 18,100                     |
+| A reference guide with headings, lists, tables, links and code | 10,700                     |
+| One list of short items                                        | 9,100                      |
 
-A long transcript costs memory long before that: window it.
+When many `Markdown`s are too much together, those mounted last are shown whole and the oldest give
+way: each shows a part, or only the line "There is no room to show this text." Even that line is an
+element, and your own elements around each message count too, so a list that grows without end still
+reaches the limit, and then fails like any other content. Use `VirtualFeed` for a chat or a
+transcript: it mounts only what is near the screen, and costs less memory long before that.
 
 ## Keep your app fast
 
