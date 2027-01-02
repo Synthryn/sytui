@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { TextInputController } from "../src/controllers/index.ts";
-import { type InputInteractionArtifactSnapshot } from "../src/host/index.ts";
+import type { AbsoluteArtifactSnapshot } from "../src/host/absolute-artifacts.ts";
 import { Fragment } from "@sytui-test/native-jsx/jsx-runtime";
 import { artifactsFor } from "./support/artifacts-for.ts";
 
@@ -348,7 +348,7 @@ describe("public input keyboard bridge", () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const contexts: UIActionContext[] = [];
-    let artifacts: InputInteractionArtifactSnapshot = emptyArtifacts([
+    let artifacts: AbsoluteArtifactSnapshot = emptyArtifacts([
       { actionId: 7n, commandId: "probe", nodeId: 7n, semanticCommandId: "probe" },
     ]);
     const options = createActionInteractionOptions(

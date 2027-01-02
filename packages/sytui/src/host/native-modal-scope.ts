@@ -1,10 +1,10 @@
 import type { FocusScopeDefinition } from "../core/interaction-focus.ts";
 import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
 import type { InteractionTarget } from "../core/interaction-events.ts";
+import type { HitBox } from "../core/interaction-pointer.ts";
 
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import type {
-  NativeGeometryHitRegion,
   NativeGeometryPlacement,
   NativeGeometryTarget,
   NativeInteractionGeometry,
@@ -14,7 +14,13 @@ import type {
   NativeInteractionEvidence,
 } from "./native-interaction-evidence.ts";
 import { incrementalIndex } from "../runtime/incremental-index.ts";
-import { placementsOf } from "./placement-list.ts";
+import type { PlacementIdentity } from "./placement-items.ts";
+import {
+  placementsOf,
+  regionsOf,
+  type HitRegionRecord,
+  type PlacementList,
+} from "./placement-list.ts";
 import { success, failure } from "../runtime/result.ts";
 import { compareOrdinal } from "../runtime/text.ts";
 
@@ -39,7 +45,7 @@ export function projectNativeModalFocusScopes(
 ): readonly FocusScopeDefinition[] {
   const scopeByNode = new Map<string, string>();
   const ranks = new Map<string, ModalScopeRank>();
-  for (const placement of geometry.placements) {
+  for (const placement of placementsOf(geometry).items.identities()) {
     const scope = placement.modalScope;
     if (scope === undefined || scope === null) continue;
     scopeByNode.set(placement.node, scope.node);
@@ -177,28 +183,36 @@ function parentsFirst(scopes: readonly FocusScopeDefinition[]): readonly FocusSc
   return ordered;
 }
 
-/**
- * Reject modal geometry that is stale, unrelated, or not generation-bound. The value is true when
- * the geometry holds no modal scope at all.
- */
+/** What a checked geometry says of the next one that differs from it in little. */
+export interface CheckedModalGeometry {
+  /** It holds no modal scope, so a commit that changes a few entries need not recheck all. */
+  readonly noModalScope: boolean;
+  /**
+   * It has modal content that shows nowhere and was not checked for that reason alone: with the
+   * same entries in other places it may show.
+   */
+  readonly hidesModal: boolean;
+}
+
+/** Reject modal geometry that is stale, unrelated, or not generation-bound. */
 export function validateNativeModalGeometry(
   artifacts: InputInteractionArtifactSnapshot,
   evidence: NativeInteractionEvidence,
   index: NativeIdentityIndex,
-): InteractionResult<boolean> {
+): InteractionResult<CheckedModalGeometry> {
   const geometry = evidence.commit.geometry;
-  if (geometry === undefined) return success(true);
+  if (geometry === undefined) return success({ noModalScope: true, hidesModal: false });
+  const placements = placementsOf(geometry);
+  const regions = regionsOf(geometry);
   try {
     const scopeNodes = new Set<string>();
-    validatePlacementScopes(geometry.placements, artifacts, index, scopeNodes);
-    validateHitScopes(geometry.hitRegions, artifacts, index, scopeNodes);
-    if (scopeNodes.size === 0) {
-      assertNoVisibleModal(geometry.placements, geometry.hitRegions, artifacts);
-      return success(true);
-    }
-    validatePlacementAssignments(geometry.placements, artifacts, scopeNodes);
-    validateHitAssignments(geometry.hitRegions, artifacts, scopeNodes);
-    return success(false);
+    validatePlacementScopes(placements.items.identities(), artifacts, index, scopeNodes);
+    validateHitScopes(regions, artifacts, index, scopeNodes);
+    const modal = modalContent(placements, everyPosition(placements), regions, artifacts);
+    if (scopeNodes.size === 0) assertNothingShows(modal);
+    validatePlacementAssignments(modal.placements, artifacts, scopeNodes);
+    validateHitAssignments(modal.regions, artifacts, scopeNodes);
+    return success({ noModalScope: scopeNodes.size === 0, hidesModal: modal.hides });
   } catch (cause: unknown) {
     return modalScopeError(cause);
   }
@@ -216,47 +230,64 @@ export function validateNativeModalGeometryDelta(
   index: NativeIdentityIndex,
   placementPositions: readonly number[],
   regionPositions: readonly number[],
-): InteractionResult<boolean> | undefined {
-  const placements = placementPositions.flatMap(
-    (position) => placementsOf(geometry).at(position) ?? [],
-  );
-  const regions = regionPositions.flatMap((position) => geometry.hitRegions[position] ?? []);
+): InteractionResult<CheckedModalGeometry> | undefined {
+  const placements = placementsOf(geometry);
+  const changed = placementPositions.flatMap((position) => placements.identityAt(position) ?? []);
+  const regions = regionPositions.flatMap((position) => regionsOf(geometry)[position] ?? []);
   try {
     const scopeNodes = new Set<string>();
-    validatePlacementScopes(placements, artifacts, index, scopeNodes);
+    validatePlacementScopes(changed, artifacts, index, scopeNodes);
     validateHitScopes(regions, artifacts, index, scopeNodes);
     if (scopeNodes.size > 0) return undefined;
-    assertNoVisibleModal(placements, regions, artifacts);
-    return success(true);
+    const modal = modalContent(placements, placementPositions, regions, artifacts);
+    assertNothingShows(modal);
+    return success({ noModalScope: true, hidesModal: modal.hides });
   } catch (cause: unknown) {
     return modalScopeError(cause);
   }
 }
 
-/** Visible modal content is only routable when some modal scope claims it. */
-function assertNoVisibleModal(
-  placements: readonly NativeGeometryPlacement[],
-  regions: readonly NativeGeometryHitRegion[],
+const everyPosition = (placements: PlacementList): Iterable<number> =>
+  Array.from({ length: placements.length }, (_, position) => position);
+
+/** The modal content that shows, and whether there is some that does not. */
+interface ModalContent {
+  readonly placements: readonly NativeGeometryPlacement[];
+  readonly regions: readonly HitRegionRecord[];
+  readonly hides: boolean;
+}
+
+/** What is modal of the placements at `positions` and of `regions`: no others are built. */
+function modalContent(
+  list: PlacementList,
+  positions: Iterable<number>,
+  regions: readonly HitRegionRecord[],
   artifacts: InputInteractionArtifactSnapshot,
-): void {
-  if (
-    placements.some(
-      (placement) =>
-        artifactTarget(artifacts, placement.node)?.layer === "modal" &&
-        nativePlacementVisible(placement),
-    ) ||
-    regions.some(
-      (region) =>
-        artifactTarget(artifacts, region.target.node)?.layer === "modal" &&
-        nativeRegionVisible(region),
-    )
-  ) {
+): ModalContent {
+  const isModal = (node: string): boolean => artifactTarget(artifacts, node)?.layer === "modal";
+  const placements: NativeGeometryPlacement[] = [];
+  let hides = false;
+  for (const position of positions) {
+    const node = list.identityAt(position)?.node;
+    if (node === undefined || !isModal(node)) continue;
+    const placement = list.at(position);
+    if (placement !== undefined && nativePlacementVisible(placement)) placements.push(placement);
+    else hides = true;
+  }
+  const modal = regions.filter(({ target }) => isModal(target.node));
+  const shown = modal.filter((region) => nativeRegionVisible(list.boxOf(region)));
+  return { placements, regions: shown, hides: hides || shown.length < modal.length };
+}
+
+/** Visible modal content is only routable when some modal scope claims it. */
+function assertNothingShows({ placements, regions }: ModalContent): void {
+  if (placements.length + regions.length > 0) {
     throw new TypeError("visible native modal geometry has no current modal scope");
   }
 }
 
 function validatePlacementScopes(
-  placements: readonly NativeGeometryPlacement[],
+  placements: Iterable<PlacementIdentity>,
   artifacts: InputInteractionArtifactSnapshot,
   index: NativeIdentityIndex,
   scopeNodes: Set<string>,
@@ -274,7 +305,7 @@ function validatePlacementScopes(
 }
 
 function validateHitScopes(
-  regions: readonly NativeGeometryHitRegion[],
+  regions: readonly HitRegionRecord[],
   artifacts: InputInteractionArtifactSnapshot,
   index: NativeIdentityIndex,
   scopeNodes: Set<string>,
@@ -299,7 +330,7 @@ function validateHitScopes(
 }
 
 function validateHitIdentity(
-  region: NativeGeometryHitRegion,
+  region: HitRegionRecord,
   artifacts: InputInteractionArtifactSnapshot,
   index: NativeIdentityIndex,
 ): void {
@@ -318,14 +349,13 @@ function validateHitIdentity(
   }
 }
 
+/** Whether each of the modal `placements` that show is in its nearest modal scope. */
 function validatePlacementAssignments(
   placements: readonly NativeGeometryPlacement[],
   artifacts: InputInteractionArtifactSnapshot,
   scopeNodes: ReadonlySet<string>,
 ): void {
   for (const placement of placements) {
-    const target = artifactTarget(artifacts, placement.node);
-    if (target?.layer !== "modal" || !nativePlacementVisible(placement)) continue;
     const scope = placement.modalScope;
     const expected = nearestModalScope(placement.node, scopeNodes, artifacts);
     if (scope === undefined || scope === null || expected !== scope.node) {
@@ -334,14 +364,13 @@ function validatePlacementAssignments(
   }
 }
 
+/** Whether each of the modal `regions` that show is in its nearest modal scope. */
 function validateHitAssignments(
-  regions: readonly NativeGeometryHitRegion[],
+  regions: readonly HitRegionRecord[],
   artifacts: InputInteractionArtifactSnapshot,
   scopeNodes: ReadonlySet<string>,
 ): void {
   for (const region of regions) {
-    const target = artifactTarget(artifacts, region.target.node);
-    if (target?.layer !== "modal" || !nativeRegionVisible(region)) continue;
     const expected = nearestModalScope(region.target.node, scopeNodes, artifacts);
     if (
       region.modalScope === undefined ||
@@ -389,8 +418,8 @@ function nativePlacementVisible(placement: NativeGeometryPlacement): boolean {
   );
 }
 
-function nativeRegionVisible(region: NativeGeometryHitRegion): boolean {
-  return region.visible && region.rect.width > 0 && region.rect.height > 0;
+function nativeRegionVisible({ visible, rect }: HitBox): boolean {
+  return visible && rect.width > 0 && rect.height > 0;
 }
 
 // Validation looks up every placement and hit region: each snapshot's targets are indexed from the

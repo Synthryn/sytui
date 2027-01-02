@@ -38,8 +38,6 @@ fn stable_topology_reuses_the_places_of_the_nodes() {
     assert_eq!(actual, expected);
     let snapshot = cache.snapshot.as_ref().expect("updated snapshot");
     assert!(Arc::ptr_eq(&old_places, &snapshot.places));
-    assert_eq!(snapshot.inherited_clips.len(), 2);
-    assert_eq!(snapshot.containing_blocks.len(), 2);
 }
 
 #[test]
@@ -61,10 +59,7 @@ fn structural_change_moves_the_places_of_the_nodes() {
     let snapshot = cache.snapshot.as_ref().expect("updated snapshot");
     assert!(old_places.contains(2) && !old_places.contains(3));
     assert!(!snapshot.places.contains(2) && snapshot.places.contains(3));
-    assert_eq!(snapshot.inherited_clips.len(), 2);
-    assert_eq!(snapshot.containing_blocks.len(), 2);
-    assert!(!snapshot.inherited_clips.contains_key(&2));
-    assert!(snapshot.inherited_clips.contains_key(&3));
+    assert!(!snapshot.counts.contains_key(&(2, 1)) && snapshot.counts.contains_key(&(3, 1)));
 }
 
 #[test]
@@ -421,20 +416,13 @@ fn overlay_owner_in_a_skipped_subtree_is_admitted() {
 }
 
 #[test]
-fn shared_placements_share_one_digest_and_detach_on_edit() {
+fn equal_placements_have_one_digest() {
     let adapter = LayoutAdapter::new();
     let solved = adapter.solve(&collision_request(2)).expect("layout should solve");
     let shared = solved.clone();
     assert!(shared.placements.shares_array_with(&solved.placements));
-    assert_eq!(shared.geometry_hash(), solved.geometry_hash());
-
-    let mut edited = solved.clone();
-    edited.placements[1].rect.width += 1;
-    assert!(!edited.placements.shares_array_with(&solved.placements));
-    assert_ne!(edited.geometry_hash(), solved.geometry_hash());
-    // The original keeps its array and its hash.
-    assert_eq!(solved.placements[1].rect.width, 2);
-    assert_eq!(solved.geometry_hash(), shared.geometry_hash());
+    let wider = adapter.solve(&collision_request(3)).expect("layout should solve");
+    assert_ne!(wider.geometry_hash(), solved.geometry_hash());
     // Equal geometry in another array hashes alike.
     let rebuilt = adapter.solve(&collision_request(2)).expect("layout should solve");
     assert!(!rebuilt.placements.shares_array_with(&solved.placements));

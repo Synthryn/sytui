@@ -7,7 +7,7 @@ use super::{
     TargetBinding,
 };
 use crate::session::types::lock_state;
-use crate::{NativeInputCaretCandidate, NativeInputCaretQuery};
+use crate::{NativeGeometryTarget, NativeId, NativeInputCaretCandidate, NativeInputCaretQuery};
 
 fn input_caret_receipt_witness(
     receipt: &NativeHitTestReceipt,
@@ -159,11 +159,12 @@ fn input_caret_point_is_visible_content(
     column: u32,
     row: u32,
 ) -> bool {
-    let Some(placement) = applied.applied.geometry.placements.iter().find(|placement| {
-        placement.native_node.get() == binding.native_node
-            && placement.node.get() == binding.public_node
-            && placement.generation.get() == binding.generation
-    }) else {
+    let named = NativeGeometryTarget {
+        node: NativeId(binding.public_node),
+        generation: NativeId(binding.generation),
+        native_node: NativeId(binding.native_node),
+    };
+    let Some(placement) = applied.applied.geometry.placement_named(&named) else {
         return false;
     };
     if !placement.visible {

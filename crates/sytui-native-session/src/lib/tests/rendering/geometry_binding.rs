@@ -246,22 +246,12 @@ fn bound_native_hit_geometry_keeps_layout_scroll_translation_single() {
         .into(),
         active_conditions: Vec::new(),
     };
-    let geometry = crate::NativeInteractionGeometry::from_layout(
-        (&layout, None),
-        &[],
-        1,
-        1,
-        1,
-        1,
-        (&BTreeSet::new(), &[]),
-    )
-    .expect("layout geometry")
-    .bind_targets(
+    let geometry = bound_geometry(
+        &layout,
         &[
             crate::TargetBinding { public_node: 1, native_node: 1, generation: 1 },
             crate::TargetBinding { public_node: 2, native_node: 2, generation: 1 },
         ],
-        &[],
     )
     .expect("bound geometry");
 
@@ -279,10 +269,18 @@ fn bound_native_hit_geometry_keeps_layout_scroll_translation_single() {
     assert_eq!(child_hit.clip_rect.as_ref().map(|rect| rect.column), Some(0));
 }
 
-pub(super) fn visible_child_anchor_fixture()
--> (LayoutResult, sytui_engine::LayoutVisibleChildAnchor) {
+/// What the host is told of `layout` under `bindings`.
+fn bound_geometry(
+    layout: &LayoutResult,
+    bindings: &[crate::TargetBinding],
+) -> crate::BindingResult<crate::NativeInteractionGeometry> {
+    let names = crate::types::Names::of(&layout.placements, bindings, &BTreeSet::new(), &[])?;
+    Ok(crate::types::KeptGeometry::of(layout, None, std::sync::Arc::new(names), 9).told())
+}
+
+fn two_boxes() -> LayoutResult {
     let visible = Some(LayoutRect { x: 0, y: 0, width: 4, height: 2 });
-    let layout = LayoutResult {
+    LayoutResult {
         viewport: LayoutViewport { columns: 4, rows: 2 },
         active_conditions: Vec::new(),
         placements: vec![
@@ -334,40 +332,21 @@ pub(super) fn visible_child_anchor_fixture()
             },
         ]
         .into(),
-    };
-    let anchor = sytui_engine::LayoutVisibleChildAnchor {
-        owner_id: 1,
-        owner_generation: 3,
-        child_id: 2,
-        child_generation: 5,
-        intra_child_row: 1,
-        viewport_row: 0,
-    };
-    (layout, anchor)
+    }
 }
 
 #[test]
 fn a_binding_for_a_node_the_frame_no_longer_holds_binds_nothing() {
     // The host derives bindings from the last frame it was shown: node 77 has
     // been removed since, and node 2 was replaced by a newer generation.
-    let (layout, anchor) = visible_child_anchor_fixture();
-    let geometry = crate::NativeInteractionGeometry::from_layout(
-        (&layout, None),
-        &[anchor],
-        7,
-        9,
-        4,
-        2,
-        (&BTreeSet::new(), &[]),
-    )
-    .expect("geometry")
-    .bind_targets(
+    let layout = two_boxes();
+    let geometry = bound_geometry(
+        &layout,
         &[
             crate::TargetBinding { public_node: 9001, native_node: 1, generation: 3 },
             crate::TargetBinding { public_node: 9002, native_node: 2, generation: 4 },
             crate::TargetBinding { public_node: 9077, native_node: 77, generation: 1 },
         ],
-        &[],
     )
     .expect("stale bindings do not fail the commit");
 
@@ -376,74 +355,6 @@ fn a_binding_for_a_node_the_frame_no_longer_holds_binds_nothing() {
     assert!(nodes.contains(&9001), "the live binding applies: {nodes:?}");
     assert!(!nodes.contains(&9002), "an older generation binds nothing: {nodes:?}");
     assert!(!nodes.contains(&9077), "a removed node binds nothing: {nodes:?}");
-}
-
-#[test]
-fn applied_geometry_binds_visible_child_anchor_to_its_commit_witness() {
-    let (layout, anchor) = visible_child_anchor_fixture();
-    let geometry = crate::NativeInteractionGeometry::from_layout(
-        (&layout, None),
-        &[anchor],
-        7,
-        9,
-        4,
-        2,
-        (&BTreeSet::new(), &[]),
-    )
-    .expect("geometry with visible anchor")
-    .bind_targets(
-        &[
-            crate::TargetBinding { public_node: 9001, native_node: 1, generation: 3 },
-            crate::TargetBinding { public_node: 9002, native_node: 2, generation: 5 },
-        ],
-        &[],
-    )
-    .expect("bound geometry");
-
-    let owner = geometry
-        .placements
-        .iter()
-        .find(|placement| placement.node == "9001")
-        .expect("bound scroll owner");
-    let anchor = owner.visible_child_anchor.as_ref().expect("visible child anchor");
-    assert_eq!(anchor.child.node, "9002");
-    assert_eq!(anchor.child.native_node, "2");
-    assert_eq!(anchor.child.generation, "5");
-    assert_eq!(anchor.intra_child_row, 1);
-    assert_eq!(anchor.viewport_row, 0);
-    let child = geometry
-        .placements
-        .iter()
-        .find(|placement| {
-            placement.node == anchor.child.node
-                && placement.generation == anchor.child.generation
-                && placement.native_node == anchor.child.native_node
-        })
-        .expect("anchored child placement");
-    assert_eq!(
-        i64::from(child.rect.row) + i64::from(anchor.intra_child_row),
-        i64::from(owner.content_rect.row) + i64::from(anchor.viewport_row),
-    );
-    assert!(geometry.witness_matches(7, 9, 4, 2, 4, 2));
-    assert!(!geometry.witness_matches(7, 9, 4, 3, 4, 2));
-    assert!(!geometry.witness_matches(7, 9, 4, 2, 4, 3));
-}
-
-#[test]
-fn native_geometry_rejects_visible_anchor_from_another_child_generation() {
-    let (layout, anchor) = visible_child_anchor_fixture();
-    let stale_anchor = sytui_engine::LayoutVisibleChildAnchor { child_generation: 4, ..anchor };
-
-    crate::NativeInteractionGeometry::from_layout(
-        (&layout, None),
-        &[stale_anchor],
-        7,
-        9,
-        4,
-        2,
-        (&BTreeSet::new(), &[]),
-    )
-    .unwrap_err();
 }
 
 #[test]
