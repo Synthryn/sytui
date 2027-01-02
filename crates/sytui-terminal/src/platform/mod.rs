@@ -26,6 +26,8 @@ use crate::{CapabilityEvidence, TerminalColorDepth};
 use crate::{TerminalCapabilities, TerminalSize};
 
 #[cfg(unix)]
+mod line_mode;
+#[cfg(unix)]
 mod posix;
 #[cfg(unix)]
 mod refused;
@@ -36,9 +38,10 @@ mod unsupported;
 mod windows;
 
 #[cfg(unix)]
+pub use line_mode::{reclaim_console, restore_console, set_console_raw};
+#[cfg(unix)]
 pub use posix::{
-    PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, reclaim_console,
-    restore_console, take_unread_input,
+    PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, take_unread_input,
 };
 #[cfg(unix)]
 pub use refused::output_refused_bytes;
