@@ -21,6 +21,7 @@ for (const [content, many, shown] of [
   ["list", 60_000, "row 59999"],
   ["list", 70_000, "exceeds 64512 elements"],
   ["markdown", 14_000, "This text is too long to show whole. Lines shown: "],
+  ["messages", 900, "Message 899 line 19 is bold."],
 ]) {
   test(`${many} of a ${content} leave the app beside them alive`, { skip }, async (t) => {
     assert.ok(nodePty, "node-pty is required");
@@ -61,7 +62,11 @@ for (const [content, many, shown] of [
         },
         () => `not shown: ${texts.join(", ")} in ${painted()}\n${output.slice(-800)}`,
       );
-    const last = content === "list" ? "row 4" : "Line 4 is bold.";
+    const last = {
+      list: "row 4",
+      markdown: "Line 4 is bold.",
+      messages: "Message 4 line 19 is bold.",
+    }[content];
 
     await shows("typed  beside 5", last);
     terminal.write(F2);

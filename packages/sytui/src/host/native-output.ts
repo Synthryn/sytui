@@ -421,6 +421,10 @@ function createNativeOutputWaiter(): NativeOutputWaiter {
   return Object.freeze({ promise, reject, resolve });
 }
 
+/**
+ * Whether the terminal took all of it. A stop or a resize while it was pending leaves the session
+ * without a baseline, which the native session does not need: it asks for a full frame itself.
+ */
 export function isCompleteNativeOutputReceipt(
   receipt: SessionOutputReceipt,
   targetFrameId: string,
@@ -429,15 +433,12 @@ export function isCompleteNativeOutputReceipt(
   return (
     receipt.transactionId === targetFrameId &&
     receipt.targetFrameId === targetFrameId &&
-    receipt.baselineFrameId === targetFrameId &&
     receipt.outcome === "completed" &&
     receipt.acceptedByteOffset === byteLength &&
-    receipt.recoveryState === "none" &&
-    receipt.state === "active" &&
+    (receipt.state === "active" || receipt.state === "suspended") &&
     receipt.writer.transactionId === targetFrameId &&
     receipt.writer.outcome === "completed" &&
     receipt.writer.acceptedByteOffset === byteLength &&
-    receipt.writer.writerState === "idle" &&
     receipt.writer.error === null
   );
 }

@@ -138,3 +138,69 @@ fn a_print_after_a_lost_answer_waits_for_no_more_than_it_asked() {
         assert_eq!(names(&inline.screen), inline.written, "{drawn_with_lines}");
     }
 }
+
+/// A menu keeps a copy of the footer under it, from when its rows were still waiting for their lines.
+#[test]
+fn a_frame_that_waited_when_a_menu_opened_does_not_wait_again_under_it() {
+    for terminal in [Emulated::Tmux, Emulated::WezTerm, Emulated::Ghostty] {
+        for drawn_with_lines in [false, true] {
+            let case = format!("{terminal:?}, in one write: {drawn_with_lines}");
+            let mut inline = Inline::new(false, 1, terminal);
+            if terminal == Emulated::Tmux {
+                crate::terminal::split_footer::tests::answer_alternate_screen(&mut inline.terminal);
+            }
+            inline.write(10);
+            assert!(inline.terminal.holds_frame(2, true), "{case}");
+            inline.terminal.note_held_rows(Some(3));
+            if drawn_with_lines {
+                let lines = [inline.line("item")];
+                let change = FooterChange { rows: Some(9), lines: &lines };
+                let bytes = inline
+                    .terminal
+                    .changed_footer_frame(&change, frame(&WITHOUT).as_bytes())
+                    .expect("split footer");
+                inline.read(&bytes);
+            } else {
+                inline.set_rows(9);
+                inline.terminal.stop_holding_frames();
+            }
+            assert!(inline.screen.shows_alternate(), "{case}");
+            inline.pass(200);
+            inline.write(1);
+            inline.pass(2_000);
+            inline.terminal.print_held_lines();
+            inline.drain();
+            assert!(!inline.terminal.is_holding_frame(), "{case}");
+        }
+    }
+}
+
+/// tmux may give the pane another height while it reads such a frame, as with any other. A print would hold up
+/// the next ones and the keys.
+#[test]
+fn a_frame_drawn_with_another_height_asks_tmux_unless_it_has_lines_or_shows_what_was_typed() {
+    let lines = ["item".to_owned()];
+    let cases: [(&[String], bool, bool); 3] =
+        [(&[], false, true), (&[], true, false), (&lines, false, false)];
+    for (lines, typed, asks) in cases {
+        let mut inline = with_reply(Emulated::Tmux, false);
+        inline.pass(200);
+        assert!(!inline.terminal.split_footer.as_ref().expect("footer").asks(), "nothing in doubt");
+        if typed {
+            for record in sytui_terminal::InputParser::new().feed(b"k", 1).events {
+                inline.terminal.note_typing(&record.event);
+            }
+        }
+        // It is as tall as the screen shows it: nothing moves.
+        let change = FooterChange { rows: Some(5), lines };
+        let bytes = inline
+            .terminal
+            .changed_footer_frame(&change, frame(&WITH_REPLY).as_bytes())
+            .expect("split footer");
+        inline.read(&bytes);
+        let case = format!("typed: {typed}, {} lines", lines.len());
+        let questions = bytes.windows(5).filter(|piece| piece == b"\x1b[18t").count();
+        // One at its end is a probe that nothing waits for.
+        assert_eq!(questions > 1, asks, "{case}, {questions} questions");
+    }
+}

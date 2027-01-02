@@ -19,9 +19,10 @@ its own process. This recipe was not run against this version.
 
 ## One process, many channels
 
-Use this only for sessions that all belong to the same person. To serve different people, use
-[one process per login](#one-process-per-login): one process for several people is not supported
-yet.
+Each session keeps its own drag and drop, focus, clipboard route and terminal loans, and uses neither
+the clipboard, tmux, browser and signals of the server nor its terminal settings. Sessions still share
+one process: its memory, its CPU, its file access and a crash. For people who do not trust each other,
+use [one process per login](#one-process-per-login).
 
 A server that accepts SSH itself (for example with the `ssh2` package) passes each channel to `run`.
 This draws character cells only: the pixel route needs a terminal the process owns. With
@@ -51,6 +52,9 @@ export function serve(
 }
 ```
 
+Pass **both** streams. With only `output` the app reads the server's own terminal, and counts as an app
+on it even with `remote: true`.
+
 What the channel must provide:
 
 - `setRawMode`: a function that does nothing is right, because SSH already sends raw bytes. Without it
@@ -77,8 +81,11 @@ An app whose input and output are both yours is not on the server's terminal, so
   and `styleEnvironment`. Settings of the whole program do count: `SYTUI_LOG`, `SYTUI_PROFILE`,
   `SYTUI_ESCAPE_TIMEOUT_MS`, `SYTUI_SHIFT_CLICK`, `SYTUI_FILE_LINKS` and the configuration file.
 
-Set `remote: false` only for streams you opened on the server's own terminal, such as `/dev/tty`: the
-app then uses all of the above.
+Terminal streams (`ReadStream` and `WriteStream` of `node:tty`) that you open on the server's own
+terminal, `/dev/tty` or on Windows `CONIN$` and `CONOUT$`, are recognised, and the app then uses all
+of the above. A wrapper around both streams is not: set `remote: false` for it. `remote: true` always
+makes the app a guest. With `SYTUI_LOG=warn` the app logs `app.terminal_unknown` when both streams say
+they are terminals, neither is known and `remote` is left out.
 
 With `signalPolicy: "caller"` your server owns the process. Handle `uncaughtException` and `SIGTERM`
 yourself: without that, one uncaught error ends every session. Sessions share one process, its memory

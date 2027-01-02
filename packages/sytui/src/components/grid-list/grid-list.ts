@@ -44,6 +44,7 @@ import { GRID_LIST_ITEM_CLASS_NAME, type GridListItemProps } from "./grid-list-i
 import { itemPosition } from "../shared/collections/positions.ts";
 import { VirtualFocusContext } from "../shared/collections/virtual-focus.ts";
 import { useRowClassName } from "../shared/lost-fills.ts";
+import { createParent } from "../shared/create-parent.ts";
 
 export interface GridListRenderProps extends RenderValues {
   /** The list has no items. */
@@ -269,7 +270,7 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
       ),
     );
   }
-  return createElement(
+  return createParent(
     "div",
     toIntrinsicProps({
       id: merged.id,
@@ -285,8 +286,7 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
       role: "grid",
       ref: behavior.rootRef,
     }),
-    ...rows,
-    ...dragNodes(dnd),
+    [...rows, ...dragNodes(dnd)],
   );
 }
 

@@ -516,10 +516,13 @@ the same way. On Windows only writes through `process.stderr` are held, so nativ
 process restores the terminal and prints the held text. A child program's standard output is not held: pipe
 it, or run the program inside `useApp().withTerminal`.
 [Serve an app over SSH](serving-over-ssh.md) describes what injected streams need.
-An app whose input and output are both custom streams takes nothing from the terminal, environment or
+An app whose input and output are both custom streams, neither open on the terminal the process was
+started on (as `/dev/tty` is), takes nothing from the terminal, environment or
 signals of the process, unless `advanced.remote: false` says that they lead to that terminal. Custom
 streams must call the returned app's resize path when their
 dimensions change.
+Close a terminal stream you opened (`input.destroy()`) once the app has ended: Node goes on reading it, and
+the process stays.
 
 ### Native session ownership
 
@@ -1337,7 +1340,7 @@ likely to meet:
 | Accessibility nodes           | 4,096                 |
 | Elements mounted in one app   | 65,536                |
 | Text mounted in one app       | 4 MiB of UTF-8        |
-| Markdown guide shown whole    | about 10,900 lines    |
+| Markdown guide shown whole    | about 9,300 lines     |
 
 A `span` whose text is over its limit draws a notice naming the limit instead, and the notice is
 logged; the rest of the screen draws.

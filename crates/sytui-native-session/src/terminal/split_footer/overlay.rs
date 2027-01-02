@@ -285,6 +285,9 @@ impl SplitFooter {
         let mut main = *overlay.main;
         main.together.pressed = self.together.pressed;
         main.together.growth = self.together.growth;
+        // It waits for lines, whichever screen it is on, and no more once they are printed.
+        main.together.held = self.together.held;
+        main.together.behind = self.together.behind;
         *self = Self {
             recent: Arc::clone(&self.recent),
             background: std::mem::take(&mut self.background),

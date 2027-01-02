@@ -202,6 +202,35 @@ const tree = (mode: "visible" | "hidden"): ReactElement => (
   </div>
 );
 
+/** A page of its own for each round, with one hidden part inside another. */
+const hiddenPage = (round: number): ReactElement => (
+  <div key={round}>
+    <Activity mode="hidden">
+      <div>
+        {Array.from({ length: 50 }, (_, index) => (
+          <span key={index}>{`row ${index}`}</span>
+        ))}
+        <Activity mode="hidden">
+          <p>
+            <span>deep</span>
+          </p>
+        </Activity>
+      </div>
+    </Activity>
+    <span>shown</span>
+  </div>
+);
+
+it("deletes hidden content with the page around it", async () => {
+  direct.root.render(hiddenPage(0));
+  const first = await apply(direct.take());
+  for (let round = 1; round <= 20; round += 1) {
+    direct.root.render(hiddenPage(round));
+    const step = await apply(direct.take());
+    expect(step.nodeCount).toBe(first.nodeCount);
+  }
+});
+
 it("hides and restores Activity content natively without recreating nodes", async () => {
   direct.root.render(tree("visible"));
   let step = await apply(direct.take());

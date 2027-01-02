@@ -141,7 +141,8 @@ or 11 columns. Without a reported size a column is 8.
   those the pane has no room for into its scrollback, where no program can erase them, so rows of the unfinished
   reply can stay above the finished one. With a reply as tall as the pane and 24 sizes, four widths again and
   again, about 270 of 2,000 words were there twice, and about 890 from a plain script that draws the same reply.
-  Where only the height changes, a few rows can stay in rare cases. An app that is busy for up to 90 ms with each
+  Where only the height changes, a few rows can stay in rare cases. They are at most as many as the footer is
+  taller than the pane if a line is printed in the quarter of a second before tmux tells the app. An app that is busy for up to 90 ms with each
   frame can still leave more of them, a dozen or so, whenever the pane changes its size.
 - **A window that changes while Kitty reads.** If Kitty gets exactly as wide as the part it has read of a
   printed line, or only another height right at the edge of the window, it puts the cursor on the last
@@ -303,8 +304,10 @@ vowel signs of Bengali, Tamil and Burmese (`মা`, `மொ`, `ဘာ`), also i
 
 - **Long documents.** An element tree holds at most 65,536 elements. More is a render error for the nearest
   error boundary; without one the app ends. `Markdown` shows the beginning of a text that is too long
-  and says how many lines are shown: a guide with lists, tables and links fits up to about 10,900
-  lines, one-line paragraphs up to about 18,400. See [Hard limits](performance.md#hard-limits). Decoded pictures are kept within 32 MiB. Put long content in `VirtualFeed` or a
+  and says how many lines are shown: a guide with lists, tables and links fits up to about 9,300
+  lines, one-line paragraphs up to about 17,300. Of many `Markdown`s the newest are
+  shown whole, and the oldest only as a line that says there is no room. See [Hard
+  limits](performance.md#hard-limits). Use `VirtualFeed` for a long chat. Decoded pictures are kept within 32 MiB. Put long content in `VirtualFeed` or a
   `Virtualizer`, which mount only the visible rows.
 - **Fast scrolling in a `Virtualizer`.** It mounts rows up to four pages ahead. A hard fling in a long
   list can pass them and show blank rows for a frame, on a slow machine a blank screen.

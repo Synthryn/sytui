@@ -1,6 +1,7 @@
 import type { AccessibilitySourceNode } from "./core/accessibility.ts";
 import { isSemanticRole, semanticRoleSemantics, type SemanticRole } from "./spec/index.ts";
 import type { DirectInstance } from "./react/index.ts";
+import { append } from "./runtime/append.ts";
 
 const MAX_NAME = 512;
 /** Longest text one announcement carries: the accessibility schema's bound for a live update. */
@@ -285,7 +286,7 @@ export function dialogBody(dialog: DirectInstance): string {
     // A section's heading is text of the dialog; a control's label is said with the control.
     const named = next === dialog || next.kind === "input" || isFocusable(next) || isDisabled(next);
     if (named && typeof ids === "string") for (const id of ids.split(/\s+/u)) names.add(id);
-    stack.push(...next.children);
+    append(stack, next.children);
   }
   let body = "";
   const read = (instance: DirectInstance): void => {

@@ -31,6 +31,7 @@ import {
 import { consoleOutput } from "../core/console-output.ts";
 import { concatBytes } from "./stdio-utils.ts";
 import { CapturedRows, type CaptureRoute } from "./captured-rows.ts";
+import { append } from "../runtime/append.ts";
 
 type CapturedWrite = (...arguments_: unknown[]) => boolean;
 
@@ -544,7 +545,7 @@ export class CapturedOutput {
   }
 
   #releaseDeferredCallbacks(): void {
-    this.#callbacks.push(...this.#deferredCallbacks.splice(0));
+    append(this.#callbacks, this.#deferredCallbacks.splice(0));
   }
 
   #appendCaptured(bytes: Uint8Array, cost: number): void {

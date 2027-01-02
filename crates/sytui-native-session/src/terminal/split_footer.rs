@@ -510,6 +510,7 @@ impl NativeTerminal {
             .map(|_| ())
             .map_err(|error| match error {
                 super::CommittedFrameError::Output(error)
+                | super::CommittedFrameError::Written(_, error)
                 | super::CommittedFrameError::Preparation(error) => error,
             })
     }

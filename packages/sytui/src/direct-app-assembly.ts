@@ -701,10 +701,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
       (names) => theme.scheme.declare(names),
     ),
     interactionGraph: graph,
-    gate: {
-      active: () => signals.listeners.size > 0,
-      requestFrame: signals.requestFrame,
-    },
+    gate: { active: () => signals.listeners.size > 0, requestFrame: signals.requestFrame },
   });
   env.attach(root);
   const theme = themeScopesOn(root, options, themed, compilers.compiler);
@@ -729,6 +726,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     profiler,
     overlays: () => source.direct.overlays(),
     requestFrame: signals.requestFrameSoon,
+    counter: root,
   });
   const renderRoot: SytuiRenderRoot = (_element, context) => {
     assertStyleTheme(style());
