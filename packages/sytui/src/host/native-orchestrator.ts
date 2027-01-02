@@ -16,7 +16,6 @@ import type {
   NativeCommitContext,
   NativeCommitSubmission,
   NativeSessionHandle,
-  NativeResizeAcknowledgement,
 } from "./native.ts";
 import { NativeMotionOrchestrator } from "./native-motion-orchestrator.ts";
 import { createNativeOrchestratorSchedulers } from "./native-orchestrator-scheduler.ts";
@@ -67,7 +66,6 @@ import {
   type NativeOrchestratorReconcileReason,
   type NativeOrchestratorReconcileResult,
   type NativeOrchestratorReconciler,
-  type NativeOrchestratorResizeOrigin,
   type NativeOrchestratorScheduler,
   type NativeOrchestratorSource,
 } from "./native-orchestrator-contract.ts";
@@ -89,7 +87,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   readonly #maxPending: number;
   readonly #onError: NativeOrchestratorOptions["onError"];
   readonly #shouldAdmitCommit: NativeOrchestratorOptions["shouldAdmitCommit"];
-  readonly #onResizeAcknowledged: NativeOrchestratorOptions["onResizeAcknowledged"];
   readonly #onTerminalFailure: NativeOrchestratorOptions["onTerminalFailure"];
   readonly #renderFeedback: NativeRenderFeedbackDetector;
   readonly #unsubscribe: () => void;
@@ -156,7 +153,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#onError = options.onError;
     this.#shouldAdmitCommit = options.shouldAdmitCommit;
     this.#deferredSessionDispose = options.beforeSessionDispose !== undefined;
-    this.#onResizeAcknowledged = options.onResizeAcknowledged;
     this.#onTerminalFailure = options.onTerminalFailure;
     this.#resizePending =
       options.columns === undefined || options.rows === undefined
@@ -164,7 +160,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         : Object.freeze({
             columns: bounded(options.columns, 1, "columns"),
             rows: bounded(options.rows, 1, "rows"),
-            origin: "control" as const,
           });
     this.#recoveryFence = new NativeRecoveryFence({
       maxPending: this.#maxPending,
@@ -244,12 +239,11 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   get transactionAllocator(): MutationTransactionAllocator {
     return this.#transactionAllocator;
   }
-  resize(columns: number, rows: number, origin: NativeOrchestratorResizeOrigin = "control"): void {
+  resize(columns: number, rows: number): void {
     if (this.#closed) return;
     this.#resizePending = Object.freeze({
       columns: bounded(columns, 1, "columns"),
       rows: bounded(rows, 1, "rows"),
-      origin,
     });
     // Preserve queued source work when resize arrives during recovery.
     const recoveryPaused = this.#isRecoveryPaused();
@@ -764,25 +758,22 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
    * the next one.
    */
   async #offerResize(resize: NativeOrchestratorPendingResize): Promise<boolean> {
-    const offer = (): NativeResizeAcknowledgement | null => {
+    const offer = (): boolean => {
       try {
-        return this.#session.resize(resize.columns, resize.rows);
+        this.#session.resize(resize.columns, resize.rows);
+        return true;
       } catch (error: unknown) {
-        if (isNativeOutputRecovering(error)) return null;
+        if (isNativeOutputRecovering(error)) return false;
         throw error;
       }
     };
-    let acknowledgement: NativeResizeAcknowledgement | null;
     try {
-      acknowledgement = await retryWhileNativeBackpressured(offer, () => !this.#closed);
+      return await retryWhileNativeBackpressured(offer, () => !this.#closed);
     } catch (error: unknown) {
       // An app that closes has no use for a new size.
       if (this.#closed) return false;
       throw error;
     }
-    if (acknowledgement === null) return false;
-    await this.#onResizeAcknowledged?.(acknowledgement, resize.origin);
-    return true;
   }
   async #replayPendingResize(): Promise<void> {
     while (this.#resizePending !== null && !this.#closed) {
