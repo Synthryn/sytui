@@ -326,6 +326,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `console.log`, warnings and crash reports no longer paint over the page or vanish with it; after a crash, stderr that goes to the terminal is printed (held `console.log` output is lost then).
 - A dialog that opens or closes while the window changes size, or Ctrl+Z followed by `bg`, no longer ends the app.
 - Ctrl+C, `exit()`, SIGTERM and SIGHUP end an app at once, also while it animates, on a terminal that stopped reading, or while its terminal is lent. A pending style snapshot is kept when a signal ends the app.
+- An app that ends on a terminal that stopped reading no longer hangs on the `console.log` and error text it still has to print. Once the terminal has taken nothing for half a second, the rest is dropped, and the app says how many bytes on stderr and in the log. A slow terminal still gets all of it. The terminal itself is put back as it was once it reads again, also after the app has ended, unless another program has the terminal by then.
 - Ctrl+C behind much unread input ends the app sooner, and it no longer hangs on a terminal that stops reading before the first page or while mouse modes switch.
 - An app gets keys, pastes, mouse events and resizes while its terminal has stopped reading, so one that turned the interrupt key off and handles Ctrl+C itself can end with `exit()`. Before, they waited until the terminal read again. Not on Windows.
 - A Ctrl+C that a busy app has not read for 5 s goes before the keys and text typed ahead of it, which are dropped. What the app does with the key stays the same. Ctrl+C also ends an app that stands still with more than 500 unread keys before it. Behind megabytes of keys and mouse reports, a busy app now sees the key within seconds; before, it could stay in the terminal for a minute. An app under keys or mouse reports without end goes on drawing, and handles those that wait behind a frame faster.
@@ -522,7 +523,9 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Drawing with pictures
 
-- Over SSH, a large window no longer turns to cells for up to a second when a dialog or palette opens, or with each letter typed or arrow key pressed in it. The page stays until the pictures of what is new are there, and a letter in such a palette sends about 20 kB, not 190.
+- Over SSH, a large window no longer turns to cells for up to a second when a dialog or palette opens, or with each letter typed or arrow key pressed in it. The page stays until the pictures of what is new are sent, for a second at most, and a letter in such a palette sends about 20 kB, not 190. Clicks and keys go to the page you see until then. A page that scrolls keeps moving and does not wait for its pictures.
+- Pictures that were still on their way when an update of the page failed now arrive. Before, they stayed away until the next change.
+- A dialog or palette opens faster over a page with a chart or with fixed-width text on a picture: the pictures of the page stay, and only the dialog is sent. In a window of 200 by 55 cells that is about 28 kB, not 160.
 - A page that asks for more pictures than a limit allows no longer flickers between pictures and cells. It stays in cells, and the change that makes it clearly smaller brings the pictures back at once.
 - A large terminal full of coloured code, and pages with thousands of small texts in a proportional font, keep their pictures. Before, they were over a limit and drawn in cells.
 - Text no longer disappears where a box moved by `translate` was laid out, such as code beside a sheet while it slides in or out.

@@ -2,7 +2,7 @@ import type { NativeSessionHandle } from "./native-public-types.ts";
 import {
   HeldBytes,
   onHeldOutputExit,
-  writeAll,
+  printHeld,
   terminalLent,
   writesForLoan,
 } from "./held-output.ts";
@@ -385,6 +385,12 @@ export class CapturedOutput {
       this.#patched = false;
       throw new Error("stdio output write was replaced while captured");
     }
+    // The stream's own writer, which blocks for as long as a terminal takes nothing.
+    const blocks =
+      this.#descriptor === undefined &&
+      output === process.stdout &&
+      process.stdout.isTTY &&
+      process.platform !== "win32";
     if (this.#descriptor === undefined) {
       if (!Reflect.deleteProperty(output, "write")) {
         throw new Error("stdio output write could not be restored");
@@ -397,7 +403,7 @@ export class CapturedOutput {
     this.#patched = false;
     // An app that closed while its terminal was lent wrote nothing more.
     this.#holdUnwritten();
-    this.#printHeld((bytes) => void this.#writeOutput(bytes));
+    this.#printHeld(blocks ? writeToStdout : (bytes) => void this.#writeOutput(bytes));
   }
 
   /** Handle what others wrote while the terminal was lent. */
@@ -811,5 +817,5 @@ export function suspendWithRows(
 }
 
 function writeToStdout(bytes: Uint8Array): void {
-  writeAll(1, bytes);
+  printHeld(1, bytes);
 }

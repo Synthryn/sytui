@@ -19,7 +19,6 @@ import type {
   NativeCommitAcknowledgement,
   NativeCommitContext,
   NativeCommitSubmission,
-  NativeResizeAcknowledgement,
   NativeSessionHandle,
 } from "./native.ts";
 import { snapshotNativeCommitSubmission } from "./native-recovery-snapshot.ts";
@@ -98,8 +97,6 @@ export interface NativeOrchestratorScheduler {
   wake(): Promise<NativeSliceDrainReport>;
 }
 
-export type NativeOrchestratorResizeOrigin = "control" | "physical";
-
 export interface NativeOrchestratorOptions {
   readonly session: NativeSessionHandle;
   readonly source: NativeOrchestratorSource;
@@ -155,11 +152,6 @@ export interface NativeOrchestratorOptions {
     applied: NativeAppliedCommit,
     kind?: NativeCommitAdmissionKind,
     submission?: NativeCommitSubmission | Uint8Array,
-  ) => void | Promise<void>;
-  /** Observes control-plane resize acknowledgements before their event drains. */
-  readonly onResizeAcknowledged?: (
-    acknowledgement: NativeResizeAcknowledgement,
-    origin: NativeOrchestratorResizeOrigin,
   ) => void | Promise<void>;
   /** Flushes output produced by a final active native drain before teardown. */
   readonly beforeSessionDispose?: () => void | Promise<void>;
@@ -230,5 +222,4 @@ export function bounded(value: number | undefined, fallback: number, name: strin
 export interface NativeOrchestratorPendingResize {
   readonly columns: number;
   readonly rows: number;
-  readonly origin: NativeOrchestratorResizeOrigin;
 }
