@@ -19,8 +19,9 @@ export interface GeometryUnits {
  */
 export type StoredClip = "everywhere" | NativeGeometryRect | null;
 
-const OPEN_START = -(2 ** 30);
-const OPEN_SIZE = 2 ** 31;
+/** Where an axis that is not clipped begins, and how far it reaches. */
+export const OPEN_START = -(2 ** 30);
+export const OPEN_SIZE = 2 ** 31;
 
 /** One scroll port, sticky box or moved box: where what is in it stands. */
 export interface GeometryFrame {
@@ -47,6 +48,8 @@ export interface StoredPlacement extends Omit<NativeGeometryPlacement, FramedFie
   readonly localClip: StoredClip;
   /** The frame this box opened as a scroll port; 0 for any other box. */
   readonly portFrame: number;
+  /** The native node the message named it by, where the host gave it that of the node it shows. */
+  readonly named?: string;
 }
 
 /** A hit region as it is sent and kept: its rectangles are those of two placements. */
@@ -283,7 +286,7 @@ export class GeometryFrames {
     const pixelBox = this.#pixelBox(
       exact,
       rect,
-      view.halfRows.get(stored.nativeNode),
+      view.halfRows.get(stored.named ?? stored.nativeNode),
       inCells,
       cell,
     );
@@ -324,7 +327,8 @@ export class GeometryFrames {
     };
     if (stored.backdrop !== undefined) placement.backdrop = stored.backdrop;
     if (stored.modalScope !== undefined) placement.modalScope = stored.modalScope;
-    if (port?.visibleChildAnchor !== undefined) {
+    // The node an overlay shows tells it, and not its copy.
+    if (port?.visibleChildAnchor !== undefined && !stored.isOverlay) {
       placement.visibleChildAnchor = port.visibleChildAnchor;
     }
     if (stored.scrollMargin !== undefined) placement.scrollMargin = stored.scrollMargin;
