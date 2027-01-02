@@ -32,6 +32,14 @@ const SCROLL_STYLE_WORDS = 11;
 const HIT_REGION_PART_WORDS = 7;
 const HALF_ROW_WORDS = 3;
 
+/**
+ * That of the viewport, and three for each placement: a box opens one where it leaves the flow or
+ * sticks, one where it can be drawn elsewhere and one where it scrolls. So does its copy in an
+ * overlay, which is a placement too. A message holds every frame it adds, so this is only the end
+ * of what the engine can mean and makes no room for anything.
+ */
+const MAX_FRAMES = 3 * MAX_NATIVE_GEOMETRY_PLACEMENTS + 1;
+
 const ALL_FLAGS = 0xff;
 const FRAME_FLAGS = 0x7;
 const HIT_REGION_FLAGS = 0x3f;
@@ -408,8 +416,7 @@ function headerOf(records: PackedRecords): Header {
   if (delta > 1) throw records.invalid("holds unknown flags");
   if (columns === 0 || rows === 0) throw records.invalid("has units of no size");
   if ((width === 0) !== (height === 0)) throw records.invalid("has a cell of no size");
-  // Each frame but the viewport's is opened by a placement, which opens two at most.
-  if (frameCount === 0 || frameCount > 2 * MAX_NATIVE_GEOMETRY_PLACEMENTS + 1) {
+  if (frameCount === 0 || frameCount > MAX_FRAMES) {
     throw records.invalid("has an impossible number of frames");
   }
   return {

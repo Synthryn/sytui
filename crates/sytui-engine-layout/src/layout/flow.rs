@@ -5,7 +5,7 @@ use std::rc::Rc;
 use super::context::SolveContext;
 use super::geometry::rect_of;
 use super::helpers::{overflow_escapes, reversed_axes, scroll_axes};
-use super::inline::{InlineFragment, LineFrame, LinePlans};
+use super::inline::{InlineFragment, LineBasis, LineFrame, LinePlans, relative_offset};
 use super::limits::LayoutError;
 use super::model::{LayoutNode, LayoutPosition, LayoutScrollAxes};
 use super::overlay::StaticPosition;
@@ -194,7 +194,9 @@ impl SolveContext<'_, '_> {
         if !matches!(row_error, RowError::Mixed) {
             row_shifts.clear();
         }
-        let scroll_geometry = self.scroll_geometry(node, &plans, content, bounds)?;
+        let basis = self.line_basis(node.id, &lines, content)?;
+        let scroll_geometry =
+            self.scroll_geometry(node, (&plans, &lines, basis), content, bounds)?;
         if is_port {
             self.settle_port(inside.frame, outside.content, &scroll_geometry)?;
         }
@@ -215,7 +217,7 @@ impl SolveContext<'_, '_> {
                 frame: inside.frame,
                 clip: inside.clip,
                 block,
-                basis: self.line_basis(node.id, &lines, content)?,
+                basis,
             },
             sticky_block: sticky_block(inside, axes, &scroll_geometry),
         };
@@ -413,7 +415,7 @@ impl SolveContext<'_, '_> {
     fn scroll_geometry(
         &self,
         node: &LayoutNode,
-        plans: &[Option<NodeBox>],
+        (plans, lines, basis): (&[Option<NodeBox>], &LinePlans, LineBasis),
         content: NodeBox,
         mut bounds: ScrollBounds,
     ) -> Result<ScrollGeometry, LayoutError> {
@@ -439,8 +441,15 @@ impl SolveContext<'_, '_> {
             let same = |child: &Rc<LayoutNode>| {
                 child.id == id && child.generation == generation && child.is_in_flow()
             };
-            let held = plans.get(node.children.iter().position(same)?).copied().flatten()?;
-            Some(NodeBox { x: held.x - content.x, y: held.y - content.y, ..held })
+            let index = node.children.iter().position(same)?;
+            let held = plans.get(index).copied().flatten()?;
+            // The place it is given, as that of any other box, has its relative offset in it.
+            let moved = if lines.contains_key(&id) {
+                relative_offset(&node.children[index], basis)
+            } else {
+                (0, 0)
+            };
+            Some(held.moved(moved).moved((-content.x, -content.y)))
         })?;
         Ok(geometry)
     }
