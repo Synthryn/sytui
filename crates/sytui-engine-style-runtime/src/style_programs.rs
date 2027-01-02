@@ -68,7 +68,6 @@ pub struct ProgramStore {
     /// Shared sets: a clone of the store copies a set only when an attachment edit reaches it.
     by_program: BTreeMap<u32, Arc<BTreeSet<NodeId>>>,
     scopes: ThemeScopes,
-    dirty: BTreeSet<NodeId>,
     /// Nodes the style evaluator must re-evaluate: attachment and program changes plus only the
     /// nodes whose resolved theme variables changed.
     restyle: BTreeSet<NodeId>,
@@ -135,11 +134,6 @@ impl ProgramStore {
     #[must_use]
     pub fn scopes(&self) -> &ThemeScopes {
         &self.scopes
-    }
-
-    /// Drain the nodes whose attached programs or scope variables changed since the last drain.
-    pub fn take_dirty(&mut self) -> BTreeSet<NodeId> {
-        std::mem::take(&mut self.dirty)
     }
 
     /// Programs attached to a node, shared so the evaluator can keep them across store updates.
@@ -254,7 +248,6 @@ impl ProgramStore {
             }
             self.programs.insert(id, Arc::new(OwnedProgramRecord { id, packet: packet.into() }));
             if let Some(nodes) = self.by_program.get(&id) {
-                self.dirty.extend(nodes.iter().copied());
                 self.restyle.extend(nodes.iter().copied());
             }
             changed = true;
@@ -294,7 +287,6 @@ impl ProgramStore {
         } else {
             self.attachments.insert(node, next);
         }
-        self.dirty.insert(node);
         self.restyle.insert(node);
         Ok(true)
     }
@@ -346,8 +338,6 @@ impl ProgramStore {
             .apply(ThemeScopeUpdate { scope, parent: ThemeScopeId::new(parent), variables: map })
             .map_err(scope_error)?;
         if invalidation.changed {
-            let nodes = self.nodes_under_scope(scope);
-            self.dirty.extend(nodes);
             self.restyle.extend(
                 invalidation.dirty.iter().filter_map(|consumer| NodeId::new(consumer.0).ok()),
             );
@@ -373,7 +363,6 @@ impl ProgramStore {
         if let Some(attachment) = self.attachments.remove(&node) {
             self.attachment_count -= attachment.programs.len();
         }
-        self.dirty.remove(&node);
         self.restyle.remove(&node);
         // `rewatch` registered this node as a theme-variable consumer; a deleted node never will be.
         self.scopes.unwatch(crate::ThemeConsumer(node.get()));

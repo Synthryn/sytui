@@ -409,9 +409,10 @@ fn a_scale_has_no_track_on_cells() {
 
 #[test]
 fn a_box_moving_in_from_out_of_sight_keeps_the_clock_running() {
-    let declared = transition("translate", 100, "linear");
-    let motion = started(&declared, "translate", text_value("10 0 0 0 0 0"));
-    assert_eq!(motion.wake_delay(|_| false), Some(FRAME_MICROS));
+    for (key, from) in [("translate", "10 0 0 0 0 0"), ("scale", "3 3")] {
+        let motion = started(&transition(key, 100, "linear"), key, text_value(from));
+        assert_eq!(motion.wake_delay(|_| false), Some(FRAME_MICROS), "{key}");
+    }
 }
 
 #[test]

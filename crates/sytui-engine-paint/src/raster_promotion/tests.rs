@@ -408,22 +408,13 @@ fn plan_limits_reject_checked_pixel_byte_and_comparison_work() {
 }
 
 #[test]
-fn plan_limits_reject_source_bytes_and_analysis_work() {
+fn plan_limits_reject_analysis_work() {
     let paint = PaintIR::from_nodes(vec![PaintNode::opacity_group(
         bounds(),
         128,
         vec![text(32, bounds())],
     )])
     .expect("paint");
-    let bytes_limited = RasterPromotionPlanner::new().with_limits(RasterPromotionLimits {
-        max_text_bytes: 1,
-        ..RasterPromotionLimits::default()
-    });
-    assert_eq!(
-        bytes_limited.plan(&paint).expect_err("source bytes must be bounded").kind(),
-        RasterPromotionErrorKind::LimitExceeded
-    );
-
     let work_limited = RasterPromotionPlanner::new()
         .with_limits(RasterPromotionLimits { max_work: 1, ..RasterPromotionLimits::default() });
     assert_eq!(

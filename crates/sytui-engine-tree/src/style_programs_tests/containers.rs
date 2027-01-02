@@ -63,7 +63,7 @@ fn display(engine: &Engine) -> Option<String> {
 }
 
 fn second_x(result: &crate::LayoutResult) -> i32 {
-    result.placements.iter().find(|p| p.id == 5).expect("placement").rect.x
+    result.placements.all().iter().find(|p| p.id == 5).expect("placement").rect.x
 }
 
 fn solves(engine: &Engine) -> usize {

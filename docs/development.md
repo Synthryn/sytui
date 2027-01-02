@@ -128,7 +128,7 @@ shows up in review.
 | -------------------------------------------------------- | ---- | ----------------------------------- |
 | `crates/sytui-engine/benches/frame_bench.rs`             | 7    | counting allocator of the benchmark |
 | `crates/sytui-native-session/src/types/frame_napi.rs`    | 2    | Node-API value traits               |
-| `crates/sytui-native-session/src/types/geometry_napi.rs` | 12   | Node-API value traits               |
+| `crates/sytui-native-session/src/types/geometry_napi.rs` | 8    | Node-API value traits               |
 | `crates/sytui-terminal/src/child_pty/conpty_api.rs`      | 25   | Win32 child process set-up          |
 | `crates/sytui-terminal/src/child_pty/process.rs`         | 1    | child process set-up                |
 | `crates/sytui-terminal/src/platform/windows.rs`          | 11   | Win32 console calls                 |

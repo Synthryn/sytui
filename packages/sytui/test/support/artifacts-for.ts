@@ -1,7 +1,5 @@
-import {
-  createInputInteractionArtifactSnapshot,
-  type InputInteractionArtifactSnapshot,
-} from "../../src/host/index.ts";
+import type { AbsoluteArtifactSnapshot } from "../../src/host/absolute-artifacts.ts";
+import { createInputInteractionArtifactSnapshot } from "../../src/host/index.ts";
 import { createAccessibilitySnapshot } from "../../src/core/accessibility.ts";
 import { isSemanticRole, type SemanticRole } from "../../src/spec/index.ts";
 import type { NativeNode as UIElement } from "./native-jsx/jsx-runtime.ts";
@@ -49,7 +47,7 @@ function collect(element: UIElement, parentId: bigint | null, out: Node[]): void
 }
 
 // One full-width row per element that has a numeric id, in tree order; no frame is rendered.
-export function artifactsFor(root: UIElement): InputInteractionArtifactSnapshot {
+export function artifactsFor(root: UIElement): AbsoluteArtifactSnapshot {
   const nodes: Node[] = [];
   collect(root, null, nodes);
   const accessibility = createAccessibilitySnapshot({

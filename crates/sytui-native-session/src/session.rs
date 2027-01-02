@@ -16,7 +16,7 @@ mod types;
 mod worker;
 
 pub use input_parser::{NativeInputParser, NativeInputParserBatch, NativeInputParserOptions};
-#[cfg(any(feature = "standalone", all(test, feature = "napi")))]
+#[cfg(feature = "standalone")]
 pub(super) use types::CompletedCommit;
 pub(crate) use types::NativeTerminalControl;
 #[cfg(all(test, any(feature = "napi", feature = "standalone")))]
@@ -134,11 +134,11 @@ use crate::{
     BindingError, BindingResult, CommitAck, NativeAnsiSpan, NativeAppliedCommit,
     NativeAuthoritySnapshot, NativeCapabilitySnapshot, NativeCommitContext, NativeEvent,
     NativeEventObservation, NativeFrameSnapshot, NativeFrameWarning, NativeGeometryHitRegion,
-    NativeGeometryMask, NativeGeometryPlacement, NativeGeometryTarget, NativeHitTestCaptureRequest,
-    NativeHitTestMask, NativeHitTestReceipt, NativeHitTestReleaseRequest, NativeInputAdmission,
-    NativeInputEvent, NativeInputObservation, NativeInputTarget, NativeInteractionGeometry,
-    NativeOutputProfile, NativeResizeAck, NativeStyleStateEvidence, NativeTerminalModes,
-    NativeTerminalObservation, NativeTextSelection, TargetBinding,
+    NativeGeometryMask, NativeGeometryTarget, NativeHitTestCaptureRequest, NativeHitTestMask,
+    NativeHitTestReceipt, NativeHitTestReleaseRequest, NativeInputAdmission, NativeInputEvent,
+    NativeInputObservation, NativeInputTarget, NativeOutputProfile, NativeResizeAck,
+    NativeStyleStateEvidence, NativeTerminalModes, NativeTerminalObservation, NativeTextSelection,
+    TargetBinding, TargetBindings,
 };
 #[cfg(feature = "napi")]
 use crate::{

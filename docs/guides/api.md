@@ -1322,9 +1322,16 @@ likely to meet:
 | Text held by one `Input`      | 16,384 bytes of UTF-8 |
 | Accessibility nodes           | 4,096                 |
 | Elements mounted in one app   | 65,536                |
+| Text mounted in one app       | 4 MiB of UTF-8        |
+| Markdown guide shown whole    | about 10,900 lines    |
 
 A `span` whose text is over its limit draws a notice naming the limit instead, and the notice is
 logged; the rest of the screen draws.
+
+Content past the element or text limit of the app is a render error: the nearest error boundary shows
+its fallback and the rest of the app goes on. `Markdown` shows the beginning of a text that is too long
+instead, with a line that says how many lines are shown. The figure is for a guide with headings,
+lists, tables, links and code; [Hard limits](../performance.md#hard-limits) has other documents.
 
 Past 4,096 accessibility nodes the app keeps running: the nodes after the limit are left out of what
 assistive output reads (the focused element always stays in), and a warning is printed once.
