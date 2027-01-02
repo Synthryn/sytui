@@ -279,8 +279,10 @@ vowel signs of Bengali, Tamil and Burmese (`মা`, `மொ`, `ဘာ`), also i
 
 ## Behaviour notes
 
-- **Long documents.** An element tree holds at most 65,536 elements; past that the app ends with a
-  render error. Decoded pictures are kept within 32 MiB. Put long content in `VirtualFeed` or a
+- **Long documents.** An element tree holds at most 65,536 elements. More is a render error for the nearest
+  error boundary; without one the app ends. `Markdown` shows the beginning of a text that is too long
+  and says how many lines are shown: a guide with lists, tables and links fits up to about 10,900
+  lines, one-line paragraphs up to about 18,400. See [Hard limits](performance.md#hard-limits). Decoded pictures are kept within 32 MiB. Put long content in `VirtualFeed` or a
   `Virtualizer`, which mount only the visible rows.
 - **Fast scrolling in a `Virtualizer`.** It mounts rows up to four pages ahead. A hard fling in a long
   list can pass them and show blank rows for a frame, on a slow machine a blank screen.
