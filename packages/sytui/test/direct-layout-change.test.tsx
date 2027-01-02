@@ -1,6 +1,7 @@
 /** @jsxImportSource @synthryn/sytui */
-import { createElement, type ReactElement } from "react";
+import { createElement, Profiler, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { Markdown } from "../src/components/markdown/index.ts";
 import type { DirectHandle } from "../src/react/index.ts";
 import type { LayoutEvent } from "../src/components/shared/events.ts";
 import { render, type RenderResult } from "../src/testing.ts";
@@ -63,6 +64,22 @@ describe("onLayoutChange and the public scroll handle", () => {
     expect(events.at(-1)?.rect).toMatchObject({ width: 30, height: 10 });
     await result.user.resize(12, 4);
     expect(events.at(-1)?.rect).toMatchObject({ width: 12, height: 4 });
+  });
+
+  it("draws all that changes with a resize in one commit", async () => {
+    let commits = 0;
+    const source = Array.from({ length: 40 }, (_, at) => `| a | b |\n|---|---|\n| ${at} | c |`);
+    const result = await mount(
+      createElement(
+        Profiler,
+        { id: "tables", onRender: () => void (commits += 1) },
+        createElement(Markdown, { source: source.join("\n\n") }),
+      ),
+    );
+    commits = 0;
+    await result.user.resize(29, 10);
+    expect(commits).toBeGreaterThan(0);
+    expect(commits).toBeLessThanOrEqual(2);
   });
 
   it("reports to the handler of the latest render", async () => {

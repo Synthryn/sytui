@@ -22,8 +22,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::CellInterior;
 use crate::RasterClipShape;
 use crate::{
-    CornerRadii, FramePipelineError, PaintClipShape, PaintContextId, PaintNode, PaintOrder,
-    PaintOrderEntry, PaintRect, PaintStackingContextKind, PaintTransform,
+    CornerRadii, FramePipelineError, NearbyEntries, PaintClipShape, PaintContextId, PaintNode,
+    PaintOrder, PaintOrderEntry, PaintRect, PaintStackingContextKind, PaintTransform,
 };
 use crate::{arcs_clear_of, corner_squares};
 
@@ -56,6 +56,34 @@ fn filled_bounds(node: &PaintNode) -> Option<PaintRect> {
     }
 }
 
+/// Parts of the screen met so far, found by where they are.
+struct Areas {
+    areas: Vec<PaintRect>,
+    nearby: NearbyEntries,
+}
+
+impl Areas {
+    fn new(grid: SurfaceGrid<'_>) -> Self {
+        let screen = paint_rect(grid.geometry.device_bounds());
+        Self { areas: Vec::new(), nearby: NearbyEntries::on_page(screen) }
+    }
+
+    fn extend(&mut self, areas: impl IntoIterator<Item = PaintRect>) {
+        for area in areas {
+            self.nearby.add(self.areas.len(), Some(area));
+            self.areas.push(area);
+        }
+    }
+
+    fn near(&self, area: PaintRect) -> impl Iterator<Item = PaintRect> + '_ {
+        self.nearby.around(Some(area)).map(|index| self.areas[index])
+    }
+
+    fn meet(&self, area: PaintRect) -> bool {
+        self.near(area).any(|other| intersect_rect(other, area).is_some())
+    }
+}
+
 /// Decide in painter order which rounded boxes cells fill (none unless `split`) and which
 /// flat fills an earlier picture hides. `direct` says whether an entry is direct graphics;
 /// `surface` gives the bounds of the promoted surface an entry is drawn into, if any, and
@@ -71,9 +99,9 @@ pub(super) fn cell_filled_boxes<'a>(
     let mut boxes = BTreeMap::new();
     let mut raised = BTreeSet::new();
     // Every image painted so far.
-    let mut beneath: Vec<PaintRect> = Vec::new();
+    let mut beneath = Areas::new(grid);
     // The bounds pixels fill so far: a cell fill over one of them would not show.
-    let mut filled: Vec<PaintRect> = Vec::new();
+    let mut filled = Areas::new(grid);
     // The cell-filled boxes with their context, until a window over them draws them in pixels.
     let mut cell_boxes: Vec<(PaintContextId, PaintRect)> = Vec::new();
     // A translucent border edge or an inset shadow is an image that claims its box's whole
@@ -92,8 +120,8 @@ pub(super) fn cell_filled_boxes<'a>(
     for entry in order.entries() {
         base = base.max(entry.source_order + 1);
         if let Some(bounds) = surface(entry) {
-            if !beneath.contains(&bounds) {
-                beneath.push(bounds);
+            if !beneath.near(bounds).any(|window| window == bounds) {
+                beneath.extend([bounds]);
             }
             // A text picture stays above cell backgrounds, so a later fill over it is pixels too.
             if let PaintNode::NativeTextAnchor(anchor) = entry.node
@@ -107,23 +135,20 @@ pub(super) fn cell_filled_boxes<'a>(
             // A border edge is a line the cells draw as glyphs, which show over an image.
             let PaintNode::Rect(rect) = entry.node else { continue };
             let shown = visible(order, entry.context, rect.bounds);
-            let hidden = |image: &PaintRect| {
-                shown.is_some_and(|shown| intersect_rect(*image, shown).is_some())
-            };
+            let hidden = || shown.is_some_and(|shown| filled.meet(shown));
             if rect.border_edge.is_none()
                 && rect.fill.alpha == u8::MAX
-                && (edged.contains(&rect.stacking.order) || filled.iter().any(hidden))
+                && (edged.contains(&rect.stacking.order) || hidden())
             {
                 raised.insert(entry.source_order);
-                beneath.push(grid.surface(rect.bounds)?);
+                beneath.extend([grid.surface(rect.bounds)?]);
                 filled.extend(shown);
             }
             continue;
         }
         let Some(bounds) = graphics_node_bounds(entry.node)? else { continue };
-        let covered = |window: &PaintRect| intersect_rect(*window, bounds).is_some();
         match corner_blocks(entry, order, grid).filter(|_| split) {
-            Some((blocks, interior)) if !beneath.iter().any(covered) => {
+            Some((blocks, interior)) if !beneath.meet(bounds) => {
                 // A later fill may cross an outermost column, and would not show over its picture.
                 let columns = blocks.iter().filter(|block| grid.reaches_margin(**block));
                 filled.extend(columns.filter_map(|block| visible(order, entry.context, *block)));
@@ -140,7 +165,7 @@ pub(super) fn cell_filled_boxes<'a>(
                     filled.extend(visible(order, context, drawn));
                     false
                 });
-                beneath.push(window);
+                beneath.extend([window]);
                 let shown = |bounds| visible(order, entry.context, bounds);
                 filled.extend(filled_bounds(entry.node).and_then(shown));
             }
@@ -216,7 +241,7 @@ fn corner_blocks(
     let bounds = rect.bounds;
     let layout_box = usize::try_from(rect.stacking.order)
         .ok()
-        .and_then(|placement| geometry.placements().get(placement))
+        .and_then(|placement| geometry.placement(placement))
         .map(|placement| paint_rect(placement.rect().device()));
     let (cell_width, cell_height) = (cell.width(), cell.height());
     let (step_x, step_y) = (i32::try_from(cell_width).ok()?, i32::try_from(cell_height).ok()?);

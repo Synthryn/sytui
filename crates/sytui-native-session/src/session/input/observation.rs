@@ -5,7 +5,7 @@ use sytui_terminal::MouseEvent;
 use super::{
     BindingError, BindingResult, HitTestResult, HostHandle, InputErrorClass, InputErrorCode,
     InputEvent, Key, MouseAction, MouseButton, NativeHitTestReceipt, NativeHitTestWitness,
-    NativeInputEvent, NativeInputTarget, PendingInput, ProtocolSemanticEvent, TargetBinding,
+    NativeInputEvent, NativeInputTarget, PendingInput, ProtocolSemanticEvent, TargetBindings,
     VisualLayer, bound_target_handle, composition_phase_name, control_kind_name, error_class_name,
     error_code_name, key_name, key_phase_name, modifier_names, reply_kind_name, signal_name,
 };
@@ -33,7 +33,7 @@ pub(crate) fn native_hit_test_witness(pending: &PendingInput) -> NativeHitTestWi
 
 pub(crate) fn native_hit_test_receipt(
     result: &HitTestResult,
-    target_bindings: &[TargetBinding],
+    target_bindings: &TargetBindings,
     witness: NativeHitTestWitness,
 ) -> BindingResult<NativeHitTestReceipt> {
     let target = public_hit_test_handle(result.target(), target_bindings, "hit target")?;
@@ -64,7 +64,7 @@ pub(crate) fn native_hit_test_receipt(
             height: visible_rect.height,
         },
         layer: native_visual_layer(result.layer()),
-        paint_order: u32::try_from(result.paint_order()).map_err(|_| {
+        paint_order: i64::try_from(result.paint_order()).map_err(|_| {
             BindingError::internal("native hit-test paint order exceeds Node-API range")
         })?,
         captured: result.captured(),
@@ -74,7 +74,7 @@ pub(crate) fn native_hit_test_receipt(
 
 pub(crate) fn public_hit_test_handle(
     handle: HostHandle,
-    target_bindings: &[TargetBinding],
+    target_bindings: &TargetBindings,
     label: &str,
 ) -> BindingResult<HostHandle> {
     if target_bindings.is_empty() {

@@ -40,6 +40,9 @@ pub(super) struct PlacementPaint {
     pub(super) moved: Moved,
     /// The corners, clockwise from the top-left, that a line break cuts square.
     pub(super) cut_corners: [bool; 4],
+    /// Until its transform is applied, what clips a box that one moves. Its boxes are whole and
+    /// `clip` is empty for as long.
+    pub(super) moved_clips: Option<super::moved_clip::DeviceClips>,
     /// Resolved once every record exists.
     pub(super) levels: super::stacking::StackLevels,
 }

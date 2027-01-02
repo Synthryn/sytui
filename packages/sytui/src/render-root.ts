@@ -1,4 +1,4 @@
-import type { InputInteractionArtifactSnapshot } from "./host/index.ts";
+import type { AbsoluteArtifactSnapshot } from "./host/absolute-artifacts.ts";
 import type * as PublicTypes from "./public-types.ts";
 import {
   synchronizeBoundInputFocus,
@@ -13,7 +13,7 @@ export function createApplicationRenderRoot(
   inputBindings: readonly SytuiInputBinding[],
   configuredKeymap: () => PublicTypes.SytuiCompiledKeymap | null,
   focusedNodeId: () => bigint | null,
-  recordArtifacts: (artifacts: InputInteractionArtifactSnapshot | null) => void,
+  recordArtifacts: (artifacts: AbsoluteArtifactSnapshot | null) => void,
 ): SytuiRenderRoot {
   // The keymap merged into the committed artifacts: an unchanged scene restamps them, so a replaced
   // keymap must publish the whole snapshot once.
@@ -21,7 +21,7 @@ export function createApplicationRenderRoot(
   return (root, context) => {
     const renderedOutput = canonicalRenderRoot(root, context);
     const keymap = configuredKeymap();
-    let artifacts: InputInteractionArtifactSnapshot | null;
+    let artifacts: AbsoluteArtifactSnapshot | null;
     try {
       artifacts = mergeApplicationKeymap(
         renderedOutput.artifacts ?? null,
@@ -56,10 +56,10 @@ export function createApplicationRenderRoot(
 
 /** The direct path publishes only press bindings, so every application keymap command is keymap-only. */
 function mergeApplicationKeymap(
-  artifacts: InputInteractionArtifactSnapshot | null,
+  artifacts: AbsoluteArtifactSnapshot | null,
   keymap: PublicTypes.SytuiCompiledKeymap | null,
   keymapReplaced: boolean,
-): InputInteractionArtifactSnapshot | null {
+): AbsoluteArtifactSnapshot | null {
   if (artifacts === null) return null;
   const commands = keymap?.commands ?? [];
   if (commands.length === 0 && !keymapReplaced) return artifacts;

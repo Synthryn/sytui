@@ -79,6 +79,7 @@ describe("terminal app factory", () => {
           outputIsTTY: false,
           platform: "linux",
           rawModeAvailable: true,
+          remote: false,
           term: "xterm-256color",
         },
       });

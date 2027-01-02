@@ -41,7 +41,7 @@ fn page(anchor: (u32, u32), size: (u32, u32), rule: Rule) -> LayoutRequest {
 
 fn placed(request: &LayoutRequest, id: u64) -> LayoutPlacement {
     let result = LayoutAdapter::new().solve(request).expect("placed overlays");
-    let found = result.placements.iter().find(|placement| placement.id == id).copied();
+    let found = result.placements.all().iter().find(|placement| placement.id == id).copied();
     found.expect("projected overlay")
 }
 
@@ -200,7 +200,7 @@ fn an_overlay_without_a_laid_out_owner_is_dropped() {
 fn an_overlay_follows_its_anchor_in_the_solve_that_moves_it() {
     let solve = |request: &LayoutRequest, cache: &mut LayoutCache, dirty: &[u64]| {
         let result = LayoutAdapter::new().solve_incremental(request, cache, dirty).expect("solve");
-        let menu = result.placements.iter().find(|placement| placement.id == PROJECTED);
+        let menu = result.placements.all().iter().find(|placement| placement.id == PROJECTED);
         menu.map(|placement| (placement.rect.x, placement.rect.y))
     };
     let rule = beside(Side::Bottom, Align::Start);
@@ -211,4 +211,31 @@ fn an_overlay_follows_its_anchor_in_the_solve_that_moves_it() {
     let solved = cache.stats();
     assert_eq!(solve(&moved, &mut cache, &[]), Some((0, 6)));
     assert_eq!(cache.stats().no_op_solves, solved.no_op_solves + 1);
+}
+
+/// A menu with a one-row list that hides a badge hanging two rows below it.
+#[test]
+fn a_box_in_an_overlay_is_clipped_by_its_containing_block_as_on_the_page() {
+    let visible = |list: LayoutPosition| {
+        let mut badge = node(7, 1, 2, 3, 1);
+        badge.position = LayoutPosition::Absolute;
+        let mut pane = LayoutNode::new(6);
+        pane.width = LayoutLength::fixed(6);
+        pane.height = LayoutLength::fixed(1);
+        pane.overflow = LayoutOverflow::Hidden;
+        pane.position = list;
+        pane.push_child(badge);
+        let mut menu = overlay_node(MENU, 8, 4);
+        menu.push_child(pane);
+        let mut root = LayoutNode::new(1);
+        root.set_children(vec![node(ANCHOR, 2, 1, 4, 1), menu]);
+        let mut request = LayoutRequest::new(LayoutViewport { columns: 30, rows: 10 }, root);
+        let rule = beside(Side::Bottom, Align::Start);
+        request.overlays = [(91, MENU), (92, 6), (PROJECTED, 7)]
+            .map(|(id, owner)| LayoutOverlay::placed(id, owner, MENU, rule, 1))
+            .into();
+        placed(&request, PROJECTED).visible
+    };
+    assert!(visible(LayoutPosition::Static), "the menu holds the badge, and the list does not");
+    assert!(!visible(LayoutPosition::Relative));
 }

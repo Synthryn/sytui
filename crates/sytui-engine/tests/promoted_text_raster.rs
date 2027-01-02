@@ -413,7 +413,7 @@ fn card_cells(engine: &mut Engine) -> (u32, u32) {
     let layout = engine
         .layout(LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) })
         .expect("layout");
-    let card = layout.placements.iter().find(|placement| placement.id == 2).expect("card");
+    let card = layout.placements.all().iter().find(|placement| placement.id == 2).expect("card");
     (card.rect.width, card.rect.height)
 }
 
@@ -538,7 +538,7 @@ fn on_the_cell_route_every_text_size_paints_the_same_cells_and_no_pixels() {
         let layout = engine
             .layout(LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) })
             .expect("layout");
-        assert!(layout.placements.iter().any(|placement| placement.id == 2), "{class}");
+        assert!(layout.placements.all().iter().any(|placement| placement.id == 2), "{class}");
         let frame = engine
             .commit_frame_with_options(FramePipelineOptions::new(COLUMNS))
             .expect("cell frame");

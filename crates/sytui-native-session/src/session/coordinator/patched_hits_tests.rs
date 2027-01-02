@@ -1,20 +1,20 @@
-//! A commit that patches the hit regions of the one before answers every cell as one that builds
-//! them all again.
+//! A commit that follows the geometry of the one before answers every cell as one that puts all of
+//! it together again, and what the host is sent of it makes the same geometry there.
 
 use std::{collections::BTreeMap, sync::Arc};
 
 use sytui_engine::{
     Engine, LayoutOverlay, LayoutOverlayAlign, LayoutOverlayRule, LayoutOverlaySide,
-    StyleCacheNodeIdentity, StyleLocalVariantContext, StyleStates, take_visits,
+    StyleCacheNodeIdentity, StyleLocalVariantContext, StyleStates,
 };
 use sytui_protocol::{HostHandle, Mutation, PropertyValue};
 
 use super::scale_tests::{Unlimited, handle, pending, property, style, text};
 use super::{PreviousReceipt, apply_pending_commit};
-use crate::NativeInteractionGeometry;
 use crate::session::{
     AuthoritySnapshot, CommitContext, NativeInputDispatcher, NativeTerminal, PendingCommit,
 };
+use crate::types::{Host, KeptGeometry};
 
 const COLUMNS: u16 = 40;
 const ROWS: u16 = 10;
@@ -23,18 +23,22 @@ const MENU: u64 = 3;
 const PAGES: u64 = 10;
 const COMMITS: u64 = 30;
 
-struct Random(u64);
+pub(super) struct Random(u64);
 
 impl Random {
+    pub(super) const fn new(seed: u64) -> Self {
+        Self(seed * 0x9e37_79b9 + 1)
+    }
+
     /// A number below `limit`.
-    fn below(&mut self, limit: usize) -> usize {
+    pub(super) fn below(&mut self, limit: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         usize::try_from(self.0 % limit as u64).expect("small number")
     }
 
-    fn pick(&mut self, rows: &[u64]) -> Option<u64> {
+    pub(super) fn pick(&mut self, rows: &[u64]) -> Option<u64> {
         (!rows.is_empty()).then(|| rows[self.below(rows.len())])
     }
 }
@@ -70,7 +74,7 @@ const HOVERS: [(&str, &str); 14] = [
 ];
 
 /// The record of a class that sets `property` while its element is hovered.
-fn hover_program(id: usize, (property, value): (&str, &str)) -> Vec<u8> {
+pub(super) fn hover_program(id: usize, (property, value): (&str, &str)) -> Vec<u8> {
     let number = |packet: &mut Vec<u8>, value: usize| {
         packet.extend(u32::try_from(value).expect("small number").to_le_bytes());
     };
@@ -110,7 +114,7 @@ struct Page {
     terminal: NativeTerminal,
     transaction: u64,
     context: CommitContext,
-    geometry: Option<Arc<NativeInteractionGeometry>>,
+    geometry: Option<Arc<KeptGeometry>>,
     authority: Option<AuthoritySnapshot>,
     dispatcher: Option<NativeInputDispatcher>,
     focused: Option<HostHandle>,
@@ -120,12 +124,15 @@ struct Page {
     hovered: Option<u64>,
     /// The buttons and rows by the index of what hovering them changes.
     hovers: BTreeMap<u64, usize>,
+    host: Host,
+    /// How often the host was not sent all of the geometry.
+    changes_sent: usize,
 }
 
 impl Page {
     fn new(seed: u64) -> Self {
         let mut page = Self {
-            random: Random(seed * 0x9e37_79b9 + 1),
+            random: Random::new(seed),
             engine: Engine::new(),
             terminal: NativeTerminal::new_injected(COLUMNS, ROWS, 4 * 1024 * 1024)
                 .expect("terminal"),
@@ -140,6 +147,8 @@ impl Page {
             menu_at: None,
             hovered: None,
             hovers: BTreeMap::new(),
+            host: Host::default(),
+            changes_sent: 0,
         };
         let mut operations = vec![
             Mutation::CreateRoot { handle: handle(1) },
@@ -253,7 +262,7 @@ impl Page {
                 let slop = [0, 32, 80][self.random.below(3)];
                 vec![property(button(row), "hitSlop", PropertyValue::Integer(slop))]
             }
-            12..=17 => {
+            12..=16 => {
                 let over = [None, Some(row), Some(button(row))][self.random.below(3)];
                 self.hover(over)
             }
@@ -305,14 +314,10 @@ impl Page {
     }
 
     /// Commits `operations` after the last commit, then the same page again with nothing kept from
-    /// it, and compares the two. Returns whether the first patched the hit regions instead of
-    /// building them.
+    /// it, and compares the two. Returns whether the first took over the names of the boxes.
     fn commit(&mut self, operations: Vec<Mutation>) -> bool {
         let context = self.context();
         let mut candidate = self.engine.fork_for_commit();
-        // A commit that deletes looks through the regions held for those of the deleted nodes.
-        let deletes = operations.iter().any(|change| matches!(change, Mutation::Delete { .. }));
-        let searched = if deletes { candidate.hit_test_snapshot().region_count() } else { 0 };
         let previous = PreviousReceipt {
             authority: self.authority.as_ref(),
             dispatcher: self.dispatcher.as_ref(),
@@ -320,9 +325,9 @@ impl Page {
         };
         self.transaction += 1;
         let mut next = pending(self.transaction, context.clone(), operations);
-        let _earlier = take_visits();
         let changed = apply(&mut candidate, &self.terminal, &mut next, self.focused, previous);
-        let patched = take_visits().hit_regions < searched + candidate.node_count();
+        let before = self.geometry.as_ref();
+        let followed = before.is_some_and(|before| changed.geometry.shares_names_with(before));
 
         let mut rebuilt = candidate.fork_for_commit();
         let none = PreviousReceipt { authority: None, dispatcher: None, geometry: None };
@@ -330,8 +335,9 @@ impl Page {
         let mut again = pending(self.transaction, context.clone(), Vec::new());
         let fresh = apply(&mut rebuilt, &self.terminal, &mut again, changed.focused, none);
 
-        assert_eq!(changed.geometry.placements, fresh.geometry.placements);
-        assert_eq!(changed.geometry.hit_regions, fresh.geometry.hit_regions);
+        let told = [&changed, &fresh].map(|applied| applied.geometry.told());
+        assert_eq!(told[0].placements, told[1].placements);
+        assert_eq!(told[0].hit_regions, told[1].hit_regions);
         let (held, built) = (candidate.hit_test_snapshot(), rebuilt.hit_test_snapshot());
         assert_eq!(held.region_count(), built.region_count());
         for index in 0..held.region_count() {
@@ -348,18 +354,23 @@ impl Page {
             }
         }
         drop((held, built));
+        if let Some(before) = &self.geometry {
+            self.changes_sent += usize::from(self.host.follow(&changed.geometry, before));
+        } else {
+            self.host = Host::of(&changed.geometry);
+        }
         self.engine = rebuilt;
         self.context = context;
         self.geometry = Some(fresh.geometry);
         self.authority = Some(fresh.authority);
         self.dispatcher = fresh.dispatcher;
         self.focused = fresh.focused;
-        patched
+        followed
     }
 }
 
 struct Applied {
-    geometry: Arc<NativeInteractionGeometry>,
+    geometry: Arc<KeptGeometry>,
     authority: AuthoritySnapshot,
     dispatcher: Option<NativeInputDispatcher>,
     focused: Option<HostHandle>,
@@ -382,46 +393,28 @@ fn apply(
         &mut None,
     )
     .expect("commit");
-    let (event, _, authority, dispatcher, _, focused, _, shared) = applied;
-    let geometry = shared.unwrap_or_else(|| Arc::new(event.applied.expect("applied").geometry));
+    let (_, _, authority, dispatcher, _, focused, _, geometry) = applied;
     Applied { geometry, authority, dispatcher, focused }
 }
 
 #[test]
-fn patched_hit_regions_answer_every_cell_like_rebuilt_ones() {
-    let mut patched = 0;
+fn followed_geometry_answers_every_cell_like_one_put_together_again() {
+    let (mut followed, mut sent) = (0, 0);
     for seed in 1..=PAGES {
         let mut page = Page::new(seed);
         for _ in 0..COMMITS {
             let operations = page.change();
-            patched += u64::from(page.commit(operations));
+            followed += u64::from(page.commit(operations));
         }
+        sent += page.changes_sent;
     }
-    // Most commits of a page in use only type, scroll or hover, and those are patched.
-    assert!(patched > PAGES * COMMITS / 3, "only {patched} commits were patched");
+    // Most commits of a page in use only type, scroll or hover.
+    assert!(followed > PAGES * COMMITS / 3, "only {followed} commits followed");
+    assert!(sent > 200, "the host was sent only changes in only {sent} commits");
 }
 
 #[test]
-fn a_row_that_comes_or_goes_builds_the_hit_regions_of_no_other() {
-    let mut page = Page::new(3);
-    let mut next = Random(7);
-    for commit in 0..COMMITS {
-        let row = page.random.pick(&page.rows).expect("row");
-        let operations = if next.below(3) == 0 {
-            page.rows.retain(|held| *held != row);
-            vec![Mutation::Delete { handle: handle(row) }]
-        } else {
-            let mut added = page.added_row();
-            let child = handle(page.next_node - PARTS);
-            added.push(Mutation::InsertBefore { parent: handle(LIST), child, before: handle(row) });
-            added
-        };
-        assert!(page.commit(operations), "commit {commit} built all");
-    }
-}
-
-#[test]
-fn hovering_a_control_builds_no_hit_region_unless_it_changes_what_is_hit() {
+fn hovering_a_control_names_no_box_anew_unless_it_changes_what_is_hit() {
     let mut page = Page::new(1);
     for _ in 0..COMMITS {
         let row = page.added_row();
@@ -435,10 +428,10 @@ fn hovering_a_control_builds_no_hit_region_unless_it_changes_what_is_hit() {
         let left = page.commit(left);
         builds.entry(HOVERS[hover].0).or_insert((entered, left));
     }
-    let patched = builds.iter().filter(|(_, patched)| **patched == (true, true));
-    let patched = patched.map(|(hover, _)| *hover).collect::<Vec<_>>();
+    let followed = builds.iter().filter(|(_, followed)| **followed == (true, true));
+    let followed = followed.map(|(hover, _)| *hover).collect::<Vec<_>>();
     assert_eq!(
-        patched,
+        followed,
         [
             "background-color",
             "color",
@@ -446,7 +439,8 @@ fn hovering_a_control_builds_no_hit_region_unless_it_changes_what_is_hit() {
             "min-width",
             "order",
             "overflow",
-            "padding-left"
+            "padding-left",
+            "translate",
         ]
     );
     assert_eq!(builds.len(), HOVERS.len());

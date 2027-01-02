@@ -35,8 +35,13 @@ async function runLoop(
   });
   try {
     await app.start();
-    await app.whenIdle();
-    return looping.frames();
+    // One wait ends with the frames it knew of, not with a loop that asks for another from each.
+    let frames: number;
+    do {
+      frames = looping.frames();
+      await app.whenIdle();
+    } while (looping.frames() > frames);
+    return frames;
   } finally {
     await app.dispose();
     session.dispose();

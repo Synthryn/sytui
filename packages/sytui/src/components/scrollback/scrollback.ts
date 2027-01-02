@@ -17,6 +17,7 @@ import {
   type ScrollbackSource,
   type ScrollbackTarget,
 } from "../../react/index.ts";
+import { createParent } from "../shared/create-parent.ts";
 
 export interface ScrollbackProps<T> {
   /**
@@ -58,6 +59,9 @@ function targetOf(handle: DirectHandle | undefined): ScrollbackTarget | null {
  * In `screenMode: "split-footer"` each item is laid out once at the full terminal width, written
  * above the footer in order, and then leaves the live tree. In any other screen mode the items
  * render in normal flow.
+ *
+ * For a reply that grows in the footer, add it to `items` in the same state update that takes it
+ * out of the footer. It is printed in one write with the smaller footer, so it never disappears.
  */
 export function Scrollback<T>({ items, children, mark }: ScrollbackProps<T>): ReactElement {
   const bridge = useInlineBridge();
@@ -121,10 +125,10 @@ export function Scrollback<T>({ items, children, mark }: ScrollbackProps<T>): Re
 
   const start = retain === 0 ? emitted : Math.max(emitted - retain, floorState);
   if (!split) {
-    return createElement(
+    return createParent(
       Fragment,
       null,
-      ...items.map((item, index) => createElement(Fragment, { key: index }, children(item, index))),
+      items.map((item, index) => createElement(Fragment, { key: index }, children(item, index))),
     );
   }
   return createElement(

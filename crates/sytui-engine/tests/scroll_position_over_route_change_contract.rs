@@ -104,7 +104,7 @@ fn tell(engine: &mut Engine, (cell, pixel_layout): Route) {
 fn offset(engine: &mut Engine) -> u32 {
     let layout =
         engine.layout(LayoutViewport { columns: 20, rows: PORT_ROWS }).expect("layout solves");
-    layout.placements.iter().find(|item| item.id == 1).expect("container").scroll_offset.rows
+    layout.placements.all().iter().find(|item| item.id == 1).expect("container").scroll_offset.rows
 }
 
 /// Every change of route that a terminal can bring about.

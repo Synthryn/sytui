@@ -1,8 +1,8 @@
 //! Semantic lowering helpers for promoted text and plan consumers.
 
 use super::{
-    MAX_RASTER_PROMOTION_TEXT, MAX_RASTER_PROMOTION_TEXT_BYTES, RasterPromotionContext,
-    RasterPromotionError, RasterPromotionFallback, RasterPromotionPlan, RasterPromotionSearchMatch,
+    MAX_RASTER_PROMOTION_TEXT, RasterPromotionContext, RasterPromotionError,
+    RasterPromotionFallback, RasterPromotionPlan, RasterPromotionSearchMatch,
     RasterPromotionSelection, RasterPromotionText,
 };
 use crate::{NativeTextSource, TextSelection};
@@ -137,8 +137,7 @@ impl RasterPromotionPlan {
     /// source text, never through the raster representation.
     ///
     /// Results are ordered by canonical source order and separated by one
-    /// newline when more than one anchor contributes text.  The output is
-    /// bounded by [`MAX_RASTER_PROMOTION_TEXT_BYTES`].
+    /// newline when more than one anchor contributes text.
     ///
     /// # Errors
     ///
@@ -158,18 +157,7 @@ impl RasterPromotionPlan {
             if text.is_empty() {
                 continue;
             }
-            let separator = usize::from(!output.is_empty());
-            let total = output
-                .len()
-                .checked_add(separator)
-                .and_then(|length| length.checked_add(text.len()))
-                .ok_or_else(|| RasterPromotionError::limit("raster promotion copy overflowed"))?;
-            if total > MAX_RASTER_PROMOTION_TEXT_BYTES {
-                return Err(RasterPromotionError::limit(
-                    "raster promotion copy text limit exceeded",
-                ));
-            }
-            if separator != 0 {
+            if !output.is_empty() {
                 output.push('\n');
             }
             output.push_str(text);
@@ -260,6 +248,12 @@ impl RasterPromotionPlan {
     #[must_use]
     pub fn fallbacks(&self) -> &[RasterPromotionFallback] {
         &self.fallbacks
+    }
+
+    /// Return whether the text at `source_order` is a blocked candidate, which stays in cells.
+    #[must_use]
+    pub fn falls_back(&self, source_order: usize) -> bool {
+        self.fallbacks.binary_search_by_key(&source_order, |text| text.source_order).is_ok()
     }
 
     /// Return whether no candidate required promotion or fallback.

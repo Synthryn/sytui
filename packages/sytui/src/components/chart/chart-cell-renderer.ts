@@ -1,6 +1,7 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import type { UnicodeProfileId } from "../../core/unicode-profile.ts";
 import { graphemeMetrics } from "../../controllers/index.ts";
+import { LOWER_BLOCKS } from "../shared/bar-track.ts";
 import { textWidth } from "../shared/utils.ts";
 import {
   createChartGeometry,
@@ -121,9 +122,11 @@ export function chartBarSlot(
 export interface ChartCellRun {
   readonly text: string;
   readonly series: number | null;
+  /** Ink and ground are swapped: the end of a bar that fills its cells from the top. */
+  readonly inverse?: true;
 }
 
-/** Render a normalized chart to deterministic terminal cell rows. */
+/** Render a normalized chart to deterministic terminal cell rows, without colour or `inverse`. */
 export function renderChartCells(
   model: ChartModel,
   options: ChartCellRenderOptions = {},
@@ -215,6 +218,7 @@ function renderBlocks(
 ): ChartCellRun[][] {
   const grid = blankGrid(width, height);
   const owners = ownerGrid(width, height);
+  const inverted = blankDots(width, height);
   const axes = ascii ? ASCII_AXES : LINE_AXES;
   if (showAxes) {
     drawGridAxes(grid, geometry, axes);
@@ -224,8 +228,14 @@ function renderBlocks(
   for (const [index, series] of model.series.entries()) {
     const sequence = chartPointSequence(series, model, geometry);
     const layer = blankGrid(width, height);
-    if (series.kind === "bar") {
-      drawSeriesBars(layer, sequence, series, model, geometry, ascii ? "#" : "█");
+    if (series.kind === "bar" && !ascii) {
+      for (const { x, y, glyph, inverse } of blockBarCells(sequence, series, model, geometry)) {
+        paintCell(grid, y, x, glyph);
+        paintCell(owners, y, x, index);
+        paintCell(inverted, y, x, inverse);
+      }
+    } else if (series.kind === "bar") {
+      drawAsciiBars(layer, sequence, series, model, geometry);
     } else {
       const point = ascii ? "*" : "•";
       if (series.kind === "area") {
@@ -246,34 +256,108 @@ function renderBlocks(
         if (glyph === " " || (glyph === fill && grid[y]?.[x] !== " ")) continue;
         paintCell(grid, y, x, glyph);
         paintCell(owners, y, x, index);
+        paintCell(inverted, y, x, false);
       }
     }
   }
-  return grid.map((row, y) => cellRuns(row, owners[y] ?? []));
+  return grid.map((row, y) => cellRuns(row, owners[y] ?? [], inverted[y]));
 }
 
-function drawSeriesBars<T>(
-  grid: T[][],
+/** Bars of whole cells, for a terminal without block characters. */
+function drawAsciiBars(
+  grid: string[][],
   sequence: readonly (Point | null)[],
   series: ChartModel["series"][number],
   model: ChartModel,
   geometry: ChartGeometry,
-  glyph: T,
 ): void {
   const { plot } = geometry;
-  const { index, count, width } = chartBarSlot(series, model, plot.width);
-  // Columns are counted from each sample, and the group of bars is centred on it.
-  const start = index * width - Math.floor((count * width) / 2);
-  const baseline = zeroRow(model, geometry);
+  const columnsAt = barColumns(series, model, plot);
   const columns = sequence.flatMap((point) =>
-    point === null || point.value === 0
-      ? []
-      : Array.from({ length: width }, (_, column) => ({
-          ...point,
-          x: Math.max(plot.left, Math.min(plot.right, point.x + start + column)),
-        })),
+    point === null || point.value === 0 ? [] : columnsAt(point.x).map((x) => ({ ...point, x })),
   );
-  drawBars(grid, columns, plot, glyph, baseline);
+  drawBars(grid, columns, plot, "#", zeroRow(model, geometry));
+}
+
+/** The cell columns of a sample's bar in `series`: the group of bars is centred on the sample. */
+function barColumns(
+  series: ChartModel["series"][number],
+  model: ChartModel,
+  plot: ChartGeometry["plot"],
+): (sample: number) => number[] {
+  const { index, count, width } = chartBarSlot(series, model, plot.width);
+  const start = index * width - Math.floor((count * width) / 2);
+  return (sample) =>
+    Array.from({ length: width }, (_, column) =>
+      Math.max(plot.left, Math.min(plot.right, sample + start + column)),
+    );
+}
+
+/**
+ * Where bars of one sign start and how long they are. With both signs in range they meet at one row
+ * edge, the one nearest zero, and share a scale; otherwise they stand on an edge of the plot. Block
+ * characters reach from a cell's edge only, so a short bar could not start inside one.
+ */
+function barBaseline(
+  zero: number,
+  up: boolean,
+  plot: ChartGeometry["plot"],
+): { base: number; rowsPerRatio: number } {
+  const { top, height } = plot;
+  if (zero > 0 && zero < 1 && height > 1) {
+    const above = Math.max(1, Math.min(height - 1, Math.round((1 - zero) * height)));
+    return {
+      base: top + above,
+      rowsPerRatio: Math.min(above / (1 - zero), (height - above) / zero),
+    };
+  }
+  const side = up ? 1 - zero : zero;
+  return { base: up ? top + height : top, rowsPerRatio: side > 0 ? height / side : 0 };
+}
+
+/**
+ * The bars of `series`: each starts at the row edge `base` (rows from the top of the grid) and is
+ * `length` parts of a row long, upwards or down. No value other than zero loses its bar.
+ */
+function cellBars(
+  cells: readonly (Point | null)[],
+  series: ChartModel["series"][number],
+  model: ChartModel,
+  geometry: ChartGeometry,
+  parts: number,
+): { columns: number[]; up: boolean; base: number; length: number }[] {
+  const { plot } = geometry;
+  const columnsAt = barColumns(series, model, plot);
+  const zero = scaleChartValue(0, model.scales.y) ?? 0;
+  return cells.flatMap((point) => {
+    if (point === null || point.value === 0) return [];
+    // A value outside a domain that leaves zero out still shows, on the side the plot has.
+    const up = zero <= 0 || (zero < 1 && point.value > 0);
+    const reach = Math.abs((scaleChartValue(point.value, model.scales.y) ?? zero) - zero);
+    const { base, rowsPerRatio } = barBaseline(zero, up, plot);
+    const length = Math.max(1, Math.round(reach * rowsPerRatio * parts));
+    return [{ columns: columnsAt(point.x), up, base, length }];
+  });
+}
+
+/**
+ * Bars in block characters, which end at an eighth of a row. The characters fill a cell from the
+ * bottom, so the end of a hanging bar is the rest of its cell with ink and ground swapped.
+ */
+function blockBarCells(
+  cells: readonly (Point | null)[],
+  series: ChartModel["series"][number],
+  model: ChartModel,
+  geometry: ChartGeometry,
+): { x: number; y: number; glyph: string; inverse: boolean }[] {
+  return cellBars(cells, series, model, geometry, 8).flatMap(({ columns, up, base, length }) =>
+    Array.from({ length: Math.ceil(length / 8) }, (_, row) => {
+      const filled = Math.min(8, length - row * 8);
+      const inverse = !up && filled < 8;
+      const glyph = LOWER_BLOCKS[(inverse ? 8 - filled : filled) - 1] ?? "█";
+      return columns.map((x) => ({ x, y: up ? base - 1 - row : base + row, glyph, inverse }));
+    }).flat(),
+  );
 }
 
 /** A sextant cell is two dots wide and three high. */
@@ -298,7 +382,7 @@ function sextantGlyph(mask: number): string {
   return String.fromCodePoint(0x1_fb00 + mask - 1 - Number(mask > 21) - Number(mask > 42));
 }
 
-/** Line-drawing axes with each series in sextant dots, three times as fine as blocks upwards. */
+/** Line-drawing axes with lines and areas in sextant dots, and bars in block characters. */
 function renderSextants(
   model: ChartModel,
   geometry: ChartGeometry,
@@ -325,33 +409,40 @@ function renderSextants(
     },
   };
   const masks = Array.from({ length: height }, () => Array<number>(width).fill(0));
+  const inverted = blankDots(width, height);
   const marks: { x: number; y: number; glyph: string; series: number }[] = [];
   for (const [index, series] of model.series.entries()) {
+    const cells = chartPointSequence(series, model, geometry);
+    if (series.kind === "bar") {
+      for (const { x, y, glyph, inverse } of blockBarCells(cells, series, model, geometry)) {
+        paintCell(grid, y, x, glyph);
+        paintCell(owners, y, x, index);
+        paintCell(inverted, y, x, inverse);
+        // A later line merges into a full cell and replaces the partial end of a bar.
+        paintCell(masks, y, x, glyph === "█" ? 63 : 0);
+      }
+      continue;
+    }
     const layer = blankDots(width * 2, height * 3);
     const line = blankDots(width * 2, height * 3);
     const points = chartPointSequence(series, model, dots);
-    const cells = chartPointSequence(series, model, geometry);
-    if (series.kind === "bar") {
-      drawSextantBars(layer, cells, series, model, geometry);
-    } else {
-      drawLines(line, points, true);
-      drawLines(layer, points, true);
-      if (series.kind === "area") {
-        const base = areaRow(model, geometry);
-        // The foot of the plot is the bottom dot of its last row; zero is a middle dot, as values are.
-        shadeTo(layer, base === plot.bottom ? base * 3 + 2 : base * 3 + 1, true, true, sparse);
-      }
-      const marker = chartSeriesMarker(model, index);
-      if (marker !== undefined) {
-        for (const at of cells) {
-          if (at !== null) marks.push({ x: at.x, y: at.y, glyph: marker, series: index });
-        }
+    drawLines(line, points, true);
+    drawLines(layer, points, true);
+    if (series.kind === "area") {
+      const base = areaRow(model, geometry);
+      // The foot of the plot is the bottom dot of its last row; zero is a middle dot, as values are.
+      shadeTo(layer, base === plot.bottom ? base * 3 + 2 : base * 3 + 1, true, true, sparse);
+    }
+    const marker = chartSeriesMarker(model, index);
+    if (marker !== undefined) {
+      for (const at of cells) {
+        if (at !== null) marks.push({ x: at.x, y: at.y, glyph: marker, series: index });
       }
     }
     for (const [y, row] of masks.entries()) {
       for (const x of row.keys()) {
         let mask = 0;
-        let stroke = series.kind === "bar";
+        let stroke = false;
         for (const [dx, dy, bit] of SEXTANT_DOTS) {
           if (layer[y * 3 + dy]?.[x * 2 + dx]) mask |= bit;
           if (line[y * 3 + dy]?.[x * 2 + dx]) stroke = true;
@@ -363,45 +454,16 @@ function renderSextants(
         if (stroke) row[x] = merged;
         paintCell(grid, y, x, sextantGlyph(merged));
         paintCell(owners, y, x, index);
+        paintCell(inverted, y, x, false);
       }
     }
   }
   for (const mark of marks) {
     paintCell(grid, mark.y, mark.x, mark.glyph);
     paintCell(owners, mark.y, mark.x, mark.series);
+    paintCell(inverted, mark.y, mark.x, false);
   }
-  return grid.map((row, y) => cellRuns(row, owners[y] ?? []));
-}
-
-/**
- * Bars from the zero row, as wide in cells as in blocks. Their height is in thirds of the rows
- * between zero and the end of their side of it, and no value other than zero loses its bar.
- */
-function drawSextantBars(
-  layer: boolean[][],
-  cells: readonly (Point | null)[],
-  series: ChartModel["series"][number],
-  model: ChartModel,
-  geometry: ChartGeometry,
-): void {
-  const { plot } = geometry;
-  const slot = chartBarSlot(series, model, plot.width);
-  const start = slot.index * slot.width - Math.floor((slot.count * slot.width) / 2);
-  const zeroRatio = scaleChartValue(0, model.scales.y) ?? 0;
-  const zero = zeroRow(model, geometry);
-  for (const point of cells) {
-    if (point === null || point.value === 0) continue;
-    const up = point.value > 0;
-    const reach = (scaleChartValue(point.value, model.scales.y) ?? zeroRatio) - zeroRatio;
-    const share = reach / (up ? 1 - zeroRatio : -zeroRatio);
-    const rows = up ? zero - plot.top + 1 : plot.bottom - zero + 1;
-    const thirds = Math.max(1, Math.round(share * rows * 3));
-    const top = up ? zero * 3 + 3 - thirds : zero * 3;
-    for (let column = 0; column < slot.width * 2; column += 1) {
-      const x = Math.max(plot.left, Math.min(plot.right, point.x + start + (column >> 1)));
-      for (let y = top; y < top + thirds; y += 1) paintCell(layer, y, x * 2 + (column & 1), true);
-    }
-  }
+  return grid.map((row, y) => cellRuns(row, owners[y] ?? [], inverted[y]));
 }
 
 function renderBraille(
@@ -413,12 +475,6 @@ function renderBraille(
 ): ChartCellRun[][] {
   const pixels = blankDots(width * 2, height * 4);
   const owners = ownerGrid(width, height);
-  const plot = {
-    x: geometry.plot.left * 2,
-    y: geometry.plot.top * 4,
-    width: geometry.plot.width * 2,
-    height: geometry.plot.height * 4,
-  };
   if (showAxes) {
     drawPixelAxes(pixels, geometry);
     drawPixelTicks(pixels, geometry);
@@ -437,18 +493,16 @@ function renderBraille(
     );
     const layer = blankDots(width * 2, height * 4);
     if (series.kind === "bar") {
-      const slot = chartBarSlot(series, model, geometry.plot.width);
-      const start = (slot.index * slot.width - Math.floor((slot.count * slot.width) / 2)) * 2;
-      const columns = points.flatMap((point) =>
-        point === null || point.value === 0
-          ? []
-          : Array.from({ length: slot.width * 2 }, (_, column) => ({
-              ...point,
-              x: Math.max(plot.x, Math.min(plot.x + plot.width - 1, point.x + start + column)),
-            })),
-      );
-      const bounds = { top: plot.y, bottom: plot.y + plot.height - 1 };
-      drawBars(layer, columns, bounds, true, zeroRow(model, geometry) * 4);
+      // A braille row is four dots high: bars end at a quarter of a row.
+      for (const { columns, up, base, length } of cellBars(cells, series, model, geometry, 4)) {
+        const top = up ? base * 4 - length : base * 4;
+        for (const column of columns) {
+          for (let y = top; y < top + length; y += 1) {
+            paintCell(layer, y, column * 2, true);
+            paintCell(layer, y, column * 2 + 1, true);
+          }
+        }
+      }
     } else {
       drawLines(layer, points, true);
       if (series.kind === "area") {
@@ -482,13 +536,19 @@ function renderBraille(
   return grid.map((row, y) => cellRuns(row, owners[y] ?? []));
 }
 
-function cellRuns(glyphs: readonly string[], owners: readonly (number | null)[]): ChartCellRun[] {
-  const runs: { text: string; series: number | null }[] = [];
+function cellRuns(
+  glyphs: readonly string[],
+  owners: readonly (number | null)[],
+  inverted?: readonly boolean[],
+): ChartCellRun[] {
+  const runs: { text: string; series: number | null; inverse?: true }[] = [];
   for (const [x, glyph] of glyphs.entries()) {
     const series = owners[x] ?? null;
     const last = runs.at(-1);
-    if (last !== undefined && last.series === series) last.text += glyph;
-    else runs.push({ series, text: glyph });
+    const inverse = inverted?.[x] === true;
+    if (last !== undefined && last.series === series && (last.inverse === true) === inverse) {
+      last.text += glyph;
+    } else runs.push({ series, text: glyph, ...(inverse ? { inverse } : {}) });
   }
   return runs;
 }

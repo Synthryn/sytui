@@ -376,24 +376,15 @@ fn source_ranges_require_display_utf8_boundaries_and_end_within_display_text() {
 }
 
 #[test]
-fn paint_list_rejects_cumulative_native_text_metadata_exhaustion() {
-    let text = "x".repeat(MAX_PAINT_TEXT_METADATA_BYTES / 8);
-    let source = NativeTextSource::new(text).expect("source");
-    let source_bytes = source.display_len() * 4;
-    assert_eq!(source_bytes * 2, MAX_PAINT_TEXT_LIST_BYTES);
+fn paint_list_takes_several_texts_of_the_greatest_length() {
+    let source = NativeTextSource::new("x".repeat(MAX_PAINT_TEXT_BYTES)).expect("source");
     let mut list = PaintIR::new();
-    for id in [10, 11] {
+    for id in [10, 11, 12] {
         let node = PaintNode::native_text_with_source(resource(id), rect(), source.clone());
-        list.push(node).expect("two anchors fit the aggregate budget");
+        list.push(node).expect("a page shows as many texts as it has");
     }
-    assert_eq!(list.text_bytes(), MAX_PAINT_TEXT_LIST_BYTES);
-    assert_eq!(list.text_range_count(), 0);
-
-    let third = PaintNode::native_text_with_source(resource(12), rect(), source);
-    let error = list.push(third).expect_err("aggregate text budget is bounded");
-    assert_eq!(error.kind(), PaintErrorKind::LimitExceeded);
-    assert_eq!(list.len(), 2);
-    assert_eq!(list.text_bytes(), MAX_PAINT_TEXT_LIST_BYTES);
+    assert_eq!(list.text_bytes(), MAX_PAINT_TEXT_METADATA_BYTES * 3);
+    list.validate().expect("the whole list is admitted again");
 }
 
 #[test]

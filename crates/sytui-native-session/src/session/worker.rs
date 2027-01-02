@@ -5,6 +5,7 @@ mod deferred_uploads;
 mod dispatch;
 mod footer_redraw;
 mod footer_wait;
+mod hand_over;
 mod input;
 mod lifecycle;
 mod outcome;

@@ -2004,6 +2004,7 @@ export interface ChildScreenStyle {
     readonly dim: boolean;
     readonly italic: boolean;
     readonly underline: boolean;
+    readonly strikethrough?: boolean;
     readonly inverse: boolean;
 }
 
@@ -5065,6 +5066,7 @@ export interface NativeAppliedCommit {
     readonly ansiSpans?: readonly NativeAnsiSpan[];
     readonly motionWakeDelayMicros?: string;
     readonly settledExits?: readonly string[];
+    readonly revealed?: readonly string[];
 }
 
 ### NativeArtifactIdentity
@@ -5354,7 +5356,6 @@ export interface NativeGeometryHitRegion {
     readonly owner: NativeGeometryTarget;
     readonly rect: NativeGeometryRect;
     readonly clipRect: NativeGeometryRect | null;
-    readonly ownerSpan: NativeGeometryRect | null;
     readonly parts?: readonly NativeGeometryRect[];
     readonly scrollOffset: NativeGeometryScroll;
     readonly visible: boolean;
@@ -5878,7 +5879,7 @@ export interface NativeSessionHandle {
     readonly setMouseModeLease?: (request: NativeMouseModeLeaseRequest) => Promise<void>;
     readonly writeTerminalSequence?: (sequence: Uint8Array) => Promise<void>;
     readonly setFooterRows?: (rows: number) => Promise<void>;
-    readonly writeAbove?: (rows: readonly string[], ticket?: number) => Promise<void>;
+    readonly writeAbove?: (rows: readonly string[], ticket?: number, footerRows?: number, transaction?: string) => Promise<void>;
     readonly wroteAbove?: (ticket: number) => boolean;
     readonly endFooterAnswers?: () => void;
     readonly rewriteAbove?: (replaced: readonly string[] | null, rows: readonly string[], kept: number) => Promise<void>;
@@ -8737,7 +8738,6 @@ export interface SytuiHitRegion {
     readonly ownerId: SytuiNodeId;
     readonly rect: SytuiInteractionRect;
     readonly clipRect?: SytuiInteractionRect | null;
-    readonly ownerSpan?: SytuiInteractionRect | null;
     readonly parts?: readonly SytuiInteractionRect[];
     readonly scrollOffset?: Readonly<{
         readonly column: number;
@@ -9657,6 +9657,7 @@ export interface SytuiStringTables {
     diffView: "unchanged" | "moreRow" | "moreRows" | "empty" | "renamed" | "copied" | "newFile" | "deleted" | "binary" | "mode" | "noNewline";
     errorBoundary: "failed" | "retry";
     image: "name" | "loading" | "pending" | "error" | "failed";
+    markdown: "noRoom" | "tooLong";
     numberField: "increase" | "decrease";
     pagination: "label" | "previous" | "next" | "page";
     terminalSurface: "loading" | "failed" | "exited" | "unsupported" | "closed";
