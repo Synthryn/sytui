@@ -489,6 +489,8 @@ Read this first when updating from 0.1.0-alpha.1:
 
 - Over SSH, a large window no longer turns to cells for up to a second when a dialog or palette opens, or with each letter typed or arrow key pressed in it. The page stays until the pictures of what is new are there, and a letter in such a palette sends about 20 kB, not 190.
 - A dialog or palette opens faster over a page with a chart or with fixed-width text on a picture: the pictures of the page stay, and only the dialog is sent. In a window of 200 by 55 cells that is about 28 kB, not 160.
+- A page that asks for more pictures than a limit allows no longer flickers between pictures and cells. It stays in cells, and the change that makes it clearly smaller brings the pictures back at once.
+- A large terminal full of coloured code, and pages with thousands of small texts in a proportional font, keep their pictures. Before, they were over a limit and drawn in cells.
 - Text no longer disappears where a box moved by `translate` was laid out, such as code beside a sheet while it slides in or out.
 - A box drawn elsewhere or in another size by `translate` and `scale`, such as the fill of a `ProgressBar`, hides the text under the place it is drawn and no other. It also moves with a parent that has no size or is out of view, stays inside a parent that hides its overflow, and a parent with `overflow: hidden` scaled to nothing no longer stops the app from drawing.
 - Pictures stay in place when overlays open over them, only what changed is sent, large ones spread over frames, scrolled fields redraw, translucent ones keep their opacity, photos stand upright, a picture that cannot be decoded says why and calls `onError`, and resize, tmux reattach and late pictures are handled.
