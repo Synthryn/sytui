@@ -363,6 +363,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - SIGTERM and other signals that arrive while an app gives its terminal back end the program. They were lost.
 - A key held with Hyper no longer ends the app. Key handlers receive it with `hyper` among its modifiers; it runs no command and does not move the focus.
 - An app that is killed leaves the terminal as it was in three more cases: where it switched right-to-left text handling on, under an open menu in a split footer (keys kept arriving in another form), and in linear mode (pastes stayed marked and the line mode raw).
+- The showcase keeps its page while a key or the wheel arrives in its first moments. Before, on a slow machine, it could open again at the top without what was typed or scrolled.
 
 #### Split footer and inline mode
 

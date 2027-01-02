@@ -461,29 +461,37 @@ function AppPageView(props: AppPageProps & { page: AppPage }): ReactElement {
   );
 }
 
+type DetectedRenderer = SytuiEnvironment["graphics"]["renderer"];
+
 const PROOF_WITHIN_MS = 1500;
 
 /**
  * True until the terminal has answered whether it draws pixels. A page with a hundred live controls
  * can take the process longer than the library waits for that answer; drawn first, it would leave
  * the whole session on cells, laid out for pixels.
+ *
+ * The first answer counts for good. The library takes it back for a moment with every key and wheel
+ * report, which could hold another one, and a page taken away for that would lose what it was sent.
  */
-function useIsStarting(environment: SytuiEnvironment, asked: Renderer | undefined): boolean {
-  const { value, confidence } = environment.graphics.renderer;
-  const [waited, setWaited] = useState(false);
+function useIsStarting(renderer: DetectedRenderer, asked: Renderer | undefined): boolean {
+  const [started, setStarted] = useState(false);
   useEffect(() => {
-    const timer = setTimeout(() => setWaited(true), PROOF_WITHIN_MS);
+    const timer = setTimeout(() => setStarted(true), PROOF_WITHIN_MS);
     return () => clearTimeout(timer);
   }, []);
-  return asked !== "cell" && value !== "cell" && confidence !== "observed" && !waited;
+  const answered =
+    asked === "cell" || renderer.value === "cell" || renderer.confidence === "observed";
+  if (answered && !started) setStarted(true);
+  return !answered && !started;
 }
 
 /** Holds the page back while the terminal has not answered; its own wait never draws the page again. */
 export function AfterProof(props: {
   readonly asked: Renderer | undefined;
+  readonly renderer: DetectedRenderer;
   readonly children: ReactElement;
 }): ReactElement {
-  const starting = useIsStarting(useEnvironment(), props.asked);
+  const starting = useIsStarting(props.renderer, props.asked);
   return starting ? (
     <div className="h-full w-full text-muted-foreground">Starting the showcase…</div>
   ) : (
@@ -497,7 +505,7 @@ function RunningShowcase(props: ShowcaseProps): ReactElement {
   const clipboard = useClipboard();
   const notify = useNotify();
   return (
-    <AfterProof asked={props.renderer}>
+    <AfterProof asked={props.renderer} renderer={environment.graphics.renderer}>
       <Showcase
         {...props}
         clipboard={clipboard}
