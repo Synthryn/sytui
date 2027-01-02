@@ -245,11 +245,14 @@ fn undeclared_foreground(state: &EngineState, pixels: bool) -> crate::PaintColor
 }
 
 /// The box, content box and clip a placement paints in, in pixels where it has a `pixel` placement
-/// and in cells elsewhere; `None` when it paints nothing.
+/// and in cells elsewhere; `None` when it paints nothing. One that a transform `moves` is told
+/// whole and without its clip: what shows of it is known where it is drawn. It can be without a
+/// size, for what it holds goes with it.
 fn placement_boxes(
     placement: &crate::LayoutPlacement,
     pixel: Option<&crate::PixelPlacement>,
-) -> Option<[PaintRect; 3]> {
+    moves: bool,
+) -> Option<(PaintRect, PaintRect, Option<PaintRect>)> {
     let cells = |rect: crate::LayoutRect| PaintRect::new(rect.x, rect.y, rect.width, rect.height);
     // Shadows extend past the node and are clipped only by the viewport
     // and ancestor overflow, as in CSS.
@@ -265,11 +268,30 @@ fn placement_boxes(
             placement.inherited_clip.map(cells),
         ),
     };
+    if moves {
+        return Some((bounds, content, None));
+    }
     if bounds.width == 0 || bounds.height == 0 {
         return None;
     }
     let clip = clip?;
-    Some([fit_paint_rect(bounds, clip)?, fit_paint_rect(content, clip)?, clip])
+    Some((fit_paint_rect(bounds, clip)?, fit_paint_rect(content, clip)?, Some(clip)))
+}
+
+/// Outlines and extra shadow layers reach past the box without a bound the style knows.
+fn has_extra_shadow(node: &crate::node::RetainedNode) -> bool {
+    node.styles.contains_key(SHADOW_KEYS[1].0)
+}
+
+/// The `clip` of a node with these boxes, unless it paints nothing past it.
+pub(super) fn clip_of(
+    node: &crate::node::RetainedNode,
+    style: &crate::StyleIR,
+    (bounds, content, clip): (PaintRect, PaintRect, PaintRect),
+    scale: LengthScale,
+) -> Result<Option<PaintRect>, FramePipelineError> {
+    let reaches_out = node.styles.contains_key("outline-width") || has_extra_shadow(node);
+    style_clip(style, bounds, content, clip, scale, reaches_out)
 }
 
 /// The paint records of a frame and what they are charged for.
@@ -317,7 +339,15 @@ fn push_record(
     let moved = solved.map_or(super::model::Moved::No, |solved| {
         solved.moved(|| super::text::mono_leaves_cells(state, node))
     });
-    let Some([bounds, content_bounds, clip]) = placement_boxes(placement, pixel_placement) else {
+    let moved_clips = match geometry {
+        Some(geometry) => {
+            super::moved_clip::DeviceClips::of(layout, placement.source_order, geometry)?
+        }
+        None => None,
+    };
+    let Some((bounds, content_bounds, clip)) =
+        placement_boxes(placement, pixel_placement, moved_clips.is_some())
+    else {
         return Ok(());
     };
     // Without a pixel witness one authored length unit is one cell, and a
@@ -343,16 +373,11 @@ fn push_record(
             geometry.identity().cell_dimensions().height()
         }),
     );
-    // Outlines and extra shadow layers reach past the box without a bound the style knows.
-    let extra_shadow = node.styles.contains_key(SHADOW_KEYS[1].0);
-    let clip = style_clip(
-        &style,
-        bounds,
-        content_bounds,
-        clip,
-        scale,
-        node.styles.contains_key("outline-width") || extra_shadow,
-    )?;
+    let clip = match clip {
+        Some(clip) => clip_of(node, &style, (bounds, content_bounds, clip), scale)?,
+        None => None,
+    };
+    let extra_shadow = has_extra_shadow(node);
     records.rich |=
         style.paint().gradient().is_some() || style.paint().shadow().is_some() || extra_shadow;
     if records.rich
@@ -373,6 +398,7 @@ fn push_record(
         bounds,
         content_bounds,
         clip,
+        moved_clips,
         scale,
         levels: super::stacking::StackLevels::default(),
     });
@@ -500,8 +526,11 @@ pub(crate) fn build_retained_paint(
     // Cells keep the layout box: only the pixel route moves and scales.
     if let Some(geometry) = geometry {
         let (roots, linked) = transform_forest(state, &records, &children, &normal_ids);
+        let window = paint_rect(geometry.device_bounds());
+        let forest = super::transform::Forest { state, children: &linked, window };
+        let mut movers = super::moved_clip::Movers::default();
         for index in roots {
-            super::transform::apply(state, &mut records, &linked, index, None);
+            super::transform::apply(forest, &mut records, &mut movers, index, None)?;
         }
         // Layout in pixels gives a border its own width, so it leaves no gap.
         if layout.placements.units() == crate::LayoutUnits::CELL {

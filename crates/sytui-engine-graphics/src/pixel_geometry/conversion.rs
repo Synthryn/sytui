@@ -22,6 +22,36 @@ impl PixelGeometry {
     ) -> Result<Option<Self>, PixelGeometryError> {
         map_layout_to_pixels(layout, witness, current_generation)
     }
+
+    /// This projection with what is in view of `layout`, which is the layout it was made from,
+    /// perhaps told by where transforms draw the boxes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `layout` is another one or an edge of it has no device pixel.
+    pub fn of_view(&self, layout: &LayoutResult) -> Result<Self, PixelGeometryError> {
+        self.require_layout(layout)?;
+        let generation = self.witness.generation.clone();
+        map_layout_to_pixels(layout, Some(&self.witness), &generation)?
+            .ok_or_else(|| PixelGeometryError::invalid("pixel geometry lost its viewport"))
+    }
+
+    /// The pixels nearest to two edges in `units` of a solve, across or `down` the window.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when an edge has no device pixel.
+    pub fn device_edges(
+        &self,
+        units: LayoutUnits,
+        down: bool,
+        (start, end): (i32, i32),
+    ) -> Result<(i32, i32), PixelGeometryError> {
+        let cell = self.witness.cell.dimensions;
+        let along = if down { (cell.height(), units.rows) } else { (cell.width(), units.columns) };
+        let snap = |edge: i32| snap_edge(edge.into(), along, "clip edge");
+        Ok((snap(start)?, snap(end)?))
+    }
 }
 
 /// Project what is in view of an existing layout into device pixels when current observed

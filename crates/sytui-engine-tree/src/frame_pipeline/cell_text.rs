@@ -111,41 +111,21 @@ pub(crate) fn build_cell_sidecar(
     count_visits(VisitStage::Paint, visibilities.len());
     for ((index, placement), visibility) in layout.placements.shown().zip(&visibilities) {
         let placement = &placement;
-        if !placement.visible || placement.rect.width == 0 || placement.rect.height == 0 {
+        if placement.rect.width == 0 || placement.rect.height == 0 {
             continue;
         }
+        // One that layout has out of view is here because a transform brings it in.
+        let is_seen = visibility.is_some() || !placement.visible;
         let Some(node) = retained_paint_source(state, placement)? else {
             continue;
         };
         let order = u64::try_from(placement.source_order).unwrap_or(u64::MAX);
         if node.properties.contains_key(crate::rich_media::ICON_NAME) {
             let bounds = placement.content_rect;
-            // The application's own glyph wins over the bundled one; either must fit its box.
-            let own = match node.properties.get(crate::rich_media::ICON_GLYPH) {
-                Some(PropertyValue::Text(glyph)) => Some(glyph.as_str()),
-                _ => None,
-            };
-            let bundled = match node.properties.get(crate::rich_media::ICON_NAME) {
-                Some(PropertyValue::Text(name)) => crate::glyph(name.as_str(), node.resolved_ascii),
-                _ => None,
-            };
-            let glyph = own
-                .filter(|glyph| {
-                    let width = options.profile.cell_width(glyph);
-                    crate::segment_utf8(glyph.as_bytes(), options.profile).clusters().len() == 1
-                        && (1..=2).contains(&width)
-                        && width <= bounds.width as usize
-                })
-                .or(bundled)
-                .map(str::to_owned);
-            sidecar.icon_cells.insert(
-                order,
-                (
-                    crate::PaintRect::new(bounds.x, bounds.y, bounds.width, bounds.height),
-                    glyph,
-                    crate::node_compact::compact_style_for_node(node),
-                ),
-            );
+            let glyph = icon_glyph(node, bounds.width, options.profile);
+            let bounds = crate::PaintRect::new(bounds.x, bounds.y, bounds.width, bounds.height);
+            let style = crate::node_compact::compact_style_for_node(node);
+            sidecar.icon_cells.insert(order, (bounds, glyph, style));
         }
         if placement.is_overlay {
             sidecar.overlay_layers.insert(order, overlay_visual_layer(placement.z_index));
@@ -155,6 +135,7 @@ pub(crate) fn build_cell_sidecar(
         // An edited input needs its caret, selection and scroll offset, and text on shared lines
         // its parts, which the shared overlay frames leave out.
         let is_shared = placement.is_overlay
+            && placement.visible
             && parts.is_none()
             && !node.properties.contains_key("inputFocused");
         let frame = if is_shared {
@@ -182,12 +163,12 @@ pub(crate) fn build_cell_sidecar(
             memo.frame(
                 node,
                 (room, parts.as_ref()),
-                (visibility.is_some(), options.profile, proportional),
+                (is_seen, options.profile, proportional),
                 || {
                     text_frame_for_node(
                         node,
                         (placement, room, parts.as_deref()),
-                        visibility.is_some(),
+                        is_seen,
                         options.profile,
                         proportional,
                     )
@@ -200,6 +181,31 @@ pub(crate) fn build_cell_sidecar(
     }
     text_frames.borrow_mut().finish(memo);
     Ok(sidecar)
+}
+
+/// The character that stands for an icon `columns` wide on cells.
+fn icon_glyph(
+    node: &crate::node::RetainedNode,
+    columns: u32,
+    profile: UnicodeProfile,
+) -> Option<String> {
+    // The application's own glyph wins over the bundled one; either must fit its box.
+    let own = match node.properties.get(crate::rich_media::ICON_GLYPH) {
+        Some(PropertyValue::Text(glyph)) => Some(glyph.as_str()),
+        _ => None,
+    };
+    let bundled = match node.properties.get(crate::rich_media::ICON_NAME) {
+        Some(PropertyValue::Text(name)) => crate::glyph(name.as_str(), node.resolved_ascii),
+        _ => None,
+    };
+    own.filter(|glyph| {
+        let width = profile.cell_width(glyph);
+        crate::segment_utf8(glyph.as_bytes(), profile).clusters().len() == 1
+            && (1..=2).contains(&width)
+            && width <= columns as usize
+    })
+    .or(bundled)
+    .map(str::to_owned)
 }
 
 pub(crate) fn text_frame_for_node(
