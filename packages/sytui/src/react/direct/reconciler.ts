@@ -3,6 +3,7 @@ import { isProduction } from "../../env/env.ts";
 import { assertReactCompatibility } from "../compatibility.ts";
 import { createContext, createElement, isValidElement, StrictMode, type ReactNode } from "react";
 import { startTimer, type Timer } from "../../runtime/timers.ts";
+import { noteUpdate } from "../../runtime/update-origin.ts";
 import { createRequire } from "node:module";
 import { VERSION } from "../../runtime/version.ts";
 import type ReactReconciler from "react-reconciler";
@@ -314,6 +315,7 @@ function createHostConfig(
     },
     getCurrentUpdatePriority: () => currentUpdatePriority,
     resolveUpdatePriority() {
+      noteUpdate();
       // Updates of a frame-gated root use the synchronous lane so the frame,
       // not React's own scheduler task, renders them.
       return gate.active() && currentUpdatePriority === DefaultEventPriority

@@ -52,6 +52,9 @@ export class NativeSliceSchedulerState {
   idleFailure: unknown = null;
   idleFailed = false;
   followupScheduled: object | null = null;
+  /** Input events handed over so far. */
+  inputTaken = 0;
+  turnEnd = Promise.withResolvers<void>();
   nextPriority: "input" | "commit";
   terminalDisposalScheduled = false;
   terminalFailureNotified = false;
@@ -86,6 +89,11 @@ export class NativeSliceSchedulerState {
     this.beforeSessionDispose = options.beforeSessionDispose;
     this.reconcile = options.reconcile ?? (() => null);
     this.nextPriority = initialPriority === "commit" ? "commit" : "input";
+  }
+
+  endTurn(): void {
+    this.turnEnd.resolve();
+    this.turnEnd = Promise.withResolvers<void>();
   }
 
   recordLateFailure(error: unknown): void {
