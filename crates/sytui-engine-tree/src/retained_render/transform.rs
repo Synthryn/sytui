@@ -63,6 +63,11 @@ impl Affine {
         Self { tx, ty, ..Self::IDENTITY }
     }
 
+    /// How many device pixels `rows` of them are once scaled.
+    pub(super) fn rows(self, rows: i32) -> i32 {
+        device(self.sy * f64::from(rows))
+    }
+
     /// The `translate` and `scale` of `node` about the centre of `bounds`, where a cell is `cell`
     /// device pixels.
     pub(crate) fn of(
@@ -356,6 +361,26 @@ fn row_pixels(state: &crate::EngineState, record: &PlacementPaint) -> i32 {
     half_rows::row_pixels(record.scale, &record.placement)
 }
 
+/// The clip of the box of `record`, whose border and content boxes the transforms alone have at
+/// `bounds` and `content`; `None` for one the `window` cuts nothing off.
+fn cut(
+    record: &PlacementPaint,
+    [bounds, content]: [PaintRect; 2],
+    window: Window,
+    screen: PaintRect,
+    reaches_past: bool,
+) -> Result<Option<PaintRect>, FramePipelineError> {
+    let (style, scale) = (&record.style, record.scale);
+    if style_clip(style, bounds, content, window.exact, scale, reaches_past)?.is_none() {
+        return Ok(None);
+    }
+    if record.clip.is_some() {
+        return Ok(Some(window.drawn));
+    }
+    let reach = output_bounds(style, bounds, scale)?;
+    Ok(Some(cut_sides(window, &[bounds, content, reach], screen)))
+}
+
 /// The clip of a box that layout showed whole and that `reach`es past the `window` where it is
 /// drawn. A side it does not reach past stays open: what is in it may be painted half a row off
 /// there, as it is at rest.
@@ -375,7 +400,7 @@ fn cut_sides(window: Window, reach: &[PaintRect], screen: PaintRect) -> PaintRec
     PaintRect::new(x, y, extent(to_x, x), extent(to_y, y))
 }
 
-fn shifted(rect: PaintRect, rows: i32) -> PaintRect {
+pub(super) fn shifted(rect: PaintRect, rows: i32) -> PaintRect {
     PaintRect::new(rect.x, rect.y.saturating_add(rows), rect.width, rect.height)
 }
 
@@ -446,7 +471,7 @@ impl<'a> Unpainted<'a> {
             let bounds = paint_rect(pixels.rect().device());
             let own = Affine::of(node, bounds, self.surface.cell);
             let affine = inherited.map_or(own, |inherited| inherited.affine.after(own));
-            if affine == Affine::IDENTITY {
+            if affine == Affine::IDENTITY && inherited.is_none() {
                 continue;
             }
             let clip = pixels.inherited_clip().and_then(|clip| {
@@ -539,7 +564,10 @@ fn apply(
         && outer.rect(record.content_bounds) == content_bounds;
     let window = inherited
         .map_or_else(|| Window::still(record.window), |inherited| inherited.window(record.window));
-    let clip = (exact != Affine::IDENTITY)
+    // Transforms that cancel out bring a box back, and not the clip that moved around it.
+    let transforms =
+        exact != Affine::IDENTITY || inherited.is_some_and(|inherited| inherited.clip.is_some());
+    let clip = transforms
         .then(|| {
             let at = (record.window, window.exact);
             surface.clip_of((record.node_id, &record.placement), exact, at)
@@ -551,9 +579,9 @@ fn apply(
     };
     let child_indices = children.get(&record.placement.id).cloned().unwrap_or_default();
     let (lift, drop) = half_row_of(state, records, children, index);
-    let lift = (device(total.sy * f64::from(lift)), local.sy);
+    let lift = (total.rows(lift), local.sy);
     let bounds = lifted(state, records, index, bounds, lift);
-    let at_rest = (total != Affine::IDENTITY).then(|| Inherited {
+    let at_rest = (transforms || total != Affine::IDENTITY).then(|| Inherited {
         affine: total,
         owner: if transformed {
             original
@@ -588,16 +616,8 @@ fn apply(
         } else if window.exact.width == 0 || window.exact.height == 0 {
             Some(window.drawn)
         } else {
-            let [bounds, content] = [original, rest_content].map(|rect| exact.rect(rect));
-            let (style, scale) = (&record.style, record.scale);
-            let cut = style_clip(style, bounds, content, window.exact, scale, reaches_past(node))?;
-            match cut {
-                Some(_) if record.clip.is_none() => {
-                    let reach = output_bounds(style, bounds, scale)?;
-                    Some(cut_sides(window, &[bounds, content, reach], screen))
-                }
-                cut => cut.map(|_| window.drawn),
-            }
+            let boxes = [original, rest_content].map(|rect| exact.rect(rect));
+            cut(record, boxes, window, screen, reaches_past(node))?
         };
         // A zero scale collapses the box, or the clip around it: keep one pixel for admission and
         // paint nothing.
