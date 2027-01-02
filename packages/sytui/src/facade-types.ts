@@ -173,7 +173,10 @@ export interface SytuiInterruptOptions {
   readonly jobControlStop?: () => void;
   /** Explicit SIGTSTP/SIGCONT boundary; never inferred from process hooks. */
   readonly jobControlSource?: SytuiJobControlHooks;
-  /** Leave process signal ownership with the caller for this high-level run. */
+  /**
+   * Leave process signal ownership with the caller for this high-level run. The default for an app
+   * that is not on the terminal of the process.
+   */
   readonly signalPolicy?: SytuiSignalPolicy;
   /** Inject process hooks for tests or an embedding runtime. */
   readonly process?: SytuiProcessHooks;
@@ -403,7 +406,8 @@ export interface SytuiAdvancedAppOptions {
   readonly exitFooter?: "keep" | "clear";
   /**
    * Send the OSC 133 marks of `<Scrollback mark>` and the working directory (OSC 7) in
-   * split-footer. Default: true.
+   * split-footer. Default: true. An app that is not on the terminal of the process starts without a
+   * directory; `useApp().setWorkingDirectory` names one.
    */
   readonly shellIntegration?: boolean;
   /**
@@ -418,7 +422,11 @@ export interface SytuiAdvancedAppOptions {
   readonly resizeScrollbackLimit?: number;
   /** Route configured output writes through split-footer capture. */
   readonly externalOutputMode?: ExternalOutputMode;
-  /** Treat custom streams as remote unless explicitly disabled. */
+  /**
+   * Treat custom streams as remote unless explicitly disabled. An app with neither the input nor the
+   * output of the process uses no clipboard program, tmux, browser, signal or variable of this
+   * machine. `false` says that its streams lead to the terminal the process was started on.
+   */
   readonly remote?: boolean;
   /**
    * Borrow a live native session, or provide a one-shot factory whose result

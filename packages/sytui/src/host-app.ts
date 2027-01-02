@@ -46,6 +46,7 @@ import {
   resolvePublicTerminalPolicy,
   type PublicAppAssemblyRequest,
 } from "./app-assembly.ts";
+import { onProcessTerminal } from "./host/process-terminal.ts";
 import { bindRenderLayoutEffects } from "./host/render-layout-effects.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import { withDefaultNativeSession, type CapturedRowsSink } from "./native-public-bridge.ts";
@@ -281,7 +282,11 @@ function linkInline<State>(
       clearOnExit: advanced.exitFooter === "clear",
     });
   }
-  options.inline?.link({ screen: assembled.inline, session });
+  options.inline?.link({
+    screen: assembled.inline,
+    session,
+    elsewhere: !onProcessTerminal(advanced),
+  });
 }
 
 /** Releasing the source also cancels the compositions of the explicitly bound inputs. */

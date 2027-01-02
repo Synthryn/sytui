@@ -100,7 +100,7 @@ function TagRow(props: {
     onFocusedLayout: props.onFocusedLayout,
     // Focus already on the remove button stays there.
     focus: () => {
-      if (!isWithin(getFocused(), row.current)) row.current?.focus();
+      if (!isWithin(getFocused(row.current), row.current)) row.current?.focus();
     },
     defaultClassName: `${TAG_CLASS_NAME} ${focusRing(control)} ${control.box.replace(` ${control.radius}`, "")} ${control.padding} rounded-full${lost ? ` relative ${LOST_HOVER} data-[selected]:data-[disabled]:inverse` : ""}`,
   });

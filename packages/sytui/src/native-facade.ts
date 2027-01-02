@@ -1,3 +1,5 @@
+import type { Environment } from "./env/env.ts";
+import type { TerminalFocus } from "./runtime/terminal-focus.ts";
 import type { SelectionInputDecision } from "./selection-paint.ts";
 import type {
   NativeOutputProfile,
@@ -38,6 +40,14 @@ export class NativeFacadeBridge<State> {
 
   get lastError(): unknown {
     return this.#runtime.lastError;
+  }
+
+  get terminalFocus(): TerminalFocus {
+    return this.#runtime.source.direct.terminalFocus;
+  }
+
+  get variables(): Environment | undefined {
+    return this.#runtime.variables;
   }
 
   get session(): NativeSessionHandle | null {

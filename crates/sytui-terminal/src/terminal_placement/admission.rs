@@ -19,10 +19,13 @@ impl TerminalPlacementLedger {
         images: &TerminalImageResidencyLedger,
         spec: TerminalPlacementSpec,
     ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.invalidate_stale(images);
         validate_image(images, self.session_generation, spec.image)?;
         validate_geometry(spec.geometry)?;
         validate_crop(spec.image, spec.crop)?;
+        // Each placement is checked against its image, so only a full ledger is worth the look.
+        if self.entries.len() >= self.limits.max_placements {
+            self.invalidate_stale(images);
+        }
         if self.entries.len() >= self.limits.max_placements {
             return Err(TerminalPlacementError::PlacementLimitExceeded {
                 actual: self.entries.len().saturating_add(1),

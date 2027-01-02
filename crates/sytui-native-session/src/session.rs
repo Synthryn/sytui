@@ -112,7 +112,7 @@ use semantic_observables::{
 use coordinator::committed_focus;
 use coordinator::{
     PreviousReceipt, apply_pending_commit, assemble_input, commit_frame_for, ensure_hit_witness,
-    native_geometry_handle, native_rounded_mask, same_geometry_target, solve_layout,
+    native_geometry_handle, native_rounded_mask, same_geometry_target, solve_layout, take_route,
 };
 #[cfg(any(feature = "napi", test))]
 use coordinator::{WakeHandlerReleaseError, release_wake_handler};
