@@ -271,6 +271,10 @@ fn a_field_lifted_half_a_row_is_whole_at_the_edges_of_a_scroll_box() {
     // Down by a row: the scroll box with all it shows, or the lines under its edge.
     assert_eq!(rows(0, (0, 2), (0, 0)), [(24, Some((24, 32))), (56, Some((56, 32)))]);
     assert_eq!(rows(0, (0, 0), (0, 2)), [(24, Some((24, 32))), (56, Some((56, 24)))]);
+    // The scroll box down by a row and its lines back up: they are where they were, under its edge, and
+    // the line below is in it now.
+    let back = [(8, Some((32, 8))), (40, Some((40, 32))), (72, Some((72, 24)))];
+    assert_eq!(rows(0, (0, 2), (0, -2)), back);
 }
 
 #[test]
@@ -288,6 +292,38 @@ fn a_field_dropped_half_a_row_is_whole_at_the_edges_of_a_scroll_box() {
         assert_eq!(rows(0, outer, inner), whole, "{outer:?} {inner:?}");
         assert_eq!(rows(2, outer, inner), whole, "{outer:?} {inner:?}");
     }
+}
+
+/// The pictures of a field in two boxes without a size, which move `down` by `ch`.
+fn pictures_in_empty_boxes(down: [i64; 2]) -> Vec<PaintRect> {
+    let root = handle(ROOT);
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: root },
+        style(root, "width", int(i64::from(COLUMNS))),
+        style(root, "height", int(i64::from(ROWS))),
+    ];
+    for ((node, parent), down) in [(OUTER, ROOT), (SCROLLER, OUTER)].into_iter().zip(down) {
+        mutations.extend(view(node, parent, (0, 0), "column"));
+        mutations.push(style(handle(node), "translate", text(&format!("0 0 0 0 0 {down}"))));
+    }
+    mutations.extend(field(FIELDS, SCROLLER, (3, 3)));
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let mut engine = Engine::new();
+    engine.set_pixel_text(false);
+    engine.set_cell_pixel_metrics(PixelDimensions::try_new(CELL.0, CELL.1).ok());
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
+    engine.apply_batch(&batch).expect("batch applies");
+    let viewport = LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) };
+    let layout = engine.layout(viewport).expect("layout");
+    let frame = kitty_frame_of(&mut engine, &layout, CELL, &NoGraphicsDeferral);
+    frame.graphics().placements().iter().map(|picture| picture.destination()).collect()
+}
+
+#[test]
+fn a_field_in_boxes_that_move_there_and_back_is_where_layout_put_it() {
+    let at_rest = pictures_in_empty_boxes([0, 0]);
+    assert_ne!(at_rest, []);
+    assert_eq!(pictures_in_empty_boxes([2, -2]), at_rest);
 }
 
 /// Deterministic xorshift so a failing seed reproduces.

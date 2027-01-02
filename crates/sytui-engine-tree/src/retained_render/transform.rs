@@ -273,15 +273,17 @@ fn half_row_of(
 
 /// `bounds` of the box at `index` moved by `lift`. A box that rises stops at what something above
 /// it in the page already takes, and keeps its height: it does not paint over the text of a label.
+/// One of twice its own height, by its `scale`, is already over what was above it: it rises by all
+/// of its row.
 fn lifted(
     state: &crate::EngineState,
     records: &[PlacementPaint],
     index: usize,
     bounds: PaintRect,
-    lift: i32,
+    (lift, scale): (i32, f64),
 ) -> PaintRect {
     let risen = shifted(bounds, lift);
-    let Some(record) = records.get(index).filter(|_| lift < 0) else { return risen };
+    let Some(record) = records.get(index).filter(|_| lift < 0 && scale < 2.0) else { return risen };
     let own = record.placement.rect;
     let right = |rect: PaintRect| i64::from(rect.x) + i64::from(rect.width);
     let bottom = |rect: PaintRect| rect.y.saturating_add_unsigned(rect.height);
@@ -402,7 +404,8 @@ pub(super) fn apply(
         && outer.rect(record.content_bounds) == content_bounds;
     let child_indices = children.get(&record.placement.id).cloned().unwrap_or_default();
     let (lift, drop) = half_row_of(state, records, children, index);
-    let bounds = lifted(state, records, index, bounds, device(total.sy * f64::from(lift)));
+    let risen = (device(total.sy * f64::from(lift)), local.sy);
+    let bounds = lifted(state, records, index, bounds, risen);
     let moved_by = record
         .moved_clips
         .as_ref()
