@@ -45,8 +45,17 @@ const fakeChild = vi.hoisted(() => (program: string) => {
 vi.mock("node:child_process", async (importOriginal) => ({
   ...(await importOriginal<typeof ChildProcess>()),
   spawn: fakeChild,
+  fork: fakeChild,
   exec: fakeChild,
   execFile: fakeChild,
+  execSync: (program: string) => {
+    used.programs.push(program);
+    return "";
+  },
+  execFileSync: (program: string) => {
+    used.programs.push(program);
+    return "";
+  },
   spawnSync: (program: string) => {
     used.programs.push(program);
     return { status: 1, stdout: "", stderr: "" };
@@ -96,6 +105,16 @@ class ProcessInput extends TestInputStream {
   override on(event: string, listener: (...arguments_: unknown[]) => void): this {
     used.streams.push(`stdin.on ${event}`);
     return super.on(event, listener);
+  }
+
+  override pause(): this {
+    used.streams.push("stdin.pause");
+    return super.pause();
+  }
+
+  override resume(): this {
+    used.streams.push("stdin.resume");
+    return super.resume();
   }
 
   override setRawMode(enabled: boolean): this {
@@ -205,13 +224,15 @@ function Broken(): never {
 
 const click = (column: number, row: number): string =>
   `\u001b[<0;${column};${row}M\u001b[<0;${column};${row}m`;
-const drag = "\u001b[<0;1;2M\u001b[<32;6;2M\u001b[<0;6;2m";
-const firstRow = (output: TestOutputStream): string =>
-  output
-    .snapshot()
-    .cells.slice(0, 1)
-    .flatMap((row) => row.map(({ text }) => text))
-    .join("");
+const drag = (row: number): string => `\u001b[<0;1;${row}M\u001b[<32;6;${row}M\u001b[<0;6;${row}m`;
+/** The row the link is on, counted from 1; 0 while it is not drawn. */
+const linkRow = (output: TestOutputStream): number =>
+  output.snapshot().cells.findIndex((row) =>
+    row
+      .map(({ text }) => text)
+      .join("")
+      .includes("open me"),
+  ) + 1;
 
 /** Start, link, selection, copy, paste, notification, loan, Ctrl+Z, resize, error and end. */
 async function live(
@@ -220,12 +241,13 @@ async function live(
   advanced: NonNullable<RunOptions["advanced"]>,
 ) {
   const handle = run(<App />, { advanced, copyOnSelect: true, onError: () => undefined });
-  await eventually(() => expect(firstRow(output)).toContain("open me"));
+  await eventually(() => expect(linkRow(output)).toBeGreaterThan(0));
   await handle.whenIdle();
   if (shown === null) throw new Error("the app did not render");
   const { app, clipboard, environment, notify } = shown;
-  input.feed(click(2, 1));
-  input.feed(drag);
+  const row = linkRow(output);
+  input.feed(click(2, row));
+  input.feed(drag(row + 1));
   await handle.whenIdle();
   const copy = await clipboard.write("a copied line");
   const paste = await clipboard.receivePaste(process.execPath);
@@ -261,6 +283,16 @@ describe("the terminal, clipboard, browser, signals and variables of the process
   it.each([
     ["with its options left out", {}, false],
     ["with the options of the guide", { remote: true }, true],
+    [
+      "in a split footer",
+      {
+        remote: true,
+        screenMode: "split-footer" as const,
+        footerHeight: 4,
+        mouseCapture: "capture" as const,
+      },
+      true,
+    ],
   ])("are not touched by an app on a channel, %s", async (_, options, ssh) => {
     watch();
     const input = new TestInputStream(60, 12);
@@ -305,7 +337,13 @@ describe("the terminal, clipboard, browser, signals and variables of the process
       ]),
     );
     expect(used.streams).toEqual(
-      expect.arrayContaining(["stdin.on data", "stdin.setRawMode", "stdout.write"]),
+      expect.arrayContaining([
+        "stdin.on data",
+        "stdin.pause",
+        "stdin.resume",
+        "stdin.setRawMode",
+        "stdout.write",
+      ]),
     );
     expect([...used.variables]).toEqual(expect.arrayContaining(["TMUX", "TERM", "LC_ALL"]));
     expect(result).toMatchObject({

@@ -2,6 +2,7 @@ import { startTimer, type Timer } from "./runtime/timers.ts";
 import { TerminalAppError } from "./host/app-error.ts";
 import { restoreNativeConsole } from "./host/native-loader.ts";
 import { onProcessTerminal } from "./host/process-terminal.ts";
+import { logEvent } from "./core/logging.ts";
 import type { SytuiAdvancedAppOptions } from "./facade-types.ts";
 import type {
   SytuiOwnedProcessHooks,
@@ -192,6 +193,19 @@ export function withServedInterrupts<
   // Copied first: a getter may return a different boundary the second time.
   const given = { ...advanced?.interrupts };
   const chosen = given.process !== undefined || given.signalPolicy !== undefined;
+  if (
+    !chosen &&
+    (advanced?.remote ?? advanced?.environment?.remote) === undefined &&
+    advanced?.input?.isTTY === true &&
+    advanced.output?.isTTY === true
+  ) {
+    logEvent("warn", "app.terminal_unknown", {
+      message:
+        "input and output are terminals this process does not know: no restore at SIGTERM, no exit code 1 after a failure, no Ctrl+Z",
+      remedy:
+        "set advanced.remote: false for the terminal the program was started on, true for any other",
+    });
+  }
   const interrupts: SytuiInterruptOptions = {
     ...given,
     ...(chosen ? {} : { signalPolicy: "caller" }),

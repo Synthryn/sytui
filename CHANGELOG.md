@@ -405,7 +405,9 @@ Read this first when updating from 0.1.0-alpha.1:
 - With several apps in one process, menus, rows with buttons, `FocusScope` and `useFocusManager` use the focus of the app they are in.
 - With several apps in one process, each app follows the focus of its own window for animations and notifications.
 - With several apps in one process, each app has its own clipboard route. An app on a stream of its own runs no clipboard program of the machine; a copy its terminal cannot take settles with `ok: false`.
-- An app on streams of its own, such as an SSH channel, takes `TERM`, colours, the locale and preferences from its options and not from the environment of the process. It leaves signals and uncaught errors to the program that serves it, Ctrl+Z is an ordinary key, and links are left to the person's terminal or to your handler. `remote: false` says that the streams lead to the terminal of the process. It reports a working directory once you call `setWorkingDirectory`.
+- An app on streams of its own, such as an SSH channel, takes `TERM`, colours, the locale and preferences from its options and not from the environment of the process. It leaves signals and uncaught errors to the program that serves it, Ctrl+Z is an ordinary key, and links are left to the person's terminal or to your handler. A program that opens the terminal it was started on itself, as `producer | tool > file` does with `/dev/tty`, is recognised and keeps everything. Where both streams are wrapped, set `remote: false`: otherwise the app neither restores the terminal at SIGTERM, SIGHUP or an uncaught error, nor ends with exit code 1 after a failed run, nor stops at Ctrl+Z, nor opens links or copies through tmux. `SYTUI_LOG=warn` names such an app. It reports a working directory once you call `setWorkingDirectory`.
+- Ctrl+Z while a frame is being drawn or sent no longer ends an app on streams passed with `advanced.input` or `advanced.output`: it comes back with `fg`. It ended with `SYTUI_HOST_TRANSACTION_INVALID`.
+- `useApp().suspend()` names what an app on streams of its own needs for job control: `remote: false`, or `jobControlSource` with `jobControlStop`.
 - An app that ends unsubscribes from the Tailwind compiler the apps of a process share.
 - `withTerminal` lends the terminal of its own app; the other apps in the process go on. Keys typed before an app ends are dropped with it unless the next app takes them.
 
@@ -527,6 +529,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A long text typed or pasted without bracketed paste onto a list, tab list or select no longer blocks the app for seconds.
 - Typing in a field stays fast on long pages that hold a button or a growing field, and a scrolled line no longer lays out the whole page again.
 - Scrolling a long document is faster: in 5,000 lines of Markdown, a line scrolled with the wheel showed after 109 ms and now shows after 83. An arrow key that scrolls took 103 ms and takes 79.
+- Adding a paragraph to a long document is much faster: at the end of 5,000 lines of Markdown it took 0.83 seconds and now takes 0.13.
 - A Markdown document with code blocks shows its first picture sooner: a code block no longer waits until the grammars of other languages are ready. For 200 lines it took 1.34 seconds and takes 1.15.
 - Everything that turns or moves on its own (`Spinner`, an indeterminate `ProgressBar`) steps in one frame, and such a frame no longer checks the whole page again: a page with several spinners takes about a quarter of the processor time it took.
 - Key presses and pointer moves no longer leave a little memory behind each for as long as the app runs.

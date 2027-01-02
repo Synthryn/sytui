@@ -235,6 +235,29 @@ describe("sytui job-control lifecycle", () => {
     await app.close();
   });
 
+  it("says what job control needs on a terminal of its own", async () => {
+    let suspend: () => void = ignore;
+    function Screen() {
+      const app = useApp();
+      suspend = () => app.suspend();
+      return createElement(Text, null, "up");
+    }
+    const handle = run(createElement(Screen), {
+      advanced: {
+        ...appOptions(new TestInput(), new TestOutput(), { jobControl: true }).advanced,
+        remote: true,
+      },
+    });
+    await handle.whenIdle();
+    expect(() => suspend()).toThrow(
+      expect.objectContaining({
+        remedy: expect.stringMatching(/remote: false.*jobControlSource/u) as unknown,
+      }),
+    );
+    handle.exit();
+    await handle.waitUntilExit();
+  });
+
   it("refuses suspend without a job-control boundary", async () => {
     const app = createSourceApp(appOptions(new TestInput(), new TestOutput(), { enabled: false }));
     await app.start();
