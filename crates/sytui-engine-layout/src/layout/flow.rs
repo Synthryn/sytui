@@ -442,6 +442,7 @@ impl SolveContext<'_, '_> {
             geometry.offset.rows = geometry.extent.height.saturating_sub(geometry.viewport.height);
             return Ok(geometry);
         }
+        self.keep_in_place(node, &mut geometry);
         // Keep the previous visible child row fixed unless the prior layout was at its end.
         let Some(anchor) = self.previous_scroll_anchor(node) else { return Ok(geometry) };
         let max_rows = geometry.extent.height.saturating_sub(geometry.viewport.height);
@@ -527,6 +528,26 @@ impl SolveContext<'_, '_> {
             } else {
                 node.scroll.rows
             },
+        }
+    }
+
+    /// What held its child in place has a container elsewhere than its host asked. That ask is no
+    /// new one: the container stays there, however often it is solved.
+    fn keep_in_place(&self, node: &LayoutNode, geometry: &mut ScrollGeometry) {
+        let Some(previous) = self.stood else { return };
+        let units = previous.request.units;
+        let key = (node.id, node.generation);
+        let Some(prior) = previous.places.node(&previous.request.root, key) else { return };
+        let moved = self.units.scroll_from(units, prior.scroll).rows != node.scroll.rows
+            && self.kept_scroll(node).rows == node.scroll.rows;
+        let Some(owner) = previous_placement(previous, prior) else { return };
+        if moved || !scroll_axes(node).rows || !owner.scroll_axes.rows {
+            return;
+        }
+        let old_end = owner.scroll_extent.height.saturating_sub(owner.content_rect.height);
+        if owner.scroll_offset.rows != prior.scroll.rows.min(old_end) {
+            let most = geometry.extent.height.saturating_sub(geometry.viewport.height);
+            geometry.offset.rows = self.units.rows_from(units, owner.scroll_offset.rows).min(most);
         }
     }
 

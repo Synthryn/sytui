@@ -6,7 +6,7 @@ use crate::layout::intersect;
 use crate::{LayoutPlacement, LayoutRect, LayoutScroll};
 
 mod owner_validation;
-use owner_validation::GeometryIndex;
+use owner_validation::{GeometryIndex, validate_placement};
 
 /// Maximum number of placements and focus metadata admitted by one query.
 pub const MAX_FOCUS_TARGETS: usize = 65_536;
@@ -268,15 +268,26 @@ impl FocusGeometry {
     pub fn scroll_into_view(
         placements: &[LayoutPlacement],
         target_id: u64,
+        only_shown: bool,
     ) -> Result<Vec<FocusScrollAdjustment>, FocusGeometryError> {
-        let index = GeometryIndex::admit(placements, &[])?;
-        let target = index.placement(target_id)?;
+        let admitted = |id: u64| {
+            let placement = placements
+                .iter()
+                .find(|placement| placement.id == id)
+                .ok_or_else(|| GeometryFailure::invalid("focus geometry ID does not exist"))?;
+            validate_placement(placement)?;
+            Ok::<_, GeometryFailure>(placement)
+        };
+        let target = admitted(target_id)?;
         let mut target_rect = target.rect;
         let mut owner_id = target.owner_id;
         let mut adjustments = Vec::new();
         while let Some(current_id) = owner_id {
-            let current = index.placement(current_id)?;
+            let current = admitted(current_id)?;
             owner_id = current.owner_id;
+            if only_shown && !current.scroll_axes.columns && !current.scroll_axes.rows {
+                continue;
+            }
             let Some(viewport) = effective_viewport(current)? else {
                 // A clipped-away owner has no viewport to scroll: carry its own box upward, not
                 // the descendant already translated by its scroll offset.
@@ -313,6 +324,9 @@ impl FocusGeometry {
                     target_rect,
                 });
                 target_rect = translate(target_rect, applied)?;
+            }
+            if only_shown && let Some(part) = intersect(Some(target_rect), current.content_rect) {
+                target_rect = part;
             }
         }
         Ok(adjustments)
@@ -410,14 +424,15 @@ fn axis_gap(first_origin: i32, first_extent: u32, second_origin: i32, second_ext
     u64::try_from(gap).unwrap_or(0)
 }
 
+/// How far the content of `viewport` scrolls to bring `target` into it, as `nearest` does in a
+/// browser: by the nearer edge, and not at all where the target is in view or covers the view.
 fn reveal_delta(target: LayoutRect, viewport: LayoutRect) -> FocusScrollDelta {
     let along = |start: i32, extent: u32, view_start: i32, view_extent: u32| {
-        if start < view_start {
-            i64::from(start) - i64::from(view_start)
-        } else {
-            let end = i64::from(start) + i64::from(extent);
-            (end - i64::from(view_start) - i64::from(view_extent)).max(0)
-        }
+        let to_start = i64::from(start) - i64::from(view_start);
+        let to_end = to_start + i64::from(extent) - i64::from(view_extent);
+        let (nearer, farther) = (to_start.min(to_end), to_start.max(to_end));
+        // Both edges lie on one side of the view; else it holds the target or is covered by it.
+        if nearer > 0 { nearer } else { farther.min(0) }
     };
     FocusScrollDelta {
         columns: along(target.x, target.width, viewport.x, viewport.width),
