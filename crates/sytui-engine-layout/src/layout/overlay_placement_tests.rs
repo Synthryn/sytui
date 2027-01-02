@@ -212,3 +212,30 @@ fn an_overlay_follows_its_anchor_in_the_solve_that_moves_it() {
     assert_eq!(solve(&moved, &mut cache, &[]), Some((0, 6)));
     assert_eq!(cache.stats().no_op_solves, solved.no_op_solves + 1);
 }
+
+/// A menu with a one-row list that hides a badge hanging two rows below it.
+#[test]
+fn a_box_in_an_overlay_is_clipped_by_its_containing_block_as_on_the_page() {
+    let visible = |list: LayoutPosition| {
+        let mut badge = node(7, 1, 2, 3, 1);
+        badge.position = LayoutPosition::Absolute;
+        let mut pane = LayoutNode::new(6);
+        pane.width = LayoutLength::fixed(6);
+        pane.height = LayoutLength::fixed(1);
+        pane.overflow = LayoutOverflow::Hidden;
+        pane.position = list;
+        pane.push_child(badge);
+        let mut menu = overlay_node(MENU, 8, 4);
+        menu.push_child(pane);
+        let mut root = LayoutNode::new(1);
+        root.set_children(vec![node(ANCHOR, 2, 1, 4, 1), menu]);
+        let mut request = LayoutRequest::new(LayoutViewport { columns: 30, rows: 10 }, root);
+        let rule = beside(Side::Bottom, Align::Start);
+        request.overlays = [(90, MENU), (91, 6), (PROJECTED, 7)]
+            .map(|(id, owner)| LayoutOverlay::placed(id, owner, MENU, rule, 1))
+            .into();
+        placed(&request, PROJECTED).visible
+    };
+    assert!(visible(LayoutPosition::Static), "the menu holds the badge, and the list does not");
+    assert!(!visible(LayoutPosition::Relative));
+}

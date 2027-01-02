@@ -443,6 +443,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `followEnd` takes effect from the frame after it is set.
 - The type error for `onClick` on list, menu and tab items, and on a `Breadcrumb`, names what to use instead.
 - `DiffView` keeps its lines inside the block with `layout: "pixels"`, and the grip of a horizontal resize handle is drawn flat.
+- An absolutely positioned box in an open overlay is clipped by its containing block, as on the page, and no longer by every box between the two.
 
 #### Layout, CSS and colours
 

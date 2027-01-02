@@ -12,7 +12,8 @@ use super::helpers::{
 use super::limits::LayoutError;
 use super::model::{
     LayoutAlign, LayoutAxis, LayoutInset, LayoutInsets, LayoutJustify, LayoutNode, LayoutPlacement,
-    LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes, LayoutSize,
+    LayoutPosition, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes,
+    LayoutSize,
 };
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
 use super::overlay_placement::placed_origins;
@@ -351,6 +352,11 @@ fn project_retained(
     let rect = translated(owner.rect, dx, dy)?;
     let mut clip = viewport_clip;
     let mut ancestor = owner;
+    // The box whose clip is being looked for.
+    let mut inside = owners
+        .get(&overlay.owner_id)
+        .ok_or_else(|| LayoutError::invalid("retained overlay owner is missing"))?
+        .node;
     // Rebuild clipping inside the overlay root, not from the naturally viewport-clipped result.
     while ancestor.id != root.node.id {
         let parent_id = ancestor.owner_id.ok_or_else(|| {
@@ -362,6 +368,20 @@ fn project_retained(
         ancestor = placements.get(parent.placement).ok_or_else(|| {
             LayoutError::invalid("retained overlay ancestor placement is missing")
         })?;
+        // A box clips what it is the containing block of.
+        let holds = match inside.position {
+            _ if inside.is_viewport_rooted() => false,
+            LayoutPosition::Absolute => {
+                parent.node.position != LayoutPosition::Static
+                    || parent.node.is_viewport_rooted()
+                    || parent.node.display == LayoutDisplay::None
+            }
+            _ => true,
+        };
+        if !holds {
+            continue;
+        }
+        inside = parent.node;
         clip = clip_for_axes(
             clip,
             padding_clip_rect(translated(ancestor.content_rect, dx, dy)?, parent.node),
