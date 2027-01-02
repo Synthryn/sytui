@@ -19,7 +19,7 @@ use crate::retained_render::{LineStyle, OffGrid, ProportionalText};
 use crate::{
     EngineError, EngineState, InlineFragment, LayoutRect, LayoutResult, NodeKind, RowSeat,
     TextAlign, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile,
-    VisualLayer,
+    VisitStage, VisualLayer, count_visits,
 };
 
 mod input;
@@ -100,7 +100,7 @@ pub(crate) fn build_cell_sidecar(
 ) -> Result<CellSidecar, FramePipelineError> {
     let clip_chain = crate::CrossPlaneClipChain::new();
     let visibilities = clip_chain
-        .resolve_placements(layout)
+        .resolve_in_view(layout)
         .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
     let overlay_plans = plan_overlay_paint(state, layout, options.profile, &visibilities)?;
     let mut overlay_frames: BTreeMap<OverlayPaintKey, TextFrame> = BTreeMap::new();
@@ -108,8 +108,9 @@ pub(crate) fn build_cell_sidecar(
     let metadata_bytes = overlay_metadata_bytes(layout, overlay_plans.len())?;
     let mut sidecar = CellSidecar::default();
     let mut memo = text_frames.borrow_mut().begin();
-    for (index, (placement, visibility)) in layout.placements.iter().zip(&visibilities).enumerate()
-    {
+    count_visits(VisitStage::Paint, visibilities.len());
+    for ((index, placement), visibility) in layout.placements.shown().zip(&visibilities) {
+        let placement = &placement;
         if !placement.visible || placement.rect.width == 0 || placement.rect.height == 0 {
             continue;
         }
@@ -149,8 +150,8 @@ pub(crate) fn build_cell_sidecar(
         if placement.is_overlay {
             sidecar.overlay_layers.insert(order, overlay_visual_layer(placement.z_index));
         }
-        let parts = layout.placements.fragments(placement.id);
-        let room = TextRoom::of(placement, OffGrid::of(layout, index));
+        let parts = layout.placements.parts_at(index);
+        let room = TextRoom::of(placement, OffGrid::of(layout, index).as_ref());
         // An edited input needs its caret, selection and scroll offset, and text on shared lines
         // its parts, which the shared overlay frames leave out.
         let is_shared = placement.is_overlay
@@ -180,12 +181,12 @@ pub(crate) fn build_cell_sidecar(
         } else {
             memo.frame(
                 node,
-                (room, parts),
+                (room, parts.as_ref()),
                 (visibility.is_some(), options.profile, proportional),
                 || {
                     text_frame_for_node(
                         node,
-                        (placement, room, parts.map(|parts| &**parts)),
+                        (placement, room, parts.as_deref()),
                         visibility.is_some(),
                         options.profile,
                         proportional,
@@ -560,13 +561,12 @@ fn plan_overlay_paint(
     visibilities: &[Option<crate::CrossPlaneLogicalVisibility>],
 ) -> Result<BTreeMap<OverlayPaintKey, OverlayPaintPlan>, FramePipelineError> {
     let mut plans = BTreeMap::new();
-    for (index, placement) in layout.placements.iter().enumerate() {
+    for ((index, placement), visibility) in layout.placements.shown().zip(visibilities) {
+        let placement = &placement;
         if !placement.is_overlay {
             continue;
         }
-        let Some(visibility) = visibilities.get(index).copied().flatten() else {
-            continue;
-        };
+        let Some(visibility) = visibility else { continue };
         let Some(content_clip) = visibility.visible_bounds() else { continue };
         if content_clip.width == 0
             || content_clip.height == 0
@@ -584,7 +584,7 @@ fn plan_overlay_paint(
         if text.is_empty() {
             continue;
         }
-        let room = TextRoom::of(placement, OffGrid::of(layout, index));
+        let room = TextRoom::of(placement, OffGrid::of(layout, index).as_ref());
         let width = room.width;
         let max_rows = materialization_rows(placement, content_clip)?;
         let key = overlay_paint_key(node, room, profile);
