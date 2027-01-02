@@ -47,42 +47,77 @@ const Z_GAP: i32 = 1 << 10;
 /// Values below this are numbered anew, long before they could reach the cell backgrounds.
 const LOWEST_KEPT_Z: i32 = -(1 << 29);
 
+/// Rows the screen is folded into to find the images that share one.
+const ROW_BUCKETS: u32 = 64;
+
+/// Images by the rows they cover, so that one is compared with its neighbours and not with every
+/// image of the page. An image of several rows is found once for each.
+struct ByRow<T>(Vec<Vec<(KittyStackingBounds, T)>>);
+
+impl<T: Copy> ByRow<T> {
+    fn new() -> Self {
+        Self(std::iter::repeat_with(Vec::new).take(ROW_BUCKETS as usize).collect())
+    }
+
+    fn buckets(bounds: KittyStackingBounds) -> impl Iterator<Item = usize> {
+        let first = bounds.y.rem_euclid(ROW_BUCKETS.cast_signed()).unsigned_abs();
+        (0..bounds.height.min(ROW_BUCKETS)).map(move |row| ((first + row) % ROW_BUCKETS) as usize)
+    }
+
+    fn add(&mut self, bounds: KittyStackingBounds, value: T) {
+        for bucket in Self::buckets(bounds) {
+            self.0[bucket].push((bounds, value));
+        }
+    }
+
+    /// The values of the images that overlap `bounds`, some of them more than once.
+    fn overlapping(&self, bounds: KittyStackingBounds) -> impl Iterator<Item = T> + '_ {
+        Self::buckets(bounds)
+            .flat_map(|bucket| &self.0[bucket])
+            .filter(move |(other, _)| bounds.overlaps(*other))
+            .map(|(_, value)| *value)
+    }
+}
+
 /// Number each image by the images it covers or is covered by only, so a picture entering or
 /// leaving elsewhere on the screen does not renumber, and so re-place, the others. An image keeps
 /// the value its placement has unless it would then stack wrongly.
 fn remap_image_only_below_text_z(ordered: &mut [KittyStackingEntry]) {
     let below = PlacementTextLayer::BelowText;
-    let mut placed = Vec::<(KittyStackingBounds, i32)>::new();
+    // What the images below the text were placed at before, with their rank in `ordered`.
+    let mut previous = ByRow::<(usize, i32)>::new();
+    for (index, entry) in ordered.iter().enumerate() {
+        if entry.text_layer == below && let Some(z) = entry.previous_z_index() {
+            previous.add(entry.bounds, (index, z));
+        }
+    }
+    let mut placed = ByRow::<i32>::new();
     for index in (0..ordered.len()).rev() {
         let entry = ordered[index];
         if !entry.kind.is_image() || entry.text_layer != below {
             continue;
         }
-        let over = placed.iter().filter(|(bounds, _)| entry.bounds.overlaps(*bounds));
-        let ceiling = over.map(|(_, z)| *z).min().unwrap_or(0);
+        let ceiling = placed.overlapping(entry.bounds).min().unwrap_or(0);
         let kept = entry.previous_z_index().filter(|&z| z < ceiling && z > LOWEST_KEPT_Z);
         let z = kept.unwrap_or_else(|| {
             let step = ceiling.saturating_sub(Z_GAP);
-            let floor = ordered[..index]
-                .iter()
-                .filter(|under| under.text_layer == below && entry.bounds.overlaps(under.bounds))
-                .filter_map(|under| under.previous_z_index())
-                .max();
+            let under = previous.overlapping(entry.bounds).filter(|(rank, _)| *rank < index);
+            let floor = under.map(|(_, z)| z).max();
             match floor {
                 Some(floor) if floor < ceiling - 1 => step.max(floor + (ceiling - floor) / 2),
                 _ => step,
             }
         });
-        placed.push((entry.bounds, z));
+        placed.add(entry.bounds, z);
         ordered[index] = entry.with_effective_z_index(z);
     }
-    placed.clear();
+    let mut placed = ByRow::<i32>::new();
     for entry in ordered.iter_mut() {
         if entry.kind.is_image() && entry.text_layer != below {
-            let under = placed.iter().filter(|(bounds, _)| entry.bounds.overlaps(*bounds));
-            let floor = under.map(|(_, z)| z.saturating_add(1)).max().unwrap_or(0);
+            let under = placed.overlapping(entry.bounds).map(|z| z.saturating_add(1));
+            let floor = under.max().unwrap_or(0);
             let z = entry.z_index.max(floor).max(0);
-            placed.push((entry.bounds, z));
+            placed.add(entry.bounds, z);
             if z != entry.z_index {
                 *entry = entry.with_effective_z_index(z);
             }
