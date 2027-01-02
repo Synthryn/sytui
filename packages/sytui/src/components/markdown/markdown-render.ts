@@ -2,12 +2,12 @@ import { textWidth } from "../shared/utils.ts";
 import {
   Fragment,
   createElement,
-  useMemo,
+  useCallback,
   useState,
   type ReactElement,
   type ReactNode,
 } from "react";
-import { onWidth } from "../../runtime/width-watch.ts";
+import type { LayoutEvent } from "../shared/events.ts";
 import { CodeBlock, type CodeBlockProps } from "../code-block/index.ts";
 import { useDrawing } from "../../react/root-context.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
@@ -142,7 +142,10 @@ function Table({
 }): ReactElement {
   const { classes } = options;
   const [width, setWidth] = useState<number | null>(null);
-  const onLayoutChange = useMemo(() => onWidth(setWidth), []);
+  const onLayoutChange = useCallback(
+    (event: LayoutEvent): void => setWidth(event.contentRect.width),
+    [],
+  );
   const aligns = node.info === "" ? [] : node.info.split(",");
   // Drawn in pixels, a bold heading is wider than a cell for each character.
   const shares = columnShares(node.children, useDrawing() === "pixels" ? PIXEL_HEAD_SCALE : 1);

@@ -6,13 +6,13 @@ use sytui_engine::{CellRole, ScreenBuffer};
 
 use crate::{
     BindingError, BindingResult, NativeAnsiSpan, NativeAppliedCommit, NativeEvent,
-    NativeFrameSnapshot, NativeFrameSpan, NativeGeometryWitness, NativeInteractionGeometry,
+    NativeFrameSnapshot, NativeFrameSpan, NativeGeometryPacked, NativeGeometryWitness,
+    NativeInteractionGeometry,
 };
 
-use crate::types::KeptGeometry;
-
 use super::types::{
-    add_capacity, add_resident_bytes, add_string_capacity, kept_geometry_resident_bytes,
+    add_capacity, add_resident_bytes, add_string_capacity,
+    native_interaction_geometry_resident_bytes,
 };
 
 fn arc_allocation_size<T>() -> BindingResult<usize> {
@@ -117,7 +117,7 @@ pub(crate) struct CompactNativeAppliedCommit {
     pub(crate) content_rows: u32,
     pub(crate) presented: bool,
     pub(crate) frame: String,
-    pub(crate) geometry: Arc<KeptGeometry>,
+    pub(crate) geometry: Arc<NativeInteractionGeometry>,
     pub(crate) native_frame: RetainedNativeFrame,
     ansi_spans: Vec<NativeAnsiSpan>,
     motion_wake_delay_micros: Option<String>,
@@ -130,11 +130,7 @@ impl CompactNativeAppliedCommit {
         self.motion_wake_delay_micros.is_some()
     }
 
-    fn from_native(
-        applied: NativeAppliedCommit,
-        screen: ScreenBuffer,
-        geometry: Arc<KeptGeometry>,
-    ) -> Self {
+    fn from_native(applied: NativeAppliedCommit, screen: ScreenBuffer) -> Self {
         let NativeAppliedCommit {
             transaction,
             session_generation,
@@ -145,11 +141,11 @@ impl CompactNativeAppliedCommit {
             content_rows,
             presented,
             frame,
+            geometry,
             native_frame,
             ansi_spans,
             motion_wake_delay_micros,
             settled_exits,
-            ..
         } = applied;
         Self {
             transaction,
@@ -161,7 +157,7 @@ impl CompactNativeAppliedCommit {
             content_rows,
             presented,
             frame,
-            geometry,
+            geometry: Arc::new(geometry),
             native_frame: RetainedNativeFrame {
                 header: native_frame,
                 screen,
@@ -177,8 +173,8 @@ impl CompactNativeAppliedCommit {
     }
 
     pub(crate) fn to_native(&self) -> BindingResult<NativeAppliedCommit> {
-        Ok(self.to_native_with(
-            self.geometry.to_native(self.geometry_witness()),
+        Ok(self.to_native_with_geometry(
+            self.geometry.as_ref().clone(),
             self.native_frame.to_native()?,
         ))
     }
@@ -192,41 +188,50 @@ impl CompactNativeAppliedCommit {
         self.native_frame.frame_hash()
     }
 
-    /// Converts with the geometry packed: only what differs from `baseline`, the geometry last
-    /// delivered to the host, or all of it when `baseline` is absent or incompatible.
+    /// Converts with the geometry packed: only entries that differ from `baseline`, the geometry
+    /// last delivered to the host, or all of them when `baseline` is absent or incompatible.
     fn to_native_delta(
         &self,
-        baseline: Option<&Arc<KeptGeometry>>,
+        baseline: Option<&Arc<NativeInteractionGeometry>>,
     ) -> BindingResult<NativeAppliedCommit> {
-        let delta = baseline.map(|baseline| self.geometry.packed_delta_from(baseline));
-        let packed = match delta.transpose()?.flatten() {
+        let delta = match baseline.filter(|baseline| {
+            baseline.witness.session_generation == self.geometry.witness.session_generation
+                && baseline.witness.columns == self.geometry.witness.columns
+                && baseline.witness.rows == self.geometry.witness.rows
+        }) {
+            Some(baseline) if Arc::ptr_eq(baseline, &self.geometry) => {
+                Some(NativeGeometryPacked { delta: true, ..NativeGeometryPacked::default() })
+            }
+            Some(baseline) => self.geometry.packed_delta_from(baseline)?,
+            None => None,
+        };
+        let packed = match delta {
             Some(delta) => delta,
             None => self.geometry.packed_snapshot()?,
         };
-        let header = self.geometry.header(self.geometry_witness());
-        Ok(self.to_native_with(
-            NativeInteractionGeometry { packed: Some(packed), ..header },
+        Ok(self.to_native_with_geometry(
+            NativeInteractionGeometry {
+                packed: Some(packed),
+                ..self.geometry.without_entries(self.geometry.witness.clone())
+            },
             self.native_frame.to_header(),
         ))
     }
 
-    /// The geometry can be shared with an earlier commit, so the witness is always this commit's.
-    fn geometry_witness(&self) -> NativeGeometryWitness {
-        NativeGeometryWitness {
+    /// The shared geometry may predate this commit, so the witness is always this commit's.
+    fn to_native_with_geometry(
+        &self,
+        mut geometry: NativeInteractionGeometry,
+        native_frame: NativeFrameSnapshot,
+    ) -> NativeAppliedCommit {
+        geometry.witness = NativeGeometryWitness {
             transaction: self.transaction.clone(),
             session_generation: self.session_generation.clone(),
             scene_revision: self.scene_revision.clone(),
             root_epoch: self.root_epoch.clone(),
             columns: self.columns,
             rows: self.rows,
-        }
-    }
-
-    fn to_native_with(
-        &self,
-        geometry: NativeInteractionGeometry,
-        native_frame: NativeFrameSnapshot,
-    ) -> NativeAppliedCommit {
+        };
         NativeAppliedCommit {
             transaction: self.transaction.clone(),
             session_generation: self.session_generation.clone(),
@@ -266,7 +271,7 @@ pub(crate) fn compact_native_applied_resident_bytes(
     for node in &applied.settled_exits {
         add_string_capacity(&mut total, node)?;
     }
-    add_resident_bytes(&mut total, kept_geometry_resident_bytes(&applied.geometry)?)?;
+    add_resident_bytes(&mut total, native_interaction_geometry_resident_bytes(&applied.geometry)?)?;
     add_capacity::<NativeAnsiSpan>(&mut total, applied.ansi_spans.capacity())?;
     add_resident_bytes(&mut total, retained_native_frame_resident_bytes(&applied.native_frame)?)?;
     Ok(total)
@@ -284,23 +289,19 @@ pub(crate) struct CompactNativeEvent {
 }
 
 impl CompactNativeEvent {
-    /// `drawn` is the committed screen of the applied frame and its geometry; an event without one
-    /// applied nothing.
+    /// `screen` is the committed screen of the applied frame; an event without one applied
+    /// nothing.
     pub(crate) fn from_native(
         event: NativeEvent,
-        drawn: Option<(&ScreenBuffer, &Arc<KeptGeometry>)>,
+        screen: Option<&ScreenBuffer>,
     ) -> BindingResult<Self> {
         let NativeEvent { kind, transaction, node_count, applied, style_diagnostics } = event;
         let applied = applied
             .map(|applied| {
-                let (screen, geometry) = drawn.ok_or_else(|| {
+                let screen = screen.ok_or_else(|| {
                     BindingError::internal("native applied commit has no committed screen")
                 })?;
-                Ok(Arc::new(CompactNativeAppliedCommit::from_native(
-                    applied,
-                    screen.clone(),
-                    Arc::clone(geometry),
-                )))
+                Ok(Arc::new(CompactNativeAppliedCommit::from_native(applied, screen.clone())))
             })
             .transpose()?;
         Ok(Self {
@@ -312,6 +313,14 @@ impl CompactNativeEvent {
             #[cfg(feature = "standalone")]
             ready_publication_micros: None,
         })
+    }
+
+    /// Replaces the geometry of this freshly converted event with a snapshot shared with an
+    /// earlier commit.
+    pub(crate) fn share_geometry(&mut self, geometry: Arc<NativeInteractionGeometry>) {
+        if let Some(applied) = self.applied.as_mut().and_then(Arc::get_mut) {
+            applied.geometry = geometry;
+        }
     }
 
     pub(crate) fn to_native(&self) -> BindingResult<NativeEvent> {
@@ -333,7 +342,7 @@ impl CompactNativeEvent {
     /// The applied commit for the host drain, advancing `baseline` to this event's geometry.
     pub(crate) fn applied_native_delta(
         &self,
-        baseline: &mut Option<Arc<KeptGeometry>>,
+        baseline: &mut Option<Arc<NativeInteractionGeometry>>,
     ) -> BindingResult<Option<NativeAppliedCommit>> {
         let applied = self
             .applied
@@ -342,8 +351,10 @@ impl CompactNativeEvent {
             .transpose()?;
         // A repeated key leaves the host without a baseline it can address, so the
         // next drain must be a full snapshot rather than a delta against it.
-        if let Some(source) = self.applied.as_ref() {
-            *baseline = source.geometry.is_delta_baseline().then(|| Arc::clone(&source.geometry));
+        if let (Some(source), Some(native)) = (self.applied.as_ref(), applied.as_ref()) {
+            let patched = native.geometry.packed.as_ref().is_some_and(|packed| packed.delta);
+            *baseline = (patched || source.geometry.is_delta_baseline())
+                .then(|| Arc::clone(&source.geometry));
         }
         Ok(applied)
     }

@@ -8,23 +8,23 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::context::{ReuseInputs, SolveContext, SolveScratch};
+use super::flow::committed_scroll_anchors;
 use super::helpers::{IdMap, IdSet};
 use super::limits::{
     IntrinsicMeasurementLimits, IntrinsicMeasurementStats, LayoutError, LayoutLimits,
 };
 use super::measurement::IntrinsicMeasurementCache;
 use super::model::{
-    LayoutCondition, LayoutNode, LayoutRect, LayoutRequest, LayoutResult, LayoutScrollAxes,
-    LayoutScrollIntent, LayoutViewport,
+    LayoutCondition, LayoutNode, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult,
+    LayoutScrollAxes, LayoutScrollIntent, LayoutViewport, LayoutVisibleChildAnchor,
 };
-use super::overlay::Overlays;
+use super::overlay::presentation_result;
 use super::paths::{ChildPairs, NodePlaces};
-use super::placements::clip::Clip;
-use super::placements::frames::{Frame, VIEWPORT, push_sticky};
-use super::placements::{Copies, LayoutPlacements, Solved};
+use super::placements::LayoutPlacements;
 use super::solver::LayoutTree;
-use super::types::{Apart, Fractions, NodeBox, NodePlacement, SolveOutput, SolveWork};
-use super::work::{LayoutCache, LayoutSnapshot};
+use super::types::{ContainingBlock, NodeBox, NodePlacement, SolveOutput, SolveWork};
+use super::units::LayoutUnits;
+use super::work::{CellView, LayoutCache, LayoutSnapshot};
 use crate::ScrollAxis;
 
 /// Solves layout requests within fixed limits.
@@ -69,12 +69,9 @@ impl Topology {
             *self = Self::Anew;
             return;
         }
-        if matches!(self, Self::Same) {
-            *self = Self::Edited { departed: Vec::new() };
-        }
-        if let Self::Edited { departed } = self {
-            identities(pairs.departed(), departed);
-        }
+        let mut departed = self.departed().to_vec();
+        identities(pairs.departed(), &mut departed);
+        *self = Self::Edited { departed };
     }
 
     fn departed(&self) -> &[(u64, u64)] {
@@ -145,11 +142,12 @@ impl LayoutAdapter {
     pub fn solve(&self, request: &LayoutRequest) -> Result<LayoutResult, LayoutError> {
         let mut cache = self.measurement_cache.borrow_mut();
         let mut tree = LayoutTree::new(request.units)?;
-        let output = self.solve_internal(
+        self.solve_internal(
             request,
             &mut cache,
             &mut tree,
             &mut SolveScratch::default(),
+            &IdMap::default(),
             ReuseInputs {
                 previous: None,
                 outdated: None,
@@ -159,9 +157,15 @@ impl LayoutAdapter {
                 skipping: false,
                 departed: &[],
             },
-        )?;
-        let places = Arc::new(NodePlaces::of(&request.root, &output.items)?);
-        Ok(finish(request, output, &places, &IdMap::default(), None)?.result)
+        )
+        .map(|output| {
+            let result = if request.units.is_cell() {
+                output.result
+            } else {
+                request.units.cell_view(&output.result)
+            };
+            presentation_result(result, &request.overlays)
+        })
     }
 
     /// Incrementally solve one request against a retained layout result.
@@ -301,6 +305,7 @@ impl LayoutAdapter {
             measurement_cache,
             tree,
             scratch,
+            &layout_cache.shifts,
             ReuseInputs {
                 previous,
                 outdated: layout_cache.outdated.as_ref(),
@@ -316,23 +321,32 @@ impl LayoutAdapter {
             (Topology::Edited { departed }, Some(previous)) => {
                 let mut places = NodePlaces::clone(&previous.places);
                 let before = &previous.request.root;
-                places.follow(before, &request.root, departed, &output.items)?;
+                places.follow(before, &request.root, departed, &output.result.placements)?;
                 Arc::new(places)
             }
-            _ => Arc::new(NodePlaces::of(&request.root, &output.items)?),
+            _ => Arc::new(NodePlaces::of(&request.root, &output.result.placements)?),
         };
         output.work.validated_nodes = output.work.validated_nodes.saturating_add(validated_nodes);
         output.work.snapshot_nodes = validated_nodes;
-        let copied_before = previous.map(|previous| previous.result.placements.copies());
-        let mut solved = finish(&request, output, &places, &layout_cache.shifts, copied_before)?;
-        solved.work.result_copy_nodes = solved.result.placements.len();
-        let result = solved.result.clone();
-        let work = solved.work;
-        store_snapshot(layout_cache, request, solved, places, &topology)?;
-        layout_cache.stats.record(work);
+        output.work.result_copy_nodes = output.result.placements.len();
+        let anchors_of = |placements: &[LayoutPlacement]| {
+            committed_scroll_anchors(&request.root, placements, &places, &request.overlays)
+        };
+        let visible_scroll_anchors = anchors_of(&output.result.placements)?;
+        let cells = cell_view(request.units, &output.result, anchors_of)?;
+        let rebuilt_metadata = if topology.follows() {
+            None
+        } else {
+            Some(rebuilt_node_metadata(&mut output, previous)?)
+        };
+        let overlays = request.overlays.clone();
+        let parts =
+            SnapshotParts { topology, places, visible_scroll_anchors, cells, rebuilt_metadata };
+        let (result, work) = store_snapshot(layout_cache, scratch, request, output, parts)?;
         layout_cache.outdated = None;
+        layout_cache.stats.record(work);
         layout_cache.shifts_changed = false;
-        Ok(result)
+        Ok(presentation_result(result, &overlays))
     }
 
     /// Admit the request against the previous solve, walking unchanged subtrees only when the
@@ -522,6 +536,7 @@ impl LayoutAdapter {
         cache: &mut IntrinsicMeasurementCache,
         tree: &mut LayoutTree,
         scratch: &mut SolveScratch,
+        shifts: &IdMap<u64, LayoutShift>,
         reuse: ReuseInputs<'_>,
     ) -> Result<SolveOutput, LayoutError> {
         self.limits.validate()?;
@@ -545,82 +560,37 @@ impl LayoutAdapter {
             let rows = u32::try_from(used).unwrap_or(0).div_ceil(units.rows);
             viewport.rows = rows.clamp(1, request.viewport.rows.max(1)) * units.rows;
         }
-        let shown = LayoutRect { x: 0, y: 0, width: viewport.columns, height: viewport.rows };
-        // The viewport clips as a frame; what stands in it starts with an open clip.
-        context.frames.push(Frame::viewport(Clip::of(shown)));
+        let viewport_clip =
+            Some(LayoutRect { x: 0, y: 0, width: viewport.columns, height: viewport.rows });
         context.place_or_reuse(
             &request.root,
             NodeBox { x: root.x, y: root.y, width: root.width, height: root.height },
-            NodePlacement { owner_id: None, frame: VIEWPORT, clip: Clip::EVERYWHERE, block: None },
+            NodePlacement { owner_id: None, inherited_clip: viewport_clip, containing_block: None },
         )?;
-        push_sticky(&mut context.frames)?;
+        context.place_overlays(&request.overlays, viewport_clip, &request.root, shifts)?;
+        let active_conditions = request
+            .conditions
+            .iter()
+            .filter(|condition| condition.matches(request.viewport))
+            .map(|condition| condition.name.clone())
+            .collect();
+        let placements =
+            LayoutPlacements::from(context.placements).with_fragments(context.fragments);
+        let result = LayoutResult { viewport, placements, active_conditions };
         scratch.dirty = context.subtree_dirty;
         scratch.seen = context.seen;
         Ok(SolveOutput {
-            items: context.items,
-            frames: context.frames,
-            fragments: context.fragments,
-            viewport,
-            apart: context.apart,
+            result,
             work: context.work,
             fingerprints: context.subtree_fingerprints,
             counts: context.subtree_counts,
+            sticky: context.subtree_sticky,
+            unscrolled: context.unscrolled,
             fractions: context.fractions,
+            inherited_clips: context.inherited_clips,
+            containing_blocks: context.containing_blocks,
         })
     }
-}
-
-/// One solve with its overlays, as it is handed out, and what the next one reuses of it.
-struct Finished {
-    result: LayoutResult,
-    apart: Apart,
-    work: SolveWork,
-    fingerprints: IdMap<(u64, u64), u64>,
-    counts: IdMap<(u64, u64), usize>,
-    fractions: Fractions,
-}
-
-/// Lay the overlays of `request` over what it solved to. `copied_before` are the nodes that the
-/// previous result hid, as overlays had copies of them.
-fn finish(
-    request: &LayoutRequest,
-    output: SolveOutput,
-    places: &Arc<NodePlaces>,
-    shifts: &IdMap<u64, LayoutShift>,
-    copied_before: Option<&Copies>,
-) -> Result<Finished, LayoutError> {
-    let SolveOutput {
-        mut items,
-        mut frames,
-        fragments,
-        viewport,
-        apart,
-        work,
-        fingerprints,
-        counts,
-        fractions,
-    } = output;
-    let overlays = Overlays { request, places, shifts };
-    let copies = overlays.project(&mut items, &mut frames)?;
-    overlays.hide_sources(&mut items, copied_before, &copies);
-    let units = request.units;
-    let solved =
-        Solved { items: Arc::new(items), frames: Arc::new(frames), fragments, copies, units };
-    let active_conditions = request
-        .conditions
-        .iter()
-        .filter(|condition| condition.matches(request.viewport))
-        .map(|condition| condition.name.clone())
-        .collect();
-    let result = LayoutResult {
-        viewport: LayoutViewport {
-            columns: viewport.columns / units.columns,
-            rows: viewport.rows / units.rows,
-        },
-        placements: LayoutPlacements::of(solved, Some(Arc::clone(places))),
-        active_conditions,
-    };
-    Ok(Finished { result, apart, work, fingerprints, counts, fractions })
 }
 
 /// Adds the ids and generations of `nodes` and everything in them.
@@ -632,7 +602,7 @@ fn identities(nodes: &[Rc<LayoutNode>], found: &mut Vec<(u64, u64)>) {
 }
 
 /// The axes the host scrolled, by node and generation.
-pub(crate) type ScrollIntents = BTreeMap<(u64, u64), LayoutScrollAxes>;
+type ScrollIntents = BTreeMap<(u64, u64), LayoutScrollAxes>;
 
 fn requested_scroll_axes(
     scroll_intents: &[LayoutScrollIntent],
@@ -651,40 +621,149 @@ fn requested_scroll_axes(
     Ok(requested)
 }
 
-/// Keep `solved` for the next solve. One that follows the previous solve counted only the nodes
-/// that changed since.
+/// Clip rectangles and boxes rebuilt for a changed topology.
+type RebuiltMetadata = (IdMap<u64, Option<LayoutRect>>, IdMap<u64, Option<ContainingBlock>>);
+
+/// `solved` as cells, with its scroll anchors in cells; `None` where its units are cells.
+fn cell_view(
+    units: LayoutUnits,
+    solved: &LayoutResult,
+    anchors_of: impl Fn(&[LayoutPlacement]) -> Result<Vec<LayoutVisibleChildAnchor>, LayoutError>,
+) -> Result<Option<CellView>, LayoutError> {
+    if units.is_cell() {
+        return Ok(None);
+    }
+    let result = units.cell_view(solved);
+    let anchors = anchors_of(&result.placements)?;
+    Ok(Some(CellView { result, anchors }))
+}
+
+/// Solve products that outlive one `solve_incremental_in` call.
+struct SnapshotParts {
+    topology: Topology,
+    places: Arc<NodePlaces>,
+    visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,
+    cells: Option<CellView>,
+    rebuilt_metadata: Option<RebuiltMetadata>,
+}
+
+/// Publish the solved request into the cache, reusing buffers when it follows the previous one.
 fn store_snapshot(
     layout_cache: &mut LayoutCache,
+    scratch: &mut SolveScratch,
     request: Cow<'_, LayoutRequest>,
-    solved: Finished,
-    places: Arc<NodePlaces>,
-    topology: &Topology,
-) -> Result<(), LayoutError> {
-    let Finished { result, apart, mut fingerprints, mut counts, fractions, .. } = solved;
-    if topology.follows() {
-        let held = layout_cache
-            .snapshot
-            .take()
-            .ok_or_else(|| LayoutError::invalid("layout snapshot disappeared during solve"))?;
-        let changed = (fingerprints, counts);
-        (fingerprints, counts) = (held.fingerprints, held.counts);
-        for key in topology.departed() {
-            fingerprints.remove(key);
-            counts.remove(key);
-        }
-        fingerprints.extend(changed.0);
-        counts.extend(changed.1);
-    }
-    layout_cache.snapshot = Some(LayoutSnapshot {
-        request: request.into_owned(),
+    output: SolveOutput,
+    parts: SnapshotParts,
+) -> Result<(LayoutResult, SolveWork), LayoutError> {
+    let SnapshotParts { topology, places, visible_scroll_anchors, cells, rebuilt_metadata } = parts;
+    let SolveOutput {
         result,
+        work,
         fingerprints,
         counts,
+        sticky,
+        unscrolled,
         fractions,
-        places,
-        apart,
-    });
-    Ok(())
+        inherited_clips,
+        containing_blocks,
+    } = output;
+    let shown = cells.as_ref().map_or(&result, |cells| &cells.result).clone();
+    if topology.follows() {
+        let Some(snapshot) = layout_cache.snapshot.as_mut() else {
+            return Err(LayoutError::invalid("layout snapshot disappeared during solve"));
+        };
+        snapshot.request = request.into_owned();
+        // The placements are shared by reference count, not copied; the array this replaces
+        // goes back to the scratch when no result holds it.
+        let old = std::mem::replace(&mut snapshot.result, result);
+        snapshot.cells = cells;
+        if let Some(placements) = old.placements.into_unique() {
+            scratch.placements = placements;
+        }
+        scratch.fingerprints = std::mem::replace(&mut snapshot.fingerprints, fingerprints);
+        scratch.counts = std::mem::replace(&mut snapshot.counts, counts);
+        scratch.sticky = std::mem::replace(&mut snapshot.sticky, sticky);
+        snapshot.unscrolled = unscrolled;
+        snapshot.fractions = fractions;
+        snapshot.places = places;
+        snapshot.visible_scroll_anchors = visible_scroll_anchors;
+        // Reused nodes remain present in these maps.
+        for (id, _) in topology.departed() {
+            snapshot.inherited_clips.remove(id);
+            snapshot.containing_blocks.remove(id);
+        }
+        snapshot.inherited_clips.extend(inherited_clips);
+        snapshot.containing_blocks.extend(containing_blocks);
+    } else {
+        let Some((inherited_clips, containing_blocks)) = rebuilt_metadata else {
+            return Err(LayoutError::invalid("layout metadata was not rebuilt"));
+        };
+        if let Some(old) = layout_cache.snapshot.take() {
+            scratch.fingerprints = old.fingerprints;
+            scratch.counts = old.counts;
+            scratch.sticky = old.sticky;
+            if let Some(placements) = old.result.placements.into_unique() {
+                scratch.placements = placements;
+            }
+        }
+        layout_cache.snapshot = Some(LayoutSnapshot {
+            request: request.into_owned(),
+            result,
+            cells,
+            fingerprints,
+            counts,
+            sticky,
+            unscrolled,
+            fractions,
+            places,
+            visible_scroll_anchors,
+            inherited_clips,
+            containing_blocks,
+        });
+    }
+    Ok((shown, work))
+}
+
+fn rebuilt_node_metadata(
+    output: &mut SolveOutput,
+    previous: Option<&LayoutSnapshot>,
+) -> Result<RebuiltMetadata, LayoutError> {
+    Ok((
+        complete_node_metadata(
+            &output.result.placements,
+            std::mem::take(&mut output.inherited_clips),
+            previous.map(|snapshot| &snapshot.inherited_clips),
+            "layout inherited clip is missing",
+        )?,
+        complete_node_metadata(
+            &output.result.placements,
+            std::mem::take(&mut output.containing_blocks),
+            previous.map(|snapshot| &snapshot.containing_blocks),
+            "layout containing block is missing",
+        )?,
+    ))
+}
+
+fn complete_node_metadata<T: Copy>(
+    placements: &[LayoutPlacement],
+    computed: IdMap<u64, T>,
+    previous: Option<&IdMap<u64, T>>,
+    missing_message: &'static str,
+) -> Result<IdMap<u64, T>, LayoutError> {
+    let Some(previous) = previous else {
+        return Ok(computed);
+    };
+
+    let mut complete = IdMap::default();
+    for placement in placements.iter().filter(|placement| !placement.is_overlay) {
+        let value = computed
+            .get(&placement.id)
+            .or_else(|| previous.get(&placement.id))
+            .copied()
+            .ok_or_else(|| LayoutError::invalid(missing_message))?;
+        complete.insert(placement.id, value);
+    }
+    Ok(complete)
 }
 
 impl Default for LayoutAdapter {

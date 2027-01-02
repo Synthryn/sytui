@@ -6,8 +6,8 @@ pub use sytui_engine_core::perf_spans;
 pub use sytui_engine_core::{
     BTREE_NODE_ALLOCATION_FLOOR, ChunkedMap, DirtyFlags, DirtyKind, EngineError, EngineErrorKind,
     EngineResult, GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsResourceContentHash, IdMap, IdSet,
-    InvalidationRevision, MAX_INVALIDATION_REVISION, RichStyleBudget, SHARED_BLOCK, SaturatingFrom,
-    SharedList, StageVisits, VisitStage, count_visits, take_visits, uncounted,
+    InvalidationRevision, MAX_INVALIDATION_REVISION, RichStyleBudget, SaturatingFrom, StageVisits,
+    VisitStage, count_visits, take_visits, uncounted,
 };
 pub use sytui_engine_frame::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiFrameSpan,
@@ -48,10 +48,9 @@ pub use sytui_engine_layout::{
     LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes,
     LayoutScrollIntent, LayoutScrollMargin, LayoutScrollPadding, LayoutScrollSnap,
     LayoutScrollStyle, LayoutSize, LayoutSnapAlign, LayoutText, LayoutTextPolicy, LayoutUnits,
-    LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWorkStats, LocalClip,
-    LocalFrame, LocalPlacement, MAX_FOCUS_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
-    MAX_SCROLL_COMMANDS, PixelDimensions, ScrollAxis, ScrollCommand, ScrollFeelConfig,
-    ScrollIntent, ScrollOffsetRequest, ScrollRevealMove,
+    LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWorkStats, MAX_FOCUS_DEPTH,
+    MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, MAX_SCROLL_COMMANDS, PixelDimensions, ScrollAxis,
+    ScrollCommand, ScrollFeelConfig, ScrollIntent, ScrollOffsetRequest, ScrollRevealMove,
 };
 pub use sytui_engine_paint::{
     CURRENT_CUSTOM_PAINT_REVISION, CellSurface, Clip, CornerRadii, CornerRadius,

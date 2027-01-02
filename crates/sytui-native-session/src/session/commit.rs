@@ -2,8 +2,9 @@
 
 use super::types::{
     CommitContext, CompletedCommit, DEFAULT_RESIDENT_WORK_BYTES, NativePresentationCompletion,
-    PendingCommit, PendingWork, SessionState, ViewportSnapshot, kept_geometry_resident_bytes,
-    output_recovery_error, parse_binding_id, pending_commit_resident_bytes_for,
+    PendingCommit, PendingWork, SessionState, ViewportSnapshot,
+    native_interaction_geometry_resident_bytes, output_recovery_error, parse_binding_id,
+    pending_commit_resident_bytes_for,
 };
 use super::{
     Arc, BindingError, BindingResult, CommitAck, CompactNativeAppliedCommit, MutationBatch,
@@ -67,27 +68,26 @@ impl SessionState {
             })
     }
 
-    /// Keeps the frame of a delivered header and gives back the oldest one that makes room for it.
     fn retain_host_frame(
         &mut self,
         applied: Arc<CompactNativeAppliedCommit>,
         resident_bytes: usize,
-    ) -> Option<HostFrame> {
-        let full = self.host_frames.len() == MAX_HOST_FRAMES;
-        let replaced = full.then(|| self.host_frames.pop_front()).flatten();
+    ) {
+        if self.host_frames.len() == MAX_HOST_FRAMES {
+            self.host_frames.pop_front();
+        }
         // A geometry that cannot be measured is never deducted, so it stays charged per frame.
         let geometry_bytes = self
             .host_frames
             .iter()
             .find(|frame| Arc::ptr_eq(&frame.applied.geometry, &applied.geometry))
             .map_or_else(
-                || kept_geometry_resident_bytes(&applied.geometry).unwrap_or(0),
+                || native_interaction_geometry_resident_bytes(&applied.geometry).unwrap_or(0),
                 |frame| frame.geometry_bytes,
             );
         self.host_frames.push_back(HostFrame { applied, resident_bytes, geometry_bytes });
         self.share_witness_with_host_frame();
         self.yield_optional_residents_over_limit();
-        replaced
     }
 
     /// Points the host frame of the witness commit at the witness snapshot. Replacing rounded
@@ -102,7 +102,8 @@ impl SessionState {
         }) else {
             return;
         };
-        frame.geometry_bytes = kept_geometry_resident_bytes(&witness.applied.geometry).unwrap_or(0);
+        frame.geometry_bytes =
+            native_interaction_geometry_resident_bytes(&witness.applied.geometry).unwrap_or(0);
         frame.resident_bytes = witness.applied_resident_bytes;
         frame.applied = Arc::clone(&witness.applied);
     }
@@ -484,7 +485,6 @@ impl NativeSession {
         }
         let mut baseline = state.host_geometry.take();
         let mut events = Vec::with_capacity(count);
-        let mut replaced = Vec::new();
         while events.len() < count {
             let Some(CompletedCommit::Event { event, .. }) = state.completed.front() else {
                 break;
@@ -518,14 +518,13 @@ impl NativeSession {
                 return Err(BindingError::internal("native commit completion queue changed"));
             };
             if let (true, Some(frame)) = (delta, event.applied.as_ref()) {
-                replaced.extend(state.retain_host_frame(Arc::clone(frame), applied_resident_bytes));
+                state.retain_host_frame(Arc::clone(frame), applied_resident_bytes);
             }
             events.push(event.into_native_with(applied));
         }
         state.host_geometry = baseline;
         drop(state);
         self.worker.notify();
-        drop(replaced);
         Ok(events)
     }
 

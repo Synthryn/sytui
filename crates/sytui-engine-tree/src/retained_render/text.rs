@@ -8,7 +8,6 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::Arc;
 use sytui_engine_core::SaturatingFrom;
 
 use sytui_protocol::{NodeId, PropertyValue};
@@ -337,11 +336,15 @@ impl<'a> TextRaster<'a> {
     fn resolve(
         &self,
         anchor: &NativeTextAnchor,
-    ) -> Option<(&'a crate::node::RetainedNode, LayoutPlacement)> {
+    ) -> Option<(&'a crate::node::RetainedNode, &'a LayoutPlacement)> {
         let node = self.state.nodes.get(&NodeId::new(anchor.resource.get()).ok()?)?;
-        // A placement's source order is its position.
         let order = usize::try_from(anchor.stacking.order).ok()?;
-        Some((node, self.layout.placements.at(order)?))
+        // Placements come in source order, so a dense numbering finds its placement by position.
+        let placement = match self.layout.placements.get(order) {
+            Some(value) if value.source_order == order => value,
+            _ => self.layout.placements.iter().find(|value| value.source_order == order)?,
+        };
+        Some((node, placement))
     }
 
     /// Whether this entry's text is drawn into a surface: it needs pixels,
@@ -383,8 +386,8 @@ impl<'a> TextRaster<'a> {
                 paint_policy(node),
                 self.cell,
                 inherited_scale(self.state, node),
-                self.parts(&placement),
-                self.solved(&placement)
+                self.parts(placement),
+                self.solved(placement)
                     .map(|solved| { solved.offsets(placement.content_rect, self.cell) }),
                 self.selection_across(anchor),
                 self.input_selection(node),
@@ -408,12 +411,12 @@ impl<'a> TextRaster<'a> {
     }
 
     /// The parts of a text on the lines it shares.
-    fn parts(&self, placement: &LayoutPlacement) -> Option<Arc<[InlineFragment]>> {
-        self.layout.placements.parts_at(placement.source_order)
+    fn parts(&self, placement: &LayoutPlacement) -> Option<&'a [InlineFragment]> {
+        self.layout.placements.fragments(placement.id).map(|parts| &**parts)
     }
 
     /// The placement as it was solved, where that is off the cell grid.
-    fn solved(&self, placement: &LayoutPlacement) -> Option<OffGrid> {
+    fn solved(&self, placement: &LayoutPlacement) -> Option<OffGrid<'a>> {
         OffGrid::of(self.layout, placement.source_order)
     }
 
@@ -438,13 +441,13 @@ impl<'a> TextRaster<'a> {
         }
         // A display size lays out as if each cell were `size` cells wide and tall. Text on shared
         // lines keeps one row a part, which `draw` puts in its place.
-        if let Some(parts) = self.parts(placement).as_deref() {
+        if let Some(parts) = self.parts(placement) {
             return drawn_text(node, Some(parts))
                 .filter(|_| !parts.is_empty())
                 .map(|text| shared_rows(node, text, parts, self.options.profile))
                 .transpose();
         }
-        let room = TextRoom::of(placement, self.solved(placement).as_ref()).in_glyphs(paint.size);
+        let room = TextRoom::of(placement, self.solved(placement)).in_glyphs(paint.size);
         text_frame_for_node(node, (placement, room, None), true, self.options.profile, None)
     }
 

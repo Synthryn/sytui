@@ -40,7 +40,7 @@
       "graphicsDamageRectsP95": 1
     },
     "frame append-5000/cell": {
-      "bytesP95": 1126,
+      "bytesP95": 1141,
       "frameAllocBytesP95": 41493978,
       "layoutAllocBytesP95": 31601738,
       "graphicsDamageRectsP95": 0

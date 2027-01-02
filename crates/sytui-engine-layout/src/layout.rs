@@ -15,7 +15,6 @@ mod pixel_dimensions;
 mod placements;
 mod reuse;
 mod scroll_style;
-mod scrolling;
 mod solver;
 mod style;
 mod text_flow;
@@ -48,11 +47,10 @@ pub use overlay_placement::{
     LayoutOverlayAlign, LayoutOverlayInset, LayoutOverlayRule, LayoutOverlaySide,
 };
 pub use pixel_dimensions::PixelDimensions;
-pub use placements::{LayoutPlacements, LocalClip, LocalFrame, LocalPlacement};
+pub use placements::LayoutPlacements;
 pub use scroll_style::{
     LayoutScrollMargin, LayoutScrollPadding, LayoutScrollSnap, LayoutScrollStyle, LayoutSnapAlign,
 };
-pub use scrolling::LayoutScrollAsk;
 pub use style::MAX_LAYOUT_GRID_TRACKS;
 pub use style::{
     LayoutAspectRatio, LayoutAutoMargin, LayoutCalc, LayoutCalcLength, LayoutCalcProperty,
@@ -74,10 +72,4 @@ pub use model::MAX_LAYOUT_TOTAL_NODES;
 mod tests;
 
 #[cfg(test)]
-mod page_tests;
-
-#[cfg(test)]
 mod stack_tests;
-
-#[cfg(test)]
-mod scroll_tests;

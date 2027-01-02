@@ -21,21 +21,21 @@ pub(crate) struct TextRoom {
 }
 
 impl TextRoom {
-    pub(crate) fn of(placement: &LayoutPlacement, solved: Option<&OffGrid>) -> Self {
+    pub(crate) fn of(placement: &LayoutPlacement, solved: Option<OffGrid<'_>>) -> Self {
         let cells = |cells: u32| usize::try_from(cells).unwrap_or(usize::MAX);
         let content = placement.content_rect;
         let (width, height) = (cells(content.width), cells(content.height));
-        let Some(OffGrid { units, content: solved, .. }) = solved else {
+        let Some(OffGrid { units, solved, .. }) = solved else {
             return Self { width, height, columns: width, flow: content.width, start: 0 };
         };
-        let flow = solved.width;
+        let flow = solved.content_rect.width;
         let left = i64::from(content.x) * i64::from(units.columns);
         Self {
             width,
             height,
             columns: cells(units.whole_columns(flow)).max(1),
             flow,
-            start: i32::try_from(i64::from(solved.x) - left).unwrap_or(0),
+            start: i32::try_from(i64::from(solved.content_rect.x) - left).unwrap_or(0),
         }
     }
 

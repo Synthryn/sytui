@@ -9,7 +9,7 @@ use sytui_protocol::PropertyValue;
 
 use sytui_protocol::NodeId;
 
-use crate::{LayoutPlacements, node::RetainedNode};
+use crate::{LayoutPlacement, node::RetainedNode};
 
 /// Names a scroll container so thumbs can refer to it.
 pub(crate) const PROPERTY_SCROLL_ID: &str = "scrollId";
@@ -69,7 +69,7 @@ fn integer(node: &RetainedNode, name: &str) -> Option<u32> {
 pub(crate) fn thumb_edits(
     nodes: &crate::tree::NodeMap,
     linked: &BTreeSet<NodeId>,
-    placements: &LayoutPlacements,
+    placements: &[LayoutPlacement],
 ) -> Vec<ScrollThumbEdit> {
     let mut edits = Vec::new();
     for id in linked {
@@ -83,12 +83,21 @@ pub(crate) fn thumb_edits(
         }) else {
             continue;
         };
-        let Some(thumb) = placements.of_node(id.get()) else { continue };
-        let Some(track) = thumb.owner_id.and_then(|owner| placements.of_node(owner)) else {
+        let Some(thumb) = placements.iter().find(|p| p.id == id.get() && !p.is_overlay) else {
             continue;
         };
-        let container = placements.of_node(container_id.get()).filter(|p| p.scroll_axes.rows);
-        let Some(container) = container else { continue };
+        let Some(track) = thumb
+            .owner_id
+            .and_then(|owner| placements.iter().find(|p| p.id == owner && !p.is_overlay))
+        else {
+            continue;
+        };
+        let Some(container) = placements
+            .iter()
+            .find(|p| p.id == container_id.get() && !p.is_overlay && p.scroll_axes.rows)
+        else {
+            continue;
+        };
         let (top, size) = thumb_rows(
             container.scroll_offset.rows,
             container.scroll_extent.height,

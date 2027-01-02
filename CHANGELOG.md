@@ -439,8 +439,6 @@ Read this first when updating from 0.1.0-alpha.1:
 - `VirtualFeed` keeps a reader where they scroll. A scroll closes a tooltip that left the view, and arrow keys keep their focus under a resting pointer.
 - A list that follows its end, or a box you have scrolled, keeps its place when the terminal reports its cell size or graphics after the app has started, or when they change later.
 - Scrolled boxes keep their place after a frame that could not be written.
-- A box you scrolled no longer jumps back to an older place when something else on the page changes after a resize or an edit moved its content.
-- The focus scrolls to its element also when text elsewhere on the page hangs over its box, when the element stands far below the box that holds it, and in two scroll boxes at once. An element longer than its scroll box shows from its start, and nothing moves while it fills the box, as in a browser.
 - `scrollToIndex` puts the item where you asked, also near the first and last items a feed has mounted, and fast Page Downs no longer skip to its end.
 - `followEnd` takes effect from the frame after it is set.
 - The type error for `onClick` on list, menu and tab items, and on a `Breadcrumb`, names what to use instead.
@@ -463,8 +461,6 @@ Read this first when updating from 0.1.0-alpha.1:
 - In 16 colours the scrim of a dialog dims a light page to grey, not to black, and in 16 and 256 colours the corners of a rounded box match the rest of it.
 - In cells a box with a gradient keeps its border.
 - A `sticky` box in a fixed or absolutely positioned box no longer sticks to a scroll container that does not scroll it.
-- A `fixed` box without insets in an absolutely positioned box stays where it is when a container that does not scroll that box is scrolled.
-- Moving, wrapping or removing parts of a page no longer ends the app, and no longer leaves a box at its old place or size until something else changes.
 
 #### Text and languages
 
@@ -482,7 +478,6 @@ Read this first when updating from 0.1.0-alpha.1:
 - The margin takes the page's background, opaque boxes stay opaque on translucent terminals, a plain fill hides text under it, and a cell inside a coloured box is always painted.
 - With `text: "terminal"` in Kitty, `pixel:` classes apply to the pixel surfaces and `cell:` classes do not.
 - A card with a shadow shows one border from its first frame, not two.
-- In terminals with Kitty graphics, a panel that waits off screen and slides or grows into view is drawn on its way in and when it has arrived, with all that is in it, however far away it waited. One that slides out of a scroll box is cut at the edge of that box.
 
 #### Speed
 
@@ -492,7 +487,6 @@ Read this first when updating from 0.1.0-alpha.1:
 - Typing in a field stays fast on long pages that hold a button or a growing field, and a scrolled line no longer lays out the whole page again.
 - Scrolling a long document is faster: in 5,000 lines of Markdown, a line scrolled with the wheel showed after 109 ms and now shows after 83. An arrow key that scrolls took 103 ms and takes 79.
 - A Markdown document with code blocks shows its first picture sooner: a code block no longer waits until the grammars of other languages are ready. For 200 lines it took 1.34 seconds and takes 1.15.
-- In terminals with Kitty graphics, a very long page no longer lays itself out three times before its first finished picture. A page of 5,000 rows took about 1.8 to 2.8 seconds and takes about 0.9.
 - Everything that turns or moves on its own (`Spinner`, an indeterminate `ProgressBar`) steps in one frame, and such a frame no longer checks the whole page again: a page with several spinners takes about a quarter of the processor time it took.
 - Key presses and pointer moves no longer leave a little memory behind each for as long as the app runs.
 

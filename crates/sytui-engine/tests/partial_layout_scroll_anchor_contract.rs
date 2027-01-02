@@ -145,35 +145,6 @@ fn committed_visible_child_anchor_tracks_reflow_and_rejects_stale_geometry() {
 }
 
 #[test]
-fn a_container_stays_where_its_anchor_put_it_however_often_it_is_solved() {
-    // The host asks for row 10, two rows into child 4.
-    for (heights, held_at) in [([2, 1, 5, 2, 4, 3], 5), ([0, 0, 1, 9, 9, 9], 0)] {
-        let (mut engine, root, children) = measured_scroll_engine();
-        let anchored = reflow_scroll_engine(&mut engine, root, &children, 2, 20, &heights);
-        assert_eq!(scroll_rows(&anchored, 1), held_at);
-        let again = reflow_scroll_engine(&mut engine, root, &children, 3, 30, &heights);
-        assert_eq!(scroll_rows(&again, 1), held_at, "solved again");
-        let gone = Mutation::Delete { handle: children[2] };
-        engine.apply_batch(&batch(4, vec![gone])).expect("the anchor leaves");
-        let without = engine.layout(LayoutViewport { columns: 30, rows: 4 }).expect("layout");
-        assert_eq!(scroll_rows(&without, 1), held_at, "without its anchor");
-    }
-}
-
-#[test]
-fn a_container_with_too_few_rows_reaches_the_asked_one_once_it_has_them() {
-    let (mut engine, root, children) = measured_scroll_engine();
-    let short = reflow_scroll_engine(&mut engine, root, &children, 2, 20, &[1, 1, 1, 1, 1, 1]);
-    assert_eq!(scroll_rows(&short, 1), 2);
-    let long = reflow_scroll_engine(&mut engine, root, &children, 3, 20, &[1, 1, 9, 9, 9, 9]);
-    assert_eq!(scroll_rows(&long, 1), 2, "the child it showed still shows");
-    let (mut engine, root, children) = measured_scroll_engine();
-    reflow_scroll_engine(&mut engine, root, &children, 2, 20, &[1, 0, 0, 0, 0, 0]);
-    let long = reflow_scroll_engine(&mut engine, root, &children, 3, 20, &[9, 9, 9, 9, 9, 9]);
-    assert_eq!(scroll_rows(&long, 1), 10);
-}
-
-#[test]
 fn a_sticky_child_is_no_scroll_anchor() {
     let (mut engine, _, children) = measured_scroll_engine();
     let header = children[0];
@@ -384,7 +355,7 @@ fn engine_reapplies_same_value_scroll_intent_after_failed_layout() {
     );
 
     let wide = reflow_scroll_engine(&mut engine, root, &children, 3, 120, &[2, 1, 1, 2, 4, 4]);
-    let focus = FocusGeometry::scroll_into_view(&wide.placements, 7, None, false)
+    let focus = FocusGeometry::scroll_into_view(&wide.placements, 7)
         .expect("focus scroll geometry")
         .into_iter()
         .find(|adjustment| adjustment.container_id == 1)

@@ -441,8 +441,6 @@ impl LayoutMapper {
                 node.display = display;
                 node.shrink_to_fit |= inline;
             }
-            // The cell route draws the box elsewhere after layout has placed it.
-            "translate" => node.translated = true,
             "box-sizing" => node.content_box = parse_box_sizing(value)?,
             "order" => {
                 let PropertyValue::Integer(order) = value else {
@@ -560,6 +558,7 @@ impl LayoutMapper {
                 | "background-clip"
                 | "filter"
                 | "opacity"
+                | "translate"
                 | "scale"
                 // Painted by the stacking and visibility passes, not placed here.
                 | "z-index"

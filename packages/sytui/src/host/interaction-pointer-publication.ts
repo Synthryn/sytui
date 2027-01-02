@@ -1,6 +1,6 @@
 import { EventDispatcher } from "../core/interaction-events.ts";
 import { FocusManager } from "../core/interaction-focus.ts";
-import type { HitTester, PointerOutcome, PointerRouter } from "../core/interaction-pointer.ts";
+import { HitTester, type PointerOutcome, type PointerRouter } from "../core/interaction-pointer.ts";
 import { type InteractionResult } from "../core/interaction-shared.ts";
 import { overColumn } from "../core/pointer-column.ts";
 import {
@@ -79,8 +79,8 @@ export function pointerPublicationRequiresCancellation(
     if (!pointerTargetEnabled(target) || !pointerTargetEnabled(owner)) return true;
     if (!publicationAllowsPointer(options, artifacts, active)) return true;
   }
-  const candidate = options.hitTester.candidate();
-  if (!candidate.replace(artifacts.hitRegions, artifacts.places).ok) return false;
+  const candidate = new HitTester({ maxRegions: options.hitTester.limits.maxRegions });
+  if (!candidate.replace(artifacts.hitRegions).ok) return false;
   if (!candidate.isCaptureEligible(active.targetId)) return true;
   const hit = candidate.hitTest(overColumn(active), active.row);
   if (!hit.ok || hit.value === null) return false;

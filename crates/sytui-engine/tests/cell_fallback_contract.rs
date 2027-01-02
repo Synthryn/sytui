@@ -220,31 +220,6 @@ fn invalid_markers_and_nesting_are_rejected_atomically() {
 }
 
 #[test]
-fn a_fallback_is_checked_again_when_only_what_is_below_or_beside_it_changes() {
-    let overlay = || {
-        vec![
-            Mutation::CreateText { handle: handle(900), parent: handle(5), text: text("late") },
-            property(900, "overlay", PropertyValue::Bool(true)),
-        ]
-    };
-    let mut engine = scene(true);
-    let many = (10..800)
-        .map(|id| Mutation::CreateView { handle: handle(id), parent: handle(4) })
-        .collect();
-    engine.apply_batch(&batch(many, 2)).expect("siblings");
-    let error = engine.apply_batch(&batch(overlay(), 3)).expect_err("overlay in a fallback");
-    assert!(error.to_string().contains("overlays"), "{error}");
-    engine
-        .apply_batch(&batch(vec![property(5, "cellFallback", PropertyValue::Bool(false))], 3))
-        .expect("unmarked");
-    engine.apply_batch(&batch(overlay(), 4)).expect("overlay outside a fallback");
-    let error = engine
-        .apply_batch(&batch(vec![property(5, "cellFallback", PropertyValue::Bool(true))], 5))
-        .expect_err("marked around an overlay");
-    assert!(error.to_string().contains("overlays"), "{error}");
-}
-
-#[test]
 fn fallback_containers_and_descendants_are_inert_to_native_focus_geometry() {
     use sytui_engine::{FocusDirection, FocusGeometry, FocusQuery, FocusTarget};
     let mut engine = scene(true);

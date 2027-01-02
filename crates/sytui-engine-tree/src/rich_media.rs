@@ -153,42 +153,55 @@ impl EngineState {
 
     /// Refuse a candidate whose binary media properties exceed the retained residency bound.
     pub(crate) fn validate_media_residency(&self) -> Result<(), EngineError> {
-        if self.nodes.media_bytes() > MAX_RETAINED_MEDIA_BYTES {
+        let mut total = 0_usize;
+        for node in self.nodes.values() {
+            for value in node.properties.values() {
+                if let PropertyValue::Bytes(bytes) = value {
+                    total = total.saturating_add(bytes.len());
+                }
+            }
+        }
+        if total > MAX_RETAINED_MEDIA_BYTES {
             return Err(EngineError::invalid_input("retained media property residency exceeded"));
         }
         Ok(())
     }
 
-    /// Refuse fallback markers the raster layer could not honour. Only marked nodes and what is
-    /// below them can break a rule.
     pub(crate) fn validate_cell_fallbacks(&self) -> Result<(), EngineError> {
         let index = self.cell_fallback_index();
-        let mut owners = std::collections::BTreeSet::new();
-        for node in self.nodes.fallback_markers() {
-            match node.properties.get(CELL_FALLBACK) {
-                Some(PropertyValue::Bool(true)) => {}
-                Some(PropertyValue::Bool(false)) => continue,
-                _ => return Err(EngineError::invalid_input("cellFallback must be boolean")),
+        for node in self.nodes.values() {
+            if let Some(marker) = node.properties.get(CELL_FALLBACK)
+                && !matches!(marker, PropertyValue::Bool(_))
+            {
+                return Err(EngineError::invalid_input("cellFallback must be boolean"));
             }
-            let Some(parent) = node.parent.filter(|_| node.kind == NodeKind::View) else {
-                return Err(EngineError::invalid_input("cellFallback must mark a child View"));
-            };
-            if index.ancestor(self, parent).is_some() {
-                return Err(EngineError::invalid_input("cellFallback subtrees cannot nest"));
+            if is_cell_fallback(&node.properties) {
+                if node.kind != NodeKind::View || node.parent.is_none() {
+                    return Err(EngineError::invalid_input("cellFallback must mark a child View"));
+                }
+                if node.parent.and_then(|id| index.ancestor(self, id)).is_some() {
+                    return Err(EngineError::invalid_input("cellFallback subtrees cannot nest"));
+                }
             }
-            if !owners.insert(parent) {
+            if index.ancestor(self, node.handle.node()).is_some()
+                && matches!(node.properties.get("overlay"), Some(PropertyValue::Bool(true)))
+            {
+                return Err(EngineError::invalid_input(
+                    "cellFallback subtrees cannot contain overlays",
+                ));
+            }
+            if node
+                .children
+                .iter()
+                .filter(|id| {
+                    self.nodes.get(id).is_some_and(|child| is_cell_fallback(&child.properties))
+                })
+                .count()
+                > 1
+            {
                 return Err(EngineError::invalid_input(
                     "a parent may have at most one cellFallback container",
                 ));
-            }
-            let mut pending = vec![node];
-            while let Some(node) = pending.pop() {
-                if matches!(node.properties.get("overlay"), Some(PropertyValue::Bool(true))) {
-                    return Err(EngineError::invalid_input(
-                        "cellFallback subtrees cannot contain overlays",
-                    ));
-                }
-                pending.extend(node.children.iter().filter_map(|child| self.nodes.get(child)));
             }
         }
         Ok(())

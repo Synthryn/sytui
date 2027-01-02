@@ -30,7 +30,7 @@ import {
   type NativePresentationReceipt,
   type RenderPublicationAttempt,
 } from "./host/render-publication-private.ts";
-import { placementsOf, regionsOf } from "./host/placement-list.ts";
+import { placementsOf } from "./host/placement-list.ts";
 import { sameSelectionPresentationFrame } from "./jsx/index.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { RootPublicationContext } from "./native-facade-root-apply.ts";
@@ -49,19 +49,6 @@ export interface SelectionInputDecision {
 type Selection = NativeCommitContext["selection"];
 type Reservation = Awaited<ReturnType<ReturnType<typeof terminalPresentationWriter>["reserve"]>>;
 
-type Geometry = NonNullable<NativeCommitEvidence["geometry"]>;
-
-/** Whether the placements and hit regions of two commits are the same and stand where they stood. */
-function samePlacements(left: Geometry, right: Geometry): boolean {
-  const [placements, others] = [placementsOf(left), placementsOf(right)];
-  const sameRecords = placements.items === others.items && regionsOf(left) === regionsOf(right);
-  return (
-    (sameRecords && placements.places.sameAs(others.places)) ||
-    (isDeepStrictEqual(left.placements, right.placements) &&
-      isDeepStrictEqual(left.hitRegions, right.hitRegions))
-  );
-}
-
 function changedGeometry(
   left: NativeCommitEvidence["geometry"],
   right: NativeCommitEvidence["geometry"],
@@ -69,7 +56,9 @@ function changedGeometry(
   return (
     left === undefined ||
     right === undefined ||
-    !samePlacements(left, right) ||
+    (placementsOf(left) !== placementsOf(right) &&
+      !isDeepStrictEqual(left.placements, right.placements)) ||
+    !isDeepStrictEqual(left.hitRegions, right.hitRegions) ||
     !isDeepStrictEqual(left.activeConditions, right.activeConditions)
   );
 }
