@@ -420,7 +420,7 @@ describe("native orchestrator", () => {
       },
       reconciler: { reconcile: () => Uint8Array.of(1), dispose: () => undefined },
     });
-    orchestrator.resize(100, 30, "physical");
+    orchestrator.resize(100, 30);
 
     await orchestrator.flush();
     await orchestrator.whenIdle();
@@ -606,6 +606,11 @@ describe("native orchestrator", () => {
     const reconcileReasons: string[] = [];
     const appliedReasons: string[] = [];
     const routedInput: number[] = [];
+    const resize = fixture.session.resize.bind(fixture.session);
+    vi.spyOn(fixture.session, "resize").mockImplementation((columns, rows) => {
+      timeline.push("resize");
+      return resize(columns, rows);
+    });
     const orchestrator = createNativeOrchestrator({
       source,
       session: fixture.session,
@@ -616,15 +621,12 @@ describe("native orchestrator", () => {
         timeline.push(`failure:${failureLabel(error)}`);
         source.emit(2n);
         fixture.enqueueInput(encodedKey(1n));
-        orchestrator.resize(100, 30, "physical");
+        orchestrator.resize(100, 30);
         return Object.freeze({ submission: Uint8Array.of(9), recoveryFor: "1" });
       },
       onInput: (batch) => {
         routedInput.push(batch.events.length);
         timeline.push("input");
-      },
-      onResizeAcknowledged: (_acknowledgement, origin) => {
-        timeline.push(`resize:${origin}`);
       },
       onCommitAcknowledged: (_acknowledgement, reason) => {
         appliedReasons.push(reason.kind);
@@ -647,7 +649,7 @@ describe("native orchestrator", () => {
     expect(reconcileReasons).toEqual(["initial", "source"]);
     expect(appliedReasons).toEqual(["initial", "source"]);
     expect(timeline.indexOf("applied:2")).toBeLessThan(timeline.indexOf("input"));
-    expect(timeline.indexOf("applied:2")).toBeLessThan(timeline.indexOf("resize:physical"));
+    expect(timeline.indexOf("applied:2")).toBeLessThan(timeline.indexOf("resize"));
     expect(timeline).toContain("recovery-admitted:2");
     expect(orchestrator.closed).toBe(false);
     await orchestrator.disposeAsync();
@@ -664,6 +666,11 @@ describe("native orchestrator", () => {
     });
     const timeline: string[] = [];
     let reconcileCount = 0;
+    const resize = fixture.session.resize.bind(fixture.session);
+    vi.spyOn(fixture.session, "resize").mockImplementation((columns, rows) => {
+      timeline.push("resize");
+      return resize(columns, rows);
+    });
     const orchestrator = createNativeOrchestrator({
       source,
       session: fixture.session,
@@ -671,14 +678,11 @@ describe("native orchestrator", () => {
         timeline.push("failure");
         source.emit(3n);
         fixture.enqueueInput(encodedKey(1n));
-        orchestrator.resize(100, 30, "physical");
+        orchestrator.resize(100, 30);
         return Object.freeze({ submission: Uint8Array.of(9), recoveryFor: "1" });
       },
       onInput: () => {
         timeline.push("input");
-      },
-      onResizeAcknowledged: () => {
-        timeline.push("resize");
       },
       onCommitAcknowledged: (acknowledgement) => {
         timeline.push(`applied:${acknowledgement.transaction}`);
@@ -743,7 +747,7 @@ describe("native orchestrator", () => {
       source,
       session: fixture.session,
       onCommitFailure: () => {
-        orchestrator.resize(100, 30, "physical");
+        orchestrator.resize(100, 30);
         secondReconcile.resolve(Uint8Array.of(2));
         return Object.freeze({ submission: Uint8Array.of(9), recoveryFor: "1" });
       },

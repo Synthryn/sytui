@@ -36,10 +36,7 @@ import {
   type NativeFacadePendingPublication,
 } from "./native-facade-commit.ts";
 import { createNativeFacadeOrchestrator } from "./native-facade-orchestrator.ts";
-import {
-  createNativeFacadeResizeAcknowledgementHandler,
-  createNativeFacadeRouteBridge,
-} from "./native-facade-routing.ts";
+import { createNativeFacadeRouteBridge } from "./native-facade-routing.ts";
 import { handleNativeFacadeCommitFailure } from "./native-facade-recovery.ts";
 import { assertNativeFacadeHealthy, scheduleNativeFacadeDisposal } from "./native-facade-error.ts";
 import { assertNativeOutputAuthority } from "./native-output-authority.ts";
@@ -634,7 +631,6 @@ function createNativeFacadeStartOrchestrator<State>(
     transactionAllocator,
     onInput: context.nativeInputCallbacks.routeNativeInput,
     onInputRecords: context.nativeInputCallbacks.routeNativeInputRecords,
-    onResizeAcknowledged: createNativeFacadeResizeAcknowledgementHandler(routeBridge),
     onCommitAdmitted: createNativeFacadeCommitAdmissionHandler({
       abortedRootEpochs: context.abortedRootEpochs,
       abortedRecoveryTransactions: context.abortedRecovery,
