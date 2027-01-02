@@ -155,6 +155,7 @@ impl SolveContext<'_, '_> {
             // What a cut line dropped shows nothing, nor does anything in it.
             let around = self.around;
             self.around.hidden |= placed.is_some_and(|placed| !placed.shown);
+            self.around.origin = None;
             let inherited_clip = clip.filter(|_| !self.around.hidden);
             let done =
                 self.place_or_reuse(node, rect, NodePlacement { inherited_clip, ..placement });
@@ -166,7 +167,7 @@ impl SolveContext<'_, '_> {
         let rect = rect_of(rect)?;
         self.work.visited_nodes = self.work.visited_nodes.saturating_add(1);
         self.work.solved_nodes = self.work.solved_nodes.saturating_add(1);
-        self.inherited_clips.insert(node.id, clip);
+        self.inherited_clips.insert(node.id, (clip, self.scrolls_columns));
         self.containing_blocks.insert(node.id, Some(block));
         let content_rect = content_of(node, rect, parts.len());
         if self.fragments.get(&node.id) != Some(&parts) {
@@ -198,7 +199,7 @@ impl SolveContext<'_, '_> {
             source_order,
         });
         let around = self.around;
-        self.around.reframed = self.reframes(node);
+        self.around.reframed = self.reframes(node, Some(owner_id));
         for child in &node.children {
             self.place_inline(child, node.id, LineFrame { shift, ..frame })?;
         }

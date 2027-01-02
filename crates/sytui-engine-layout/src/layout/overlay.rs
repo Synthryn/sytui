@@ -186,6 +186,18 @@ impl SolveContext<'_, '_> {
         Ok(())
     }
 
+    /// Forget the lines of the copies that the previous solve made and this one does not.
+    fn forget_copies(&mut self, overlays: &[LayoutOverlay]) {
+        let Some(previous) = self.previous.filter(|_| self.skipping) else { return };
+        for copy in &previous.request.overlays {
+            if self.fragments.contains_key(&copy.id)
+                && overlays.iter().all(|overlay| overlay.id != copy.id)
+            {
+                Arc::make_mut(&mut self.fragments).remove(&copy.id);
+            }
+        }
+    }
+
     /// The copy `to` of the node `from` shows the lines `from` shares, under its own id.
     fn share_fragments(&mut self, from: u64, to: u64) {
         match self.fragments.get(&from).map(Arc::clone) {
@@ -206,6 +218,7 @@ impl SolveContext<'_, '_> {
         root: &LayoutNode,
         shifts: &IdMap<u64, LayoutShift>,
     ) -> Result<(), LayoutError> {
+        self.forget_copies(overlays);
         let mut owners = BTreeMap::new();
         let mut origins = BTreeMap::new();
         if overlays.iter().any(|overlay| overlay.retained_root_id().is_some()) {
