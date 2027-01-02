@@ -455,8 +455,9 @@ export class InlineBridge implements InlineScrollback {
       let seen = screen.disturbances();
       // Items without rows still change the footer they are not in any more.
       const batches = items.every((rows) => rows.length === 0) ? [[]] : rowBatches(items);
+      let outcome: WriteOutcome = "written";
       for (const batch of batches) {
-        const outcome = await this.#write(link, wanted, () => {
+        outcome = await this.#write(link, wanted, () => {
           const before = screen.disturbances();
           clean &&= first || before === seen;
           const writing = screen.writeAbove(
@@ -474,6 +475,8 @@ export class InlineBridge implements InlineScrollback {
         clean &&= outcome === "written";
         if (clean) this.#undisturbed = seen;
       }
+      // The height that was to come with the rows comes without them.
+      if (this.#auto && (outcome === "refused" || !wanted())) this.#resize(link, this.#footerRows);
       this.#written.set(source, print.claimed);
       this.#nextWrite.resolve();
       this.#nextWrite = Promise.withResolvers<void>();

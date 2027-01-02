@@ -247,6 +247,7 @@ impl NativeTerminal {
         footer.doubt_rows(size, false);
         footer.check.note_size(size, size);
         footer.check.pay_frame();
+        footer.note_frame_with_change(change);
         let asked = footer.asks();
         let start = footer.back_to_caret();
         let bytes = footer.change_with_frame(size, change, frame, most);

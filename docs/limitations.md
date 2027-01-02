@@ -141,7 +141,8 @@ or 11 columns. Without a reported size a column is 8.
   those the pane has no room for into its scrollback, where no program can erase them, so rows of the unfinished
   reply can stay above the finished one. With a reply as tall as the pane and 24 sizes, four widths again and
   again, about 270 of 2,000 words were there twice, and about 890 from a plain script that draws the same reply.
-  Where only the height changes, a few rows can stay in rare cases. An app that is busy for up to 90 ms with each
+  Where only the height changes, a few rows can stay in rare cases. They are at most as many as the footer is
+  taller than the pane if a line is printed in the quarter of a second before tmux tells the app. An app that is busy for up to 90 ms with each
   frame can still leave more of them, a dozen or so, whenever the pane changes its size.
 - **A window that changes while Kitty reads.** If Kitty gets exactly as wide as the part it has read of a
   printed line, or only another height right at the edge of the window, it puts the cursor on the last
