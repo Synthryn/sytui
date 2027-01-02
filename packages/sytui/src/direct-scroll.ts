@@ -172,8 +172,12 @@ class Scroll implements DirectScroll {
   #commands: NativeScrollCommand[] = [];
   /** What went out since the last accepted commit: its geometry does not show that yet. */
   #sent: readonly NativeScrollCommand[] = [];
-  /** When wheel reports were last handed to a commit, and how long the event loop had idled then. */
-  #wheeled: { readonly at: number; readonly idle: number } | undefined;
+  /** The last read that held wheel reports: when it arrived, how long the loop had idled by then, how many it held. */
+  #read: { readonly at: number; readonly idle: number; reports: number } | undefined;
+  /** The reads that arrived from a busy loop, by their time, with the time of the read before. */
+  readonly #backlogs = new Map<number, number>();
+  /** The last time given to a report of such a read. */
+  #spreadTo = 0;
   /** One time for every wheel report routed in the same turn: they were read together. */
   #readAt: number | undefined;
   /** The fewest reports seen arriving alone, which is what one notch of this terminal sends. */
@@ -290,34 +294,55 @@ class Scroll implements DirectScroll {
   }
 
   /**
-   * Wheel reports that piled up while the event loop was blocked are read at one instant, which
-   * would make them one notch. When the loop was mostly busy since the last wheel reports, their
-   * times are spread over that interval, notch by notch.
+   * Notes the read a wheel report came in. What the loop did until the read arrived tells whether
+   * reports piled up; the time the app takes to handle them says nothing about the wheel.
    */
-  #spreadWheel(commands: NativeScrollCommand[]): NativeScrollCommand[] {
-    const count = commands.reduce((sum, command) => sum + Number(command.kind === "wheel"), 0);
-    if (count === 0) return commands;
-    const at = this.#now();
+  #noteRead(at: number): void {
+    const last = this.#read;
+    if (last?.at === at) {
+      last.reports += 1;
+      return;
+    }
     const idle = loopIdle();
     // Without it nothing tells a blocked loop from a quiet one.
-    if (idle === undefined) return commands;
-    const last = this.#wheeled;
-    this.#wheeled = { at, idle };
-    const span = last === undefined ? 0 : at - last.at;
-    const busy = last === undefined ? 0 : span - (idle - last.idle);
-    if (last === undefined || busy < NOTCH_GAP_MS || busy * 2 < span) {
-      this.#notchReports = Math.min(this.#notchReports, count);
-      return commands;
-    }
+    if (idle === undefined) return;
+    this.#read = { at, idle, reports: 1 };
+    if (last === undefined) return;
+    if (!this.#backlogs.has(last.at))
+      this.#notchReports = Math.min(this.#notchReports, last.reports);
+    const span = at - last.at;
+    const busy = span - (idle - last.idle);
+    if (busy >= NOTCH_GAP_MS && busy * 2 >= span) this.#backlogs.set(at, last.at);
+  }
+
+  /**
+   * Wheel reports that piled up while the event loop was blocked are read at one instant, which
+   * would make them one notch. Their times are spread over the interval since the read before, notch
+   * by notch; those of the same read that a later frame takes, over the time since the earlier frame.
+   */
+  #spreadWheel(commands: NativeScrollCommand[]): NativeScrollCommand[] {
+    if (this.#backlogs.size === 0) return commands;
     const size = this.#notchReports;
-    const notches = Math.ceil(count / size);
-    if (notches === 1) return commands;
-    let seen = 0;
-    return commands.map((command) =>
-      command.kind === "wheel"
-        ? { ...command, atMillis: last.at + (span * (Math.floor(seen++ / size) + 1)) / notches }
-        : command,
-    );
+    const times = new Map<NativeScrollCommand, number>();
+    const wheel = commands.filter(({ kind }) => kind === "wheel");
+    for (const [at, reports] of Map.groupBy(wheel, ({ atMillis }) => atMillis)) {
+      const since = this.#backlogs.get(at);
+      if (since === undefined) continue;
+      const from = Math.max(since, this.#spreadTo);
+      const notches = Math.ceil(reports.length / size);
+      this.#spreadTo = from < at || notches === 1 ? at : this.#now();
+      if (notches === 1) continue;
+      const span = this.#spreadTo - from;
+      for (const [index, report] of reports.entries())
+        times.set(report, from + (span * (Math.floor(index / size) + 1)) / notches);
+    }
+    // More of the last read can still come.
+    for (const at of this.#backlogs.keys()) if (at !== this.#read?.at) this.#backlogs.delete(at);
+    if (times.size === 0) return commands;
+    return commands.map((command) => ({
+      ...command,
+      atMillis: times.get(command) ?? command.atMillis,
+    }));
   }
 
   rect(node: bigint): DirectRect | null {
@@ -373,6 +398,7 @@ class Scroll implements DirectScroll {
 
   /** `at` is when the report arrived; a clock the host supplies counts alone. */
   wheel(node: bigint, delta: number, at?: number, axis?: "x"): void {
+    this.#noteRead(this.#wheelTime(at));
     this.#queue(
       { kind: "wheel", node: String(node), amount: delta, ...(axis === undefined ? {} : { axis }) },
       at,
