@@ -3,12 +3,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Markdown } from "../src/components/markdown/index.ts";
 import { MarkdownFit } from "../src/components/markdown/markdown-fit.ts";
 import { latestFocusHost, type DirectInstance } from "../src/react/index.ts";
+import { publicInstanceOf } from "../src/react/direct/public-instance.ts";
 import { RoomSharing } from "../src/react/direct/room-sharing.ts";
 import { mount, unmountAll, type Mounted } from "./components/support.ts";
 
 const LIMIT = 1_280;
 /** The commits that the sharing adds to one change at most: the texts that give way, and those that grow. */
 const MOST_COMMITS = 2;
+/** The same when a reader opened code: how much of it can stay shows only once the rest is cut. */
+const MOST_WITH_CODE = 8;
 
 vi.mock(import("../src/react/host-props.ts"), async (load) => ({
   ...(await load()),
@@ -49,6 +52,8 @@ const wholeAtTheEnd = (shown: readonly string[]): number =>
 
 interface Message {
   readonly id: number;
+  /** Stands in the code of `source`; another one closes what a reader opened. */
+  readonly version?: number;
   readonly source: string;
   readonly isHidden?: boolean;
 }
@@ -88,18 +93,50 @@ function chat(list: readonly Message[], others = 0): ReactElement {
       null,
       Array.from({ length: others }, (_, index) => h("span", { key: index }, "row")),
     ),
-    list.map(({ id, source, isHidden = false }) =>
+    list.map(({ id, source, version = 0, isHidden = false }) =>
       h(
         Suspense,
         { key: id, fallback: h("p", null, "waits") },
         h(Gate, { isShut: isHidden }),
-        h(Markdown, { source, copyable: false, streaming: true }),
+        h(Markdown, {
+          source: source.replaceAll("VERSION", String(version)),
+          copyable: false,
+          streaming: true,
+          codeBlock: { maxLines: 4 },
+        }),
       ),
     ),
   );
 }
 
-/** Draws `element` and says how many commits that took. */
+const code = (lines: number): string =>
+  `\`\`\`ts\n${Array.from({ length: lines }, (_, at) => `f(${at}, VERSION);`).join("\n")}\n\`\`\``;
+
+/** What a reader presses to see all lines of a code. */
+function notesOfCode(): DirectInstance[] {
+  const found: DirectInstance[] = [];
+  const read = (instance: DirectInstance): void => {
+    if (instance.props.role === "button" && /more line/u.test(textOf(instance)))
+      found.push(instance);
+    else instance.children.forEach(read);
+  };
+  roots().forEach(read);
+  return found;
+}
+
+/** When `isOpening`, opens the code at `part` of all that is closed, and says how many commits that took. */
+async function openCode(view: Mounted, isOpening: boolean, part: number): Promise<number> {
+  const notes = isOpening ? notesOfCode() : [];
+  const note = notes[Math.floor(part * notes.length)];
+  if (note === undefined) return 0;
+  publicInstanceOf(note).focus();
+  takeCommits();
+  await view.user.keyboard("{Enter}");
+  return takeCommits();
+}
+
+/** Draws `element`
+ and says how many commits that took. */
 async function update(view: Mounted, element: ReactElement): Promise<number> {
   takeCommits();
   await view.rerender(element);
@@ -117,6 +154,7 @@ const BLOCKS: readonly ((at: number) => string)[] = [
   (at) => `| a | b |\n|---|---|\n| ${at} | *c* |`,
   (at) => `> quote ${at} [link](https://a.b)`,
   (at) => `\`\`\`ts\nconst a${at} = f(${at});\n\`\`\``,
+  () => code(16),
 ];
 
 interface App {
@@ -124,6 +162,12 @@ interface App {
   /** Elements beside the messages. */
   readonly others: number;
 }
+
+/** The message without what a reader opened in it. */
+const closed = (message: Message): Message => ({
+  ...message,
+  version: (message.version ?? 0) + 1,
+});
 
 /** An app that changes by chance: messages come, go, grow and hide, and so does what is beside them. */
 function changing(random: () => number): (app: App) => App {
@@ -137,7 +181,7 @@ function changing(random: () => number): (app: App) => App {
     const chosen = pick(list.length);
     const change = (edit: (message: Message) => Message): readonly Message[] =>
       list.map((message, at) => (at === chosen ? edit(message) : message));
-    switch (pick(7)) {
+    switch (pick(8)) {
       case 0:
         return { list: [...made(), ...list], others };
       case 1:
@@ -148,6 +192,8 @@ function changing(random: () => number): (app: App) => App {
         return { list, others: Math.min(400, Math.max(0, others + pick(80) - 40)) };
       case 4:
         return { list: change((one) => ({ ...one, isHidden: one.isHidden !== true })), others };
+      case 5:
+        return { list: change(closed), others };
       default: {
         const more = source(1 + pick(20));
         return { list: change((one) => ({ ...one, source: `${one.source}\n\n${more}` })), others };
@@ -212,18 +258,39 @@ describe("many Markdown texts in one app", () => {
     expect(picture()).toEqual(["whole"]);
   });
 
-  it.each([1, 2, 3, 4, 5, 6, 7, 8])(
-    "show the same whatever came before, the newest first: seed %i",
-    async (seed) => {
-      const change = changing(seeded(seed));
+  it.each<readonly [string, Message]>([
+    ["is closed", { id: 0, source: code(70), version: 1 }],
+    ["makes way for another text", { id: 0, source: plain(180) }],
+  ])("take no more room than before once an opened code %s", async (_name, after) => {
+    const view = await mount(chat([{ id: 0, source: code(70) }], 300));
+    await openCode(view, true, 0);
+    expect(mounted()).toBeGreaterThan(700);
+    await view.rerender(chat([{ id: 0, source: code(70) }]));
+    await view.rerender(chat([after]));
+    const shown = [picture(), mounted()];
+    await unmountAll();
+    await mount(chat([after]));
+    expect(shown).toEqual([picture(), mounted()]);
+    expect(picture()).toEqual(["whole"]);
+  });
+
+  it.each([
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((seed) => ({ seed, isOpening: false, most: MOST_COMMITS })),
+    ...[9, 10, 18, 22].map((seed) => ({ seed, isOpening: true, most: MOST_WITH_CODE })),
+  ])(
+    "show the same whatever came before, the newest first: seed $seed, code opened $isOpening",
+    async ({ seed, isOpening, most }) => {
+      const random = seeded(seed);
+      const change = changing(random);
       let app: App = { list: [], others: 0 };
       const view = await mount(chat(app.list, app.others));
       for (let step = 0; step < 14; step += 1) {
         app = change(app);
-        expect(await update(view, chat(app.list, app.others))).toBeLessThanOrEqual(MOST_COMMITS);
+        expect(await update(view, chat(app.list, app.others))).toBeLessThanOrEqual(most);
+        expect(await openCode(view, isOpening, random())).toBeLessThanOrEqual(most);
       }
       const all = chat(
-        app.list.map((one) => ({ ...one, isHidden: false })),
+        app.list.map((one) => ({ ...closed(one), isHidden: false })),
         app.others,
       );
       await view.rerender(all);
