@@ -54,6 +54,16 @@ pub(crate) fn text_cells(text: &str) -> Result<(usize, usize), LayoutMappingErro
     Ok(cells)
 }
 
+/// The columns of the widest line of a text as it is painted. The line breaks wrapping added can
+/// make it longer than a text of the tree may be.
+pub(crate) fn painted_columns(text: &str) -> usize {
+    text_cells(text)
+        .unwrap_or_else(|_| {
+            counted_cells(&crate::segment_utf8(text.as_bytes(), default_unicode_profile()))
+        })
+        .0
+}
+
 pub(in super::super) fn segmented_text_cells(
     text: &str,
 ) -> Result<(usize, usize), LayoutMappingError> {
@@ -63,6 +73,10 @@ pub(in super::super) fn segmented_text_cells(
                 "text measurement exceeds native Unicode limits: {error}"
             ))
         })?;
+    Ok(counted_cells(&segmented))
+}
+
+fn counted_cells(segmented: &sytui_engine_text::UnicodeText) -> (usize, usize) {
     let mut width = 0_usize;
     let mut line_width = 0_usize;
     let mut height = 1_usize;
@@ -75,7 +89,7 @@ pub(in super::super) fn segmented_text_cells(
             line_width = line_width.saturating_add(cluster.width);
         }
     }
-    Ok((width.max(line_width), height))
+    (width.max(line_width), height)
 }
 
 pub(super) fn measurement_token<'a>(

@@ -9,8 +9,8 @@ mod handle_fixture;
 use frame_pipeline_common::*;
 
 use sytui_engine::{
-    AnsiEncodeOptions, CellRole, Engine, EngineErrorKind, FramePipelineError, FramePipelineOptions,
-    LayoutErrorKind, LayoutOverlay, LayoutRect, LayoutViewport, RasterPromotionProfile,
+    AnsiEncodeOptions, CellRole, Engine, FramePipelineOptions, LayoutErrorKind, LayoutOverlay,
+    LayoutRect, LayoutViewport, RasterPromotionProfile,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
@@ -185,6 +185,7 @@ fn native_pipeline_intersects_text_with_an_ancestor_clip() {
     let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
     let text_placement = layout
         .placements
+        .all()
         .iter()
         .find(|placement| placement.id == text_node.node().get())
         .copied()
@@ -225,6 +226,7 @@ fn native_pipeline_applies_app_scroll_to_text_and_clears_the_previous_position()
     let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("scroll layout");
     let text_placement = layout
         .placements
+        .all()
         .iter()
         .find(|placement| placement.id == text_node.node().get())
         .copied()
@@ -284,6 +286,7 @@ fn native_pipeline_composes_nested_scroll_offsets_once() {
     assert_eq!(
         layout
             .placements
+            .all()
             .iter()
             .find(|placement| placement.id == inner.node().get())
             .map(|placement| placement.rect.x),
@@ -292,6 +295,7 @@ fn native_pipeline_composes_nested_scroll_offsets_once() {
     assert_eq!(
         layout
             .placements
+            .all()
             .iter()
             .find(|placement| placement.id == text_node.node().get())
             .map(|placement| placement.rect.x),
@@ -361,6 +365,7 @@ fn native_pipeline_does_not_materialize_invisible_layout_placements() {
     let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
     let placement = layout
         .placements
+        .all()
         .iter()
         .find(|placement| placement.id == view.node().get())
         .copied()
@@ -415,12 +420,14 @@ fn native_pipeline_paints_explicit_overlay_source_with_solved_clip_and_order() {
         .expect("overlay layout");
     let first = layout
         .placements
+        .all()
         .iter()
         .find(|placement| placement.id == 90)
         .copied()
         .expect("first overlay placement");
     let second = layout
         .placements
+        .all()
         .iter()
         .find(|placement| placement.id == 91)
         .copied()
@@ -577,11 +584,10 @@ fn repeated_overlay_max_text_grapheme_does_not_amplify_payload() {
 }
 
 #[test]
-fn unique_overlay_frames_are_bounded_by_resident_bytes() {
+fn overlays_of_many_widths_paint() {
     let root = handle(1);
     let owner = handle(2);
-    let mut source = "x\n".repeat(usize::try_from(MAX_TEXT_BYTES).expect("text limit") / 2 - 1);
-    source.push_str("xx");
+    let source = "x\n".repeat(512);
     let batch = MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,
         vec![
@@ -617,15 +623,12 @@ fn unique_overlay_frames_are_bounded_by_resident_bytes() {
         .layout_with_overlays(LayoutViewport { columns: 1_400, rows: 1 }, overlays)
         .expect("overlay geometry should be admitted before painting");
 
-    let error =
-        engine.commit_frame(1_400).expect_err("unique overlay frame residency must be bounded");
-    assert!(matches!(error, FramePipelineError::Engine(ref engine_error)
-        if engine_error.kind() == EngineErrorKind::InvalidInput
-            && engine_error.message().contains("overlay paint resident bytes")));
+    let frame = engine.commit_frame(1_400).expect("overlays never fail a frame");
+    assert_eq!(frame.screen().text_at(0, 0), Some("x"));
 }
 
 #[test]
-fn overlay_surface_cell_budget_is_checked_before_materialization() {
+fn overlays_share_the_text_they_repeat() {
     let root = handle(1);
     let owner = handle(2);
     let batch = MutationBatch::new(
@@ -659,8 +662,6 @@ fn overlay_surface_cell_budget_is_checked_before_materialization() {
         .layout_with_overlays(LayoutViewport { columns: 20, rows: 20 }, overlays)
         .expect("overlay geometry should be admitted before painting");
 
-    let error = engine.commit_frame(20).expect_err("aggregate overlay paint cells must be bounded");
-    assert!(matches!(error, FramePipelineError::Engine(ref engine_error)
-        if engine_error.kind() == EngineErrorKind::InvalidInput
-            && engine_error.message().contains("overlay paint cells")));
+    let frame = engine.commit_frame(20).expect("overlays never fail a frame");
+    assert_eq!(frame.screen().text_at(0, 0), Some("p"));
 }

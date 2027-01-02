@@ -32,8 +32,8 @@ fn lines(engine: &mut Engine, columns: u16) -> Vec<String> {
         .expect("layout")
         .placements;
     let mut lines: Vec<String> = Vec::new();
-    for placement in &all {
-        for part in all.fragments(placement.id).into_iter().flat_map(|parts| parts.iter()) {
+    for placement in all.all() {
+        for part in all.fragments(placement.id).iter().flat_map(|parts| parts.iter()) {
             let row = usize::try_from(placement.rect.y).expect("row")
                 + usize::try_from(part.y).expect("row");
             lines.resize(lines.len().max(row + 1), String::new());
