@@ -8,7 +8,7 @@ use sytui_engine::{
 };
 
 use super::area::Area;
-use super::expected::{BEFORE, clip_inside};
+use super::expected::clip_inside;
 use super::seen::Seen;
 use super::tree;
 
@@ -146,9 +146,6 @@ fn cutting(node: u64, boxes: &Boxes<'_>, places: &BTreeMap<u64, Seen>) -> Option
     let is_apart =
         |node: u64| boxes[&node].overlay || boxes[&node].position == LayoutPosition::Fixed;
     let mut around = parent(node);
-    if BEFORE {
-        return Some(around);
-    }
     if is_apart(node) {
         return None;
     }

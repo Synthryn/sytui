@@ -85,11 +85,6 @@ struct Inside {
     port: Option<Area>,
 }
 
-/// Whether the rules that were corrected count as they were before: a box in a menu was cut by
-/// every box around it; a box stuck to the nearest scroll box, also to one that never moved it; a
-/// fixed box without insets went against the scrolling that an absolute box around it did not do.
-pub(crate) const BEFORE: bool = option_env!("SYTUI_SCROLL_BEFORE").is_some();
-
 #[derive(Clone, Copy)]
 struct Around<'a> {
     parent: &'a LayoutNode,
@@ -99,24 +94,7 @@ struct Around<'a> {
     flow: Inside,
     /// The nearest positioned box around the node.
     block: Inside,
-    /// How far the scroll boxes around the node are scrolled, up to a box that is fixed. This is
-    /// undone for a fixed box, also where a box between them did not scroll along.
-    scrolled_by: (i64, i64),
-    /// The nearest scroll box around the node, whether that moves it or not.
-    nearest: Option<Area>,
     is_hidden: bool,
-}
-
-/// Whether a box that is fixed, and that no inset places on an axis, is in an absolute or sticky one.
-pub(crate) fn holds_loose_fixed_box(root: &LayoutNode) -> bool {
-    fn holds(node: &LayoutNode, is_held: bool) -> bool {
-        let is_loose =
-            node.position == LayoutPosition::Fixed && taken_along(node, (1, 1)) != (0, 0);
-        let is_held =
-            is_held || matches!(node.position, LayoutPosition::Absolute | LayoutPosition::Sticky);
-        (is_loose && is_held) || node.children.iter().any(|child| holds(child, is_held))
-    }
-    holds(root, false)
 }
 
 /// How far `node` is taken along on each axis where no inset places it: it starts where it would
@@ -175,8 +153,7 @@ const fn plus(one: (i64, i64), other: (i64, i64)) -> (i64, i64) {
 
 impl Walk {
     fn stuck(&self, node: &LayoutNode, moved: (i64, i64), around: &Around<'_>) -> (i64, i64) {
-        let port = if BEFORE { around.nearest } else { around.flow.port };
-        let Some(port) = port else { return moved };
+        let Some(port) = around.flow.port else { return moved };
         let here = Area::from(self.rest[&node.id].rect).moved(moved);
         let block = around.scrolled.unwrap_or(around.content);
         let inset = node.inset;
@@ -205,9 +182,7 @@ impl Walk {
             return (by_screen, true);
         }
         if node.position == LayoutPosition::Fixed {
-            let flow = &around.flow;
-            let by = if BEFORE { plus(flow.moved, around.scrolled_by) } else { flow.stuck };
-            let taken = taken_along(node, by);
+            let taken = taken_along(node, around.flow.stuck);
             return (Inside { moved: taken, stuck: taken, ..by_screen }, true);
         }
         let inside = match node.position {
@@ -272,19 +247,7 @@ impl Walk {
                 (i64::from(resting.extent.width), i64::from(resting.extent.height));
             Area { left, top, right: left + width, bottom: top + height }
         });
-        let nearest = flow.port.filter(|_| is_port).or_else(|| around.and_then(|at| at.nearest));
-        let before = around.filter(|_| !by_screen).map_or((0, 0), |around| around.scrolled_by);
-        let scrolled_by = (before.0 - by_offset.0, before.1 - by_offset.1);
-        let inside = Around {
-            parent: node,
-            content,
-            scrolled,
-            flow,
-            block,
-            scrolled_by,
-            nearest,
-            is_hidden,
-        };
+        let inside = Around { parent: node, content, scrolled, flow, block, is_hidden };
         for child in &node.children {
             self.place(child, Some(&inside));
         }

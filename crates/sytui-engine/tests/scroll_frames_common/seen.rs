@@ -24,7 +24,7 @@ pub(crate) struct Seen {
     pub(crate) beside_cells: [i32; 3],
 }
 
-fn of(placement: &LayoutPlacement) -> Seen {
+fn of(placement: LayoutPlacement) -> Seen {
     Seen {
         id: placement.id,
         owner: placement.owner_id,
@@ -43,38 +43,46 @@ fn of(placement: &LayoutPlacement) -> Seen {
 
 /// Every box of `placements`, in their order.
 pub(crate) fn all(placements: &LayoutPlacements) -> Vec<Seen> {
-    placements.iter().map(of).collect()
+    (0..placements.len()).filter_map(|index| placements.at(index)).map(of).collect()
 }
 
 /// The same before it is rounded to cells, where layout is solved in finer units.
 pub(crate) fn in_units(placements: &LayoutPlacements) -> Vec<Seen> {
-    placements.exact().map_or_else(|| all(placements), |(_, exact)| all(exact))
+    let exact = |index| placements.exact_at(index).or_else(|| placements.at(index));
+    (0..placements.len()).filter_map(exact).map(of).collect()
+}
+
+/// A placement that only some of the questions about `placements` know as it is.
+pub(crate) fn told_otherwise(placements: &LayoutPlacements) -> Option<String> {
+    let shown = |index: &usize| placements.at(*index).is_some_and(|place| place.visible);
+    let shown: Vec<usize> = (0..placements.len()).filter(shown).collect();
+    if placements.in_view() != shown {
+        return Some(format!("in view {:?}, visible {shown:?}", placements.in_view()));
+    }
+    let lost = (0..placements.len()).find(|index| {
+        let place = placements.at(*index).expect("a placement");
+        !place.is_overlay && placements.index_of(place.id) != Some(*index)
+    })?;
+    Some(format!("box {lost} is not found by its id"))
 }
 
 /// The first box of `result` that `fresh` has differently in any way, its lines and its place in
 /// units included.
 pub(crate) fn other_than(result: &LayoutResult, fresh: &LayoutResult) -> Option<String> {
-    let (held, wanted) = (&result.placements, &fresh.placements);
-    let exact = |placements: &LayoutPlacements, at: usize| {
-        placements.exact().and_then(|(_, exact)| exact.get(at).copied())
-    };
-    let parts = |placements: &LayoutPlacements, at: usize| {
-        let id = placements.get(at)?.id;
-        let exact = placements.exact().and_then(|(_, exact)| exact.fragments(id).cloned());
-        Some((placements.fragments(id).cloned(), exact))
-    };
-    let at = (0..held.len().max(wanted.len())).find(|at| {
-        held.get(*at) != wanted.get(*at)
-            || exact(held, *at) != exact(wanted, *at)
-            || parts(held, *at) != parts(wanted, *at)
-    })?;
-    let tell = |placements: &LayoutPlacements| {
-        format!(
-            "{:?}, {:?}, {:?}",
-            placements.get(at),
-            exact(placements, at),
-            parts(placements, at)
+    let all = |placements: &LayoutPlacements, at: usize| {
+        (
+            placements.at(at),
+            placements.exact_at(at),
+            placements.parts_at(at),
+            placements.exact_parts_at(at),
         )
     };
-    Some(format!("box {at}:\n  product {}\n  from nothing {}", tell(held), tell(wanted)))
+    let (held, wanted) = (&result.placements, &fresh.placements);
+    let other = (0..held.len().max(wanted.len())).find(|at| all(held, *at) != all(wanted, *at));
+    if let Some(at) = other {
+        let (held, wanted) = (all(held, at), all(wanted, at));
+        return Some(format!("box {at}:\n  product {held:?}\n  from nothing {wanted:?}"));
+    }
+    let (held, wanted) = (held.scroll_anchors(), wanted.scroll_anchors());
+    (held != wanted).then(|| format!("anchors:\n  product {held:?}\n  from nothing {wanted:?}"))
 }

@@ -6,7 +6,6 @@ mod scroll_frames_common;
 
 use std::thread;
 
-use scroll_frames_common::expected::BEFORE;
 use scroll_frames_common::page::Page;
 use scroll_frames_common::seen::{self, Seen};
 use scroll_frames_common::{cells, expected, overlays, tree};
@@ -19,7 +18,8 @@ use sytui_engine::{
 /// when the test is built.
 const SEEDS: &str = match option_env!("SYTUI_SCROLL_SEEDS") {
     Some(seeds) => seeds,
-    None => "1-60",
+    // 353 and 254 kept something after a change, without a scroll.
+    None => "1-60,100001-100020,254,353,716,1204,1377,1429",
 };
 const STEPS: usize = 12;
 /// How many failures are told whole.
@@ -135,14 +135,10 @@ impl Session {
         let fresh = from_nothing(request, &units);
         let is_same = fresh == result;
         let fresh_units = seen::in_units(&fresh.placements);
-        // An incremental layout could leave such a box where it was.
-        let is_kept = BEFORE && expected::holds_loose_fixed_box(&request.root);
-        if is_kept && fresh_units != units && hide(fresh_units.clone()) == hide(places.clone()) {
-            return None;
-        }
         let wrong = scrolled_as_told(page, &units)
             .or_else(|| misplaced(page, "box in units", &hide(units.clone()), &hide(places)))
             .or_else(|| misplaced(page, "box", &in_cells, &hide(cells)))
+            .or_else(|| seen::told_otherwise(&result.placements))
             .or_else(|| seen::other_than(&result, &fresh))
             .or_else(|| {
                 (is_same && fresh.geometry_hash() != result.geometry_hash())
