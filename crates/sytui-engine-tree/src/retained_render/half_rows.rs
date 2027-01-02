@@ -8,7 +8,7 @@ use sytui_protocol::{NodeId, PropertyValue};
 
 use super::model::{LengthScale, contains_rect};
 use super::stacking::keyword;
-use super::transform::device;
+use super::transform::{Affine, device, shifted};
 use crate::{EngineState, LayoutPlacement, LayoutRect, LayoutResult, PaintRect};
 
 /// The placement's `row_shift` in device rows of pixels.
@@ -113,12 +113,22 @@ impl OffCells {
         }
     }
 
-    /// How many pixels below its cells the box of `placement`, the one at `index`, is painted.
-    pub(crate) fn below(&self, index: usize, placement: &LayoutPlacement) -> i32 {
+    /// Where the box of `placement`, the one at `index` with `pixels` at rest, is painted through
+    /// `affine`; `None` for one that no half row moves. A lift is rounded to pixels by itself.
+    pub(crate) fn painted(
+        &self,
+        (index, placement): (usize, &LayoutPlacement),
+        pixels: PaintRect,
+        affine: Affine,
+    ) -> Option<PaintRect> {
         match self {
-            Self::Lifts(scale) => lift_pixels(*scale, placement),
+            Self::Lifts(scale) => {
+                let lift = lift_pixels(*scale, placement);
+                (lift != 0).then(|| shifted(affine.rect(pixels), affine.rows(lift)))
+            }
             Self::Pixels(half_rows) => {
-                half_rows.as_ref().and_then(|half_rows| half_rows.below(index)).unwrap_or(0)
+                let below = half_rows.as_ref()?.below(index)?;
+                Some(affine.after(Affine::shift(0.0, f64::from(below))).rect(pixels))
             }
         }
     }

@@ -164,8 +164,7 @@ impl Drawn {
 
     /// The device pixels `rect` is drawn on through `affine`.
     fn device(self, rect: LayoutRect, affine: Affine) -> LayoutRect {
-        let PaintRect { x, y, width, height } = affine.rect(self.pixels(rect));
-        LayoutRect { x, y, width, height }
+        layout_rect(affine.rect(self.pixels(rect)))
     }
 
     /// How far the edges of `rect` move through `affine`, which scales a box that is not `letters`.
@@ -181,13 +180,13 @@ impl Drawn {
     /// `edges` of the box of `rect` that is also half a row off its cells, `painted` with both. Two
     /// halves are a row: it has every row it is painted over and none it is not painted on. A row it
     /// is painted on in part stays as the transform alone has it.
-    fn under(self, edges: Edges, rect: LayoutRect, painted: Affine) -> Edges {
-        let to = self.device(rect, painted);
-        if to.height == 0 {
+    fn under(self, edges: Edges, rect: LayoutRect, painted: PaintRect) -> Edges {
+        if painted.height == 0 {
             return edges;
         }
         let size = i64::from(self.cell().1);
-        let (from, until) = (i64::from(to.y), i64::from(to.y) + i64::from(to.height));
+        let from = i64::from(painted.y);
+        let until = from + i64::from(painted.height);
         let near = |edge: i32, pixel: i64| {
             let (least, most) = (pixel.div_euclid(size), (pixel + size - 1).div_euclid(size));
             i64::from(edge).clamp(least, most)
@@ -203,6 +202,10 @@ impl Drawn {
         let by = |to: i64, start: i32| i32::try_from(to - i64::from(start)).unwrap_or(0);
         Edges { top: by(first, rect.y), bottom: by(last, end(rect.y, rect.height)), ..edges }
     }
+}
+
+const fn layout_rect(PaintRect { x, y, width, height }: PaintRect) -> LayoutRect {
+    LayoutRect { x, y, width, height }
 }
 
 fn intersection(a: LayoutRect, b: LayoutRect) -> Option<LayoutRect> {
@@ -300,10 +303,11 @@ pub(crate) fn cell_offsets(
         // The parts of an inline box lie where its full size has them.
         let parts = result.placements.fragments(placement.id).is_some();
         let letters = parts || crate::frame_pipeline::text_for_node(node).is_some();
-        let below = off_cells.as_ref().map_or(0, |off_cells| off_cells.below(index, placement));
-        let painted = through.after(Affine::shift(0.0, f64::from(below)));
+        let painted = off_cells.as_ref().and_then(|off_cells| {
+            off_cells.painted((index, placement), drawn.pixels(placement.rect), through)
+        });
         let mut rect = drawn.edges(placement.rect, through, parts);
-        if below != 0 && !parts {
+        if let Some(painted) = painted.filter(|_| !parts) {
             rect = drawn.under(rect, placement.rect, painted);
         }
         let content = drawn.edges(placement.content_rect, through, letters);
@@ -325,7 +329,8 @@ pub(crate) fn cell_offsets(
         let clip = window.map(|window| window.cells);
         let cut_away = !letters
             && window.is_some_and(|window| {
-                intersection(drawn.device(placement.rect, painted), window.pixels).is_none()
+                let to = painted.map_or_else(|| drawn.device(placement.rect, through), layout_rect);
+                intersection(to, window.pixels).is_none()
             });
         if rect != stays || content != stays || clip != placement.inherited_clip {
             let source = !placement.visible
