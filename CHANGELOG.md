@@ -475,6 +475,7 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Drawing with pictures
 
 - Text no longer disappears where a box moved by `translate` was laid out, such as code beside a sheet while it slides in or out.
+- A box drawn elsewhere or in another size by `translate` and `scale`, such as the fill of a `ProgressBar`, hides the text under the place it is drawn and no other. It also moves with a parent that has no size or is out of view, stays inside a parent that hides its overflow, and a parent with `overflow: hidden` scaled to nothing no longer stops the app from drawing.
 - Pictures stay in place when overlays open over them, only what changed is sent, large ones spread over frames, scrolled fields redraw, translucent ones keep their opacity, photos stand upright, a picture that cannot be decoded says why and calls `onError`, and resize, tmux reattach and late pictures are handled.
 - Text and controls keep their place: labels level with values, short text centred, carets exact between letters, fields level with buttons, rows not half a row off, filled children meet rounded borders, popover arrows point from outside, `ProgressBar` and `Meter` fill from the start, braille draws as dots, and the pointer reaches the whole of a control.
 - The margin takes the page's background, opaque boxes stay opaque on translucent terminals, a plain fill hides text under it, and a cell inside a coloured box is always painted.

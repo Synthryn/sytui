@@ -384,10 +384,11 @@ impl Engine {
         // differ from device pixels, and pixel-to-cell inference cannot recover them. The
         // device-pixel paint only says which placements graphics owns.
         self.diagnostics.enter(crate::FramePhase::Style);
-        // A picture takes the letters under it, so the cells hold a translated box where that
-        // is drawn, as the cell route does.
+        // A picture takes the letters under it, so the cells hold a box where its picture is, in the
+        // size it is drawn in.
         let offsets = if under_graphics {
-            cell_translate::cell_offsets(&self.state, layout)
+            let cell = geometry.identity().cell_dimensions();
+            cell_translate::cell_offsets(&self.state, layout, cell_translate::Drawn::Pictures(cell))
         } else {
             Vec::new()
         };
