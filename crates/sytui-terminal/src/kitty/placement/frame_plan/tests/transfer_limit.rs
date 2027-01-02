@@ -5,7 +5,11 @@ const SIDE: u32 = 512;
 
 /// `pixels` opaque pixels of which none repeats its neighbour.
 fn noise(pixels: u32) -> Vec<u8> {
-    let mut seed = 1_u32;
+    noise_from(1, pixels)
+}
+
+/// [`noise`] that differs with `seed`, which is not zero.
+pub(super) fn noise_from(mut seed: u32, pixels: u32) -> Vec<u8> {
     (0..pixels)
         .flat_map(|_| {
             seed ^= seed << 13;

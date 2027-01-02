@@ -1,3 +1,4 @@
+import type { TerminalFocus } from "./runtime/terminal-focus.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import type { InputCaretQuery } from "./direct-input.ts";
 import type { AppConsole } from "./console/port.ts";
@@ -29,8 +30,8 @@ export interface DirectHostBindings {
   readonly caretAt: InputCaretQuery;
   /** The node under a window cell, from the applied native frame. */
   readonly nodeAt: (column: number, row: number) => bigint | null;
-  /** Moves host focus to a native node (`ref.focus()`); throws when refused. */
-  readonly focus: (node: bigint) => void;
+  /** Moves host focus to a native node (`ref.focus()`, or `autoFocus` with `atMount`); throws when refused. */
+  readonly focus: (node: bigint, atMount: boolean) => void;
   /** Leaves nothing focused (`ref.blur()`). */
   readonly blur: () => void;
   /** The presentation inputs the host styles with. */
@@ -70,6 +71,8 @@ export interface DirectFrameHost {
   readonly sourceTextOf?: TextSelectionSourceLookup;
   /** Replaces the semantic render root: yields each frame's artifacts and mutations. */
   readonly renderRoot: SytuiRenderRoot;
+  /** The focus of the terminal window the app runs in. */
+  readonly terminalFocus: TerminalFocus;
   /** Raw key, press, hover and focus handlers around the host input route. */
   readonly events: DirectInputHooks;
   /**

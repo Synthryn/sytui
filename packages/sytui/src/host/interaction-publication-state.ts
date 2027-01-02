@@ -1,3 +1,4 @@
+import { accessibilityByNode } from "./accessibility-index.ts";
 import { announcedAlready } from "../core/accessibility.ts";
 import type { InteractionResult } from "../core/interaction-shared.ts";
 import {
@@ -13,7 +14,11 @@ import {
   type InputInteractionArtifactSnapshot,
   type InputInteractionArtifacts,
 } from "./interaction-artifacts.ts";
-import { freezeArtifactSnapshot, freezeHitRegions } from "./interaction-artifact-sharing.ts";
+import {
+  artifactSharing,
+  freezeArtifactSnapshot,
+  freezeHitRegions,
+} from "./interaction-artifact-sharing.ts";
 import {
   InputInteractionPublicationLeaseManager,
   type InputInteractionPublicationLease,
@@ -24,6 +29,7 @@ import {
   failClosed,
   type InputInteractionRegistries,
 } from "./interaction-publication.ts";
+import { pendingPointerFocus } from "./interaction-pointer-focus-pending.ts";
 import { success, failure } from "../runtime/result.ts";
 
 /** Publications a request for a control an open modal bars survives; the graph retries as often. */
@@ -32,6 +38,8 @@ const BARRED_REQUEST_PUBLICATIONS = 8;
 interface FocusRequest {
   readonly nodeId: bigint;
   readonly focusedWhenRequested: bigint | null;
+  /** An element asked for it as it mounted (`autoFocus`), not the application. */
+  readonly atMount: boolean;
   /** Publications left once an open modal barred the target; null while no commit has met it. */
   readonly barredPublicationsLeft: number | null;
 }
@@ -45,6 +53,7 @@ export class InputInteractionPublicationState {
   readonly #preparations = new WeakSet<InputInteractionArtifactPreparation>();
   readonly #unchanged = new WeakSet<InputInteractionArtifactPreparation>();
   readonly #validated = new ArtifactValidationMemo();
+  readonly #sharing = artifactSharing();
   #focusRequest: FocusRequest | null = null;
   #fallbackFocus: bigint | null = null;
   #revealedFocus: bigint | null = null;
@@ -60,10 +69,12 @@ export class InputInteractionPublicationState {
 
   /**
    * Applied at the next commit only if eligible there and focus has not moved since this call. A
-   * target an open modal bars stays pending for a few publications.
+   * target an open modal bars stays pending for a few publications. `atMount` is an `autoFocus`:
+   * that focus is not scrolled to.
    */
-  requestFocusOnPublication(nodeId: bigint): void {
+  requestFocusOnPublication(nodeId: bigint, atMount = false): void {
     this.#focusRequest = {
+      atMount,
       nodeId,
       focusedWhenRequested: this.#registries.focus.state.focusedNodeId,
       barredPublicationsLeft: null,
@@ -133,7 +144,7 @@ export class InputInteractionPublicationState {
     }
     let frozen: InputInteractionArtifactSnapshot;
     try {
-      frozen = freezeArtifactSnapshot(artifacts, this.#snapshot ?? undefined);
+      frozen = freezeArtifactSnapshot(artifacts, this.#snapshot ?? undefined, this.#sharing);
     } catch (cause: unknown) {
       return failure(
         artifactError(
@@ -197,7 +208,16 @@ export class InputInteractionPublicationState {
       this.#unchanged.has(preparation) &&
       (this.#focusRequest === null || this.#focusRequest.barredPublicationsLeft !== null)
     ) {
-      // The registries already hold exactly these arrays; only the scalars and accessibility move.
+      // The registries already hold exactly these arrays; only the scalars, accessibility and where
+      // the hit regions are move.
+      const { hitRegions, places } = preparation.artifacts;
+      const { focusedNodeId } = this.#registries.focus.state;
+      if (places !== this.#snapshot?.places) {
+        const moved = this.#registries.hitTester.replace(hitRegions, places);
+        if (!moved.ok) return moved;
+        // A remembered press lasts a few publications, and one that shows other rows is one.
+        pendingPointerFocus(this.#registries.focus, focusedNodeId);
+      }
       const barred = this.#focusRequest;
       if (barred !== null && barred.barredPublicationsLeft !== null) {
         this.#focusRequest =
@@ -205,10 +225,7 @@ export class InputInteractionPublicationState {
             ? { ...barred, barredPublicationsLeft: barred.barredPublicationsLeft - 1 }
             : null;
       }
-      this.#snapshot = committedArtifactSnapshot(
-        preparation.artifacts,
-        this.#registries.focus.state.focusedNodeId,
-      );
+      this.#snapshot = committedArtifactSnapshot(preparation.artifacts, focusedNodeId);
       this.#generation += 1;
       return success(true);
     }
@@ -221,6 +238,7 @@ export class InputInteractionPublicationState {
       preparation.artifacts,
       {
         request: requested,
+        atMount: this.#focusRequest?.atMount === true,
         defaultTarget: this.#registries.defaultFocusTarget?.() ?? null,
         fallback: this.#fallbackFocus,
       },
@@ -268,6 +286,7 @@ export class InputInteractionPublicationState {
     this.#focusRequest = barred
       ? {
           nodeId: request.nodeId,
+          atMount: request.atMount,
           focusedWhenRequested: reseated ? focused : request.focusedWhenRequested,
           barredPublicationsLeft: left,
         }
@@ -295,14 +314,20 @@ export class InputInteractionPublicationState {
     const base = this.#snapshot;
     const hitRegions =
       base === null ? null : freezeHitRegions(artifacts.hitRegions, base.hitRegions);
+    const { places } = artifacts;
     // Identical regions are already in the hit tester: skip its O(regions) validation and rebuild.
     const replaced =
-      base !== null && hitRegions === base.hitRegions
+      base !== null && hitRegions === base.hitRegions && places === base.places
         ? success(true)
-        : this.#registries.hitTester.replace(artifacts.hitRegions);
+        : this.#registries.hitTester.replace(artifacts.hitRegions, places);
     if (!replaced.ok) return replaced;
     if (base !== null && hitRegions !== null) {
-      this.#snapshot = Object.freeze({ ...base, hitRegions });
+      const { places: _, ...kept } = base;
+      this.#snapshot = Object.freeze({
+        ...kept,
+        hitRegions,
+        ...(places === undefined ? {} : { places }),
+      });
     }
     this.#generation += 1;
     return replaced;
@@ -313,11 +338,9 @@ function committedArtifactSnapshot(
   artifacts: InputInteractionArtifactSnapshot,
   focusedNodeId: bigint | null,
 ): InputInteractionArtifactSnapshot {
-  const focused =
-    focusedNodeId === null ||
-    !artifacts.accessibility.nodes.some((node) => node.id === focusedNodeId.toString(10))
-      ? null
-      : focusedNodeId.toString(10);
+  const { nodes } = artifacts.accessibility;
+  const id = focusedNodeId === null ? null : focusedNodeId.toString(10);
+  const focused = id !== null && accessibilityByNode(nodes).has(id) ? id : null;
   if (artifacts.accessibility.focusedNodeId === focused) return artifacts;
   return Object.freeze({
     ...artifacts,

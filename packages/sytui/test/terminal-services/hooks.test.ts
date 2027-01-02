@@ -75,7 +75,9 @@ describe("terminal service hooks", () => {
   it("useEnvironment returns the detected environment, the same object while nothing changes", async () => {
     const seen = await runScreen({});
     const [first] = seen.environments;
-    expect(first?.terminal).toEqual(detectEnvironment().terminal);
+    expect(first?.terminal).toEqual(
+      detectEnvironment({ environment: { TERM: "xterm-256color" } }).terminal,
+    );
     expect(new Set(seen.environments).size).toBe(1);
   });
 

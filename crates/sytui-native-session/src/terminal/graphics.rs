@@ -98,10 +98,13 @@ impl NativeTerminal {
         Some(evidence)
     }
 
-    /// Whether frames are drawn with pictures: graphics are proven, the screen admits them, and the row they
-    /// start at is known.
-    fn draws_pictures(&self) -> bool {
-        self.places_pictures() && self.top_row().is_some() && self.renders_kitty_graphics()
+    /// Whether frames are drawn with pictures: graphics are proven, the screen admits them, the row
+    /// they start at is known, and the page does not ask for too many.
+    pub(crate) fn draws_pictures(&self) -> bool {
+        self.places_pictures()
+            && self.top_row().is_some()
+            && !self.is_over_picture_limit()
+            && self.renders_kitty_graphics()
     }
 
     /// Whether right-to-left text has to be sent in the order it is to be seen: the terminal draws
@@ -129,7 +132,7 @@ impl NativeTerminal {
         }
     }
 
-    /// Whether committed frames can currently lower rich paint to Kitty graphics.
+    /// Whether the terminal has proven that it shows Kitty graphics.
     ///
     /// Mirrors the frame bridge's minimum static proof so the reported backend
     /// never claims graphics the bridge would lower to cells.
@@ -177,6 +180,10 @@ impl NativeTerminal {
     /// Records a written frame that was drawn for `route`. A partial frame on another route leaves
     /// a mixed screen, which no route has painted. Returns whether the observation changed.
     pub(crate) fn note_painted_frame(&mut self, route: GraphicsRoute, full_frame: bool) -> bool {
+        if matches!(self.pending_frame.get(), PendingFrame::Drawing) {
+            let since_ms = self.runtime_kitty_clock.now_ms();
+            self.pending_frame.set(PendingFrame::Open { since_ms });
+        }
         let painted = (full_frame || self.painted_route == Some(route)).then_some(route);
         std::mem::replace(&mut self.painted_route, painted) != painted
     }
@@ -196,22 +203,24 @@ impl NativeTerminal {
 
     /// Whether a frame with cell fallbacks painted now should leave them blank: the first frames
     /// of a local terminal whose startup can still prove graphics, which would replace them.
-    /// The window opens with the first frame and is bounded, so a terminal that never answers
-    /// shows its fallbacks soon after.
+    /// The window opens with the first frame and is bounded from when that frame is written, so a
+    /// terminal that never answers shows its fallbacks soon after. A long page takes longer to
+    /// draw than the window lasts, and the host reads no answer meanwhile.
     pub(crate) fn graphics_pending_window(&self) -> bool {
-        let now = self.runtime_kitty_clock.now_ms();
         match self.pending_frame.get() {
             PendingFrame::Settled => false,
             PendingFrame::Unclaimed => {
                 let open = self.graphics_hold_allowed() && self.graphics_probe_in_flight();
                 self.pending_frame.set(if open {
-                    PendingFrame::Open { since_ms: now }
+                    PendingFrame::Drawing
                 } else {
                     PendingFrame::Settled
                 });
                 open
             }
+            PendingFrame::Drawing => self.graphics_probe_in_flight(),
             PendingFrame::Open { since_ms } => {
+                let now = self.runtime_kitty_clock.now_ms();
                 now.saturating_sub(since_ms) < PENDING_FRAME_WINDOW_MS
                     && !self.renders_kitty_graphics()
             }
@@ -243,7 +252,9 @@ impl NativeTerminal {
         }
         if !self.renders_kitty_graphics() {
             match self.pending_frame.get() {
-                PendingFrame::Open { .. } if self.expects_pictures => return "pending",
+                PendingFrame::Drawing | PendingFrame::Open { .. } if self.expects_pictures => {
+                    return "pending";
+                }
                 PendingFrame::Unclaimed
                     if self.painted_route.is_none() && self.graphics_probe_in_flight() =>
                 {
@@ -255,7 +266,7 @@ impl NativeTerminal {
         if self.settled_on_cells() { "cells" } else { "open" }
     }
 
-    /// Time until the pending window ends, while it is open.
+    /// Time until the pending window ends, once the first frame is written.
     pub(crate) fn pending_frame_deadline(&self) -> Option<Duration> {
         let PendingFrame::Open { since_ms } = self.pending_frame.get() else { return None };
         let due = since_ms.saturating_add(PENDING_FRAME_WINDOW_MS);
@@ -267,10 +278,16 @@ impl NativeTerminal {
     /// proof moves the render backend instead. Returns whether the window ended, which changes
     /// the observation.
     pub(crate) fn settle_pending_frame(&mut self) -> bool {
-        let PendingFrame::Open { since_ms } = self.pending_frame.get() else { return false };
         let proven = self.renders_kitty_graphics();
-        let elapsed = self.runtime_kitty_clock.now_ms().saturating_sub(since_ms);
-        if !proven && elapsed < PENDING_FRAME_WINDOW_MS {
+        let ended = match self.pending_frame.get() {
+            PendingFrame::Unclaimed | PendingFrame::Settled => return false,
+            PendingFrame::Drawing => !self.graphics_probe_in_flight(),
+            PendingFrame::Open { since_ms } => {
+                let elapsed = self.runtime_kitty_clock.now_ms().saturating_sub(since_ms);
+                elapsed >= PENDING_FRAME_WINDOW_MS
+            }
+        };
+        if !proven && !ended {
             return false;
         }
         self.pending_frame.set(PendingFrame::Settled);

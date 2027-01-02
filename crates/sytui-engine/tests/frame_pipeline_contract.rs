@@ -211,6 +211,7 @@ fn clipped_opacity_text_does_not_reject_cell_frames() {
     assert!(
         layout
             .placements
+            .all()
             .iter()
             .any(|placement| { placement.id == hidden_text.node().get() && !placement.visible })
     );
@@ -574,6 +575,7 @@ fn native_pipeline_paints_retained_text_at_solved_flex_geometry() {
     let layout = engine.layout(LayoutViewport { columns: 12, rows: 2 }).expect("layout solves");
     let second = layout
         .placements
+        .all()
         .iter()
         .find(|placement| placement.id == second_text.node().get())
         .copied()
@@ -622,7 +624,7 @@ fn native_pipeline_paints_root_text_after_layout() {
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
     let layout = engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("layout");
-    let placement = layout.placements.iter().find(|placement| placement.id == 1).copied();
+    let placement = layout.placements.all().iter().find(|placement| placement.id == 1).copied();
     assert_eq!(placement.map(|placement| placement.rect.width), Some(2));
     assert_eq!(placement.map(|placement| placement.visible), Some(true));
     let frame = engine.commit_frame(20).expect("frame");
@@ -636,7 +638,8 @@ fn native_pipeline_updates_nested_text_after_layout() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("before")).expect("batch applies");
     let layout = engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("layout");
-    let text_placement = layout.placements.iter().find(|placement| placement.id == 3).copied();
+    let text_placement =
+        layout.placements.all().iter().find(|placement| placement.id == 3).copied();
     assert_eq!(text_placement.map(|placement| placement.rect.width), Some(20));
     let first = engine.commit_frame(20).expect("first frame");
     assert_eq!(first.screen().text_at(0, 0), Some("b"));
@@ -681,6 +684,7 @@ fn native_pipeline_materializes_view_text_in_its_solved_content_rect() {
     let layout = engine.layout(LayoutViewport { columns: 8, rows: 3 }).expect("layout");
     let placement = layout
         .placements
+        .all()
         .iter()
         .find(|placement| placement.id == view.node().get())
         .copied()

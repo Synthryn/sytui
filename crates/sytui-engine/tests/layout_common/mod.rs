@@ -13,7 +13,7 @@ pub(crate) fn placement(
     result: &sytui_engine::LayoutResult,
     id: u64,
 ) -> sytui_engine::LayoutPlacement {
-    let matching = result.placements.iter().find(|placement| placement.id == id).copied();
+    let matching = result.placements.all().iter().find(|placement| placement.id == id).copied();
     assert!(matching.is_some(), "contract fixture must contain the requested placement");
     matching.unwrap_or_default()
 }

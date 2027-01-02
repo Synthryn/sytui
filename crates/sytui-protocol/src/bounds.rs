@@ -128,8 +128,11 @@ impl ClipRect {
 pub const MAX_BATCH_BYTES: u32 = 3_145_728;
 /// Maximum records in a mutation or event batch.
 pub const MAX_RECORDS: u32 = 4_096;
-/// Maximum nested container depth in a batch.
-pub const MAX_NESTING_DEPTH: u16 = 64;
+/// Maximum depth of the retained tree, its root included.
+///
+/// The host admits 256 elements within each other; the rest is for the nodes around and in them. The
+/// thread that lays a tree out and draws it has a stack for this many (`SESSION_STACK_BYTES`).
+pub const MAX_NESTING_DEPTH: u16 = 272;
 /// Maximum UTF-8 text payload in one value.
 pub const MAX_TEXT_BYTES: u32 = 65_536;
 /// Maximum bytes in one binary media property value (an encoded image, for example).

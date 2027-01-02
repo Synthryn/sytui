@@ -16,7 +16,7 @@ mod types;
 mod worker;
 
 pub use input_parser::{NativeInputParser, NativeInputParserBatch, NativeInputParserOptions};
-#[cfg(any(feature = "standalone", all(test, feature = "napi")))]
+#[cfg(feature = "standalone")]
 pub(super) use types::CompletedCommit;
 pub(crate) use types::NativeTerminalControl;
 #[cfg(all(test, any(feature = "napi", feature = "standalone")))]
@@ -32,9 +32,10 @@ pub(super) use types::{
     text_sizing_enabled, worker_shutdown_timeout,
 };
 pub use types::{
-    CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
-    NativeMouseModeLeaseCommand, NativeOutputChunkData, NativePresentationCompletion,
-    NativeTerminalControlCompletion, NativeVectorGraphicsEvidence, SplitFooterOp,
+    CommitContext, HandOver, InputDeadlineMetadata, InputDrain, InputFeedAck,
+    NativeHostRouteWitness, NativeMouseModeLeaseCommand, NativeOutputChunkData,
+    NativePresentationCompletion, NativeTerminalControlCompletion, NativeVectorGraphicsEvidence,
+    SplitFooterOp,
 };
 #[cfg(all(feature = "napi", test))]
 pub(super) use types::{DEFAULT_PENDING_WORK_BYTES, DEFAULT_RESIDENT_WORK_BYTES, PendingWork};
@@ -111,7 +112,7 @@ use semantic_observables::{
 use coordinator::committed_focus;
 use coordinator::{
     PreviousReceipt, apply_pending_commit, assemble_input, commit_frame_for, ensure_hit_witness,
-    native_geometry_handle, native_rounded_mask, same_geometry_target, solve_layout,
+    native_geometry_handle, native_rounded_mask, same_geometry_target, solve_layout, take_route,
 };
 #[cfg(any(feature = "napi", test))]
 use coordinator::{WakeHandlerReleaseError, release_wake_handler};
@@ -134,11 +135,11 @@ use crate::{
     BindingError, BindingResult, CommitAck, NativeAnsiSpan, NativeAppliedCommit,
     NativeAuthoritySnapshot, NativeCapabilitySnapshot, NativeCommitContext, NativeEvent,
     NativeEventObservation, NativeFrameSnapshot, NativeFrameWarning, NativeGeometryHitRegion,
-    NativeGeometryMask, NativeGeometryPlacement, NativeGeometryTarget, NativeHitTestCaptureRequest,
-    NativeHitTestMask, NativeHitTestReceipt, NativeHitTestReleaseRequest, NativeInputAdmission,
-    NativeInputEvent, NativeInputObservation, NativeInputTarget, NativeInteractionGeometry,
-    NativeOutputProfile, NativeResizeAck, NativeStyleStateEvidence, NativeTerminalModes,
-    NativeTerminalObservation, NativeTextSelection, TargetBinding,
+    NativeGeometryMask, NativeGeometryTarget, NativeHitTestCaptureRequest, NativeHitTestMask,
+    NativeHitTestReceipt, NativeHitTestReleaseRequest, NativeInputAdmission, NativeInputEvent,
+    NativeInputObservation, NativeInputTarget, NativeOutputProfile, NativeResizeAck,
+    NativeStyleStateEvidence, NativeTerminalModes, NativeTerminalObservation, NativeTextSelection,
+    TargetBinding, TargetBindings,
 };
 #[cfg(feature = "napi")]
 use crate::{

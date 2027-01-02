@@ -77,7 +77,7 @@ pub(super) fn solve(block: LayoutNode, columns: u32) -> LayoutResult {
 }
 
 pub(super) fn rect(result: &LayoutResult, id: u64) -> LayoutRect {
-    result.placements.iter().find(|placement| placement.id == id).expect("placement").rect
+    result.placements.all().iter().find(|placement| placement.id == id).expect("placement").rect
 }
 
 /// The text of every leaf on its cells, `#` where an atomic box is, without trailing blanks.
@@ -93,9 +93,9 @@ pub(super) fn rows(result: &LayoutResult, atoms: &[u64]) -> Vec<String> {
         }
         grid[y][x] = character;
     };
-    for placement in &result.placements {
+    for placement in result.placements.all() {
         let origin = (i64::from(placement.rect.x), i64::from(placement.rect.y));
-        for part in result.placements.fragments(placement.id).into_iter().flat_map(|all| &**all) {
+        for part in result.placements.fragments(placement.id).iter().flat_map(|all| &**all) {
             let left = origin.0 + i64::from(part.x + part.inset);
             for (at, character) in (0_i64..).zip(part.text.chars()) {
                 put(left + at, origin.1 + i64::from(part.y), character);
@@ -286,10 +286,10 @@ fn wide_combining_and_right_to_left_text_keep_their_cells() {
         solve(block(vec![text(2, "e\u{301} "), text(3, "\u{6f22}\u{5b57}"), text(4, "z")]), 5);
     let parts = |id| {
         let parts = result.placements.fragments(id).expect("parts");
-        parts.iter().map(|part| (part.width, &*part.text)).collect::<Vec<_>>()
+        parts.iter().map(|part| (part.width, part.text.to_string())).collect::<Vec<_>>()
     };
-    assert_eq!(parts(2), [(2, "e\u{301} ")]);
-    assert_eq!(parts(3), [(2, "\u{6f22}"), (2, "\u{5b57}")]);
+    assert_eq!(parts(2), [(2, "e\u{301} ".into())]);
+    assert_eq!(parts(3), [(2, "\u{6f22}".into()), (2, "\u{5b57}".into())]);
     assert_eq!(rect(&result, 4), LayoutRect { x: 2, y: 1, width: 1, height: 1 });
     let hebrew = "\u{5e9}\u{5dc}\u{5d5}\u{5dd}";
     assert_eq!(flow(5, vec![text(2, hebrew), text(3, " a")]), [hebrew, "a"]);
@@ -445,7 +445,8 @@ fn a_line_that_does_not_wrap_is_as_wide_as_its_text_in_a_box_that_scrolls_sidewa
     // 10 columns, then 9: the last starts inside the 12 columns of the box and ends past them.
     let last = rect(&result, 4);
     assert_eq!((last.x, last.width, last.height), (10, 9, 1));
-    let scroller = result.placements.iter().find(|placement| placement.id == 50).expect("scroller");
+    let scroller =
+        result.placements.all().iter().find(|placement| placement.id == 50).expect("scroller");
     assert_eq!(scroller.scroll_extent.width, 19);
 }
 
@@ -457,7 +458,8 @@ fn a_word_no_line_holds_shows_past_the_block_it_is_in() {
             policy.truncate = truncate;
         });
         let result = solve(block(vec![only]), 5);
-        let placed = result.placements.iter().find(|placement| placement.id == 2).expect("text");
+        let placed =
+            result.placements.all().iter().find(|placement| placement.id == 2).expect("text");
         assert_eq!(placed.rect.width, 5);
         placed.content_rect.width
     };
@@ -607,7 +609,7 @@ fn a_box_a_cut_line_drops_shows_nothing_of_what_is_in_it() {
     line.width = LayoutLength::fixed(8);
     let result = solve(line, 20);
     assert_eq!(rows(&result, &[]), ["aaaa bb\u{2026}"]);
-    let shown = result.placements.iter().filter(|placement| [3, 4].contains(&placement.id));
+    let shown = result.placements.all().iter().filter(|placement| [3, 4].contains(&placement.id));
     assert_eq!(shown.filter(|placement| placement.visible).count(), 0);
 }
 

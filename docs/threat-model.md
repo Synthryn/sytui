@@ -62,6 +62,9 @@ See [who can read it](guides/debugging.md#who-can-read-it).
 - `open`, `xdg-open` or the `rundll32` of the Windows folder, when a person presses a web or mail link the app does not handle.
 - `sytui dev` and `sytui test` build and run your project's code, with your project's `esbuild`.
 
+An app on streams of its own, such as an SSH channel, starts neither `tmux` nor a clipboard program, preference lookup or
+opener; see [Serve an app over SSH](guides/serving-over-ssh.md).
+
 A `TerminalSurface` child **inherits your app's whole environment**, including any keys or tokens in it. Only the
 variables that identify the outer terminal are changed, and `SYTUI_CONSOLE` is removed. Its control sequences never
 reach your terminal. Its window title, bell and clipboard writes (OSC 52) go to the `onTitle`, `onBell` and

@@ -22,6 +22,7 @@ import {
   type ChartSeries,
   chartSeriesMarker,
 } from "./chart-model.ts";
+import { append } from "../../runtime/append.ts";
 
 /** Logical pixels per terminal cell column and row on the retained canvas. */
 const CHART_CELL_WIDTH_PX = 8;
@@ -156,7 +157,7 @@ export function chartCanvas(
   const ticks = axes ? tickCommands(geometry, plot) : [];
   if (ticks.length > 0) shapes.push({ path: ticks, stroke: TICK_COLOR, strokeWidth: 1 });
   for (const [index, series] of model.series.entries()) {
-    shapes.push(...seriesShapes(series, seriesColor(colors, index), index, model, geometry, plot));
+    append(shapes, seriesShapes(series, seriesColor(colors, index), index, model, geometry, plot));
   }
   const labels = [
     ...(options.showLegend === true

@@ -68,6 +68,30 @@ describe("direct frame publisher", () => {
     expect(texts(again)).toEqual(["one", "two"]);
   });
 
+  it("re-sends a withdrawn frame of any size", () => {
+    const { publisher, commit } = setup();
+    const count = 150_000;
+    const large = lazyCommit(
+      [
+        ...Array.from({ length: count }, (_, node) => ({
+          kind: "set-text" as const,
+          handle: { ...handle, node: BigInt(node + 100) },
+          text: "x",
+        })),
+        ...commit("end").operations.slice(-1),
+      ],
+      1n,
+      new Map(),
+      null,
+    );
+    publisher.stage(large);
+    publisher.publish(context).onAbort?.();
+    publisher.stage(commit("two"));
+    const next = publisher.publish(context);
+    next.onAbort?.();
+    expect(texts(publisher.publish(context))).toHaveLength(count + 1);
+  });
+
   it("carries a restaged take and the staged one in one frame, in order", () => {
     const { publisher, commit } = setup();
     publisher.stage(commit("one"));

@@ -443,14 +443,16 @@ impl NativeSession {
         self.inner.last_applied_commit_handle().map_err(Into::into)
     }
 
-    /// Returns the transaction of the retained applied commit without marshalling its frame.
+    /// Returns which commit was applied last without marshalling its frame.
     ///
     /// # Errors
     ///
     /// Returns a binding error when the native session state cannot be read.
     #[napi(catch_unwind)]
-    pub fn last_applied_commit_transaction(&self) -> napi::Result<Option<String>> {
-        self.inner.last_applied_commit_transaction_handle().map_err(Into::into)
+    pub fn last_applied_commit_witness(
+        &self,
+    ) -> napi::Result<Option<core::NativeStyleInspectionWitness>> {
+        self.inner.last_applied_commit_witness_handle().map_err(Into::into)
     }
 
     /// Returns a counter that changes whenever the applied commit witness changes.
@@ -564,15 +566,29 @@ impl NativeSession {
     }
 
     /// Append rows above the split footer. `ticket`, higher than those before, is what
-    /// `wrote_above` is asked with.
+    /// `wrote_above` is asked with. `footer_rows` and `transaction` go with the rows of views held out
+    /// of a frame, the last one with that transaction: the footer gets that height and is drawn in the
+    /// same write.
     #[napi(catch_unwind)]
     pub fn write_above<'env>(
         &self,
         env: &'env Env,
         rows: Vec<String>,
         ticket: Option<u32>,
+        footer_rows: Option<u32>,
+        transaction: Option<String>,
     ) -> napi::Result<Object<'env>> {
-        self.split_footer(env, core::SplitFooterOp::WriteAbove { rows, ticket })
+        let hand_over = footer_rows
+            .zip(transaction)
+            .map(|(rows, transaction)| {
+                let transaction = transaction.parse().map_err(|_| {
+                    napi::Error::new(napi::Status::InvalidArg, "the transaction is not a number")
+                })?;
+                let footer_rows = u16::try_from(rows).unwrap_or(u16::MAX);
+                Ok::<_, napi::Error>(core::HandOver { footer_rows, transaction })
+            })
+            .transpose()?;
+        self.split_footer(env, core::SplitFooterOp::WriteAbove { rows, ticket, hand_over })
     }
 
     /// Whether the terminal took the rows of the `write_above` that was given `ticket`, also after

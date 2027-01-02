@@ -15,7 +15,7 @@ import {
   wrapForMultiplexer,
 } from "./sequences.ts";
 import { writeSequence, type SequenceSessionSource } from "./send.ts";
-import { terminalFocus, typedRecently } from "../runtime/terminal-focus.ts";
+import type { TerminalFocus } from "../runtime/terminal-focus.ts";
 
 type Refusal = Extract<SytuiNotifyReceipt, { readonly emitted: false }>;
 
@@ -96,6 +96,7 @@ function sequenceFor(
 export function nativeNotify(
   bridge: SequenceSessionSource,
   environment: () => SytuiEnvironment,
+  focus: TerminalFocus,
 ): SytuiNotify {
   let lastBell = -BELL_INTERVAL_MS;
   return async (options) => {
@@ -103,7 +104,7 @@ export function nativeNotify(
     if (setting === "off") return refused("disabled", "notifications are off");
     const invalid = invalidFields(options);
     if (invalid !== null) return refused("invalid", invalid);
-    if (options.always !== true && (terminalFocus() ?? typedRecently())) {
+    if (options.always !== true && (focus.focused ?? focus.typedRecently())) {
       return refused("focused", "the terminal window has the focus");
     }
     const detected = environment();

@@ -3,7 +3,7 @@ use super::model::{
     PixelGeometryGeneration, PixelGeometryWitness, PixelPlacement, PixelRect,
 };
 use super::validation::viewport_is_valid;
-use crate::{LayoutPlacement, LayoutRect, LayoutResult, LayoutUnits};
+use crate::{LayoutPlacement, LayoutRect, LayoutResult, LayoutUnits, VisitStage, count_visits};
 
 impl PixelGeometry {
     /// Project an existing layout using a current observed geometry witness.
@@ -22,15 +22,45 @@ impl PixelGeometry {
     ) -> Result<Option<Self>, PixelGeometryError> {
         map_layout_to_pixels(layout, witness, current_generation)
     }
+
+    /// This projection with what is in view of `layout`, which is the layout it was made from,
+    /// perhaps told by where transforms draw the boxes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `layout` is another one or an edge of it has no device pixel.
+    pub fn of_view(&self, layout: &LayoutResult) -> Result<Self, PixelGeometryError> {
+        self.require_layout(layout)?;
+        let generation = self.witness.generation.clone();
+        map_layout_to_pixels(layout, Some(&self.witness), &generation)?
+            .ok_or_else(|| PixelGeometryError::invalid("pixel geometry lost its viewport"))
+    }
+
+    /// The pixels nearest to two edges in `units` of a solve, across or `down` the window.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when an edge has no device pixel.
+    pub fn device_edges(
+        &self,
+        units: LayoutUnits,
+        down: bool,
+        (start, end): (i32, i32),
+    ) -> Result<(i32, i32), PixelGeometryError> {
+        let cell = self.witness.cell.dimensions;
+        let along = if down { (cell.height(), units.rows) } else { (cell.width(), units.columns) };
+        let snap = |edge: i32| snap_edge(edge.into(), along, "clip edge");
+        Ok((snap(start)?, snap(end)?))
+    }
 }
 
-/// Project an existing layout into device pixels when current observed
+/// Project what is in view of an existing layout into device pixels when current observed
 /// geometry is available and consistent with its viewport and generation.
 ///
 /// # Errors
 ///
 /// Returns an error when the layout exceeds the projection bound, or a logical
-/// edge cannot be represented in device pixels.
+/// edge in view cannot be represented in device pixels.
 pub fn map_layout_to_pixels(
     layout: &LayoutResult,
     witness: Option<&PixelGeometryWitness>,
@@ -56,12 +86,14 @@ pub fn map_layout_to_pixels(
         LayoutRect { x: 0, y: 0, width: layout.viewport.columns, height: layout.viewport.rows };
     let device = project_rect(logical, LayoutUnits::CELL, witness)?;
     let bounds = PixelBounds { logical, device };
-    let (units, solved) =
-        layout.placements.exact().unwrap_or((LayoutUnits::CELL, &layout.placements));
+    let units = layout.placements.units();
+    let in_view = layout.placements.in_view().len();
+    count_visits(VisitStage::Paint, in_view);
     // Exact capacity: collecting through `Result` hides the length and grows by doubling.
-    let mut placements = Vec::with_capacity(layout.placements.len());
-    for (placement, solved) in layout.placements.iter().zip(solved) {
-        placements.push(project_placement(placement, (solved, units), witness)?);
+    let mut placements = Vec::with_capacity(in_view);
+    for (index, placement) in layout.placements.shown() {
+        let solved = layout.placements.exact_at(index).unwrap_or(placement);
+        placements.push(project_placement(&placement, (&solved, units), witness)?);
     }
     Ok(Some(PixelGeometry {
         viewport: layout.viewport,

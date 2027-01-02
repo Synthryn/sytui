@@ -3,6 +3,7 @@ import { toAppError, TerminalAppError } from "./app-error.ts";
 import {
   holdStderr,
   lendStderr,
+  endTerminalLoan,
   markTerminalLent,
   releaseStderr,
   runForLoan,
@@ -61,6 +62,7 @@ export interface StdioLifecycleOptions {
   readonly output: StdioOutputStream;
   readonly outputIo: StdioOutputIo;
   readonly outputIsTTY: boolean;
+  readonly processTerminal: boolean;
   readonly rawMode: boolean;
   readonly resizeSource: StdioResizeSource | null;
   readonly screenMode: ScreenMode;
@@ -102,6 +104,7 @@ export class StdioLifecycle {
   readonly #output: StdioOutputStream;
   readonly #outputIo: StdioOutputIo;
   readonly #outputIsTTY: boolean;
+  readonly #processTerminal: boolean;
   readonly #rawMode: boolean;
   readonly #resizeSource: StdioResizeSource | null;
   readonly #screenMode: ScreenMode;
@@ -223,6 +226,7 @@ export class StdioLifecycle {
     this.#forNextApp = [...this.#framing.takeQueuedInput()];
   }
 
+  /** Whether this handle reads what is typed at the process's own terminal. */
   #ownsProcessTerminal(): boolean {
     return this.#input === process.stdin && this.#inputIsTTY && this.#openInteractive;
   }
@@ -276,8 +280,8 @@ export class StdioLifecycle {
       ownerSuspended = true;
       hooks.suspend();
       // Typed before the terminal was lent, so it is the app's.
-      typed = typedInput(takeNativeUnreadInput());
-      lendStderr();
+      if (this.#ownsProcessTerminal()) typed = typedInput(takeNativeUnreadInput());
+      if (this.#output === process.stdout) lendStderr();
       this.#listenForInterrupts(false);
     } catch (cause: unknown) {
       this.#loan = null;
@@ -285,8 +289,8 @@ export class StdioLifecycle {
       this.#abortLoan(ownerSuspended ? hooks.resume : null);
       throw toAppError("terminal lend", cause);
     }
-    markTerminalLent(loan);
-    if (this.#signalSource === null || this.#signalSource === process) {
+    markTerminalLent(this.#output, loan);
+    if (this.#processTerminal && (this.#signalSource ?? process) === process) {
       loan.interrupts = ignoreInterrupts();
     }
     // A paused stdin stops reading one turn later.
@@ -338,12 +342,12 @@ export class StdioLifecycle {
 
   #endLoan(loan: ActiveLoan): boolean {
     this.#loan = null;
-    markTerminalLent(null);
+    endTerminalLoan(this.#output, loan);
     // The app closed during the loan: the modes are already restored, only held output is left.
     if (this.#state !== "open") {
       loan.interrupts?.release();
       this.#outputIo.releaseOutput();
-      releaseStderr();
+      this.#releaseStderr();
       return false;
     }
     let failed: string | null;
@@ -370,6 +374,11 @@ export class StdioLifecycle {
     }
   }
 
+  /** An app on another terminal never held it. */
+  #releaseStderr(): void {
+    if (this.#output === process.stdout) releaseStderr();
+  }
+
   readonly #onResize = (...arguments_: unknown[]): void => {
     // The size is read again when a lent terminal returns.
     if (this.#loan === null) this.#onResizeCallback(...arguments_);
@@ -390,6 +399,7 @@ export class StdioLifecycle {
     this.#output = options.output;
     this.#outputIo = options.outputIo;
     this.#outputIsTTY = options.outputIsTTY;
+    this.#processTerminal = options.processTerminal;
     this.#rawMode = options.rawMode;
     this.#resizeSource = options.resizeSource;
     this.#screenMode = options.screenMode;
@@ -470,7 +480,8 @@ export class StdioLifecycle {
       recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
       this.#restoreAfterOutput(failures);
       failures.push({ cause, stage: "open" });
-      releaseStderr();
+      this.#releaseStderr();
+      if (this.#ownsProcessTerminal()) takeNativeUnreadInput();
       this.#state = "closed";
       return Object.freeze({
         outcome: "refused",
@@ -535,12 +546,15 @@ export class StdioLifecycle {
       failures.length === 0
         ? Object.freeze({ outcome: "closed" })
         : Object.freeze({ outcome: "uncertain", reason: describeCleanupFailures(failures) });
-    if (this.#loan === null) releaseStderr();
+    if (this.#loan === null) this.#releaseStderr();
     this.#state = "closed";
     if (result.outcome === "closed") this.#closeResult = result;
     this.#framing.close();
     if (this.#forNextApp !== null) {
       keepForNextApp(concatBytes([...this.#forNextApp, takeNativeUnreadInput()]));
+    } else if (this.#ownsProcessTerminal()) {
+      // Nobody reads it any more.
+      takeNativeUnreadInput();
     }
     this.#interruptWatch?.close();
     return result;
