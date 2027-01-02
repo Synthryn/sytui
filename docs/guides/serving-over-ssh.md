@@ -77,8 +77,11 @@ An app whose input and output are both yours is not on the server's terminal, so
   and `styleEnvironment`. Settings of the whole program do count: `SYTUI_LOG`, `SYTUI_PROFILE`,
   `SYTUI_ESCAPE_TIMEOUT_MS`, `SYTUI_SHIFT_CLICK`, `SYTUI_FILE_LINKS` and the configuration file.
 
-Set `remote: false` only for streams you opened on the server's own terminal, such as `/dev/tty`: the
-app then uses all of the above.
+Terminal streams (`ReadStream` and `WriteStream` of `node:tty`) that you open on the server's own
+terminal, `/dev/tty` or on Windows `CONIN$` and `CONOUT$`, are recognised, and the app then uses all
+of the above. A wrapper around both streams is not: set `remote: false` for it. `remote: true` always
+makes the app a guest. With `SYTUI_LOG=warn` the app logs `app.terminal_unknown` when both streams say
+they are terminals, neither is known and `remote` is left out.
 
 With `signalPolicy: "caller"` your server owns the process. Handle `uncaughtException` and `SIGTERM`
 yourself: without that, one uncaught error ends every session. Sessions share one process, its memory
