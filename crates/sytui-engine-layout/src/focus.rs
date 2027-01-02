@@ -260,12 +260,14 @@ impl FocusGeometry {
     /// `overlay` names the root of the overlay that holds it: that is drawn from where it is
     /// placed, so the page neither hides nor clips what is in it, and is not scrolled for it.
     ///
-    /// A box around the target that is out of view is brought into it first, across and down for
-    /// itself where there is room for it, and a container shows the target whole, even what the
-    /// one inside it cuts off but could show. Both can undo what the other did, for ever: `only_shown` asks for
-    /// what can be in view together, which is the part of the target its containers show, past
-    /// every box that does not scroll. A container that does not hold the target, as it is placed
-    /// by a box further out, is always passed by.
+    /// In each direction a container goes to every box around the target that is out of view and has
+    /// room in it, from the outside in, and last to the target, which so has the last word.
+    ///
+    /// A container shows the target whole, even what the one inside it cuts off but could show. Two
+    /// can undo what the other did, for ever: `only_shown` asks for what can be in view together,
+    /// which is the part of the target its containers show, past every box that does not scroll. A
+    /// container that does not hold the target, as it is placed by a box further out, is always
+    /// passed by.
     ///
     /// What counts is where the transforms `placements` was told of draw the target in each
     /// container. Those of the container and of the boxes around it move its view along.
@@ -297,10 +299,9 @@ impl FocusGeometry {
         let target = admitted(target_id)?;
         let target_index = target.source_order;
         let mut sought = DrawnRegion::from(target.rect);
-        // A box around the target that is out of view, which comes into view whole if it can:
-        // across, and down.
-        let mut hidden_box: [Option<DrawnRegion>; 2] = [None; 2];
-        // Whether `sought` is a container out of view, and not the target in it.
+        // The boxes around the target that are out of view, from the inside out.
+        let mut hidden: Vec<HiddenBox> = Vec::new();
+        // Whether `sought` is the inside of a container out of view, and not the target in it.
         let mut stands_in = false;
         let mut inner_id = target_id;
         let mut owner_id = around(&target);
@@ -315,7 +316,7 @@ impl FocusGeometry {
             owner_id = around(&current);
             if let Some(by) = placements.index_of(inner_id).and_then(|at| placements.drawn_by(at)) {
                 sought = sought.drawn(by);
-                hidden_box = hidden_box.map(|held| held.map(|held| held.drawn(by)));
+                move_all(&mut hidden, |region| region.drawn(by));
             }
             inner_id = current_id;
             let scrolls = current.scroll_axes.columns || current.scroll_axes.rows;
@@ -328,33 +329,24 @@ impl FocusGeometry {
                 continue;
             }
             let Some(viewport) = effective_viewport(&current)? else {
-                // A clipped-away owner has no viewport to scroll: carry its own box upward. In
-                // place of the target where that owner scrolls, as it moves the target yet.
+                // A clipped-away owner has no viewport to scroll: carry its own box upward. Where it
+                // scrolls it moves the target yet, and the place for its content stands in for that:
+                // in its border nothing shows.
                 if scrolls {
-                    sought = current.rect.into();
+                    sought = current.content_rect.into();
                     stands_in = true;
                 }
-                hidden_box = [Some(current.rect.into()); 2];
+                hidden.push(HiddenBox { region: current.rect.into(), has_room: [true; 2] });
                 continue;
             };
-            let (max_columns, max_rows) = farthest_offset(&current);
             let target_rect = cells(sought)?;
-            // One with no room in this container stays hidden in part, whatever those further out do.
             if scrolls {
-                let [across, down] = hidden_box;
-                hidden_box = [
-                    across.filter(|held| held.right - held.left <= f64::from(viewport.width)),
-                    down.filter(|held| held.bottom - held.top <= f64::from(viewport.height)),
-                ];
+                keep_room(&mut hidden, viewport);
             }
+            let is_cut = [target_rect.width > viewport.width, target_rect.height > viewport.height];
             let reachable = (scrolls && overlay.is_none()).then_some(placements);
             let viewport = viewport_for(target_rect, viewport, reachable, &current)?;
-            let [across, down] = hidden_box;
-            let delta = delta_for(target_rect, hidden_box, viewport)?;
-            let requested_offset = LayoutScroll {
-                columns: scrolled(current.scroll_offset.columns, delta.columns, max_columns),
-                rows: scrolled(current.scroll_offset.rows, delta.rows, max_rows),
-            };
+            let requested_offset = offset_for(&current, &hidden, target_rect, viewport)?;
             let applied = FocusScrollDelta {
                 columns: i64::from(requested_offset.columns)
                     - i64::from(current.scroll_offset.columns),
@@ -371,12 +363,11 @@ impl FocusGeometry {
                 });
                 let content = (-applied.columns, -applied.rows);
                 sought = sought.moved(content);
-                hidden_box = hidden_box.map(|held| held.map(|held| held.moved(content)));
+                move_all(&mut hidden, |region| region.moved(content));
                 // Only a part of it is in view now. Whether the target is in that, and what the
                 // containers further out have yet to show of it, the next solve tells.
                 if stands_in
-                    && (applied.columns != 0 && across.is_none()
-                        || applied.rows != 0 && down.is_none())
+                    && (applied.columns != 0 && is_cut[0] || applied.rows != 0 && is_cut[1])
                 {
                     break;
                 }
@@ -573,44 +564,64 @@ fn axis_gap(first_origin: i32, first_extent: u32, second_origin: i32, second_ext
     u64::try_from(gap).unwrap_or(0)
 }
 
-/// How far the content of `viewport` scrolls to bring `target` into it, as `nearest` does in a
-/// browser: by the nearer edge, and not at all where the target is in view or covers the view.
-fn reveal_delta(target: LayoutRect, viewport: LayoutRect) -> FocusScrollDelta {
-    let along = |start: i32, extent: u32, view_start: i32, view_extent: u32| {
-        let to_start = i64::from(start) - i64::from(view_start);
-        let to_end = to_start + i64::from(extent) - i64::from(view_extent);
-        let (nearer, farther) = (to_start.min(to_end), to_start.max(to_end));
-        // Both edges lie on one side of the view; else it holds the target or is covered by it.
-        if nearer > 0 { nearer } else { farther.min(0) }
-    };
-    FocusScrollDelta {
-        columns: along(target.x, target.width, viewport.x, viewport.width),
-        rows: along(target.y, target.height, viewport.y, viewport.height),
+/// How far content scrolls in one direction to bring what is at `start` into the view, as `nearest`
+/// does in a browser: by the nearer edge, and not at all where it is in view or covers the view.
+fn nearest((start, extent): (i64, u32), (view_start, view_extent): (i64, u32)) -> i64 {
+    let to_start = start - view_start;
+    let to_end = to_start + i64::from(extent) - i64::from(view_extent);
+    let (nearer, farther) = (to_start.min(to_end), to_start.max(to_end));
+    // Both edges lie on one side of the view; else it holds the target or is covered by it.
+    if nearer > 0 { nearer } else { farther.min(0) }
+}
+
+/// A box around the target of a reveal that is out of view.
+struct HiddenBox {
+    region: DrawnRegion,
+    /// Whether the containers so far can show it whole, across and down.
+    has_room: [bool; 2],
+}
+
+fn move_all(hidden: &mut [HiddenBox], to: impl Fn(DrawnRegion) -> DrawnRegion) {
+    for held in hidden {
+        held.region = to(held.region);
     }
 }
 
-/// How far to scroll for `target` and the box around it that is out of view, where that has room
-/// across and down. With room in one direction alone it stays out of view for the other one: it is
-/// put in place there first, and where it is in place the target decides.
-fn delta_for(
-    target: LayoutRect,
-    [across, down]: [Option<DrawnRegion>; 2],
-    viewport: LayoutRect,
-) -> Result<FocusScrollDelta, GeometryFailure> {
-    let of_target = reveal_delta(target, viewport);
-    let has_room = across.is_some() && down.is_some();
-    let of_box = |held: Option<DrawnRegion>| {
-        held.map(|held| Ok(reveal_delta(cells(held)?, viewport))).transpose()
-    };
-    let decided = |of_box: Option<i64>, of_target: i64| {
-        of_box.filter(|delta| has_room || *delta != 0).unwrap_or(of_target)
-    };
-    Ok(FocusScrollDelta {
-        columns: decided(of_box(across)?.map(|delta| delta.columns), of_target.columns),
-        rows: decided(of_box(down)?.map(|delta| delta.rows), of_target.rows),
-    })
+/// One with no room in `viewport` stays hidden in part, whatever the containers further out do.
+fn keep_room(hidden: &mut [HiddenBox], viewport: LayoutRect) {
+    for HiddenBox { region, has_room } in hidden {
+        has_room[0] &= region.right - region.left <= f64::from(viewport.width);
+        has_room[1] &= region.bottom - region.top <= f64::from(viewport.height);
+    }
 }
 
-fn scrolled(current: u32, delta: i64, max: u32) -> u32 {
-    u32::try_from((i64::from(current) + delta).max(0)).map_or(max, |next| next.min(max))
+/// Where `container` is scrolled to: in each direction to what is out of view around the target, from
+/// the outside in, and last to the target. So as much shows around that as leaves it in view.
+fn offset_for(
+    container: &LayoutPlacement,
+    hidden: &[HiddenBox],
+    target: LayoutRect,
+    viewport: LayoutRect,
+) -> Result<LayoutScroll, GeometryFailure> {
+    let (max_columns, max_rows) = farthest_offset(container);
+    let from = container.scroll_offset;
+    let scrolled = |from: u32, offset: u32, max: u32, span: (i32, u32), view: (i32, u32)| {
+        let start = i64::from(span.0) + i64::from(from) - i64::from(offset);
+        let next = i64::from(offset) + nearest((start, span.1), (view.0.into(), view.1));
+        u32::try_from(next.max(0)).map_or(max, |next| next.min(max))
+    };
+    let mut offset = from;
+    let around = hidden.iter().rev().map(|held| Ok((cells(held.region)?, held.has_room)));
+    for sought in around.chain([Ok((target, [true; 2]))]) {
+        let (rect, [across, down]) = sought?;
+        if across {
+            let (span, view) = ((rect.x, rect.width), (viewport.x, viewport.width));
+            offset.columns = scrolled(from.columns, offset.columns, max_columns, span, view);
+        }
+        if down {
+            let (span, view) = ((rect.y, rect.height), (viewport.y, viewport.height));
+            offset.rows = scrolled(from.rows, offset.rows, max_rows, span, view);
+        }
+    }
+    Ok(offset)
 }

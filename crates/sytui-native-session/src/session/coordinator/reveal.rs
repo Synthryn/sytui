@@ -58,7 +58,7 @@ pub(super) fn reveal_focused_node(
             if only_shown {
                 break;
             }
-            // Two containers, or a box around the target and the target itself, take turns.
+            // Two containers take turns.
             only_shown = true;
             asked.clear();
             let Ok(shown) = reveal(true) else { break };
