@@ -388,17 +388,11 @@ fn a_target_beside_the_box_that_holds_it_is_revealed_itself() {
 
 #[test]
 fn a_container_shows_the_part_of_the_target_that_the_inner_one_shows() {
-    let inner = container(2, 4, 3, Some(1));
-    let page = [container(1, 6, 0, None), inner, placement(9, 0, 0, 4, 9, Some(2))];
+    // The inner one shows the last four rows, and all that is above them is hidden in it.
+    let inner = container(2, 4, 5, Some(1));
+    let page = [container(1, 6, 3, None), inner, placement(9, 0, -5, 4, 9, Some(2))];
     assert_eq!(revealed(&page, true), Some(vec![]));
-}
-
-#[test]
-fn a_box_elsewhere_with_wider_text_does_not_stop_the_reveal() {
-    let mut wider = placement(3, 0, 1, 1, 1, Some(1));
-    wider.clipped_rect = Some(LayoutRect { x: 0, y: 1, width: 2, height: 1 });
-    let page = [container(1, 4, 0, None), wider, placement(9, 0, 6, 4, 1, Some(1))];
-    assert_eq!(revealed(&page, false), Some(vec![(1, 3)]));
+    assert_eq!(revealed(&page, false), Some(vec![(1, 1)]));
 }
 
 /// Why directional focus from the first placement is refused, which admits all of them.

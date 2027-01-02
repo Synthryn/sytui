@@ -27,7 +27,7 @@ pub use drawn::{LayoutTransform, MovedClip, MovedClips};
 pub use local::{LocalClip, LocalFrame, LocalPlacement};
 
 use clip::Clip;
-use frames::{Frame, FrameKind, Frames, Port, VIEWPORT, place, scrolls_between, standing};
+use frames::{Frame, FrameKind, Frames, Port, VIEWPORT, place, standing};
 use items::{Item, Items};
 
 /// The parts of each inline box or text leaf, one per line it is on, by node.
@@ -278,15 +278,12 @@ impl LayoutPlacements {
         self.places.is_none() || frame == container.port
     }
 
-    /// The placement at `index` as it shows once the scroll containers around it have all of it
-    /// in view.
-    pub(crate) fn revealed_at(&self, index: usize) -> Option<LayoutPlacement> {
+    /// The placement at `index` with all of it that the scroll containers around it can bring into
+    /// view, each part at some offset of theirs.
+    pub(crate) fn reachable_at(&self, index: usize) -> Option<LayoutPlacement> {
         let item = self.items.get(index)?;
-        let mut standing = standing(&self.frames, item.frame);
-        if scrolls_between(&self.frames, item.frame, VIEWPORT) {
-            standing.clip = Clip::EVERYWHERE;
-        }
-        let solved = item.told(index, &standing, item.offset(&self.frames));
+        let reachable = frames::reachable(&self.frames, item.frame);
+        let solved = item.told(index, &reachable, item.offset(&self.frames));
         Some(if self.units.is_cell() { solved } else { self.units.placement(&solved) })
     }
 

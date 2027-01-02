@@ -214,6 +214,29 @@ pub(crate) fn standing(frames: &Frames, frame: u32) -> Standing {
     }
 }
 
+/// Where the frame `frame` stands, with all the scroll containers around it can bring into view
+/// for its clip: what they show now, and as far again as each can still be scrolled.
+pub(crate) fn reachable(frames: &Frames, frame: u32) -> Standing {
+    let standing = standing(frames, frame);
+    let Some(held) = frames.get(place(frame)).filter(|_| frame != VIEWPORT) else {
+        return standing;
+    };
+    let around = reachable(frames, held.parent);
+    let shown = held.clip.moved(around.at).intersect(around.clip);
+    let clip = port_of(frames, frame).map_or(shown, |port| {
+        let Port { offset, extent, size, .. } = *port;
+        let left = |extent: u32, size: u32, offset: u32| {
+            extent.saturating_sub(size).saturating_sub(offset)
+        };
+        let after = (
+            left(extent.width, size.width, offset.columns),
+            left(extent.height, size.height, offset.rows),
+        );
+        shown.widened((offset.columns, offset.rows), after)
+    });
+    Standing { clip, ..standing }
+}
+
 /// Where the frame would stand if nothing were scrolled; what sticks is where it is.
 pub(crate) fn unscrolled(frames: &Frames, mut frame: u32) -> (i64, i64) {
     let mut at = (0, 0);

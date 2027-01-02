@@ -87,6 +87,25 @@ impl Clip {
         Self { left, top, right, bottom }.settled()
     }
 
+    /// The clip with its edges `before` further left and up and `after` further right and down.
+    pub(crate) fn widened(self, before: (u32, u32), after: (u32, u32)) -> Self {
+        if self.is_nothing() {
+            return self;
+        }
+        let back = |edge: i32, by: u32| {
+            if edge == i32::MIN { edge } else { edge.saturating_sub_unsigned(by) }
+        };
+        let on = |edge: i32, by: u32| {
+            if edge == i32::MAX { edge } else { edge.saturating_add_unsigned(by) }
+        };
+        Self {
+            left: back(self.left, before.0),
+            top: back(self.top, before.1),
+            right: on(self.right, after.0),
+            bottom: on(self.bottom, after.1),
+        }
+    }
+
     /// The clip with its columns open.
     pub(crate) fn across(self) -> Self {
         if self.is_nothing() { self } else { Self { left: i32::MIN, right: i32::MAX, ..self } }
