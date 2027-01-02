@@ -2,6 +2,11 @@
 //! change is made at once: `TCSADRAIN` and `TCSAFLUSH` wait for queued output, which never drains
 //! on a terminal that has stopped reading.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "The POSIX terminal adapter owns process stdio acquisition at the native boundary."
+)]
+
 use std::io;
 use std::sync::{Mutex, PoisonError};
 
@@ -41,9 +46,10 @@ pub(super) fn leave_kept_mode(
     Ok(())
 }
 
-/// Turn raw mode on or off for input that no session draws for, as a linear app reads it: output
-/// stays processed, and neither way waits for queued output or drops typed input. Tells whether
-/// raw mode is this function's to hold; `false` when it is already held.
+/// Turn raw mode on or off for input that no session draws for, as a linear app reads it.
+///
+/// Output stays processed, and neither way waits for queued output or drops typed input. Tells
+/// whether raw mode is this function's to hold; `false` when it is already held.
 ///
 /// # Errors
 ///
