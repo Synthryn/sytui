@@ -436,6 +436,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Copying rendered Markdown keeps the address of a link it refuses to open.
 - A selection drag that starts on the border or bar of a scroll area scrolls it and copies what it passed.
 - A selection stays when the mouse button is let go while the drag still scrolls, and holds the text shown at that moment. When the terminal reports no release, as it can outside the window, the drag ends at the next move without a button.
+- When a selected row changes, comes or goes together with the last scroll of a drag, the selection is dropped, as without a scroll. Before, other text was marked than was copied.
 - A run of bytes that are not UTF-8 in typed or unbracketed input is one input error, not one for every byte.
 - When a terminal loses the release of a click that closed a popover, or changes its size while a button is held, the next click counts again. Before, it did nothing.
 
