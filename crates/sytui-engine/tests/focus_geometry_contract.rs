@@ -1,8 +1,8 @@
 use sytui_engine::{
-    FocusCandidate, FocusDirection, FocusGeometry, FocusGeometryError, FocusGeometryErrorKind,
-    FocusQuery, FocusScrollDelta, FocusTarget, LayoutAdapter, LayoutAxis, LayoutInsets,
-    LayoutLength, LayoutNode, LayoutOverflow, LayoutPlacement, LayoutRect, LayoutRequest,
-    LayoutScroll, LayoutScrollAxes, LayoutSize, LayoutViewport,
+    FocusDirection, FocusGeometry, FocusGeometryErrorKind, FocusQuery, FocusScrollDelta,
+    FocusTarget, LayoutAdapter, LayoutAxis, LayoutInsets, LayoutLength, LayoutNode, LayoutOverflow,
+    LayoutPlacement, LayoutRect, LayoutRequest, LayoutScroll, LayoutScrollAxes, LayoutSize,
+    LayoutViewport,
 };
 
 fn placement(
@@ -345,16 +345,17 @@ fn scroll_into_view_reveals_hidden_owner_before_existing_inner_scroll() {
     );
 }
 
-/// Directional focus from the first placement, which admits all of them.
-fn admission(placements: &[LayoutPlacement]) -> Result<Vec<FocusCandidate>, FocusGeometryError> {
-    FocusGeometry::candidates(&FocusQuery::new(placements, &[target(1)], 1, FocusDirection::Right))
+/// Why directional focus from the first placement is refused, which admits all of them.
+fn refusal(placements: &[LayoutPlacement]) -> FocusGeometryErrorKind {
+    let targets = [target(1)];
+    let query = FocusQuery::new(placements, &targets, 1, FocusDirection::Right);
+    FocusGeometry::candidates(&query).expect_err("malformed geometry").kind()
 }
 
 #[test]
 fn malformed_focus_geometry_is_rejected_without_partial_results() {
     let duplicate = vec![placement(1, 0, 0, 4, 2, None), placement(1, 0, 0, 4, 2, None)];
-    let error = admission(&duplicate).expect_err("duplicate IDs");
-    assert_eq!(error.kind(), FocusGeometryErrorKind::InvalidInput);
+    assert_eq!(refusal(&duplicate), FocusGeometryErrorKind::InvalidInput);
 
     let mut overflow = placement(2, 0, 0, 4, 2, None);
     overflow.rect.x = i32::MAX;
@@ -371,17 +372,22 @@ fn unrelated_owner_cycles_are_rejected_before_focus_queries() {
         placement(2, 6, 0, 4, 2, Some(3)),
         placement(3, 6, 0, 4, 2, Some(2)),
     ];
-    let error = admission(&placements).expect_err("all admitted owner chains must be acyclic");
-    assert_eq!(error.kind(), FocusGeometryErrorKind::InvalidInput);
+    assert_eq!(
+        refusal(&placements),
+        FocusGeometryErrorKind::InvalidInput,
+        "all admitted owner chains must be acyclic"
+    );
 }
 
 #[test]
 fn clipped_focus_geometry_must_remain_inside_the_border_box() {
     let mut malformed = placement(1, 0, 0, 4, 2, None);
     malformed.clipped_rect = Some(LayoutRect { x: 3, y: 0, width: 4, height: 2 });
-    let error = admission(&[malformed])
-        .expect_err("clipped geometry outside its placement must be rejected");
-    assert_eq!(error.kind(), FocusGeometryErrorKind::InvalidInput);
+    assert_eq!(
+        refusal(&[malformed]),
+        FocusGeometryErrorKind::InvalidInput,
+        "clipped geometry outside its placement must be rejected"
+    );
 }
 
 fn placement_for(result: &sytui_engine::LayoutResult, id: u64) -> LayoutPlacement {

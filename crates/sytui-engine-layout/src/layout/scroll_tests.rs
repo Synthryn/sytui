@@ -338,15 +338,6 @@ fn assert_like_fresh(label: &str, kept: &LayoutResult, fresh: &LayoutResult, roo
         if !same {
             let mut tree = String::new();
             outline(root, 0, &mut tree);
-            for side in [held, anew] {
-                let mut at = side.items().get(index).expect("item").frame;
-                while at != 0 {
-                    let frame = side.frames().get(at as usize).expect("frame");
-                    eprintln!("{at} {frame:?}");
-                    at = frame.parent;
-                }
-                eprintln!("--");
-            }
             let (held, anew) = (held.at(index), anew.at(index));
             panic!("{label}, box {index} is\n{held:?}, not\n{anew:?}, in\n{tree}");
         }

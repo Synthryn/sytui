@@ -16,13 +16,13 @@ use sytui_engine_core::{VisitStage, count_visits};
 pub(super) fn in_view(placements: &LayoutPlacements) -> Box<[usize]> {
     let frames = &*placements.frames;
     let mut shown = Vec::new();
-    let mut visited = 0;
+    let (mut visited, mut stretches) = (0, 0);
     for (start, items, facts) in placements.items.blocks() {
         let reach = facts.reach.get_or_init(|| {
             visited += items.len();
             reach_of(start, items, frames)
         });
-        visited += reach.len();
+        stretches += reach.len();
         let shows = |(frame, region): &(u32, Clip)| {
             let standing = standing(frames, *frame);
             !region.moved(standing.at).intersect(standing.clip).is_nothing()
@@ -42,6 +42,7 @@ pub(super) fn in_view(placements: &LayoutPlacements) -> Box<[usize]> {
         }
     }
     count_visits(VisitStage::Paint, visited);
+    count_visits(VisitStage::Stretches, stretches);
     shown.into()
 }
 
