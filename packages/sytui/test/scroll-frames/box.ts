@@ -29,6 +29,8 @@ export interface Box {
   readonly frame: "none" | "border" | "round";
   readonly shift: readonly [number, number];
   readonly follows: boolean;
+  /** In the middle of its free space, which can leave what it holds on half a row. */
+  readonly centres: boolean;
   readonly isHidden: boolean;
   readonly color: number;
   readonly text: string;
@@ -49,6 +51,7 @@ export const PLAIN: Omit<Box, "id"> = {
   frame: "none",
   shift: [0, 0],
   follows: false,
+  centres: false,
   isHidden: false,
   color: 0,
   text: "",
@@ -76,19 +79,6 @@ export function changeBox(root: Box, id: number, change: (box: Box) => Box | nul
       : { ...box, children: children.filter((child) => child !== null) };
   };
   return visit(root) ?? root;
-}
-
-/**
- * Whether a fixed box that no inset places on an axis is in an absolute or sticky one. Where such a
- * box is depended on how the page came to be as it is.
- */
-export function holdsLooseFixedBox(box: Box, isHeld = false): boolean {
-  const { top, bottom, left, right } = box.inset;
-  const isLoose =
-    (top === undefined && bottom === undefined) || (left === undefined && right === undefined);
-  if (isHeld && box.place === "fixed" && isLoose) return true;
-  const holds = isHeld || box.place === "absolute" || box.place === "sticky";
-  return box.children.some((child) => holdsLooseFixedBox(child, holds));
 }
 
 const SCROLLS: Readonly<Record<Scroll, string>> = {
@@ -139,6 +129,7 @@ function classesOf(box: Box): string {
     box.isHidden ? "hidden" : FLOWS[box.flow],
     SCROLLS[box.scroll],
     box.place === "static" ? "" : box.place,
+    box.centres ? "items-center justify-center" : "",
     "flex-none",
     FRAMES[box.frame],
     COLORS[box.color] ?? "",

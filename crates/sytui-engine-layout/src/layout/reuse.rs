@@ -4,88 +4,114 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use super::context::SolveContext;
-use super::helpers::{intersect, is_visible, shown_rect};
-use super::inline::{Level, level};
 use super::limits::LayoutError;
-use super::model::{LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect};
+use super::model::{LayoutNode, LayoutPosition};
 use super::paths::ChildPairs;
-use super::style::LayoutDisplay;
-use super::types::{ContainingBlock, NodeBox, NodeGeometry, NodePlacement};
+use super::placements::LayoutPlacements;
+use super::placements::clip::Clip;
+use super::placements::frames::{
+    Frame, FrameKind, Frames, VIEWPORT, drawn_between, narrow, number, of_tree, place, unscrolled,
+};
+use super::placements::items::{Item, moved_rect};
+use super::types::{
+    Absolute, ContainingBlock, NodeBox, NodeGeometry, NodePlacement, Rooted, Stands,
+};
 use super::work::LayoutSnapshot;
 
-/// `rect` moved by `shift`, or `None` when it leaves the coordinate range.
-fn translated(rect: LayoutRect, shift: (i64, i64)) -> Option<LayoutRect> {
-    Some(LayoutRect {
-        x: i32::try_from(i64::from(rect.x) + shift.0).ok()?,
-        y: i32::try_from(i64::from(rect.y) + shift.1).ok()?,
-        ..rect
-    })
-}
-
-pub(super) const fn translated_box(node_box: NodeBox, shift: (i64, i64)) -> NodeBox {
-    NodeBox { x: node_box.x + shift.0, y: node_box.y + shift.1, ..node_box }
-}
-
-fn shift_from(old: &LayoutPlacement, geometry: &NodeGeometry) -> (i64, i64) {
+fn shift_from(old: &Item, geometry: &NodeGeometry) -> (i64, i64) {
     (
         i64::from(geometry.rect.x) - i64::from(old.rect.x),
         i64::from(geometry.rect.y) - i64::from(old.rect.y),
     )
 }
 
-/// Whether `old`, moved by `shift`, is the box `geometry` describes. A moved box is clipped
-/// anew as it is copied, so only an unmoved one has to match the clip.
-fn same_box(old: &LayoutPlacement, geometry: &NodeGeometry, shift: (i64, i64)) -> bool {
-    if shift == (0, 0) {
-        old.rect == geometry.rect
-            && old.content_rect == geometry.content_rect
-            && old.clipped_rect == geometry.clipped_rect
-            && old.visible == is_visible(geometry.clipped_rect)
-    } else {
-        geometry.rect.width == old.rect.width
-            && geometry.rect.height == old.rect.height
-            && translated(old.content_rect, shift) == Some(geometry.content_rect)
+/// Whether `old`, moved by `shift`, is the box `geometry` describes.
+fn same_box(old: &Item, geometry: &NodeGeometry, shift: (i64, i64)) -> bool {
+    geometry.rect.width == old.rect.width
+        && geometry.rect.height == old.rect.height
+        && moved_rect(old.content_rect, shift).is_ok_and(|moved| moved == geometry.content_rect)
+}
+
+/// The frame and the clip that the box at `index` was placed in.
+fn placed_in(placements: &LayoutPlacements, index: usize) -> Option<(u32, Clip)> {
+    let item = placements.items().get(index)?;
+    let own = placements
+        .frames()
+        .get(place(item.frame))
+        .filter(|frame| frame.kind == FrameKind::Drawn && place(frame.opener) == index);
+    Some(own.map_or((item.frame, item.clip), |frame| (frame.parent, frame.clip)))
+}
+
+/// The first frame of the tree that a box at `index` or after it opened.
+fn opened_from(frames: &Frames, index: u32) -> usize {
+    // The viewport comes first and is opened by no box.
+    let (mut low, mut high) = (1, of_tree(frames).max(1));
+    while low < high {
+        let middle = low.midpoint(high);
+        if frames.get(middle).is_some_and(|frame| frame.opener < index) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
     }
+    low
 }
 
-/// A clip before the shift of a copied subtree and after it. One that lies around the subtree
-/// stays; one a box inside it makes moves with that box.
-#[derive(Clone, Copy, Eq, PartialEq)]
-struct ClipMove {
-    was: Option<LayoutRect>,
-    now: Option<LayoutRect>,
+/// Neighbouring boxes of the previous result, and what makes them boxes of this one: those in the
+/// frame around them move by `shift`, and what scrolls inside them stays as it is.
+struct Copied {
+    from: Range<u32>,
+    shift: (i64, i64),
+    /// The position the first of them has now.
+    to: u32,
+    /// The frame around them, before and now.
+    outer: (u32, u32),
+    /// The same for the frame of the containing block around them, when a box refers to it.
+    block: Option<(u32, u32)>,
+    /// The frames they opened, and the number the first of them has now.
+    opened: Range<u32>,
+    first_opened: u32,
+    /// Those of them whose boxes move too, ascending: a box that sticks is kept where the flow
+    /// around it has it.
+    carried: Vec<u32>,
 }
 
-impl ClipMove {
-    const fn fixed(clip: Option<LayoutRect>) -> Self {
-        Self { was: clip, now: clip }
+impl Copied {
+    const fn index(&self, index: u32) -> u32 {
+        index - self.from.start + self.to
     }
-}
 
-/// What the children of a copied box take from it.
-#[derive(Clone, Copy)]
-struct CopyFrame {
-    clip: ClipMove,
-    /// The clip of their containing block when that is inside the copied subtree.
-    block: Option<ClipMove>,
-    hidden: bool,
-}
+    fn frame(&self, frame: u32) -> u32 {
+        if self.opened.contains(&frame) {
+            return frame - self.opened.start + self.first_opened;
+        }
+        if frame == self.outer.0 {
+            return self.outer.1;
+        }
+        self.block.filter(|block| block.0 == frame).map_or(frame, |block| block.1)
+    }
 
-/// The placements of a subtree in the previous solve, read front to back as its nodes are walked.
-struct MovedSubtree<'a> {
-    previous: &'a LayoutSnapshot,
-    placements: std::slice::Iter<'a, LayoutPlacement>,
-    shift: (i64, i64),
-}
+    /// How far what is kept in `frame` moves.
+    fn shift_in(&self, frame: u32) -> (i64, i64) {
+        let moves = frame == self.outer.0 || self.carried.binary_search(&frame).is_ok();
+        if moves { self.shift } else { (0, 0) }
+    }
 
-fn same_block(
-    previous: Option<&Option<ContainingBlock>>,
-    current: Option<ContainingBlock>,
-    shift: (i64, i64),
-) -> bool {
-    previous.is_some_and(|block| {
-        block.map(|(block, clip)| (translated_box(block, shift), clip)) == current
-    })
+    /// Whether the boxes are the same in every field.
+    fn keeps_items(&self) -> bool {
+        self.shift == (0, 0)
+            && self.outer.0 == self.outer.1
+            && self.block.is_none_or(|(was, now)| was == now)
+            && (self.opened.is_empty() || self.opened.start == self.first_opened)
+    }
+
+    fn item(&self, old: &Item) -> Result<Item, LayoutError> {
+        Ok(Item {
+            frame: self.frame(old.frame),
+            port: if old.port == VIEWPORT { VIEWPORT } else { self.frame(old.port) },
+            ..old.moved(self.shift_in(old.frame))?
+        })
+    }
 }
 
 impl<'previous> SolveContext<'_, 'previous> {
@@ -106,7 +132,7 @@ impl SolveContext<'_, '_> {
     pub(crate) fn reframes(&self, node: &LayoutNode) -> bool {
         let key = (node.id, node.generation);
         let Some(previous) = self.previous else { return false };
-        if previous.fingerprints.get(&key) == self.subtree_fingerprints.get(&key) {
+        if previous.fingerprints.get(&key) == self.fingerprint(key).as_ref() {
             return false;
         }
         let frame = |node: &LayoutNode| {
@@ -126,156 +152,162 @@ impl SolveContext<'_, '_> {
             .then(|| [size.width.to_bits(), size.height.to_bits()])
     }
 
-    /// Append the placements of `nodes`, neighbours the previous solve placed as
-    /// `previous_placements`, moved by `shift`. A scrolled container moves every box of an
-    /// unchanged subtree alike: each differs from its earlier self by the shift and by what the
-    /// clips around and inside the subtree leave of it. `false`, with nothing appended, when that
-    /// does not tell where a box is now, as for one placed in the viewport.
-    fn copy_translated<'node>(
-        &mut self,
+    /// How the boxes at `from` of the previous result are boxes of this one after they move by
+    /// `shift`; `None` when one of them has to be placed anew.
+    fn copied(
+        &self,
         previous: &LayoutSnapshot,
-        previous_placements: &[LayoutPlacement],
-        nodes: impl Iterator<Item = &'node LayoutNode>,
-        clip: Option<LayoutRect>,
+        from: Range<u32>,
         shift: (i64, i64),
-    ) -> bool {
-        let first = self.placements.len();
-        let mut moved = MovedSubtree { previous, placements: previous_placements.iter(), shift };
-        let frame = CopyFrame { clip: ClipMove::fixed(clip), block: None, hidden: false };
-        let mut roots = nodes;
-        let copied = roots.all(|node| self.copy_moved(&mut moved, node, frame).is_some())
-            && moved.placements.len() == 0;
-        if !copied {
-            // The subtree is placed anew, which rewrites what was added.
-            self.placements.truncate(first);
-        }
-        copied
-    }
-
-    /// Append `node` and what is in it; `None` where its new place is not known.
-    fn copy_moved(
-        &mut self,
-        moved: &mut MovedSubtree<'_>,
-        node: &LayoutNode,
-        frame: CopyFrame,
-    ) -> Option<()> {
-        let old = moved.placements.next()?;
-        if old.id != node.id || old.is_overlay || node.is_viewport_rooted() {
-            return None;
-        }
-        let block = *moved.previous.containing_blocks.get(&node.id)?;
-        let block_clip = match block {
-            Some((_, clip)) => {
-                let around = frame.block.unwrap_or(ClipMove::fixed(clip));
-                Some(around).filter(|around| around.was == clip)?
-            }
-            None => frame.clip,
+        placement: &NodePlacement,
+    ) -> Option<Copied> {
+        let old_frames = &**previous.result.placements.frames();
+        let outer = (placed_in(&previous.result.placements, place(from.start))?.0, placement.frame);
+        // Whether what stands in the frame `to` is drawn elsewhere with what is around these boxes.
+        let drawn = |was: u32, now: u32| {
+            drawn_between(old_frames, outer.0, was) == drawn_between(&self.frames, outer.1, now)
         };
-        let absolute = node.position == LayoutPosition::Absolute;
-        let clip = if absolute { block_clip } else { frame.clip };
-        if old.inherited_clip != clip.was {
-            return None;
-        }
-        let rect = translated(old.rect, moved.shift)?;
-        let content_rect = translated(old.content_rect, moved.shift)?;
-        let clipped_rect = intersect(clip.now, shown_rect(rect, content_rect));
-        let source_order = self.placements.len();
-        self.placements.push(LayoutPlacement {
-            rect,
-            content_rect,
-            clipped_rect,
-            inherited_clip: clip.now,
-            visible: is_visible(clipped_rect),
-            source_order,
-            ..*old
-        });
-        if clip.was != clip.now {
-            self.inherited_clips.insert(node.id, clip.now);
-        }
-        let block = block.map(|(block, _)| (translated_box(block, moved.shift), block_clip.now));
-        self.containing_blocks.insert(node.id, block);
-        if node.children.is_empty() {
-            return Some(());
-        }
-
-        let hidden = node.display == LayoutDisplay::None || frame.hidden && block.is_some();
-        let inside = ClipMove {
-            was: node.child_clip(old.content_rect, clip.was.filter(|_| !hidden)),
-            now: node.child_clip(content_rect, clip.now.filter(|_| !hidden)),
-        };
-        let holds_absolute = hidden || node.position != LayoutPosition::Static || block.is_none();
-        let mut below = CopyFrame {
-            clip: inside,
-            block: if holds_absolute { Some(inside) } else { frame.block },
-            hidden,
-        };
-        // An inline element clips nothing and is no containing block: its parts are on the lines
-        // of the block around it.
-        if (holds_absolute || inside != clip)
-            && matches!(level(node), Level::Text | Level::Span)
-            && moved.previous.result.placements.fragments(node.id).is_some()
-        {
-            below = CopyFrame { clip, ..frame };
-        }
-        // A box that a cut line dropped has no clip either, which a clip out of view hides.
-        let may_drop =
-            !hidden && below.clip.was.is_none() && !self.tree.inline_groups(node.id).is_empty();
-        for child in &node.children {
-            if may_drop && level(child) == Level::Atomic {
+        // What the first box itself refers to is settled by the caller.
+        let inside = from.start + 1..from.end;
+        let same_start = || unscrolled(old_frames, outer.0) == unscrolled(&self.frames, outer.1);
+        let mut block = None;
+        let mut reaching = previous
+            .apart
+            .absolute_in(&inside)
+            .iter()
+            .filter(|held| held.block.owner < from.start)
+            .peekable();
+        if let Some(Absolute { block: was, .. }) = reaching.peek() {
+            // It stands in the containing block around these boxes, where the way to them put it.
+            let now = placement.block?;
+            if shift != (0, 0)
+                || (was.content, was.clip) != (now.content, now.clip)
+                || (was.frame == outer.0) != (now.frame == outer.1)
+                || (was.frame == VIEWPORT) != (now.frame == VIEWPORT)
+                || unscrolled(old_frames, was.frame) != unscrolled(&self.frames, now.frame)
+                || !same_start()
+                || !drawn(was.frame, now.frame)
+            {
                 return None;
             }
-            self.copy_moved(moved, child, below)?;
+            block = Some((was.frame, now.frame));
         }
-        Some(())
+        let rooted = previous.apart.rooted_in(&inside);
+        if !rooted.is_empty() {
+            let in_place = rooted.iter().any(|held| held.stands == Stands::InFlow);
+            if rooted.iter().any(|held| held.follows_scroll)
+                || in_place && (shift != (0, 0) || !same_start())
+                || (outer.0 == VIEWPORT) != (outer.1 == VIEWPORT)
+                || outer.0 == VIEWPORT && shift != (0, 0)
+                || !drawn(VIEWPORT, VIEWPORT)
+                || rooted
+                    .iter()
+                    .any(|held| held.stands == Stands::Solved && !self.stands(previous, held))
+            {
+                return None;
+            }
+        }
+        // The first box may be one that sticks, whose frame the caller has opened anew.
+        let mut opened = opened_from(old_frames, from.start)..opened_from(old_frames, from.end);
+        if opened.contains(&place(outer.0)) {
+            opened.start = place(outer.0) + 1;
+        }
+        let mut carried = Vec::new();
+        if shift != (0, 0) {
+            for (at, frame) in opened.clone().zip(old_frames.range(opened.clone())) {
+                let at = number(at).ok()?;
+                let moves = frame.parent == outer.0 || carried.binary_search(&frame.parent).is_ok();
+                // A scroll container takes its content along, which is kept as it is.
+                if moves && frame.port().is_none() {
+                    carried.push(at);
+                }
+            }
+        }
+        Some(Copied {
+            shift,
+            carried,
+            to: number(self.items.len()).ok()?,
+            outer,
+            block,
+            opened: number(opened.start).ok()?..number(opened.end).ok()?,
+            first_opened: number(self.frames.len()).ok()?,
+            from,
+        })
     }
 
-    /// Append the placements of `nodes`, which the previous solve placed, at their new position and
-    /// source order; `false`, with nothing appended, when they have to be placed anew.
-    fn append_reused<'node>(
+    /// Whether a box laid out in the viewport is still where the previous solve had it, which is
+    /// not told by what is around it in the tree.
+    fn stands(&self, previous: &LayoutSnapshot, held: &Rooted) -> bool {
+        let Some(item) = previous.result.placements.items().get(place(held.index)) else {
+            return false;
+        };
+        let at = (i64::from(item.rect.x), i64::from(item.rect.y));
+        self.tree.solved(item.id).is_ok_and(|now| (now.x, now.y) == at)
+    }
+
+    /// Append the boxes of `copied`, which the previous solve placed.
+    fn append_copied(
         &mut self,
         previous: &LayoutSnapshot,
-        previous_placements: &[LayoutPlacement],
-        nodes: impl Iterator<Item = &'node LayoutNode>,
-        clip: Option<LayoutRect>,
-        shift: (i64, i64),
-    ) -> bool {
-        if !previous.unscrolled.is_empty()
-            && previous_placements.iter().any(|old| previous.unscrolled.contains(&old.id))
-        {
-            return false;
-        }
-        if shift != (0, 0) {
-            if !self.copy_translated(previous, previous_placements, nodes, clip, shift) {
-                return false;
-            }
-        } else if previous_placements
-            .first()
-            .is_some_and(|first| first.source_order == self.placements.len())
-        {
-            // The run keeps its position in the result, so every source order is already right.
-            self.placements.extend_from_slice(previous_placements);
+        copied: &Copied,
+        placement: &NodePlacement,
+    ) -> Result<(), LayoutError> {
+        let placements = &previous.result.placements;
+        let (items, frames) = (placements.items(), placements.frames());
+        let range = place(copied.from.start)..place(copied.from.end);
+        if copied.keeps_items() {
+            self.items.extend_from(items, range.clone());
         } else {
-            for old in previous_placements {
-                let mut copied = *old;
-                copied.source_order = self.placements.len();
-                self.placements.push(copied);
+            for old in items.range(range.clone()) {
+                self.items.push(copied.item(old)?);
             }
+        }
+        let opened = place(copied.opened.start)..place(copied.opened.end);
+        if copied.keeps_items() && copied.from.start == copied.to {
+            self.frames.extend_from(frames, opened);
+        } else {
+            for old in frames.range(opened) {
+                let mut moved = old.moved(narrow(copied.shift_in(old.parent))?)?;
+                if let FrameKind::Escaped { from } = &mut moved.kind {
+                    *from = copied.frame(*from);
+                }
+                let (parent, opener) = (copied.frame(old.parent), copied.index(old.opener));
+                self.frames.push(Frame { parent, opener, ..moved });
+            }
+        }
+        for held in previous.apart.absolute_in(&copied.from) {
+            let owner = held.block.owner;
+            let block = if owner >= copied.from.start {
+                let shift = copied.shift_in(held.block.frame);
+                ContainingBlock {
+                    owner: copied.index(owner),
+                    frame: copied.frame(held.block.frame),
+                    content: held.block.content.moved(shift),
+                    clip: held.block.clip.moved(shift),
+                }
+            } else {
+                placement.block.unwrap_or(held.block)
+            };
+            self.apart.absolute.push(Absolute { index: copied.index(held.index), block });
+        }
+        for held in previous.apart.rooted_in(&copied.from) {
+            self.apart.rooted.push(Rooted { index: copied.index(held.index), ..*held });
         }
         // A skipping solve began with the parts of every node.
-        let known = previous.result.placements.all_fragments();
+        let known = placements.all_fragments();
         if !self.skipping && !known.is_empty() {
-            let kept = previous_placements
-                .iter()
+            let kept = items
+                .range(range.clone())
                 .filter_map(|old| Some((old.id, Arc::clone(known.get(&old.id)?))));
             Arc::make_mut(&mut self.fragments).extend(kept);
         }
         if !self.skipping && !previous.fractions.is_empty() {
-            let kept = previous_placements
-                .iter()
+            let kept = items
+                .range(range)
                 .filter_map(|old| Some((old.id, *previous.fractions.get(&old.id)?)));
             Arc::make_mut(&mut self.fractions).extend(kept);
         }
-        true
+        Ok(())
     }
 
     pub(crate) fn place_or_reuse(
@@ -304,63 +336,57 @@ impl SolveContext<'_, '_> {
             return Ok(false);
         };
         // Text that shared its lines until now has parts a box of its own does not.
-        if previous.result.placements.fragments(node.id).is_some() {
+        if previous.result.placements.all_fragments().contains_key(&node.id) {
+            return Ok(false);
+        }
+        if self.child_dirty(node) || !self.is_unchanged(previous, prior, node) {
             return Ok(false);
         }
         let key = (node.id, node.generation);
-        if self.subtree_dirty.get(&key).copied().unwrap_or(!self.skipping) {
-            return Ok(false);
-        }
-        // The very allocation the previous solve placed at this position: unchanged by identity,
-        // with the fingerprint it had.
-        if !prior.is_some_and(|prior| std::ptr::eq(prior, node)) {
-            let Some(previous_node) = previous.places.node(&previous.request.root, key) else {
-                return Ok(false);
-            };
-            if !std::ptr::eq(previous_node, node) && previous_node != node {
-                return Ok(false);
-            }
-            let Some(fingerprint) = self.subtree_fingerprints.get(&key).copied() else {
-                return Ok(false);
-            };
-            if previous.fingerprints.get(&key).copied() != Some(fingerprint) {
-                return Ok(false);
-            }
-        }
-        let geometry = self.node_geometry(node, node_box, placement.inherited_clip)?;
+        let geometry = self.node_geometry(node, node_box)?;
         let Some(Range { start, end }) = previous.places.range(node.id) else {
             return Ok(false);
         };
-        let expected_count = self.subtree_counts.get(&key).copied().unwrap_or(0);
-        if end.saturating_sub(start) != expected_count {
-            return Ok(false);
-        }
-        let Some(previous_placement) = previous.result.placements.get(start).copied() else {
-            return Ok(false);
-        };
-        let shift = shift_from(&previous_placement, &geometry);
-        if previous_placement.id != node.id
-            || previous_placement.owner_id != placement.owner_id
-            || !same_box(&previous_placement, &geometry, shift)
+        let expected_count = self.count(key).unwrap_or(0);
+        let Some(old) = previous.result.placements.items().get(start) else { return Ok(false) };
+        let shift = shift_from(old, &geometry);
+        if end.saturating_sub(start) != expected_count
+            || old.id != node.id
+            || old.scrolls_columns != self.scrolls_columns
+            || old.owner_id != placement.owner_id
+            || !same_box(old, &geometry, shift)
+            || placed_in(&previous.result.placements, start)
+                .is_none_or(|(_, clip)| clip.moved(shift) != placement.clip)
             || previous.fractions.get(&node.id).copied() != self.fraction_of(node.id)
-            || previous.inherited_clips.get(&node.id).copied() != Some(placement.inherited_clip)
-            || !same_block(
-                previous.containing_blocks.get(&node.id),
-                placement.containing_block,
-                shift,
-            )
         {
             return Ok(false);
         }
-        let Some(previous_placements) = previous.result.placements.get(start..end) else {
+        let Some(copied) = self.copied(previous, number(start)?..number(end)?, shift, &placement)
+        else {
             return Ok(false);
         };
-        let (nodes, clip) = (std::iter::once(node), placement.inherited_clip);
-        if !self.append_reused(previous, previous_placements, nodes, clip, shift) {
-            return Ok(false);
-        }
+        self.append_copied(previous, &copied, &placement)?;
         self.work.reused_nodes = self.work.reused_nodes.saturating_add(expected_count);
         Ok(true)
+    }
+
+    /// Whether `node` is as the previous solve had it: the very allocation it placed there, or an
+    /// equal one with the same below it.
+    fn is_unchanged(
+        &self,
+        previous: &LayoutSnapshot,
+        prior: Option<&LayoutNode>,
+        node: &LayoutNode,
+    ) -> bool {
+        if prior.is_some_and(|prior| std::ptr::eq(prior, node)) {
+            return true;
+        }
+        let key = (node.id, node.generation);
+        let held = previous.places.node(&previous.request.root, key);
+        held.is_some_and(|held| std::ptr::eq(held, node) || held == node)
+            && self.fingerprint(key).is_some_and(|fingerprint| {
+                previous.fingerprints.get(&key).copied() == Some(fingerprint)
+            })
     }
 }
 
@@ -379,10 +405,8 @@ pub(crate) struct Run<'a> {
     pub(crate) plans: &'a [Option<NodeBox>],
     /// The children whose layout was solved anew; `None` is every child.
     pub(crate) changed: Option<&'a [usize]>,
-    /// What scrolling moves the children by.
-    pub(crate) shift: (i64, i64),
-    pub(crate) clip: Option<LayoutRect>,
-    pub(crate) block: ContainingBlock,
+    /// What the children are placed in.
+    pub(crate) placement: NodePlacement,
 }
 
 impl SolveContext<'_, '_> {
@@ -397,10 +421,16 @@ impl SolveContext<'_, '_> {
             return Ok(0);
         };
         let children = &run.node.children;
+        let parts = previous.result.placements.all_fragments();
         let clean = |index: usize| {
             prior.previous(index).zip(children.get(index)).is_some_and(|(prior, child)| {
                 std::ptr::eq(prior, &raw const **child)
-                    && previous.result.placements.fragments(child.id).is_none()
+                    // Each box that sticks has a frame around it, and one out of flow another
+                    // place than the flow's.
+                    && matches!(child.position, LayoutPosition::Static | LayoutPosition::Relative)
+                    && !child.is_viewport_rooted()
+                    && !child.cell_fallback
+                    && !parts.contains_key(&child.id)
             }) && changed.binary_search(&index).is_err()
         };
         let mut end = start;
@@ -415,31 +445,31 @@ impl SolveContext<'_, '_> {
         if end == start {
             return Ok(0);
         }
-        let placed = NodeBox { x: planned.x - run.shift.0, y: planned.y - run.shift.1, ..planned };
-        let geometry = self.node_geometry(first, placed, run.clip)?;
+        let geometry = self.node_geometry(first, planned)?;
         let range_of = |node: &LayoutNode| previous.places.range(node.id);
-        let to = match children.get(end) {
-            Some(next) => range_of(next).map(|range| range.start),
-            None => range_of(run.node).map(|range| range.end),
+        let to = match (children.get(end), end.checked_sub(1).and_then(|last| children.get(last))) {
+            (Some(_), Some(last)) => range_of(last).map(|range| range.end),
+            _ => range_of(run.node).map(|range| range.end),
         };
         let (Some(Range { start: from, .. }), Some(to)) = (range_of(first), to) else {
             return Ok(0);
         };
-        let Some(old) = previous.result.placements.get(from).copied() else { return Ok(0) };
-        let shift = shift_from(&old, &geometry);
+        let Some(old) = previous.result.placements.items().get(from) else { return Ok(0) };
+        let shift = shift_from(old, &geometry);
         if old.id != first.id
+            || old.scrolls_columns != self.scrolls_columns
             || old.owner_id != Some(run.node.id)
-            || !same_box(&old, &geometry, shift)
-            || !same_block(previous.containing_blocks.get(&first.id), Some(run.block), shift)
-            || previous.inherited_clips.get(&first.id).copied() != Some(run.clip)
+            || !same_box(old, &geometry, shift)
+            || placed_in(&previous.result.placements, from)
+                .is_none_or(|(_, clip)| clip.moved(shift) != run.placement.clip)
         {
             return Ok(0);
         }
-        let Some(slice) = previous.result.placements.get(from..to) else { return Ok(0) };
-        let nodes = children[start..end].iter().map(|child| &**child);
-        if !self.append_reused(previous, slice, nodes, run.clip, shift) {
+        let range = number(from)?..number(to)?;
+        let Some(copied) = self.copied(previous, range, shift, &run.placement) else {
             return Ok(0);
-        }
+        };
+        self.append_copied(previous, &copied, &run.placement)?;
         self.work.reused_nodes = self.work.reused_nodes.saturating_add(to - from);
         #[cfg(test)]
         RUNS_REUSED.with(|runs| runs.set(runs.get() + 1));

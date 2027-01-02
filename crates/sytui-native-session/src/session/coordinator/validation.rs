@@ -16,7 +16,7 @@ use sytui_protocol::PropertyValue;
 pub(in crate::session) fn native_hit_regions(
     engine: &Engine,
     geometry: &NativeInteractionGeometry,
-    (layout, overlays, half_rows): (&LayoutResult, &[LayoutOverlay], Option<&HalfRows>),
+    (layout, overlays, half_rows): (&LayoutResult, &[LayoutOverlay], Option<&HalfRows<'_>>),
     bind_modal_scopes: bool,
 ) -> BindingResult<Vec<HitRegion>> {
     let mut facts = HitNodeFacts::of(engine);
@@ -42,7 +42,7 @@ enum Drawn<'a> {
     /// They were solved in pixels.
     Solved(LayoutUnits, &'a LayoutPlacements),
     /// They are half a row off their cells.
-    HalfRows(&'a HalfRows),
+    HalfRows(&'a HalfRows<'a>),
 }
 
 /// Where the boxes of a layout are drawn, for pointers that report pixels; absent where all of
@@ -57,7 +57,7 @@ impl<'a> ExactAreas<'a> {
     pub(super) fn of(
         layout: &'a LayoutResult,
         overlays: &[LayoutOverlay],
-        half_rows: Option<&'a HalfRows>,
+        half_rows: Option<&'a HalfRows<'a>>,
     ) -> Option<Self> {
         let cells = &layout.placements;
         let drawn = match cells.exact() {
