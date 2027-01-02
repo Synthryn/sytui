@@ -614,7 +614,12 @@ impl SessionState {
         Ok((0, Arc::new(context), bytes))
     }
 
-    pub(crate) fn replace_last_applied_commit(&mut self, next: AppliedCommit) -> BindingResult<()> {
+    /// Keeps `next` as the witness and gives back the one it replaces. That holds lists as long as
+    /// the page: the caller frees them once it has released the session.
+    pub(crate) fn replace_last_applied_commit(
+        &mut self,
+        next: AppliedCommit,
+    ) -> BindingResult<Option<AppliedCommit>> {
         let previous_observable_bytes =
             self.last_applied_commit.as_ref().map_or(0, |previous| previous.observable_text_bytes);
         let retained_without_previous = self
@@ -646,9 +651,8 @@ impl SessionState {
             self.release_completed_event(previous_bytes)?;
         }
         self.retained_observable_text_bytes = next.observable_text_bytes;
-        self.last_applied_commit = Some(next);
         self.last_applied_commit_epoch = self.last_applied_commit_epoch.wrapping_add(1);
-        Ok(())
+        Ok(self.last_applied_commit.replace(next))
     }
 
     /// Refuses `additional` inputs that the queue has no place for. While a write waits for a
