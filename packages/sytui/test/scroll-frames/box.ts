@@ -99,8 +99,33 @@ const FLOWS: Readonly<Record<Flow, string>> = {
 const COLORS = ["", "bg-red-800", "bg-green-800", "bg-blue-800", "bg-amber-800"];
 const FRAMES = { none: "", border: "border", round: "rounded-xl border" } as const;
 
+/**
+ * What makes a page harder to place, by the number of an element: lengths and moves that end
+ * between cells, boxes drawn larger or smaller, rests for a scroll, and an element that is mounted
+ * anew when what is in it changes.
+ */
+function oddOf({ id, width, height, shift, children, text }: Box): {
+  readonly key: string;
+  readonly className: string;
+  readonly style: Readonly<Record<string, unknown>>;
+} {
+  const moves = id % 7 === 3 ? [shift[0] + 3, shift[1] - 5] : [];
+  const style = {
+    ...(id % 3 === 0 && width !== undefined ? { width: width + 3 } : {}),
+    ...(id % 3 === 0 && height !== undefined ? { height: height + 5 } : {}),
+    ...(id % 5 === 1 ? { paddingTop: 7, paddingLeft: 3 } : {}),
+    ...(moves.length > 0 ? { translate: moves.map((by) => `${String(by)}px`).join(" ") } : {}),
+    ...(id % 11 === 4 ? { scale: id % 2 === 0 ? "1.5" : "0.75" } : {}),
+  };
+  const mounted = id % 4 === 2 ? `:${String(children.length)}:${text}` : "";
+  const rests = ["", "snap-y snap-mandatory", "snap-start", "snap-center"][id % 4] ?? "";
+  return { key: `${String(id)}${mounted}`, className: rests, style };
+}
+
 /** What a page gives its elements beside what they are. */
 export interface Mounting {
+  /** Whether the elements are also what `oddOf` makes of them. */
+  readonly odd?: boolean;
   readonly hold: (id: number, handle: DirectHandle | null) => void;
   /** Where a page that is mounted anew is scrolled to, in cells. */
   readonly startAt?: (id: number) => { readonly row: number; readonly column: number } | undefined;
@@ -163,15 +188,16 @@ function ownProps(box: Box): Readonly<Record<string, unknown>> {
 export function elementOf(box: Box, mounting: Mounting): ReactElement {
   const at = mounting.startAt?.(box.id);
   const scrolls = scrollsRows(box) || scrollsColumns(box);
+  const odd = mounting.odd === true ? oddOf(box) : undefined;
   return createElement(
     tagOf(box),
     {
-      key: box.id,
+      key: odd?.key ?? box.id,
       id: `b${String(box.id)}`,
       "data-testid": `b${String(box.id)}`,
       ref: (handle: DirectHandle | null) => mounting.hold(box.id, handle),
-      className: classesOf(box),
-      style: styleOf(box),
+      className: [classesOf(box), odd?.className ?? ""].join(" ").trim(),
+      style: { ...styleOf(box), ...odd?.style },
       ...ownProps(box),
       ...(box.follows && scrolls && at === undefined ? { followEnd: true } : {}),
       ...(at === undefined ? {} : { offsetRow: at.row, offsetColumn: at.column }),
