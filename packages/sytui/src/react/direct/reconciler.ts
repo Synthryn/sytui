@@ -1,7 +1,7 @@
 // First, so an unsupported React is named before the reconciler loads against it.
 import { isProduction } from "../../env/env.ts";
 import { assertReactCompatibility } from "../compatibility.ts";
-import { createContext, createElement, type ReactNode } from "react";
+import { createContext, createElement, isValidElement, StrictMode, type ReactNode } from "react";
 import { startTimer, type Timer } from "../../runtime/timers.ts";
 import { createRequire } from "node:module";
 import { VERSION } from "../../runtime/version.ts";
@@ -365,6 +365,13 @@ function withComponentStack(error: unknown, stack: string | null | undefined): u
   return error;
 }
 
+/** `element` with the sharing around it. React mounts effects twice only in a StrictMode that is outermost. */
+function withSharing(sharing: RoomSharing, element: ReactNode): ReactNode {
+  const shared = createElement(RoomSharingContext.Provider, { value: sharing }, element);
+  const isStrict = isValidElement(element) && element.type === StrictMode;
+  return isStrict ? createElement(StrictMode, null, shared) : shared;
+}
+
 /** What a settle calls of React. */
 interface Flushing {
   flushSyncWork(): unknown;
@@ -500,10 +507,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     ): void => sink.setThemeScope(scopeId, parentScopeId, variables),
     removeThemeScope: (scopeId: number): void => sink.removeThemeScope(scopeId),
     render(element: ReactNode): void {
-      const content =
-        element === null
-          ? null
-          : createElement(RoomSharingContext.Provider, { value: sharing }, element);
+      const content = element === null ? null : withSharing(sharing, element);
       reconciler.updateContainerSync(content, root, null);
       settle();
     },
