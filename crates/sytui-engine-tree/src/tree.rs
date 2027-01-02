@@ -148,6 +148,9 @@ pub struct EngineState {
     render_cache: RenderCache,
     last_composite: Option<crate::CompositeFrame>,
     last_graphics: Option<GraphicsFramePlan>,
+    /// The nodes of which only a transform brings something into view, in the last frame that
+    /// graphics drew.
+    brought_in: BTreeSet<NodeId>,
     pub(crate) native_text_sources: native_text_cache::NativeTextSourceCache,
     pub(crate) decoded_images: crate::retained_render::image_producer::ImageCache,
     last_transaction: Option<sytui_protocol::TransactionId>,

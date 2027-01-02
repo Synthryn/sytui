@@ -482,6 +482,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - The margin takes the page's background, opaque boxes stay opaque on translucent terminals, a plain fill hides text under it, and a cell inside a coloured box is always painted.
 - With `text: "terminal"` in Kitty, `pixel:` classes apply to the pixel surfaces and `cell:` classes do not.
 - A card with a shadow shows one border from its first frame, not two.
+- In terminals with Kitty graphics, a panel that waits off screen and slides or grows into view is drawn on its way in and when it has arrived, with all that is in it, however far away it waited. One that slides out of a scroll box is cut at the edge of that box.
 
 #### Speed
 

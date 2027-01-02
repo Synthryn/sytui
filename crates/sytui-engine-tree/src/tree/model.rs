@@ -101,14 +101,22 @@ impl Engine {
         self.state.program_eval.motion.set_cell_frames(cells);
     }
 
+    #[cfg(test)]
+    pub(crate) fn program_eval(&mut self) -> &mut crate::ProgramEval {
+        &mut self.state.program_eval
+    }
+
     /// Microseconds until the next frame a transition, animation or scroll glide needs; `None`
     /// when nothing visible plays, so the host schedules no work. `visible` says whether a node
     /// shows on screen in the solved layout; an animation nobody can see does not wake the host.
     #[must_use]
     pub fn motion_wake_delay_micros(&self, visible: impl Fn(NodeId) -> bool) -> Option<u64> {
         let scroll = self.state.scroll_feel.wake_delay_micros();
-        // A box waiting to be removed keeps its clock wherever it is.
-        let seen = |id| visible(id) || self.state.exiting.contains(&id);
+        // A box waiting to be removed keeps its clock wherever it is, and one that a transform
+        // shows is not where layout has it.
+        let seen = |id| {
+            visible(id) || self.state.exiting.contains(&id) || self.state.brought_in.contains(&id)
+        };
         match (self.state.program_eval.motion.wake_delay(seen), scroll) {
             (Some(style), Some(scroll)) => Some(style.min(scroll)),
             (style, scroll) => style.or(scroll),
@@ -313,6 +321,7 @@ impl EngineState {
             render_cache: RenderCache::default(),
             last_composite: None,
             last_graphics: None,
+            brought_in: BTreeSet::new(),
             native_text_sources: super::native_text_cache::NativeTextSourceCache::default(),
             decoded_images: crate::retained_render::image_producer::ImageCache::default(),
             last_transaction: None,

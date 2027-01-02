@@ -62,7 +62,7 @@ fn folded(frame: &Frame, region: Clip) -> Option<Clip> {
     }
 }
 
-fn reach_of(start: usize, items: &[Item], frames: &Frames) -> Box<[(u32, Clip)]> {
+pub(super) fn reach_of(start: usize, items: &[Item], frames: &Frames) -> Box<[(u32, Clip)]> {
     let mut regions: Vec<(u32, Clip)> = Vec::new();
     let add = |regions: &mut Vec<(u32, Clip)>, frame: u32, region: Clip| match regions
         .iter_mut()

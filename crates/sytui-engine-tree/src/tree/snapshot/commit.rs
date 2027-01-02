@@ -128,6 +128,7 @@ impl Engine {
         self.observe_frame(&frame, options.columns);
         self.state.last_composite = Some(frame.composite().clone());
         self.state.last_graphics = None;
+        self.state.brought_in.clear();
         Ok(frame)
     }
 
@@ -445,6 +446,34 @@ impl Engine {
         Ok(composite)
     }
 
+    /// Let "in view" of `layout` be where transforms draw the boxes, for paint, text and covers alike.
+    /// Returns the geometry of what is in view then, when that is more than `geometry` has.
+    fn show_where_drawn(
+        &mut self,
+        layout: &mut crate::LayoutResult,
+        geometry: &PixelGeometry,
+    ) -> Result<Option<PixelGeometry>, FramePipelineError> {
+        self.state.brought_in.clear();
+        let cell = geometry.identity().cell_dimensions();
+        let Some(drawn) = crate::retained_render::as_drawn(&self.state, &layout.placements, cell)
+        else {
+            return Ok(None);
+        };
+        let brought = drawn.shown().filter(|(_, placement)| !placement.visible);
+        self.state.brought_in = brought
+            .filter_map(|(_, placement)| NodeId::new(placement.paint_source_id()?).ok())
+            .collect();
+        // A transform only ever adds to what layout has in view.
+        let is_more = drawn.in_view().len() > layout.placements.in_view().len();
+        layout.placements = drawn;
+        if !is_more {
+            return Ok(None);
+        }
+        geometry.of_view(layout).map(Some).map_err(|error| {
+            FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+        })
+    }
+
     fn build_graphics_frame(
         &mut self,
         options: &FramePipelineOptions,
@@ -453,16 +482,19 @@ impl Engine {
         rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
         deferral: &dyn crate::GraphicsDeferral,
     ) -> Result<(CommittedFrame, GraphicsFramePlan), FramePipelineError> {
-        let layout = self.state.current_layout_for_columns(options.columns).ok_or_else(|| {
-            FramePipelineError::Engine(EngineError::invalid_state(
-                "graphics frame requires a current retained layout",
-            ))
-        })?;
+        let mut layout =
+            self.state.current_layout_for_columns(options.columns).ok_or_else(|| {
+                FramePipelineError::Engine(EngineError::invalid_state(
+                    "graphics frame requires a current retained layout",
+                ))
+            })?;
         geometry.require_layout(&layout).map_err(|error| {
             FramePipelineError::Engine(EngineError::invalid_input(format!(
                 "graphics frame geometry is stale: {error}"
             )))
         })?;
+        let widened = self.show_where_drawn(&mut layout, geometry)?;
+        let geometry = widened.as_ref().unwrap_or(geometry);
         crate::validate_unicode_profile(options.profile)
             .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         self.diagnostics.enter(crate::FramePhase::Style);
