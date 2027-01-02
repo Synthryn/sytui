@@ -27,7 +27,7 @@ const PROPERTY_BYTES = 38;
 /** What an input is given besides its props: its semantics, caret and viewport. */
 const INPUT_RECORDS = 8;
 /** The program of one inline style, and of each character of its declarations. */
-const STYLE_BYTES = 512;
+const STYLE_BYTES = 320;
 const STYLE_CHARACTER_BYTES = 16;
 /** A frame names the programs of a `className` once, in this much for each of its characters. */
 const CLASS_CHARACTER_BYTES = 16;

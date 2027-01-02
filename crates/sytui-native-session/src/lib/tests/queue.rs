@@ -402,10 +402,9 @@ fn control_signals_are_admitted_past_the_queue_byte_bound() {
     );
 }
 
-#[test]
-fn pending_work_byte_budget_rejects_many_sparse_style_state_maps() {
-    let session = NativeSession::new_headless_handle();
-    let style_states = (1..=8_192)
+/// States of so many nodes that they alone are more than the queue takes.
+fn many_style_states() -> Vec<crate::NativeStyleStateEvidence> {
+    (1..=8_192)
         .map(|node| crate::NativeStyleStateEvidence {
             node: node.to_string(),
             generation: String::from("1"),
@@ -428,9 +427,47 @@ fn pending_work_byte_budget_rejects_many_sparse_style_state_maps() {
                 value: String::from("v"),
             }]),
         })
-        .collect();
+        .collect()
+}
+
+#[test]
+fn a_waiting_key_leaves_room_for_the_next_commit_of_a_large_page() {
+    let session = NativeSession::new_headless_handle();
+    let delta = |serial: u64, base: Option<u64>| {
+        Some(crate::NativeCommitContextDelta {
+            serial: serial.to_string(),
+            base_serial: base.map(|base| base.to_string()),
+            removed_target_bindings: None,
+            removed_style_states: None,
+        })
+    };
+    let whole = crate::NativeCommitContext {
+        style_states: Some(many_style_states()),
+        target_bindings: Some(Vec::new()),
+        delta: delta(1, None),
+        ..commit_context("1", "1", 80, 24)
+    };
+    session.commit_with_context_handle(&root_batch(1), whole).expect("the page");
+    drain_ready_events(&session, 1);
+
+    // Nobody takes the key, so it waits with the context it arrived in.
+    assert_eq!(session.feed_input_handle(b"x").expect("key"), 1);
+    let next = crate::NativeCommitContext {
+        style_states: Some(Vec::new()),
+        target_bindings: Some(Vec::new()),
+        delta: delta(2, Some(1)),
+        ..commit_context("2", "1", 80, 24)
+    };
+    session.commit_with_context_handle(&child_batch(2), next).expect("the page is there already");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "2");
+    assert_eq!(drain_ready_input(&session, 1).events.len(), 1);
+}
+
+#[test]
+fn pending_work_byte_budget_rejects_many_sparse_style_state_maps() {
+    let session = NativeSession::new_headless_handle();
     let context = crate::NativeCommitContext {
-        style_states: Some(style_states),
+        style_states: Some(many_style_states()),
         ..commit_context("0", "0", 80, 24)
     };
 
