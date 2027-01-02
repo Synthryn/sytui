@@ -33,7 +33,7 @@ use sytui_protocol::{NodeId, PropertyValue};
 
 use super::half_rows;
 use super::model::{LengthScale, Moved, PlacementPaint, contains_rect, intersect_rect, paint_rect};
-use super::validation::{reaches_past, style_clip};
+use super::validation::{output_bounds, reaches_past, style_clip};
 use crate::{
     EngineState, FramePipelineError, LayoutPlacement, LayoutRect, LayoutResult, PaintRect,
     PixelDimensions, PixelGeometry,
@@ -166,17 +166,37 @@ struct Inherited {
     half_rows: bool,
     /// The overflow clip of the nearest ancestor that moves and has one.
     clip: Option<MovedClip>,
+    /// `affine` without the parts of a cell the grid left over.
+    exact: Affine,
+}
+
+/// The clip around a box. Parts of a cell the grid left over cut nothing off a box the clip shows
+/// whole, so the cut is decided without them.
+#[derive(Clone, Copy)]
+struct Window {
+    /// Where the transforms alone have it.
+    exact: PaintRect,
+    /// Where it is drawn.
+    drawn: PaintRect,
+}
+
+impl Window {
+    const fn still(at_rest: PaintRect) -> Self {
+        Self { exact: at_rest, drawn: at_rest }
+    }
 }
 
 impl Inherited {
     /// Where the clip that layout put `at_rest` around a box inside is once the ancestors moved.
     /// One inside the transformed ancestor's box is that ancestor's own overflow clip: it moves
     /// with the ancestor, an outer clip stays put.
-    fn window(self, at_rest: PaintRect) -> PaintRect {
+    fn window(self, at_rest: PaintRect) -> Window {
         match self.clip {
-            Some(clip) if clip.at_rest == at_rest => clip.drawn,
-            _ if contains_rect(self.owner, at_rest) => self.affine.rect(at_rest),
-            _ => at_rest,
+            Some(clip) if clip.at_rest == at_rest => clip.moved,
+            _ if contains_rect(self.owner, at_rest) => {
+                Window { exact: self.exact.rect(at_rest), drawn: self.affine.rect(at_rest) }
+            }
+            _ => Window::still(at_rest),
         }
     }
 }
@@ -188,7 +208,17 @@ struct MovedClip {
     /// As layout gives it to the boxes inside.
     at_rest: PaintRect,
     /// The whole clip where the box is drawn, cut by what is around it there.
-    drawn: PaintRect,
+    moved: Window,
+}
+
+impl MovedClip {
+    /// The clip for the boxes that `affine` moves, `exact` without the parts of a cell. It goes
+    /// with what its box holds; the half rows of the boxes inside leave it where it is.
+    fn around(self, affine: Affine, exact: Affine) -> Self {
+        let left_over = Affine::shift(affine.tx - exact.tx, affine.ty - exact.ty);
+        let drawn = left_over.rect(self.moved.exact);
+        Self { moved: Window { drawn, ..self.moved }, ..self }
+    }
 }
 
 /// What every box of a frame is drawn on.
@@ -200,8 +230,8 @@ struct Surface<'a> {
 }
 
 impl Surface<'_> {
-    /// The overflow clip of the box of `node` at `placement`, which `total` moves. Layout let the
-    /// box show through `at_rest`, and it shows through `window` where it is drawn. The screen does
+    /// The overflow clip of the box of `node` at `placement`, which `total` moves. Layout let the box
+    /// show through `at_rest`, and it shows through `window` where `total` has it. The screen does
     /// not cut the clip, so that the pictures inside are kept while it slides.
     fn clip_of(
         self,
@@ -224,12 +254,12 @@ impl Surface<'_> {
             clip.height.saturating_mul(height),
         );
         let moved = total.rect(whole);
-        let drawn = if contains_rect(window, self.screen) {
+        let moved = if contains_rect(window, self.screen) {
             moved
         } else {
             intersect_rect(moved, window).unwrap_or(PaintRect::new(moved.x, moved.y, 0, 0))
         };
-        Some(MovedClip { at_rest: intersect_rect(whole, at_rest)?, drawn })
+        Some(MovedClip { at_rest: intersect_rect(whole, at_rest)?, moved: Window::still(moved) })
     }
 }
 
@@ -265,15 +295,17 @@ fn half_row_of(
 
 /// `bounds` of the box at `index` moved by `lift`. A box that rises stops at what something above
 /// it in the page already takes, and keeps its height: it does not paint over the text of a label.
+/// One of twice its own height, by its `scale`, is already over what was above it: it rises by all
+/// of its row.
 fn lifted(
     state: &crate::EngineState,
     records: &[PlacementPaint],
     index: usize,
     bounds: PaintRect,
-    lift: i32,
+    (lift, scale): (i32, f64),
 ) -> PaintRect {
     let risen = shifted(bounds, lift);
-    let Some(record) = records.get(index).filter(|_| lift < 0) else { return risen };
+    let Some(record) = records.get(index).filter(|_| lift < 0 && scale < 2.0) else { return risen };
     let own = record.placement.rect;
     let right = |rect: PaintRect| i64::from(rect.x) + i64::from(rect.width);
     let bottom = |rect: PaintRect| rect.y.saturating_add_unsigned(rect.height);
@@ -322,6 +354,25 @@ fn row_pixels(state: &crate::EngineState, record: &PlacementPaint) -> i32 {
         return 0;
     }
     half_rows::row_pixels(record.scale, &record.placement)
+}
+
+/// The clip of a box that layout showed whole and that `reach`es past the `window` where it is
+/// drawn. A side it does not reach past stays open: what is in it may be painted half a row off
+/// there, as it is at rest.
+fn cut_sides(window: Window, reach: &[PaintRect], screen: PaintRect) -> PaintRect {
+    let edges = |rect: PaintRect| {
+        let end = |start: i32, length: u32| start.saturating_add_unsigned(length);
+        [rect.x, rect.y, end(rect.x, rect.width), end(rect.y, rect.height)]
+    };
+    let ([left, top, right, bottom], drawn) = (edges(window.exact), edges(window.drawn));
+    let open = edges(screen);
+    let past = |past: &dyn Fn([i32; 4]) -> bool| reach.iter().any(|rect| past(edges(*rect)));
+    let start =
+        |cut: bool, side: usize| if cut { drawn[side] } else { drawn[side].min(open[side]) };
+    let end = |cut: bool, side: usize| if cut { drawn[side] } else { drawn[side].max(open[side]) };
+    let (x, y) = (start(past(&|to| to[0] < left), 0), start(past(&|to| to[1] < top), 1));
+    let (to_x, to_y) = (end(past(&|to| to[2] > right), 2), end(past(&|to| to[3] > bottom), 3));
+    PaintRect::new(x, y, extent(to_x, x), extent(to_y, y))
 }
 
 fn shifted(rect: PaintRect, rows: i32) -> PaintRect {
@@ -400,8 +451,9 @@ impl<'a> Unpainted<'a> {
             }
             let clip = pixels.inherited_clip().and_then(|clip| {
                 let at_rest = paint_rect(clip.device());
-                let window = inherited.map_or(at_rest, |inherited| inherited.window(at_rest));
-                self.surface.clip_of((id, placement), affine, (at_rest, window))
+                let window = inherited
+                    .map_or_else(|| Window::still(at_rest), |inherited| inherited.window(at_rest));
+                self.surface.clip_of((id, placement), affine, (at_rest, window.exact))
             });
             inherited = Some(Inherited {
                 affine,
@@ -411,6 +463,7 @@ impl<'a> Unpainted<'a> {
                 moved: true,
                 half_rows: false,
                 clip: clip.or_else(|| inherited.and_then(|inherited| inherited.clip)),
+                exact: affine,
             });
         }
         inherited
@@ -468,11 +521,13 @@ fn apply(
     let inherited =
         inherited.filter(|inherited| !(inherited.half_rows && half_rows::is_on_the_viewport(node)));
     let mut outer = inherited.map_or(Affine::IDENTITY, |inherited| inherited.affine);
+    let exact = inherited.map_or(Affine::IDENTITY, |inherited| inherited.exact).after(local);
     outer.ty += outer.sy * f64::from(row_pixels(state, record));
     let mut total = outer.after(local);
     total.tx += outer.sx * column_pixels(state, record, cell.0);
     let bounds = total.rect(original);
-    let content_bounds = total.rect(record.content_bounds);
+    let rest_content = record.content_bounds;
+    let content_bounds = total.rect(rest_content);
     // What counts is the device grid: a transform that leaves every pixel of the box where
     // layout put it (a 0.3 px translate) keeps a flat box cells.
     let moved = inherited.is_some_and(|inherited| inherited.moved)
@@ -482,16 +537,22 @@ fn apply(
     let half_rows = inherited.is_none_or(|inherited| inherited.half_rows)
         && outer.rect(original) == bounds
         && outer.rect(record.content_bounds) == content_bounds;
-    let window = inherited.map_or(record.window, |inherited| inherited.window(record.window));
-    let clip = (moved && !half_rows)
+    let window = inherited
+        .map_or_else(|| Window::still(record.window), |inherited| inherited.window(record.window));
+    let clip = (exact != Affine::IDENTITY)
         .then(|| {
-            surface.clip_of((record.node_id, &record.placement), total, (record.window, window))
+            let at = (record.window, window.exact);
+            surface.clip_of((record.node_id, &record.placement), exact, at)
         })
-        .flatten()
-        .or_else(|| inherited.and_then(|inherited| inherited.clip));
+        .flatten();
+    let clip_for = |affine: Affine| {
+        let own = clip.map(|clip| clip.around(affine, exact));
+        own.or_else(|| inherited.and_then(|inherited| inherited.clip))
+    };
     let child_indices = children.get(&record.placement.id).cloned().unwrap_or_default();
     let (lift, drop) = half_row_of(state, records, children, index);
-    let bounds = lifted(state, records, index, bounds, device(total.sy * f64::from(lift)));
+    let lift = (device(total.sy * f64::from(lift)), local.sy);
+    let bounds = lifted(state, records, index, bounds, lift);
     let at_rest = (total != Affine::IDENTITY).then(|| Inherited {
         affine: total,
         owner: if transformed {
@@ -501,17 +562,20 @@ fn apply(
         },
         moved,
         half_rows,
-        clip,
+        clip: clip_for(total),
+        exact,
     });
+    let below = Affine { ty: total.ty + total.sy * f64::from(drop), ..total };
     let dropped = (drop != 0).then(|| Inherited {
-        affine: Affine { ty: total.ty + total.sy * f64::from(drop), ..total },
+        affine: below,
         // The overflow clip of a box a transform moves goes with everything inside it.
         owner: at_rest.filter(|_| !half_rows).map_or(original, |moving| moving.owner),
         moved: true,
         half_rows,
-        clip,
+        clip: clip_for(below),
+        exact,
     });
-    if (moved || lift != 0)
+    if (moved || lift.0 != 0)
         && let Some(record) = records.get_mut(index)
     {
         record.moved = if moved { Moved::Transform } else { Moved::Lift };
@@ -521,11 +585,19 @@ fn apply(
         // only the screen cuts stays whole, so that its picture is kept while it slides.
         record.clip = if record.clip.is_none() && contains_rect(record.window, screen) {
             None
-        } else if window.width == 0 || window.height == 0 {
-            Some(window)
+        } else if window.exact.width == 0 || window.exact.height == 0 {
+            Some(window.drawn)
         } else {
+            let [bounds, content] = [original, rest_content].map(|rect| exact.rect(rect));
             let (style, scale) = (&record.style, record.scale);
-            style_clip(style, bounds, content_bounds, window, scale, reaches_past(node))?
+            let cut = style_clip(style, bounds, content, window.exact, scale, reaches_past(node))?;
+            match cut {
+                Some(_) if record.clip.is_none() => {
+                    let reach = output_bounds(style, bounds, scale)?;
+                    Some(cut_sides(window, &[bounds, content, reach], screen))
+                }
+                cut => cut.map(|_| window.drawn),
+            }
         };
         // A zero scale collapses the box, or the clip around it: keep one pixel for admission and
         // paint nothing.
