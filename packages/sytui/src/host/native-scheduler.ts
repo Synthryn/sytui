@@ -132,22 +132,16 @@ export class NativeSliceScheduler {
         } else {
           this.#state.followupScheduled = null;
         }
-        this.#lifecycle.resolveIdleIfReady();
         this.#state.endTurn();
       });
     this.#state.active = tracked;
     return tracked;
   }
 
-  /** Wait for admitted native work, including completions still on the worker. */
-  waitForIdle(): Promise<void> {
-    return this.#lifecycle.waitForIdle();
-  }
-
   /** Whether no later turn can settle anything. */
   get ended(): boolean {
-    const { closed, idleFailed, session } = this.#state;
-    return closed || idleFailed || session.isDisposed();
+    const { closed, failure, session } = this.#state;
+    return closed || failure !== null || session.isDisposed();
   }
 
   /** Whether a later turn may still settle a commit: a failed write drops those behind it untold. */
@@ -160,7 +154,7 @@ export class NativeSliceScheduler {
 
   /** Throws the failure that ended the handling of native work. */
   assertSound(): void {
-    if (this.#state.idleFailed) throw this.#state.idleFailure;
+    if (this.#state.failure !== null) throw this.#state.failure;
   }
 
   /** The end of the turn under way or of the next one, or the end of them all. */
@@ -180,7 +174,6 @@ export class NativeSliceScheduler {
 
   /** Ends a wait for native work after its session was disposed from outside. */
   settleDisposedSession(): void {
-    this.#lifecycle.resolveIdleIfReady();
     this.#state.endTurn();
   }
 
@@ -242,7 +235,7 @@ export class NativeSliceScheduler {
     const failure = nativeFailure(error, "native scheduler detached operation failed");
     this.#state.lastError = failure;
     this.#state.recordLateFailure(failure);
-    this.#lifecycle.failIdle(failure);
+    this.#lifecycle.fail(failure);
     if (this.#state.onDrainError === undefined) return;
     try {
       await this.#state.onDrainError(failure);
@@ -250,7 +243,7 @@ export class NativeSliceScheduler {
       const normalized = nativeFailure(reporterError, "native scheduler error reporting failed");
       this.#state.lastError = normalized;
       this.#state.recordLateFailure(normalized);
-      this.#lifecycle.failIdle(normalized);
+      this.#lifecycle.fail(normalized);
     }
   }
 }
