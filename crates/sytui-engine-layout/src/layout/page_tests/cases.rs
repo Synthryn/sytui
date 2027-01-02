@@ -1,7 +1,9 @@
 //! One small page for each fault found in what a solve keeps of the one before.
 
 use super::super::model::{LayoutAlign, LayoutAxis, LayoutInset, LayoutLength, LayoutPosition};
-use super::super::style::{LayoutDisplay, LayoutText, LayoutTextPolicy, LayoutWhiteSpace};
+use super::super::style::{
+    LayoutContentSize, LayoutDisplay, LayoutText, LayoutTextPolicy, LayoutWhiteSpace,
+};
 use super::{FINE, LayoutNode, LayoutOverflow, LayoutUnits, Solves, Step, first_fault};
 
 fn element(id: u64, display: LayoutDisplay, children: Vec<LayoutNode>) -> LayoutNode {
@@ -312,4 +314,15 @@ fn a_cut_line_with_a_box_on_it_stays_as_it_is_until_it_changes() {
         element(1, LayoutDisplay::Block, vec![cut])
     };
     assert_fresh(vec![page(LayoutOverflow::Visible), page(LayoutOverflow::Hidden)]);
+}
+
+#[test]
+fn a_box_on_a_line_that_takes_its_width_from_its_content_has_no_share_of_the_line() {
+    let page = |width| {
+        let mut narrow = element(2, LayoutDisplay::Block, vec![text(3, "a b")]);
+        (narrow.width, narrow.shrink_to_fit) = (width, true);
+        narrow.content_sizes.width = Some(LayoutContentSize::Min);
+        element(1, LayoutDisplay::Block, vec![narrow])
+    };
+    assert_fresh(vec![page(LayoutLength::Auto), page(LayoutLength::Percent(5_000))]);
 }

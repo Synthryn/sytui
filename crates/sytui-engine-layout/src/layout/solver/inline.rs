@@ -13,7 +13,7 @@ use super::super::helpers::{IdMap, overflow_axes};
 use super::super::inline::{Atom, InlineContent, Level, Segment, level};
 use super::super::limits::LayoutError;
 use super::super::model::{LayoutLength, LayoutNode, LayoutOverflow, LayoutSize};
-use super::super::style::{LayoutCalc, LayoutDisplay};
+use super::super::style::{LayoutCalc, LayoutContentSize, LayoutDisplay};
 use super::convert::{columns, float};
 use super::measure::Measure;
 use super::refine::CalcBasis;
@@ -71,13 +71,18 @@ struct Shares {
 impl Shares {
     fn of(node: &LayoutNode) -> Self {
         let bounds = node.percent_bounds;
-        let share = |length| match length {
-            LayoutLength::Percent(points) => Some(points),
+        // A size that the content gives is no share, whatever else the node says.
+        let share = |length, content: Option<LayoutContentSize>| match length {
+            LayoutLength::Percent(points) if content.is_none() => Some(points),
             _ => None,
         };
+        let content = node.content_sizes;
         Self {
             calc: (!node.calc.is_empty()).then(|| node.calc.clone().into()),
-            size: Size { width: share(node.width), height: share(node.height) },
+            size: Size {
+                width: share(node.width, content.width),
+                height: share(node.height, content.height),
+            },
             min: Size { width: bounds.min_width, height: bounds.min_height },
             max: Size { width: bounds.max_width, height: bounds.max_height },
         }
