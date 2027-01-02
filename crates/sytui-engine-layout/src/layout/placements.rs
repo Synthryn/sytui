@@ -14,10 +14,10 @@ pub(crate) type Fragments = Arc<IdMap<u64, Arc<[InlineFragment]>>>;
 
 /// Placements in preorder/source order.
 ///
-/// A clone shares the array and the digest computed for it, so handing a result to the cache, to
-/// geometry binding and to paint costs a reference count each, and the digest of an unchanged
-/// array is computed once however many consumers ask. Editing copies a shared array first and
-/// forgets the digest.
+/// A clone shares the array and the facts computed for it, so handing a result to the cache, to
+/// geometry binding and to paint costs a reference count each, and the facts of an unchanged
+/// array are computed once however many consumers ask. Editing copies a shared array first and
+/// forgets them.
 #[derive(Clone, Debug, Default)]
 pub struct LayoutPlacements {
     items: Arc<Vec<LayoutPlacement>>,
@@ -25,13 +25,32 @@ pub struct LayoutPlacements {
     fragments: Fragments,
     /// The placements as they were solved, in units finer than a cell.
     exact: Option<Arc<(LayoutUnits, LayoutPlacements)>>,
-    digest: Arc<OnceLock<u64>>,
+    facts: Arc<Facts>,
+}
+
+/// What one array of placements is asked more than once.
+#[derive(Debug, Default)]
+struct Facts {
+    digest: OnceLock<u64>,
+    in_view: OnceLock<Box<[usize]>>,
 }
 
 impl LayoutPlacements {
+    /// The positions, ascending, of the placements of which something lies inside their clip:
+    /// the only ones a frame paints.
+    #[must_use]
+    pub fn in_view(&self) -> &[usize] {
+        self.facts.in_view.get_or_init(|| {
+            let shown = |(index, placement): (usize, &LayoutPlacement)| {
+                placement.clipped_rect.is_some().then_some(index)
+            };
+            self.items.iter().enumerate().filter_map(shown).collect()
+        })
+    }
+
     /// A deterministic digest of every placement's geometry, computed once per array.
     pub(super) fn digest(&self) -> u64 {
-        *self.digest.get_or_init(|| {
+        *self.facts.digest.get_or_init(|| {
             let mut hash = 14_695_981_039_346_656_037_u64;
             for placement in self.items.iter() {
                 fingerprint_u64(&mut hash, placement_digest(placement));
@@ -48,11 +67,11 @@ impl LayoutPlacements {
     }
 
     pub(super) fn with_fragments(self, fragments: Fragments) -> Self {
-        Self { fragments, digest: Arc::default(), ..self }
+        Self { fragments, facts: Arc::default(), ..self }
     }
 
     pub(super) fn with_exact(self, units: LayoutUnits, solved: Self) -> Self {
-        Self { exact: Some(Arc::new((units, solved))), digest: Arc::default(), ..self }
+        Self { exact: Some(Arc::new((units, solved))), facts: Arc::default(), ..self }
     }
 
     /// The same placements in the units they were solved in, one for each of these, when those
@@ -106,7 +125,7 @@ impl FromIterator<LayoutPlacement> for LayoutPlacements {
 
 impl Extend<LayoutPlacement> for LayoutPlacements {
     fn extend<T: IntoIterator<Item = LayoutPlacement>>(&mut self, iter: T) {
-        self.digest = Arc::default();
+        self.facts = Arc::default();
         Arc::make_mut(&mut self.items).extend(iter);
     }
 }
@@ -121,7 +140,7 @@ impl std::ops::Deref for LayoutPlacements {
 
 impl std::ops::DerefMut for LayoutPlacements {
     fn deref_mut(&mut self) -> &mut [LayoutPlacement] {
-        self.digest = Arc::default();
+        self.facts = Arc::default();
         Arc::make_mut(&mut self.items).as_mut_slice()
     }
 }
