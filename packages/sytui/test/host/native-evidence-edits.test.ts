@@ -57,6 +57,8 @@ interface Shape {
   /** The frame it stands in, and the one it opens; neither changes while it lives. */
   readonly frame?: number;
   readonly port?: number;
+  /** Content of a dialog that no scope claims: a commit that shows it is refused. */
+  readonly modal?: boolean;
 }
 
 const ROOT = 1;
@@ -65,7 +67,7 @@ const ref = (node: number, generation: number) =>
 
 function nodeOf(id: number, parent: number, shape: Shape): Node {
   const { visible = true, focusable = false, disabled = false, generation = 1 } = shape;
-  const { port = 0, frame = 0, content = 1 } = shape;
+  const { port = 0, frame = 0, content = 1, modal = false } = shape;
   const height = port === 0 ? 1 : id === ROOT ? 24 : 4;
   const rect = Object.freeze({ column: 0, row: shape.row ?? 0, width: 9, height });
   const owner = parent === 0 ? null : `${parent}`;
@@ -78,7 +80,7 @@ function nodeOf(id: number, parent: number, shape: Shape): Node {
     target: Object.freeze({
       nodeId: BigInt(id),
       parentId: parent === 0 ? null : BigInt(parent),
-      layer: "content",
+      layer: modal ? "modal" : "content",
       visible: true,
       pointerEvents: "auto",
       focusable,
@@ -157,6 +159,12 @@ class Scene {
     return frames;
   }
 
+  /** What a node is when it comes: now and then modal and under the edge of the root, which a scroll may pass. */
+  #newShape(): Shape {
+    const shape = this.#shape();
+    return this.#next() < 0.97 ? shape : { ...shape, modal: true, row: 26 + this.#pick(6) };
+  }
+
   /** A box at the end of the frames, or `undefined` for a node that opens none. */
   #port(): number | undefined {
     if (this.#next() > 0.15) return undefined;
@@ -179,7 +187,7 @@ class Scene {
         if (parent === undefined) throw new Error("the scene has no root");
         const { frame, portFrame: opened } = parent.placement;
         const port = this.#port();
-        const shape = { ...this.#shape(), frame: opened === 0 ? frame : opened };
+        const shape = { ...this.#newShape(), frame: opened === 0 ? frame : opened };
         const added = nodeOf(
           this.#last,
           parent.id,
@@ -193,8 +201,9 @@ class Scene {
       } else if (!changed.has(node.id) && this.#placed.includes(node.id)) {
         const generation = Number(node.placement.generation) + Number(roll > 0.95);
         const { frame, portFrame: port } = node.placement;
-        const shape = { ...this.#shape(), generation, frame, port };
-        const next = nodeOf(node.id, node.parent, shape);
+        const modal = node.target.layer === "modal";
+        const shape = modal ? { visible: true, row: 26 + this.#pick(6) } : this.#shape();
+        const next = nodeOf(node.id, node.parent, { ...shape, modal, generation, frame, port });
         nodes[at] = roll < 0.85 ? { ...next, target: node.target } : next;
         changed.set(node.id, next);
       }
@@ -281,6 +290,18 @@ const isPatched = ([first]: Outcome): boolean =>
 
 const isRefused = ([first]: Outcome): boolean => first !== undefined && "code" in first;
 
+/** How many commits that only scrolled were refused where the one before was not. */
+const refusedByScroll = (published: readonly Published[], outcomes: readonly Outcome[]): number =>
+  outcomes.filter((outcome, at) => {
+    const before = outcomes[at - 1];
+    return (
+      isRefused(outcome) &&
+      before !== undefined &&
+      !isRefused(before) &&
+      published[at - 1]?.list.items === published[at]?.list.items
+    );
+  }).length;
+
 /** What applications read of an outcome: the snapshots with absolute hit regions. */
 const readBy = (outcome: Outcome) =>
   outcome.map((result) => ("code" in result ? result : { ...absoluteArtifacts(result) }));
@@ -348,6 +369,7 @@ describe("evidence that differs in a few entries or only in its scroll offsets f
     expect(scrolledOnly(published)).toBeGreaterThan(300);
     expect(warm.filter(isPatched).length).toBeGreaterThan(200);
     expect(warm.filter(isRefused).length).toBeGreaterThan(20);
+    expect(refusedByScroll(published, warm)).toBeGreaterThan(5);
   });
 
   it("hits what it hits with the same regions at absolute places", () => {
