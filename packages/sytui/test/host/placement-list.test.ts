@@ -109,7 +109,9 @@ describe("the placements of a commit", () => {
     const absolute = absoluteArtifacts(snapshot);
     expect(absoluteArtifacts(snapshot)).toBe(absolute);
     expect(absolute).not.toHaveProperty("places");
-    expect(absolute.hitRegions).toBe(absolute.hitRegions);
+    const { hitRegions } = absolute;
+    expect(hitRegions[5]?.rect.row).toBe(7);
+    expect(absolute.hitRegions).toBe(hitRegions);
   });
 
   it("are one list for the array a commit without records was read as", () => {
