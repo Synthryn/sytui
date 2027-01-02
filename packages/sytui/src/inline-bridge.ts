@@ -23,6 +23,8 @@ export interface InlineHostLink {
     NativeSessionHandle,
     "isDisposed" | "paintDetached" | "writeTerminalSequence"
   > | null;
+  /** The app is on another terminal than the process's own, which did not start in this folder. */
+  readonly elsewhere?: boolean;
 }
 
 /** Items a rebuild keeps and replays when `resizeScrollbackLimit` is not given. */
@@ -327,7 +329,7 @@ export class InlineBridge implements InlineScrollback {
     if (resizes && !together) this.#resize(link, rows);
     if (!this.#announced) {
       this.#announced = true;
-      this.#announceDirectory();
+      if (link.elsewhere !== true) this.#announceDirectory();
     }
     this.#rebuild(link, commit.columns);
     const printed = this.#flush(link, commit);

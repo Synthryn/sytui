@@ -516,8 +516,9 @@ the same way. On Windows only writes through `process.stderr` are held, so nativ
 process restores the terminal and prints the held text. A child program's standard output is not held: pipe
 it, or run the program inside `useApp().withTerminal`.
 [Serve an app over SSH](serving-over-ssh.md) describes what injected streams need.
-Custom streams can set `advanced.remote` to avoid inheriting local terminal
-environment hints and must call the returned app's resize path when their
+An app whose input and output are both custom streams takes nothing from the terminal, environment or
+signals of the process, unless `advanced.remote: false` says that they lead to that terminal. Custom
+streams must call the returned app's resize path when their
 dimensions change.
 
 ### Native session ownership
@@ -604,7 +605,8 @@ Before an
 owned fatal signal or uncaught process failure is re-raised, SyTUI closes the
 app and restores modes owned by the app. Borrowed native modes remain
 caller-owned and require explicit native-session disposal after app cleanup.
-Use `signalPolicy: "caller"` when an embedding process owns those policies.
+Use `signalPolicy: "caller"` when an embedding process owns those policies; an app that is not on the
+terminal of the process has it by default.
 An owned signal received during startup waits for the initial publication and
 run handoff before retiring native output and restoring the terminal.
 
@@ -1044,6 +1046,11 @@ hook returns the same object while nothing detected has changed. It subscribes t
 ledger, so evidence that arrives after the first render (a graphics probe answer) re-renders the
 component; the app never polls.
 
+Use `value` to choose what to draw, and do not hide or replace content while `confidence` is not
+`observed`: an answer can be open again for a moment after a resize or another reply of the
+terminal, then `confidence` falls back to `inferred` and `value` stays. An app that waits for the first answer
+keeps in state that it came.
+
 ### `usePixelLayout()`
 
 `true` where the app runs with `layout: "pixels"` and pixels draw its text, so boxes stand at their
@@ -1056,6 +1063,7 @@ Returns the live capability inspection (`snapshot`, `pointer`, `get(feature)`, `
 `subscribe(listener)`). The component re-renders whenever evidence changes (a probe reply, a new route
 or epoch, a native session that can now prove images), and the returned object is new for each
 change, so a memoized child sees it. `subscribe` is the same signal for code outside React.
+The same holds here: `supports("images")` can be `false` for a moment after it was `true`.
 
 | Field               | Values                                                                                                                                 | Rules                                                                                                                                                                                                                                                       |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

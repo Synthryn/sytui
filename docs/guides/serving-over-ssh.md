@@ -19,6 +19,10 @@ its own process. This recipe was not run against this version.
 
 ## One process, many channels
 
+Use this only for sessions that all belong to the same person. To serve different people, use
+[one process per login](#one-process-per-login): one process for several people is not supported
+yet.
+
 A server that accepts SSH itself (for example with the `ssh2` package) passes each channel to `run`.
 This draws character cells only: the pixel route needs a terminal the process owns. With
 `SYTUI_LOG=info` the app logs `sytui.native.session-skipped` with the option that caused it.
@@ -54,6 +58,27 @@ What the channel must provide:
 - `isTTY`, `columns` and `rows`; on a window change set the new size and emit `resize`.
 - Your own `error` listener on the channel. SyTUI removes its listeners when the app ends, and an
   `error` nobody hears ends the process.
+
+### What a session has of the server
+
+An app whose input and output are both yours is not on the server's terminal, so it uses nothing of it:
+
+- **Clipboard.** No `tmux` and no clipboard program runs for the session. Copying needs a terminal the
+  process owns, so `useClipboard().write()` settles with `ok: false`: show the text for the person to
+  select in their own terminal instead. Paths in a paste come back with `local: false`, and the server
+  does not look them up.
+- **Links.** A press on a link opens no browser. Where the person's terminal is known to support it, links
+  are written as OSC 8 hyperlinks, which that terminal opens itself. Handle a press with `onOpenLink`
+  of `Markdown` or an `onPress` of `Link`. `hyperlinks: true` writes them for every terminal.
+- **Signals.** The app listens to no signal and no uncaught error of the process, and Ctrl+Z is an
+  ordinary key. `interrupts.process`, `interrupts.jobControlSource` or `signalPolicy: "owned"` ask for them.
+- **Settings.** `TERM`, `COLORTERM`, `TMUX`, `NO_COLOR`, the locale and the `SYTUI_*` preferences of the
+  server do not count. Pass what the client sent: `environment.term`, `environment.colorTerm`, `locale`
+  and `styleEnvironment`. Settings of the whole program do count: `SYTUI_LOG`, `SYTUI_PROFILE`,
+  `SYTUI_ESCAPE_TIMEOUT_MS`, `SYTUI_SHIFT_CLICK`, `SYTUI_FILE_LINKS` and the configuration file.
+
+Set `remote: false` only for streams you opened on the server's own terminal, such as `/dev/tty`: the
+app then uses all of the above.
 
 With `signalPolicy: "caller"` your server owns the process. Handle `uncaughtException` and `SIGTERM`
 yourself: without that, one uncaught error ends every session. Sessions share one process, its memory

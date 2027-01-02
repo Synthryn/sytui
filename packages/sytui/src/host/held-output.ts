@@ -84,18 +84,24 @@ let alternate = false;
 const keptStderr = new HeldBytes();
 
 const loanScope = new AsyncLocalStorage<object>();
-let loan: object | null = null;
+/** By output stream, the loan that has its terminal: apps on other terminals in this process go on. */
+const loans = new WeakMap<object, object>();
 
 /**
- * Name the loan that has the terminal, once its modes are restored; `null` before they are taken
- * back. Until then nothing may write mode bytes.
+ * Name the loan that has the terminal of `output`, once its modes are restored. Until it ends
+ * nothing may write mode bytes.
  */
-export function markTerminalLent(token: object | null): void {
-  loan = token;
+export function markTerminalLent(output: object, loan: object): void {
+  loans.set(output, loan);
 }
 
-export function terminalLent(): boolean {
-  return loan !== null;
+/** Called before the modes are taken back. A later loan of the same terminal goes on. */
+export function endTerminalLoan(output: object, loan: object): void {
+  if (loans.get(output) === loan) loans.delete(output);
+}
+
+export function terminalLent(output: object): boolean {
+  return loans.has(output);
 }
 
 /** Run a loan's work, whose own output reaches the terminal. */
@@ -103,9 +109,10 @@ export function runForLoan<Result>(token: object, work: () => Result): Result {
   return loanScope.run(token, work);
 }
 
-/** Whether the caller is the work of the loan that has the terminal. */
-export function writesForLoan(): boolean {
-  return loan !== null && loanScope.getStore() === loan;
+/** Whether the caller is the work of the loan that has the terminal of `output`. */
+export function writesForLoan(output: object): boolean {
+  const loan = loans.get(output);
+  return loan !== undefined && loanScope.getStore() === loan;
 }
 
 /**
@@ -196,7 +203,7 @@ function writeLent(
   encoding?: BufferEncoding | (() => void),
   callback?: () => void,
 ): boolean {
-  if (writesForLoan()) return writeHeld(chunk, encoding, callback);
+  if (writesForLoan(process.stdout)) return writeHeld(chunk, encoding, callback);
   consoleOutput.current?.written("stderr", [chunk, encoding]);
   keptStderr.add(
     typeof chunk === "string"

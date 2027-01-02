@@ -1,3 +1,4 @@
+import type { TerminalFocus } from "./runtime/terminal-focus.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import type { InputCaretQuery } from "./direct-input.ts";
 import type { AppConsole } from "./console/port.ts";
@@ -70,6 +71,8 @@ export interface DirectFrameHost {
   readonly sourceTextOf?: TextSelectionSourceLookup;
   /** Replaces the semantic render root: yields each frame's artifacts and mutations. */
   readonly renderRoot: SytuiRenderRoot;
+  /** The focus of the terminal window the app runs in. */
+  readonly terminalFocus: TerminalFocus;
   /** Raw key, press, hover and focus handlers around the host input route. */
   readonly events: DirectInputHooks;
   /**

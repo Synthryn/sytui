@@ -76,7 +76,7 @@ use sytui_engine_paint::{
     BorderEdge, BorderLineStyle, CornerRadii, CornerRadius, CustomPaintCellFallback,
     CustomPaintFallback, CustomPaintNode, Gradient, GradientShape, GradientStop, Image,
     MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_WORK,
-    NativeTextAnchor, NativeTextPolicy, NativeTextSource, PaintClip, PaintClipChain,
+    NativeTextAnchor, NativeTextPolicy, NativeTextSource, NearbyEntries, PaintClip, PaintClipChain,
     PaintClipShape, PaintClipSpace, PaintColor, PaintContextId, PaintError, PaintIR, PaintNode,
     PaintOrder, PaintOrderEntry, PaintPoint, PaintRect, PaintResourceRef, PaintStackingContext,
     PaintStackingContextKind, PaintStackingScope, PaintTextRange, PaintTransform, PaletteColor,
@@ -132,7 +132,7 @@ use sytui_engine_text::{
 };
 
 pub use node::{NodeKind, NodeSnapshot, NodeSnapshotRef};
-pub use retained_render::{HalfRows, PixelCacheStats, RasterCacheStats};
+pub use retained_render::{HalfRows, PictureDemand, PixelCacheStats, RasterCacheStats};
 pub use rich_media_diagnostics::RichMediaDiagnostic;
 pub use scroll_thumb::ScrollThumbEdit;
 pub use sytui_engine_text::CacheCounters;

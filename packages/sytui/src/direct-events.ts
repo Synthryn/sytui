@@ -14,11 +14,6 @@ import type {
 } from "./host/index.ts";
 import { normalizePaste, offerPaste, oversizedPaste, reportInputCut } from "./paste-text.ts";
 import {
-  noteTerminalInput,
-  reportTerminalFocus,
-  resetTerminalFocus,
-} from "./runtime/terminal-focus.ts";
-import {
   publicInstanceOf,
   type DirectInstance,
   type DirectRect,
@@ -351,7 +346,7 @@ class Events implements DirectInputHooks {
   postRouteRecord(record: NativeInputRecord, receipt: InputInteractionReceipt | null): void {
     const { event } = record;
     if (event.type === "focus") {
-      reportTerminalFocus(event.focused);
+      this.#graph.terminalFocus.report(event.focused);
       // The pointer is elsewhere: end hover, so a tooltip does not stay up.
       if (!event.focused) this.#hover.enter(null);
     }
@@ -361,7 +356,7 @@ class Events implements DirectInputHooks {
       if (event.type === "resize") this.cancelPointers();
     }
     if (event.type === "key" || (event.type === "mouse" && event.action === "press")) {
-      noteTerminalInput();
+      this.#graph.terminalFocus.noteInput();
     }
     if (event.type === "mouse") this.#postPointer(pointerOfRecord(record, receipt), receipt);
     else this.#postKey(keyOfRecord(event), receipt);
@@ -911,8 +906,9 @@ class Events implements DirectInputHooks {
     this.#input.cancelPointer();
     this.#clicks.reset();
     this.#links.cancelAll();
-    const pointers = new Set([...this.#captured.keys(), ...this.#presses.pointers()]);
-    for (const pointer of pointers) this.#cancelPointer(pointer);
+    const pointers = [this.#captured.keys(), this.#presses.pointers(), this.#lastAt.keys()];
+    const down = new Set([...pointers, this.#held.pointers()].flatMap((known) => [...known]));
+    for (const pointer of down) this.#cancelPointer(pointer);
     this.#hover.setStyleNodes(this.#hover.styleHover, null);
   }
 
@@ -925,12 +921,12 @@ class Events implements DirectInputHooks {
 
   #cancelPointer(pointer: number): void {
     this.#held.forget(pointer);
+    this.#consumed.delete(pointer);
     if (!this.#captured.has(pointer) && !this.#presses.has(pointer) && !this.#lastAt.has(pointer)) {
       return;
     }
     const last = this.#lastAt.get(pointer);
     this.#lastAt.delete(pointer);
-    this.#consumed.delete(pointer);
     if (last !== undefined)
       this.#pointerEvents({ ...last, phase: "cancel", deltaRow: 0, deltaColumn: 0 });
     else this.#captured.delete(pointer);
@@ -941,6 +937,5 @@ class Events implements DirectInputHooks {
 }
 
 export function createDirectEvents(options: DirectEventsOptions): DirectInputHooks {
-  resetTerminalFocus();
   return new Events(options);
 }

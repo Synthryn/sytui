@@ -1,3 +1,4 @@
+import type { TerminalFocus } from "../../runtime/terminal-focus.ts";
 import type { ReactPrimitiveHandle, ReactPrimitiveType } from "../host-types.ts";
 import type { DirectInstance } from "./contract.ts";
 import { idKey } from "./props.ts";
@@ -185,6 +186,8 @@ export interface DirectFocusHost {
   roots(): readonly DirectInstance[];
   /** The element that holds native focus, if the host has one for it. */
   focused(): DirectInstance | undefined;
+  /** The focus of the terminal window the app runs in. */
+  readonly terminalFocus: TerminalFocus;
   /** Observes every pointer report, in subscription order, ahead of the elements; returns the unsubscribe. */
   subscribePointer(listener: (event: DirectPointerObservation) => void): () => void;
   /**
@@ -235,7 +238,7 @@ const PUBLIC_TYPES: Readonly<Record<string, true>> = {
 const focusTargets = new WeakMap<DirectInstance, DirectFocusTarget>();
 const handles = new WeakMap<DirectInstance, DirectHandle>();
 const instances = new WeakMap<DirectHandle, DirectInstance>();
-// shortcut: the fallback for focus walkers called without an instance is the latest host in the process, so two apps sharing a process share it; upgrade when walkers take an app handle.
+/** What a focus walker called without a root acts on. Only right where one app runs: components name theirs. */
 let latestHost: WeakRef<DirectFocusHost> | undefined;
 
 /** Routes `focus()`/`blur()` of the instance's public handle. Weakly held; dies with the instance. */
