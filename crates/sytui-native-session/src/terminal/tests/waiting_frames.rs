@@ -94,6 +94,79 @@ fn cells_of_frames_that_wait_go_out_once_and_in_order_with_the_last_picture() {
     assert!(!write(&mut terminal, "<three>", &[1, 2, 3, 4]).contains("<two>"));
 }
 
+/// The page scrolled up by `offset` lines of four words. They are on the terminal from the first frame;
+/// `seeds` are pictures it still has to get.
+fn scrolled(offset: i32, seeds: &[u32]) -> sytui_engine::GraphicsFramePlan {
+    let mut plan = pictures(seeds);
+    for word in 0..20_u8 {
+        let (line, column) = (i32::from(word / 4), i32::from(word % 4));
+        let resource = sytui_engine::GraphicsFrameResource::new(
+            sytui_engine::PaintResourceRef::image(900 + u64::from(word), 1).expect("resource"),
+            8,
+            16,
+            [word, 0, 0, 255].repeat(8 * 16),
+        )
+        .expect("frame resource");
+        let place = sytui_engine::PaintRect::new(column * 8, (line - offset) * 16, 8, 16);
+        let placement = sytui_engine::GraphicsFramePlacement::new(
+            900 + u64::from(word),
+            resource.resource(),
+            place,
+        )
+        .with_source_order(seeds.len() + usize::from(word))
+        .with_visible_destination((place.y >= 0).then_some(place));
+        plan.push_resource(resource).expect("resource admission");
+        plan.push_placement(placement).expect("placement admission");
+    }
+    plan
+}
+
+/// The scroll offsets named by the cells in `output`, in order.
+fn offsets(output: &str) -> Vec<u32> {
+    output.split('<').skip(1).filter_map(|cells| cells.split_once('>')?.0.parse().ok()).collect()
+}
+
+#[test]
+fn a_frame_that_waited_is_never_shown_after_a_newer_one() {
+    let mut terminal = terminal();
+    terminal.set_runtime_kitty_time_for_test(5000);
+    let scroll = |terminal: &mut NativeTerminal, offset: i32, seeds: &[u32]| {
+        terminal.begin_frame(false);
+        let cells = format!("<{offset}>");
+        terminal
+            .write_committed_graphics_frame(
+                cells.as_bytes(),
+                Some(&scrolled(offset, seeds)),
+                8,
+                &AtomicBool::new(false),
+            )
+            .expect("graphics frame");
+        output(terminal)
+    };
+    scroll(&mut terminal, 0, &[1]);
+    while terminal.pictures_pending() {
+        scroll(&mut terminal, 0, &[1]);
+    }
+    // A terminal that is quick enough for frames to wait.
+    terminal.pace.answered(usize::MAX, 1);
+
+    assert!(!scroll(&mut terminal, 1, &[1, 2, 3, 4, 5]).contains('<'), "offset 1 waits");
+    assert!(!scroll(&mut terminal, 2, &[1, 2, 3, 4, 5]).contains('<'), "offset 2 takes its place");
+    let mut shown = String::new();
+    while terminal.has_waiting_frame() {
+        shown.push_str(&follow_up(&mut terminal));
+    }
+    assert_eq!(offsets(&shown), [1, 2], "the cells end at the newer offset");
+    assert_eq!(shown.matches("a=p,").count(), 4 + 12, "the new pictures and the words of offset 2");
+
+    assert!(!scroll(&mut terminal, 3, &[1, 2, 3, 4, 5, 6, 7, 8]).contains('<'), "offset 3 waits");
+    terminal.set_runtime_kitty_time_for_test(5500);
+    assert_eq!(offsets(&scroll(&mut terminal, 4, &[1, 2, 3, 4, 5, 6, 7, 8])), [3, 4]);
+    assert!(!terminal.has_waiting_frame(), "offset 4 is overdue and shown at once");
+    let nothing = terminal.continue_waiting_frame(8, &AtomicBool::new(false), false);
+    assert!(nothing.is_none(), "offset 3 is gone with the frame that took its place");
+}
+
 #[test]
 fn a_repaint_that_clears_the_screen_does_not_repeat_the_cells_that_waited() {
     let mut terminal = terminal();

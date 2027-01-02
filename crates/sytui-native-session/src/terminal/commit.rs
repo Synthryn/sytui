@@ -11,8 +11,10 @@ use super::split_footer::{FooterChange, FrameCells};
 use super::{CommittedFrameError, KittyGraphicsCleanup, NativeTerminal};
 use crate::{BindingError, BindingResult};
 
+mod pace;
 mod waiting;
 
+pub(super) use pace::Pace;
 pub(super) use waiting::WaitingFrame;
 
 #[derive(Clone, Copy)]
@@ -60,6 +62,17 @@ impl NativeTerminal {
             .map_or(0, |lowered| self.graphics.deferred_placement_count(&lowered))
     }
 
+    fn plan_lowered_before(
+        &self,
+        graphics: &sytui_engine::GraphicsFramePlan,
+        row_offset: u16,
+    ) -> Option<Arc<KittyFramePlan>> {
+        crate::lock::lock(&self.lowered_graphics)
+            .as_ref()
+            .filter(|(source, row, _)| source == graphics && *row == row_offset)
+            .map(|(_, _, plan)| Arc::clone(plan))
+    }
+
     /// The Kitty plan of `graphics` under the current terminal evidence. A plan lowered from
     /// the same graphics for the same geometry is shared until a write consumes it.
     pub(crate) fn lower_committed_graphics(
@@ -91,15 +104,12 @@ impl NativeTerminal {
         let file_uploads =
             evidence.graphics.transfer.supports(sytui_terminal::TransferMedia::TemporaryFile);
         let may_wait = !file_uploads && self.may_keep_earlier_frame();
+        let overdue = self.pace.overdue();
         // The checks above pin the other inputs of the lowering to the identity of `graphics`.
-        if let Some((_, _, plan)) =
-            crate::lock::lock(&self.lowered_graphics).as_ref().filter(|(source, row, plan)| {
-                source == graphics
-                    && *row == row_offset
-                    && (plan.file_uploads, plan.may_wait) == (file_uploads, may_wait)
-            })
-        {
-            return Some(Arc::clone(plan));
+        if let Some(plan) = self.plan_lowered_before(graphics, row_offset).filter(|plan| {
+            (plan.file_uploads, plan.may_wait, plan.overdue) == (file_uploads, may_wait, overdue)
+        }) {
+            return Some(plan);
         }
         let mut plan = KittyFramePlan {
             geometry: KittyFrameGeometry {
@@ -117,6 +127,7 @@ impl NativeTerminal {
             placements: Vec::with_capacity(graphics.placements().len()),
             file_uploads,
             may_wait,
+            overdue,
         };
         // A footer's placements are laid out from its own top; the terminal places them below
         // the rows it scrolls into history.
@@ -430,6 +441,7 @@ impl NativeTerminal {
         let trusted_graphics = trusted.graphics.clone();
         let source = self.graphics.clone();
         let deferred = source.deferred_placement_count(plan) > 0;
+        let moves = plan.may_wait && source.moves_page(plan);
         self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;
         let prepared = match uploads {
             Some(uploads) => self.graphics.prepare_with_uploads(
@@ -497,6 +509,7 @@ impl NativeTerminal {
                 .graphics
                 .keeps_earlier_frame()
                 .then(|| WaitingFrame::new(plan, cell_bytes, maximum_encoded_bytes));
+            self.pace.wrote(self.runtime_now_ms(), moves, self.waiting_frame.is_some());
             if self.waiting_frame.is_none() {
                 self.note_placed_pictures();
             }

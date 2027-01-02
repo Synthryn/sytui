@@ -129,6 +129,7 @@ fn bridge_plan(destination: ClipRect, visible_destination: Option<ClipRect>) -> 
         }],
         file_uploads: false,
         may_wait: false,
+        overdue: false,
     }
 }
 

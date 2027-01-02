@@ -451,6 +451,7 @@ fn forced_cell_plan() -> KittyFramePlan {
     KittyFramePlan {
         file_uploads: false,
         may_wait: false,
+        overdue: false,
         geometry: KittyFrameGeometry {
             session_generation: SESSION_GENERATION,
             route_generation: String::from(ROUTE),

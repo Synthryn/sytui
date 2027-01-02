@@ -11,7 +11,6 @@ use super::super::validation::{
     KittyFramePlanError, KittyFramePlanErrorKind, absolute_cursor_position, check_encoded_budget,
     lower_plan_placement, resource_identity, supports_in_place_update,
 };
-use super::ahead::Progress;
 use super::placeholder_cells::PlaceholderPlacement;
 use super::uploads::KittyPreparedUploads;
 use super::{KittyFrameBridge, KittyUploadSlots};
@@ -169,6 +168,7 @@ impl KittyFrameBridge {
         })?;
         // Read before anything changes: the cells were composed for this answer.
         let late = self.waits_for(plan).then(|| self.late_photographs(plan));
+        let moves_ahead = self.moves_ahead(plan);
         let resized = self.resize_generation != plan.geometry.resize_generation;
         self.resize_generation = plan.geometry.resize_generation;
         // Placeholder cells name the image and placement they show. Moving a placement under
@@ -267,9 +267,11 @@ impl KittyFrameBridge {
         // Kitty before 0.38.1 frees every unplaced image on any `d=I`, so frees follow the puts.
         push_frees(&staged.retired, &mut envelope)?;
         self.cleanup_unreferenced_images(&desired_resource_keys, &mut envelope)?;
-        match late {
-            Some(late) => self.show_whole(plan, &late),
-            None => self.progress = Progress::shown(staged.deferred.is_empty(), 0),
+        if let Some(late) = late {
+            self.show_whole(plan, &late);
+        } else {
+            let whole = staged.deferred.is_empty();
+            self.progress = self.progress.shown_with_cells(plan, whole, moves_ahead);
         }
         Ok(envelope)
     }

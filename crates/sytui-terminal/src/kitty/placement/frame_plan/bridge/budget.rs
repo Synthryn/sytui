@@ -116,7 +116,8 @@ impl KittyFrameBridge {
         let upload_budget =
             if plan.file_uploads { MAX_FRAME_FILE_UPLOAD_BYTES } else { MAX_FRAME_UPLOAD_BYTES };
         let mut upload_bytes = 0;
-        let mut transfer_left = MAX_FRAME_TRANSFER_BYTES;
+        let moving = self.moving_budget(plan);
+        let mut transfer_left = moving.unwrap_or(MAX_FRAME_TRANSFER_BYTES);
         let mut sent_new = false;
         let mut retiring = self.retiring_resources(&resident);
         let mut resident_bytes = 0;
@@ -130,9 +131,11 @@ impl KittyFrameBridge {
             };
             let costs_link = upload > 0 && !plan.file_uploads;
             // A changed surface never waits for the link: cells would replace it meanwhile, for
-            // good if it changes in every frame. What changed in it still counts.
+            // good if it changes in every frame. What changed in it still counts. While the page
+            // moves, one that is mostly other pixels is not that surface but the next line.
             let changed = if costs_link && visible.contains(&key) {
                 self.take_replaced(resource, &mut retiring)
+                    .filter(|bytes| moving.is_none() || *bytes <= resource.rgba.len() / 2)
             } else {
                 None
             };
