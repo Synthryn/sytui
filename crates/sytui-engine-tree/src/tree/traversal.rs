@@ -150,6 +150,18 @@ impl EngineState {
         self.pending_scroll_intents.iter().filter(here).map(|intent| intent.node_id).collect()
     }
 
+    /// The root of the innermost overlay that holds `node`; `None` in the page.
+    pub(super) fn overlay_around(&self, node: NodeId) -> Option<NodeId> {
+        let mut current = self.nodes.get(&node);
+        while let Some(node) = current {
+            if crate::layout_mapping::is_overlay_root(node).unwrap_or(false) {
+                return Some(node.handle.node());
+            }
+            current = node.parent.and_then(|parent| self.nodes.get(&parent));
+        }
+        None
+    }
+
     pub(super) fn is_detached_node(&self, id: NodeId) -> bool {
         let mut current = Some(id);
         while let Some(current_id) = current {

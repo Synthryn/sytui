@@ -40,8 +40,8 @@ fn command(intent: ScrollIntent) -> ScrollCommand {
 }
 
 /// A list of 60 rows in a 10-row view, with one leaf under the pointer.
-fn list(rows: u32) -> Vec<LayoutPlacement> {
-    vec![container(1, None, 60, 10, rows), leaf(2, 1)]
+fn list(rows: u32) -> LayoutPlacements {
+    vec![container(1, None, 60, 10, rows), leaf(2, 1)].into()
 }
 
 fn rows_of(requests: &[ScrollOffsetRequest]) -> Vec<u32> {
@@ -92,7 +92,7 @@ fn the_container_that_cannot_move_leaves_the_wheel_to_the_one_around_it() {
     let mut feel = ScrollFeel::default();
     // Inner list (id 2) at its end, outer (id 1) with room.
     let placements =
-        vec![container(1, None, 40, 10, 0), container(2, Some(1), 20, 10, 10), leaf(3, 2)];
+        vec![container(1, None, 40, 10, 0), container(2, Some(1), 20, 10, 10), leaf(3, 2)].into();
     let requests = feel.run(&[wheel(3, 1, 0)], &placements, false, 0);
     assert_eq!(requests.len(), 1);
     assert_eq!((requests[0].container, requests[0].offset), (1, 3));
@@ -102,7 +102,7 @@ fn the_container_that_cannot_move_leaves_the_wheel_to_the_one_around_it() {
 fn a_scope_keeps_a_gesture_inside_its_subtree() {
     let mut feel = ScrollFeel::default();
     let placements =
-        vec![container(1, None, 40, 10, 0), container(2, Some(1), 20, 10, 10), leaf(3, 2)];
+        vec![container(1, None, 40, 10, 0), container(2, Some(1), 20, 10, 10), leaf(3, 2)].into();
     let scoped = ScrollCommand { scope: Some(2), ..wheel(3, 1, 0) };
     assert_eq!(feel.run(&[scoped], &placements, false, 0).len(), 0);
 }

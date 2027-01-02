@@ -122,6 +122,31 @@ fn a_sticky_box_keeps_to_no_scrollport_that_does_not_scroll_it() {
         }
     }
 }
+
+#[test]
+fn a_fixed_box_without_insets_stays_with_the_absolute_box_that_holds_it() {
+    let scene = |rows: u32| {
+        let mut pinned = row(2);
+        pinned.position = LayoutPosition::Fixed;
+        let mut card = column(10, vec![row(3), pinned], 2);
+        card.position = LayoutPosition::Absolute;
+        card.inset.top = LayoutInset::Fixed(1);
+        let mut port = column(1, vec![row(4), row(5), row(6), card], 2);
+        port.overflow = LayoutOverflow::Scroll;
+        port.scroll.rows = rows;
+        let mut page = column(20, vec![port], 4);
+        page.position = LayoutPosition::Relative;
+        LayoutAdapter::new()
+            .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 4 }, page))
+            .expect("scene should solve")
+    };
+    for rows in [0, 1] {
+        let solved = scene(rows);
+        assert_eq!(placement(&solved, 10).rect.y, 1, "scrolled by {rows}");
+        assert_eq!(placement(&solved, 2).rect.y, 2, "scrolled by {rows}");
+    }
+}
+
 #[test]
 fn hidden_overflow_clips_without_reserving_or_exposing_content() {
     let mut child = LayoutNode::new(2);

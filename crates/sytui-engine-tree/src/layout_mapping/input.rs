@@ -85,6 +85,12 @@ fn keeps_its_size_on_the_page(
 const MEASURE_WIDTH: [&str; 2] = ["measureWidth", "intrinsicWidth"];
 const MEASURE_HEIGHT: [&str; 2] = ["measureHeight", "intrinsicHeight"];
 
+/// Whether the host places `retained` over the page.
+pub(crate) fn is_overlay_root(retained: &RetainedNode) -> Result<bool, LayoutMappingError> {
+    let marked = retained.properties.get(PROPERTY_OVERLAY);
+    Ok(marked.map(|value| parse_bool(value, PROPERTY_OVERLAY)).transpose()?.unwrap_or(false))
+}
+
 impl LayoutMapper {
     /// Map all visible retained roots into one synthetic layout root.
     /// `viewport` is in cells.
@@ -227,12 +233,7 @@ impl LayoutMapper {
         let retained = state.nodes.get(&id).ok_or_else(|| {
             LayoutMappingError::missing(format!("retained node {} is missing", id.get()))
         })?;
-        let is_overlay = retained
-            .properties
-            .get(PROPERTY_OVERLAY)
-            .map(|value| parse_bool(value, PROPERTY_OVERLAY))
-            .transpose()?
-            .unwrap_or(false);
+        let is_overlay = is_overlay_root(retained)?;
         // A fixed box resolves percentages against the viewport, like an overlay root.
         let is_fixed = matches!(
             retained.styles.get(STYLE_POSITION),

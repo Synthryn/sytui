@@ -12,6 +12,7 @@ use super::inline::InlineFragment;
 use super::limits::LayoutError;
 use super::model::{LayoutPlacement, LayoutScroll, LayoutScrollAxes, LayoutVisibleChildAnchor};
 use super::paths::NodePlaces;
+use super::scroll_style::LayoutScrollSnap;
 use super::units::LayoutUnits;
 use super::work::LayoutShift;
 
@@ -201,6 +202,33 @@ impl LayoutPlacements {
             nodes.map(|(index, item)| (item.id, index)).collect()
         });
         positions.get(&id).copied()
+    }
+
+    /// The placement of the node `id`, which is not that of its copy in an overlay.
+    #[must_use]
+    pub fn of_node(&self, id: u64) -> Option<LayoutPlacement> {
+        self.at(self.index_of(id)?)
+    }
+
+    /// The boxes that snap or are snapped to, among the node `id` and what is in it.
+    pub(crate) fn snapping(
+        &self,
+        id: Option<u64>,
+    ) -> impl Iterator<Item = (usize, LayoutScrollSnap)> + '_ {
+        let all = 0..self.len();
+        let range = match (id, &self.places) {
+            (Some(id), Some(places)) => places.range(id).unwrap_or_default(),
+            _ => all,
+        };
+        items::snapping(&self.items, range)
+    }
+
+    /// Whether the box at `index` stands still in what the node `id` scrolls, on whole cells.
+    pub(crate) fn scrolls_with(&self, index: usize, id: u64) -> bool {
+        let item = |index: usize| self.items.get(index);
+        let container = self.index_of(id).and_then(item);
+        self.units.is_cell()
+            && item(index).zip(container).is_some_and(|(item, around)| item.frame == around.port)
     }
 
     /// Where the node `id` shows: in an overlay when that has a copy of it.

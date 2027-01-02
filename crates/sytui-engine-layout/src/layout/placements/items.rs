@@ -1,11 +1,12 @@
 //! The boxes of a layout as they are kept: each in the coordinates of its frame, in units.
 
+use std::ops::Range;
 use std::sync::OnceLock;
 
 use sytui_engine_core::SharedList;
 
 use super::clip::Clip;
-use super::frames::{Frames, Standing, VIEWPORT, port_of};
+use super::frames::{Frames, Standing, VIEWPORT, place, port_of};
 use crate::layout::helpers::{
     fingerprint_bool, fingerprint_hashed, fingerprint_i32, fingerprint_option_u64,
     fingerprint_rect, fingerprint_u64, shown_rect,
@@ -15,7 +16,7 @@ use crate::layout::model::{
     LayoutInsets, LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect, LayoutScroll,
     LayoutScrollAxes, LayoutSize,
 };
-use crate::layout::scroll_style::LayoutScrollStyle;
+use crate::layout::scroll_style::{LayoutScrollSnap, LayoutScrollStyle};
 
 /// The boxes of one layout: those of its tree in preorder, then the copies in overlays.
 pub(crate) type Items = SharedList<Item, ItemFacts>;
@@ -27,6 +28,8 @@ pub(crate) struct ItemFacts {
     /// For each frame that boxes of the block are in, a region around all they show; see `view`.
     pub(super) reach: OnceLock<Box<[(u32, Clip)]>>,
     half_rows: OnceLock<bool>,
+    /// The places in the block of the boxes that snap or are snapped to.
+    snaps: OnceLock<Box<[u32]>>,
 }
 
 #[expect(clippy::struct_excessive_bools, reason = "independent traits of one box")]
@@ -220,6 +223,30 @@ pub(super) fn have_half_rows(items: &Items) -> bool {
         let off = |item: &Item| item.row_shift != 0 || item.paint_lift != 0;
         *facts.half_rows.get_or_init(|| held.iter().any(off))
     })
+}
+
+/// The nodes' boxes in `range` that snap or are snapped to, with their positions.
+pub(super) fn snapping(
+    items: &Items,
+    range: Range<usize>,
+) -> impl Iterator<Item = (usize, LayoutScrollSnap)> + '_ {
+    let (first, end) = (range.start, range.end);
+    items
+        .blocks()
+        .filter(move |(start, held, _)| *start < end && start + held.len() > first)
+        .flat_map(|(start, held, facts)| {
+            let snaps = facts.snaps.get_or_init(|| {
+                let snaps = |item: &Item| {
+                    !item.is_overlay && item.scroll_style.snap != LayoutScrollSnap::default()
+                };
+                (0_u32..).zip(held).filter(|(_, item)| snaps(item)).map(|(at, _)| at).collect()
+            });
+            snaps.iter().filter_map(move |at| {
+                let at = place(*at);
+                Some((start + at, held.get(at)?.scroll_style.snap))
+            })
+        })
+        .filter(move |(index, _)| (first..end).contains(index))
 }
 
 pub(super) fn digest(items: &Items) -> u64 {

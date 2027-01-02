@@ -3,10 +3,10 @@
 use std::collections::BTreeMap;
 
 use crate::layout::intersect;
-use crate::{LayoutPlacement, LayoutRect, LayoutScroll};
+use crate::{LayoutPlacement, LayoutPlacements, LayoutRect, LayoutScroll};
 
 mod owner_validation;
-use owner_validation::GeometryIndex;
+use owner_validation::{GeometryIndex, validate_placement};
 
 /// Maximum number of placements and focus metadata admitted by one query.
 pub const MAX_FOCUS_TARGETS: usize = 65_536;
@@ -261,23 +261,45 @@ impl FocusGeometry {
     }
 
     /// Returns the scroll adjustments that reveal a target, nearest scrollable owner first.
+    /// `overlay` names the root of the overlay that holds it: that is drawn from where it is
+    /// placed, so the page neither hides nor clips what is in it, and is not scrolled for it.
     ///
     /// # Errors
     ///
-    /// Returns an error when `target_id` is not present or the geometry is invalid.
+    /// Returns an error when `target_id` is not present or the geometry of it and the boxes
+    /// around it is invalid.
     pub fn scroll_into_view(
-        placements: &[LayoutPlacement],
+        placements: &LayoutPlacements,
         target_id: u64,
+        overlay: Option<u64>,
     ) -> Result<Vec<FocusScrollAdjustment>, FocusGeometryError> {
-        let index = GeometryIndex::admit(placements, &[])?;
-        let target = index.placement(target_id)?;
+        let admitted = |id: u64| {
+            let mut placement = placements
+                .of_node(id)
+                .ok_or_else(|| GeometryFailure::invalid("focus geometry ID does not exist"))?;
+            if overlay.is_some() {
+                placement.visible = placement.rect.width > 0 && placement.rect.height > 0;
+                placement.clipped_rect = placement.visible.then_some(placement.rect);
+            }
+            validate_placement(&placement)?;
+            Ok::<_, GeometryFailure>(placement)
+        };
+        let around = |placement: &LayoutPlacement| {
+            placement.owner_id.filter(|_| overlay != Some(placement.id))
+        };
+        let target = admitted(target_id)?;
         let mut target_rect = target.rect;
-        let mut owner_id = target.owner_id;
+        let mut owner_id = around(&target);
         let mut adjustments = Vec::new();
+        let mut depth = 0;
         while let Some(current_id) = owner_id {
-            let current = index.placement(current_id)?;
-            owner_id = current.owner_id;
-            let Some(viewport) = effective_viewport(current)? else {
+            depth += 1;
+            if depth > MAX_FOCUS_DEPTH {
+                return Err(GeometryFailure::limit("layout owner chain exceeds focus depth").into());
+            }
+            let current = admitted(current_id)?;
+            owner_id = around(&current);
+            let Some(viewport) = effective_viewport(&current)? else {
                 // A clipped-away owner has no viewport to scroll: carry its own box upward, not
                 // the descendant already translated by its scroll offset.
                 target_rect = current.rect;

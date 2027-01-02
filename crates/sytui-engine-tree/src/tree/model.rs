@@ -156,6 +156,12 @@ impl Engine {
         self.state.scroll_feel.run(commands, &layout.placements, reduced_motion, now)
     }
 
+    /// The root of the innermost overlay that holds the node `id`; `None` in the page.
+    #[must_use]
+    pub fn overlay_around(&self, id: u64) -> Option<u64> {
+        Some(self.state.overlay_around(NodeId::new(id).ok()?)?.get())
+    }
+
     /// Remember where the containers of `requests` stand in the solved `layout`, for
     /// [`Self::reclaim_scroll_positions`]; the first place of a commit counts.
     pub fn note_scroll_origins(
@@ -164,9 +170,7 @@ impl Engine {
         layout: &crate::LayoutResult,
     ) {
         for request in requests {
-            let mut placements = layout.placements.iter();
-            let placement =
-                placements.find(|item| item.id == request.container && !item.is_overlay);
+            let placement = layout.placements.of_node(request.container);
             let (Some(placement), Ok(node)) = (placement, NodeId::new(request.container)) else {
                 continue;
             };
