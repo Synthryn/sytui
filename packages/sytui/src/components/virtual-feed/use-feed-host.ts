@@ -19,20 +19,34 @@ import {
 } from "../../react/direct/public-instance.ts";
 import type { LayoutEvent } from "../shared/events.ts";
 import { useEvent } from "../shared/utils.ts";
-import type { VirtualFeedHandle, VirtualFeedProps } from "./types.ts";
-import {
-  reaim,
-  scrollToTail,
-  settleJump,
-  TAIL,
-  type Check,
-  type Geometry,
-  type Pending,
-  type Placed,
-} from "./jump.ts";
+import type { VirtualFeedAlign, VirtualFeedHandle, VirtualFeedProps } from "./types.ts";
 import { edgeWindow, planWindow, windowAround, windowOf, type FeedWindow } from "./window.ts";
 
+interface Pending {
+  readonly kind: "tail" | "index";
+  readonly index: number;
+  readonly align: VirtualFeedAlign;
+  /** How far into the item, as a share of its height, the target lies past its aligned edge. */
+  readonly into?: number;
+  /** The end of what was the newest item: the jump means the tail, so items that arrive move it. */
+  readonly tail?: boolean;
+}
+
 const SCROLL_KEYS: ReadonlySet<string> = new Set(["PageUp", "PageDown", "ArrowUp", "ArrowDown"]);
+
+/** The item a jump aims at now that the feed holds `count` items. */
+const aimedIndex = (target: Pending, count: number): number =>
+  target.tail === true ? count - 1 : target.index;
+
+/** Passes after a jump in which it is re-aimed while the window grows to hold its target. */
+const JUMP_VERIFY_PASSES = 8;
+
+const TAIL: Pending = { kind: "tail", index: 0, align: "end" };
+
+interface Placed {
+  readonly top: number;
+  readonly height: number;
+}
 
 export interface FeedHost {
   readonly rootProps: {
@@ -43,6 +57,31 @@ export interface FeedHost {
   readonly register: (key: Key, handle: DirectHandle | null) => void;
   /** An item was laid out. */
   readonly request: () => void;
+}
+
+function targetOffset(
+  align: VirtualFeedAlign,
+  offset: number,
+  viewport: number,
+  placed: Placed,
+): number {
+  const { top, height } = placed;
+  if (align === "start") return offset + top;
+  if (align === "end") return offset + top + height - viewport;
+  if (align === "center") return offset + top - Math.floor((viewport - height) / 2);
+  if (top < 0) return offset + top;
+  return top + height > viewport ? offset + top + height - viewport : offset;
+}
+
+/** The offset that shows the target as asked; below 0 when that takes items above the mounted ones. */
+const aim = (target: Pending, offset: number, viewport: number, placed: Placed): number =>
+  targetOffset(target.align, offset, viewport, placed) +
+  Math.round((target.into ?? 0) * placed.height);
+
+/** The share of a placed item above the viewport, for an item taller than the viewport only. */
+function shareAbove(placed: Placed | null, viewport: number): number {
+  if (placed === null || placed.height <= viewport) return 0;
+  return Math.min(Math.max(0, -placed.top), placed.height - 1) / placed.height;
 }
 
 interface ReportState {
@@ -104,10 +143,8 @@ function keepFollowing(
   followTail: boolean,
   extent: number,
   viewport: number,
-  jumping: boolean,
 ): void {
-  // A jump still on its way to the tail moves the offset itself.
-  const unmoved = jumping || extent !== state.extent || viewport !== state.viewport;
+  const unmoved = extent !== state.extent || viewport !== state.viewport;
   state.following = followTail && (state.atTail || (state.following && unmoved));
   state.extent = extent;
   state.viewport = viewport;
@@ -123,6 +160,23 @@ const initialReport = (): ReportState => ({
   into: 0,
   last: -1,
 });
+
+interface Geometry {
+  readonly viewport: number;
+  readonly offset: number;
+  readonly extent: number;
+}
+
+/**
+ * Scrolls to the end unless already there: a request lands on the next frame as given, so asking
+ * for the current offset would pin it even if that frame shrinks the viewport. Returns the geometry
+ * with the requested offset, so the next pass can tell whether the frame moved it.
+ */
+function scrollToTail(handle: DirectHandle, view: Geometry): Geometry {
+  const end = Math.max(0, view.extent - view.viewport);
+  if (end !== view.offset) handle.scrollTo(end);
+  return { ...view, offset: end };
+}
 
 /**
  * An offset the feed asked for that no accepted frame shows yet: `from` is the offset it was asked
@@ -207,6 +261,18 @@ function lostTail(
   return true;
 }
 
+/**
+ * Whether the frame laid out every item of the window. A frame that predates the window lacks some,
+ * and its rect for a jump target would aim the jump where the item no longer sits.
+ */
+function laidOut(
+  window: { start: number; end: number },
+  placed: (index: number) => boolean,
+): boolean {
+  for (let index = window.start; index < window.end; index += 1) if (!placed(index)) return false;
+  return true;
+}
+
 function placementOf<T>(
   items: readonly T[],
   getKey: (item: T, index: number) => Key,
@@ -266,56 +332,15 @@ function useScrollBy(
 
 type Jump = (target: Pending) => void;
 
-interface JumpRefs {
-  readonly rootRef: RefObject<DirectHandle | null>;
-  readonly askedRef: RefObject<Asked | null>;
-  readonly pendingRef: RefObject<Pending | null>;
-  readonly verifyingRef: RefObject<Check | null>;
-  readonly lastRef: RefObject<Geometry>;
-  readonly stateRef: RefObject<ReportState>;
-  readonly followTail: boolean;
-  readonly count: number;
-}
-
-/** Aims a jump: scrolls now if the frame on screen can, else has `mount` bring its target. */
-function useJump(settle: () => boolean, mount: (aimed: Pending) => void, refs: JumpRefs): Jump {
-  return useEvent((target: Pending): void => {
-    const { rootRef, askedRef, pendingRef, verifyingRef, lastRef, stateRef, followTail, count } =
-      refs;
-    askedRef.current = null;
-    verifyingRef.current = null;
-    // A jump is a choice; aiming the last item's end is the tail, so a viewport that shrinks
-    // before the first pass has measured it must not leave the feed behind.
-    const newest = target.align === "end" && target.index === count - 1;
-    stateRef.current.following = followTail && (target.kind === "tail" || newest);
-    const aimed = stateRef.current.following ? TAIL : target;
-    pendingRef.current = aimed;
-    // The frame on screen, not what an earlier call asked for and no frame shows yet.
-    const scroll = rootRef.current?.getScroll();
-    if (scroll !== null && scroll !== undefined)
-      lastRef.current = {
-        ...lastRef.current,
-        offset: scroll.offset.row,
-        extent: scroll.extent.height,
-      };
-    if (settle()) pendingRef.current = null;
-    else mount(aimed);
-  });
-}
-
-/**
- * Wheel reports and presses over the feed, seen before the host scrolls whatever is under the
- * pointer: a press starts the drags that scroll it.
- */
-function usePointerOver(root: RefObject<DirectHandle | null>, onUse: () => void): void {
+/** Wheel reports over the feed, seen before the host scrolls whatever is under the pointer. */
+function useWheelOver(root: RefObject<DirectHandle | null>, onWheel: () => void): void {
   useEffect(() => {
     const instance = root.current === null ? undefined : instanceOfHandle(root.current);
     const host = instance === undefined ? undefined : focusHostOf(instance);
     return host?.subscribePointer((event) => {
-      const used = event.phase === "wheel" || event.phase === "press";
-      if (used && isPointerOver(root.current, event)) onUse();
+      if (event.phase === "wheel" && isPointerOver(root.current, event)) onWheel();
     });
-  }, [root, onUse]);
+  }, [root, onWheel]);
 }
 
 function useFeedControls(
@@ -379,12 +404,6 @@ function useLayoutEvents(
   );
 }
 
-/** The share of a placed item above the viewport, for an item taller than the viewport only. */
-function shareAbove(placed: Placed | null, viewport: number): number {
-  if (placed === null || placed.height <= viewport) return 0;
-  return Math.min(Math.max(0, -placed.top), placed.height - 1) / placed.height;
-}
-
 function scanWindow(
   window: FeedWindow,
   viewport: number,
@@ -405,12 +424,76 @@ function scanWindow(
   return { heights, first, into, lastVisible };
 }
 
+/**
+ * The host clamps a jump to the mounted content, so a target near the window's edge lands short
+ * until the window grows. Re-aims at the target from its placement while the window settles; only
+ * the ends of the list, not those of the window, may keep the target from where it was asked.
+ */
+function reaim(
+  verifying: RefObject<{ readonly target: Pending; passes: number } | null>,
+  handle: DirectHandle | null,
+  window: FeedWindow,
+  { offset, viewport, extent }: Geometry,
+  placement: (index: number, containerRow: number) => Placed | null,
+  count: number,
+): void {
+  const check = verifying.current;
+  if (check === null || handle === null) return;
+  const index = aimedIndex(check.target, count);
+  const placed = placement(index, handle.getRect()?.row ?? 0);
+  // The newest item has just arrived: its frame is on the way.
+  if (placed === null && check.target.tail === true && --check.passes >= 0) return;
+  if (placed === null || index < window.start || index >= window.end || --check.passes < 0) {
+    verifying.current = null;
+    return;
+  }
+  const wanted = aim(check.target, offset, viewport, placed);
+  const end = Math.max(0, extent - viewport);
+  const short = (wanted < 0 && window.start > 0) || (wanted > end && window.end < count);
+  const nearest = Math.max(0, Math.min(wanted, end));
+  if (nearest === offset && !short) verifying.current = null;
+  else if (wanted !== offset) handle.scrollTo(Math.max(0, wanted));
+}
+
 interface FeedTuning {
   readonly overscan: number;
   readonly estimatedItemHeight: number;
   readonly initialItems: number;
   readonly followTail: boolean;
   readonly startAtTail: boolean;
+}
+
+interface Settle {
+  readonly pendingRef: RefObject<Pending | null>;
+  readonly verifyingRef: RefObject<{ readonly target: Pending; passes: number } | null>;
+  readonly lastRef: RefObject<Geometry>;
+  readonly handle: DirectHandle | null;
+  readonly window: FeedWindow;
+  readonly count: number;
+  /** A window change is on its way. */
+  readonly awaiting: boolean;
+  readonly placement: (index: number, containerRow: number) => Placed | null;
+}
+
+/** Scrolls when the target is laid out; returns whether the pending jump is done. */
+function settleJump(jump: Settle): boolean {
+  const { pendingRef, verifyingRef, lastRef, handle, window, count, placement } = jump;
+  const wanted = pendingRef.current;
+  if (wanted === null || handle === null) return true;
+  if (wanted.kind === "tail") {
+    if (window.end < count || jump.awaiting) return false;
+    lastRef.current = scrollToTail(handle, lastRef.current);
+    return true;
+  }
+  const containerRow = handle.getRect()?.row ?? 0;
+  if (!laidOut(window, (index) => placement(index, containerRow) !== null)) return false;
+  const index = aimedIndex(wanted, count);
+  const placed = placement(index, containerRow);
+  if (placed === null || index < window.start || index >= window.end) return false;
+  const { viewport, offset } = lastRef.current;
+  handle.scrollTo(Math.max(0, aim(wanted, offset, viewport, placed)));
+  verifyingRef.current = { target: wanted, passes: JUMP_VERIFY_PASSES };
+  return true;
 }
 
 /** Offsets the feed asks for itself, and the pass that follows one no frame confirmed. */
@@ -441,13 +524,13 @@ function useCorrections(root: RefObject<DirectHandle | null>) {
 function useRelease(
   root: RefObject<DirectHandle | null>,
   pendingRef: RefObject<Pending | null>,
-  verifyingRef: RefObject<Check | null>,
+  verifyingRef: RefObject<{ readonly target: Pending; passes: number } | null>,
 ): () => void {
   const release = useCallback((): void => {
     pendingRef.current = null;
     verifyingRef.current = null;
   }, [pendingRef, verifyingRef]);
-  usePointerOver(root, release);
+  useWheelOver(root, release);
   return release;
 }
 
@@ -476,33 +559,6 @@ function usePasses(
   return request;
 }
 
-/** A prepended page moves the window without moving any mounted item: no frame follows it. */
-function useShiftPass(
-  window: FeedWindow,
-  awaitingRef: RefObject<boolean>,
-  process: () => void,
-): void {
-  const shifted = useRef("");
-  useEffect(() => {
-    const signature = `${window.start}:${String(window.anchorKey)}:${window.count}`;
-    if (shifted.current === signature) return;
-    shifted.current = signature;
-    if (!awaitingRef.current) process();
-  });
-}
-
-/** The container's handle, kept for the passes that read its frame. */
-function useRootHandle(): readonly [
-  RefObject<DirectHandle | null>,
-  (handle: DirectHandle | null) => void,
-] {
-  const root = useRef<DirectHandle | null>(null);
-  const attach = useCallback((handle: DirectHandle | null): void => {
-    root.current = handle;
-  }, []);
-  return [root, attach];
-}
-
 export function useFeedHost<T>(
   props: VirtualFeedProps<T>,
   tuning: FeedTuning,
@@ -512,13 +568,14 @@ export function useFeedHost<T>(
 ): FeedHost {
   const { items, getKey } = props;
   const { overscan, estimatedItemHeight, initialItems, followTail, startAtTail } = tuning;
-  const [root, rootRef] = useRootHandle();
+  const root = useRef<DirectHandle | null>(null);
   const pending = useRef<Pending | null>(startAtTail ? TAIL : null);
   const trimmed = useRef(false);
-  const verifying = useRef<Check | null>(null);
+  const verifying = useRef<{ readonly target: Pending; passes: number } | null>(null);
   const scheduled = useRef(false);
   /** A window change was issued and the host has not reported a frame for it yet. */
   const awaiting = useRef(false);
+  const shifted = useRef("");
   const last = useRef({ viewport: 0, offset: 0, extent: 0 });
   const repinned = useRef<Repin>({ key: "", offset: -1 });
   const state = useRef<ReportState>(initialReport());
@@ -537,7 +594,6 @@ export function useFeedHost<T>(
       window: current,
       count: items.length,
       awaiting: awaiting.current,
-      atTail: state.current.atTail,
       placement,
     });
 
@@ -571,10 +627,8 @@ export function useFeedHost<T>(
     }
     // The pass that finds a jump at its target still belongs to the jump: nothing else is held.
     const jumping = verifying.current !== null;
-    const measured = !heights.includes(null);
-    const view = last.current;
-    if (reaim(verifying, root.current, current, view, placement, items.length, measured)) return;
-    if (!measured) return;
+    reaim(verifying, root.current, current, last.current, placement, items.length);
+    if (heights.includes(null)) return;
     const live = followTail && state.current.following && offset + viewport >= extent;
     if (keepFirst(containerRow, offset, first, !jumping, live)) return;
     const margin = Math.ceil(overscan * viewport);
@@ -591,38 +645,39 @@ export function useFeedHost<T>(
       setWin(windowOf(items, getKey, next.start, next.end));
     }
     report(props, state.current, current, { ...last.current, margin, first, into, lastVisible });
-    const approaching = verifying.current?.target.kind === "tail";
-    keepFollowing(state.current, followTail, extent, viewport, approaching);
+    keepFollowing(state.current, followTail, extent, viewport);
   });
 
   const request = usePasses(process, scheduled, awaiting, recheckRef);
   const onLayoutChange = useLayoutEvents(last, pending, state, request);
 
   const release = useRelease(root, pending, verifying);
-  const jump = useJump(
-    settle,
-    (aimed) => {
-      const tail = aimed.kind === "tail";
-      // A window that already reaches the tail is on screen or on its way: replacing it would drop
-      // what is being mounted, and one equal to it would bring no frame to wait for.
-      if (!tail || current.end < items.length) awaiting.current = true;
-      setWin((held) => {
-        if (!tail) return windowAround(items, getKey, aimed.index, initialItems);
-        return held.end >= items.length ? held : edgeWindow(items, getKey, initialItems, "tail");
-      });
-    },
-    {
-      rootRef: root,
-      askedRef,
-      pendingRef: pending,
-      verifyingRef: verifying,
-      lastRef: last,
-      stateRef: state,
-      followTail,
-      count: items.length,
-    },
-  );
-  useShiftPass(current, awaiting, process);
+  const jump = useEvent((target: Pending): void => {
+    askedRef.current = null;
+    // A jump is a choice; aiming the last item's end is the tail, so a viewport that shrinks
+    // before the first pass has measured it must not leave the feed behind.
+    const newest = target.align === "end" && target.index === items.length - 1;
+    state.current.following = followTail && (target.kind === "tail" || newest);
+    pending.current =
+      followTail && target.kind === "index" && newest ? { ...target, tail: true } : target;
+    if (settle()) {
+      pending.current = null;
+      return;
+    }
+    awaiting.current = true;
+    setWin(
+      target.kind === "tail"
+        ? edgeWindow(items, getKey, initialItems, "tail")
+        : windowAround(items, getKey, target.index, initialItems),
+    );
+  });
+  // A prepended page moves the window without moving any mounted item: no frame follows it.
+  useEffect(() => {
+    const signature = `${current.start}:${String(current.anchorKey)}:${current.count}`;
+    if (shifted.current === signature) return;
+    shifted.current = signature;
+    if (!awaiting.current) process();
+  });
   const onKeyDown = useFeedControls(
     ref,
     jump,
@@ -631,5 +686,8 @@ export function useFeedHost<T>(
     state,
     release,
   );
+  const rootRef = useCallback((handle: DirectHandle | null): void => {
+    root.current = handle;
+  }, []);
   return { rootProps: { ref: rootRef, onLayoutChange, onKeyDown }, register, request };
 }

@@ -13,14 +13,12 @@ use super::{
 };
 
 mod cell_translate;
-mod cells_under;
 mod commit;
 mod computed;
 mod detached;
 mod layout;
 
-pub(crate) use cell_translate::Translated;
-pub use cells_under::DrawnHit;
+pub(crate) use cell_translate::CellOffset;
 pub use computed::{ComputedLength, ComputedValue};
 
 /// The retained record of a presented frame, see [`Engine::frame_baseline`].
@@ -252,7 +250,7 @@ impl Engine {
     /// The half rows `layout` is painted with, where text is drawn as pixels; `None` where every
     /// box is painted on its cells.
     #[must_use]
-    pub fn half_rows<'a>(&'a self, layout: &'a LayoutResult) -> Option<crate::HalfRows<'a>> {
+    pub fn half_rows(&self, layout: &LayoutResult) -> Option<crate::HalfRows> {
         crate::retained_render::half_rows(&self.state, layout)
     }
 
@@ -359,14 +357,18 @@ impl Engine {
         self.state.replace_hit_regions(regions)
     }
 
-    /// Takes the hit regions of a page that only moved; see [`HitTestIndex::move_regions`].
+    /// Swaps retained hit regions at the given positions, and all from one position on; see
+    /// [`HitTestIndex::edit`].
     ///
     /// # Errors
     ///
-    /// Returns an error when a hit region is invalid or exceeds the retained bound.
-    pub fn move_hit_regions(&mut self, regions: Vec<HitRegion>) -> EngineResult<()> {
-        let eligible = self.state.eligible_hit_regions(regions)?;
-        self.state.hit_test.move_regions(eligible)
+    /// Returns an error when a position is absent or a region is invalid; nothing changes.
+    pub fn edit_hit_regions(
+        &mut self,
+        updates: Vec<(usize, HitRegion)>,
+        tail: Option<(usize, Vec<HitRegion>)>,
+    ) -> EngineResult<()> {
+        self.state.hit_test.edit(updates, tail)
     }
 
     /// Resolves a terminal-cell coordinate through the retained hit map.
@@ -486,26 +488,10 @@ impl EngineState {
         (self.layout_revision == self.revision)
             .then(|| self.layout_cache.result_for_columns(columns))
             .flatten()
-            .map(|result| self.as_drawn(result))
-    }
-
-    /// The last solve, which `result` is, with its boxes where the cell route draws them.
-    fn as_drawn(&self, result: LayoutResult) -> LayoutResult {
-        match &self.translated {
-            Some(drawn) if self.frame_route == super::FrameRoute::Cells => {
-                LayoutResult { placements: drawn.moved().clone(), ..result }
-            }
-            _ => result,
-        }
+            .map(|result| cell_translate::moved(result, &self.cell_offsets))
     }
 
     pub(super) fn replace_hit_regions(&mut self, regions: Vec<HitRegion>) -> EngineResult<bool> {
-        let eligible = self.eligible_hit_regions(regions)?;
-        self.hit_test.replace_owned(eligible)
-    }
-
-    /// `regions` without those of what stands in for a picture on cells.
-    fn eligible_hit_regions(&self, mut regions: Vec<HitRegion>) -> EngineResult<Vec<HitRegion>> {
         for region in &regions {
             self.require_live_handle(region.target)?;
             if region.owner != region.target {
@@ -515,11 +501,18 @@ impl EngineState {
                 self.require_live_handle(scope)?;
             }
         }
-        regions.retain(|region| {
-            self.cell_fallback_ancestor(region.target.node()).is_none()
-                && self.cell_fallback_ancestor(region.owner.node()).is_none()
-        });
-        Ok(regions)
+        // One scan of the tree stands in for the walk up every region's ancestors.
+        if !self.has_cell_fallback_node() {
+            return self.hit_test.replace_owned(regions);
+        }
+        let eligible: Vec<_> = regions
+            .into_iter()
+            .filter(|region| {
+                self.cell_fallback_ancestor(region.target.node()).is_none()
+                    && self.cell_fallback_ancestor(region.owner.node()).is_none()
+            })
+            .collect();
+        self.hit_test.replace_owned(eligible)
     }
 
     pub(super) fn hit_test(&self, column: i64, row: i64) -> EngineResult<Option<HitTestResult>> {

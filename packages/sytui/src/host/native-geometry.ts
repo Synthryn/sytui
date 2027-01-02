@@ -17,9 +17,8 @@ import type {
 } from "./native-geometry-model.ts";
 import { isInt32, isRecord, isUint32 } from "../runtime/guards.ts";
 
-/** One for each element and one for the layout root around them: `MAX_LAYOUT_TOTAL_NODES`. */
-export const MAX_NATIVE_GEOMETRY_PLACEMENTS = 65_537;
-export const MAX_NATIVE_GEOMETRY_HIT_REGIONS = 65_536;
+export const MAX_NATIVE_GEOMETRY_PLACEMENTS = 65_536;
+export const MAX_NATIVE_GEOMETRY_HIT_REGIONS = MAX_NATIVE_GEOMETRY_PLACEMENTS;
 const MAX_NATIVE_GEOMETRY_ACTIVE_CONDITIONS = NATIVE_WIRE_LIMITS.maxRecords;
 const MAX_NATIVE_GEOMETRY_ACTIVE_CONDITION_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
 const MAX_UINT64 = (1n << 64n) - 1n;
@@ -701,7 +700,7 @@ export function parseNativeGeometry(
 }
 
 /** A full snapshot of decoded entries; a repeated placement identity or a stale anchor fails. */
-function nativeGeometrySnapshot(
+export function nativeGeometrySnapshot(
   envelope: NativeGeometryEnvelope,
   placements: NativeGeometryPlacement[],
   hitRegions: NativeGeometryHitRegion[],

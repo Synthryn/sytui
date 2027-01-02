@@ -307,11 +307,6 @@ impl WorkerHandle {
     }
 }
 
-/// The stack of the thread that lays out and draws. Both go down the tree by recursion: a level takes
-/// about 6 KiB in a release build and up to 24 KiB in a debug build, so the deepest tree the protocol
-/// admits needs 1.6 MiB and 6.3 MiB. Only what is used takes memory.
-const SESSION_STACK_BYTES: usize = 16 * 1024 * 1024;
-
 fn spawn_worker(
     worker: impl FnOnce() + Send + 'static,
     #[cfg(test)] fail_spawn: bool,
@@ -320,10 +315,7 @@ fn spawn_worker(
     if fail_spawn {
         return Err(std::io::Error::other("injected native worker thread spawn failure"));
     }
-    std::thread::Builder::new()
-        .name(String::from("sytui-session"))
-        .stack_size(SESSION_STACK_BYTES)
-        .spawn(worker)
+    std::thread::Builder::new().name(String::from("sytui-session")).spawn(worker)
 }
 
 fn receive_worker_startup(

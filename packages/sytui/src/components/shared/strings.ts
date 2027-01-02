@@ -42,7 +42,6 @@ export interface SytuiStringTables {
     | "noNewline";
   errorBoundary: "failed" | "retry";
   image: "name" | "loading" | "pending" | "error" | "failed";
-  markdown: "tooLong";
   numberField: "increase" | "decrease";
   pagination: "label" | "previous" | "next" | "page";
   terminalSurface: "loading" | "failed" | "exited" | "unsupported" | "closed";

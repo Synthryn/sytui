@@ -1,6 +1,6 @@
 //! Semantic authority and input observables for native sessions.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use sytui_engine::{
@@ -13,12 +13,10 @@ use sytui_protocol::{
 
 use crate::{
     BindingError, BindingResult, NativeAuthoritySnapshot, NativeFocusSnapshot,
-    NativeSceneNodeSnapshot, NativeSceneSnapshot, NativeSemanticNodeSnapshot,
-    NativeSemanticSnapshot, NativeSemanticStateSnapshot, NativeSemanticTextProjection,
-    NativeSemanticTextRange, NativeStyleSnapshot,
+    NativeInteractionGeometry, NativeSceneNodeSnapshot, NativeSceneSnapshot,
+    NativeSemanticNodeSnapshot, NativeSemanticSnapshot, NativeSemanticStateSnapshot,
+    NativeSemanticTextProjection, NativeSemanticTextRange, NativeStyleSnapshot,
 };
-
-use crate::types::KeptGeometry;
 
 use super::types::{CommitContext, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES};
 
@@ -496,9 +494,22 @@ pub(super) fn property_bounded_text(
 
 /// Gives every node the cells it shows in `geometry`; a node scrolled out of view shows none.
 /// The observables outlive a scroll that only moves the geometry, so they hold no bounds.
-pub(super) fn place_semantics(snapshot: &mut NativeSemanticSnapshot, geometry: &KeptGeometry) {
+pub(super) fn place_semantics(
+    snapshot: &mut NativeSemanticSnapshot,
+    geometry: &NativeInteractionGeometry,
+) {
+    let shown = geometry
+        .placements
+        .iter()
+        .filter(|placement| placement.visible)
+        .map(|placement| {
+            let bounds = placement.clipped_rect.as_ref().unwrap_or(&placement.rect);
+            (placement.native_node.get(), bounds)
+        })
+        .collect::<HashMap<_, _>>();
     for node in &mut snapshot.nodes {
-        node.bounds = node.id.parse::<u64>().ok().and_then(|id| geometry.shown_cells(id));
+        node.bounds =
+            node.id.parse::<u64>().ok().and_then(|id| shown.get(&id)).map(|bounds| **bounds);
     }
 }
 

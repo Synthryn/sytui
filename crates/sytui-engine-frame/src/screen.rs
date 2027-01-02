@@ -28,6 +28,11 @@ pub const MAX_SCREEN_COLUMNS: usize = crate::MAX_LINE_COLUMNS;
 pub const MAX_SCREEN_ROWS: usize = crate::MAX_TEXT_ROWS;
 /// Maximum distinct glyphs retained by one screen.
 pub const MAX_SCREEN_GLYPHS: usize = MAX_SCREEN_CELLS;
+/// Maximum UTF-8 bytes retained by one screen's glyph table.
+pub const MAX_SCREEN_GLYPH_BYTES: usize = crate::MAX_TEXT_BUFFER_BYTES;
+/// A conservative resident-memory bound for one screen allocation.
+pub const MAX_SCREEN_MEMORY_BYTES: usize =
+    MAX_SCREEN_CELLS.saturating_mul(size_of::<ScreenCell>()).saturating_add(MAX_SCREEN_GLYPH_BYTES);
 
 /// A point in the composed terminal screen, expressed in cell coordinates.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -490,6 +495,7 @@ impl ScreenBuffer {
         let mut incoming: HashMap<GlyphId, usize> =
             HashMap::with_capacity(frame.spans().len().min(MAX_SCREEN_GLYPHS));
         let mut new_glyphs = 0usize;
+        let mut new_glyph_bytes = 0usize;
         for (span_index, span) in frame.spans().iter().enumerate() {
             self.validate_span(span.row(), span.column(), span.width())?;
             let glyph_input = ScreenGlyphInput::from_span(span);
@@ -512,12 +518,19 @@ impl ScreenBuffer {
                     self.validate_glyph(&glyph_input)?;
                 } else {
                     new_glyphs = new_glyphs.saturating_add(1);
+                    new_glyph_bytes = new_glyph_bytes.saturating_add(span.text().len());
                     if self.storage.glyph_indexes.len().saturating_add(new_glyphs)
                         > MAX_SCREEN_GLYPHS
                     {
                         return Err(ScreenBufferError::GlyphLimitExceeded {
                             actual: self.storage.glyph_indexes.len().saturating_add(new_glyphs),
                             maximum: MAX_SCREEN_GLYPHS,
+                        });
+                    }
+                    if self.glyph_bytes.saturating_add(new_glyph_bytes) > MAX_SCREEN_GLYPH_BYTES {
+                        return Err(ScreenBufferError::GlyphBytesExceeded {
+                            actual: self.glyph_bytes.saturating_add(new_glyph_bytes),
+                            maximum: MAX_SCREEN_GLYPH_BYTES,
                         });
                     }
                 }
@@ -561,6 +574,13 @@ impl ScreenBuffer {
                 return Err(ScreenBufferError::GlyphConflict { id: input.id });
             }
             return Ok(());
+        }
+        let actual = self.glyph_bytes.saturating_add(input.text.len());
+        if actual > MAX_SCREEN_GLYPH_BYTES {
+            return Err(ScreenBufferError::GlyphBytesExceeded {
+                actual,
+                maximum: MAX_SCREEN_GLYPH_BYTES,
+            });
         }
         let actual_glyphs = self.storage.glyph_indexes.len().saturating_add(1);
         if actual_glyphs > MAX_SCREEN_GLYPHS {

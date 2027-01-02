@@ -12,7 +12,6 @@ mod icon_producer;
 pub(crate) mod image_producer;
 mod lowering;
 mod model;
-mod moved_clip;
 mod off_grid;
 mod planning;
 mod radii;
@@ -45,9 +44,6 @@ mod stacking_tests;
 #[cfg(test)]
 mod text_promotion_tests;
 
-#[cfg(test)]
-mod transform_tests;
-
 pub use half_rows::HalfRows;
 pub(crate) use half_rows::half_rows;
 pub(crate) use off_grid::OffGrid;
@@ -61,5 +57,4 @@ pub(crate) use stacking::box_levels;
 pub(crate) use text::{
     LineStyle, ProportionalText, TextFonts, TextRaster, approximates_colors, font_request,
 };
-pub(crate) use transform::{as_drawn, device_edge, translated_pixels};
 pub(crate) use validation::is_hidden;

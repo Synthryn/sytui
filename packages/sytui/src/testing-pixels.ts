@@ -462,8 +462,7 @@ export async function serveCapture(socketPath: string, entry: string): Promise<v
     await present(handle);
     const observed = followedScreen().observe();
     if (observed?.renderBackend !== "kitty") {
-      const reason = observed?.graphicsLossReason ?? "the graphics replies were not proven";
-      throw new Error(`the application settled on cells: ${reason}`);
+      throw new Error("the application settled on cells: the graphics replies were not proven");
     }
   });
   for await (const line of createInterface({ input: socket })) {

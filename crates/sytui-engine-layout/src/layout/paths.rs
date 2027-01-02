@@ -6,8 +6,7 @@ use std::rc::Rc;
 
 use super::helpers::IdMap;
 use super::limits::LayoutError;
-use super::model::LayoutNode;
-use super::placements::items::Items;
+use super::model::{LayoutNode, LayoutPlacement};
 
 /// Where a node is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -28,7 +27,10 @@ pub(crate) struct NodePlaces(IdMap<u64, NodePlace>);
 
 impl NodePlaces {
     /// The places in the tree of `root`, which solved to `placements`.
-    pub(crate) fn of(root: &LayoutNode, placements: &Items) -> Result<Self, LayoutError> {
+    pub(crate) fn of(
+        root: &LayoutNode,
+        placements: &[LayoutPlacement],
+    ) -> Result<Self, LayoutError> {
         let mut places = Self::default();
         places.place(None, root, (None, 0), (placements, 0))?;
         Ok(places)
@@ -41,7 +43,7 @@ impl NodePlaces {
         previous: &LayoutNode,
         root: &LayoutNode,
         departed: &[(u64, u64)],
-        placements: &Items,
+        placements: &[LayoutPlacement],
     ) -> Result<(), LayoutError> {
         for (id, _) in departed {
             self.0.remove(id);
@@ -55,7 +57,7 @@ impl NodePlaces {
         previous: Option<&LayoutNode>,
         node: &LayoutNode,
         (parent, index): (Option<u64>, usize),
-        (placements, start): (&Items, usize),
+        (placements, start): (&[LayoutPlacement], usize),
     ) -> Result<usize, LayoutError> {
         let held = self.0.get(&node.id).copied();
         let unchanged = previous.is_some_and(|previous| std::ptr::eq(previous, node));
@@ -106,33 +108,6 @@ impl NodePlaces {
     ) -> Option<&'node LayoutNode> {
         let place = self.0.get(&id).filter(|place| place.generation == generation)?;
         self.at(root, place)
-    }
-
-    /// The node `id` in the tree of `root`, whatever its generation.
-    pub(crate) fn find<'node>(
-        &self,
-        root: &'node LayoutNode,
-        id: u64,
-    ) -> Option<&'node LayoutNode> {
-        self.at(root, self.0.get(&id)?)
-    }
-
-    /// The same as [`Self::node`], to be changed.
-    pub(crate) fn node_mut<'node>(
-        &self,
-        root: &'node mut LayoutNode,
-        (id, generation): (u64, u64),
-    ) -> Option<&'node mut LayoutNode> {
-        let mut way = Vec::new();
-        let mut place = self.0.get(&id).filter(|place| place.generation == generation)?;
-        while let Some(parent) = place.parent {
-            way.push(place.index);
-            place = self.0.get(&parent)?;
-        }
-        let down = |node: &'node mut LayoutNode, index: &usize| {
-            node.children.get_mut(*index).map(Rc::make_mut)
-        };
-        way.iter().rev().try_fold(root, down)
     }
 
     fn at<'node>(&self, root: &'node LayoutNode, place: &NodePlace) -> Option<&'node LayoutNode> {
