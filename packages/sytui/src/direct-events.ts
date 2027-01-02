@@ -165,10 +165,7 @@ class Events implements DirectInputHooks {
       ...(options.requestFrame === undefined ? {} : { requestFrame: options.requestFrame }),
       ...(options.scrollFeel === undefined ? {} : { feel: options.scrollFeel }),
     });
-    this.#guard = new KeyGuard({
-      isShown: (target) => this.#isShown(target),
-      now: options.now ?? (() => performance.now()),
-    });
+    this.#guard = new KeyGuard(options.graph, this.#scroll, options.now);
     this.#layouts = new LayoutWatch(options.graph, this.#scroll, this.#batch);
     this.#follow = new ScrollFollow({
       graph: options.graph,
@@ -597,17 +594,6 @@ class Events implements DirectInputHooks {
     const consumed = this.#routeKey(input, insertText, run);
     this.#announceKeyboardFocus();
     return consumed;
-  }
-
-  /** False for an element whose focus waits for its frame, and for one that the next frame covers. */
-  #isShown(target: DirectInstance): boolean {
-    const isPlaced = ({ handle }: DirectInstance): boolean =>
-      this.#scroll.rect(handle.node) !== null;
-    const { node } = target.handle;
-    if (this.#graph.pendingFocusTarget() === node) return isPlaced(target);
-    if (this.#graph.focusedNode() !== node) return true;
-    const modal = this.#graph.topModal();
-    return modal === undefined || reachable(target, modal) || isPlaced(modal);
   }
 
   get fields(): LinearFieldSource {
