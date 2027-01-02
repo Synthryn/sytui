@@ -9,6 +9,11 @@ const mode = process.env.SYTUI_TEST_HELD;
 /** With this set, the app goes on once the file is there. */
 const goFile = process.env.SYTUI_TEST_HELD_GO;
 
+/** More than a terminal takes while nobody reads it. */
+function flood(write) {
+  for (let line = 0; line < 1000; line += 1) write(`flood-${line}-${"x".repeat(150)}-end`);
+}
+
 function Screen() {
   const app = useApp();
   useEffect(() => {
@@ -22,6 +27,16 @@ function Screen() {
       return;
     }
     const act = () => {
+      if (mode === "flood-exit") {
+        flood(log);
+        process.exit(7);
+      }
+      if (mode === "flood-close" || mode === "flood-close-log") {
+        flood(mode === "flood-close" ? logError : log);
+        process.exitCode = 7;
+        app.exit();
+        return;
+      }
       if (mode === "oom") {
         const kept = [];
         for (;;) kept.push(Array.from({ length: 100_000 }, () => ({})));
