@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { execFile, spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { copyFile, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { copyFile, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { packagedClosureArchives } from "../../../../scripts/release/packaged-closure.mjs";
+import { packExternalDependencies } from "../../../../scripts/release/offline-consumer-packages.mjs";
 import { parseSync } from "oxc-parser";
 import {
   cleanupNodePty,
@@ -76,7 +75,6 @@ async function main() {
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "sytui-pty-pack-"));
   try {
     const archives = new Map();
-    const manifests = new Map();
     const closureArchives =
       process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR === undefined
         ? undefined
@@ -85,22 +83,17 @@ async function main() {
       const packageFile = JSON.parse(
         await readFile(join(repositoryDirectory, directory, "package.json"), "utf8"),
       );
-      manifests.set(packageFile.name, packageFile);
       archives.set(
         packageFile.name,
         closureArchives?.get(packageFile.name) ?? (await pack(directory, temporaryDirectory)),
       );
     }
-    // The offline consumer install has no registry: the third-party packages the
-    // first-party closure depends on (react and its reconciler) are packed from
-    // the producer's node_modules, like the first-party archives.
-    for (const [name, directory] of await thirdPartyClosure(manifests)) {
-      archives.set(name, await pack(directory, temporaryDirectory));
-    }
-
-    const dependencies = Object.fromEntries(
-      [...archives].map(([name, archive]) => [name, `file:${archive}`]),
-    );
+    // The offline install has no registry: what the package depends on comes from this checkout's
+    // installed dependencies, as npm published it.
+    const dependencies = {
+      ...Object.fromEntries([...archives].map(([name, archive]) => [name, `file:${archive}`])),
+      ...packExternalDependencies([...archives.keys()], temporaryDirectory),
+    };
     await writeFile(
       join(temporaryDirectory, "package.json"),
       `${JSON.stringify({ private: true, type: "module", dependencies }, null, 2)}\n`,
@@ -182,34 +175,6 @@ async function main() {
   } else {
     process.stdout.write("sytui: PTY packed public consumer passed\n");
   }
-}
-
-async function thirdPartyClosure(firstPartyManifests) {
-  const found = new Map();
-  // pnpm links a package's dependencies beside it, not into the workspace root.
-  const host = join(repositoryDirectory, "packages", "sytui");
-  const pending = [...firstPartyManifests.values()].flatMap((manifest) =>
-    Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies }).map((name) => [
-      name,
-      host,
-    ]),
-  );
-  while (pending.length > 0) {
-    const [name, from] = pending.pop();
-    if (found.has(name) || firstPartyManifests.has(name)) continue;
-    const manifestPath = createRequire(join(from, "package.json"))
-      .resolve.paths(name)
-      .map((modules) => join(modules, name, "package.json"))
-      .find((path) => existsSync(path));
-    assert.ok(manifestPath, `third-party package ${name} is not installed for ${from}`);
-    const directory = dirname(await realpath(manifestPath));
-    found.set(name, directory);
-    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-    pending.push(
-      ...Object.keys(manifest.dependencies ?? {}).map((dependency) => [dependency, directory]),
-    );
-  }
-  return [...found].toSorted(([left], [right]) => left.localeCompare(right));
 }
 
 async function assertPublicProgramImports(installedProgram) {
@@ -588,9 +553,10 @@ function assertRawModesRestored(output, runtimeName) {
 }
 
 async function packedNativeArtifactPath(temporaryDirectory) {
-  const packageRoot = join(temporaryDirectory, "node_modules/@synthryn/sytui");
-  const config = JSON.parse(await readFile(join(packageRoot, "native-artifacts.json"), "utf8"));
-  return join(packageRoot, config.compatibilityArtifact);
+  const native = join(temporaryDirectory, "node_modules/@synthryn/sytui/dist/native");
+  const modules = (await readdir(native)).filter((name) => name.endsWith(".node"));
+  assert.equal(modules.length, 1, `the package holds one native module, not ${modules.join(", ")}`);
+  return join(native, modules[0]);
 }
 
 async function assertPackedNativeArtifactFailure(temporaryDirectory, runtimeCommand, runtimeName) {
@@ -647,12 +613,12 @@ async function assertPackedNativeArtifactFailure(temporaryDirectory, runtimeComm
 async function assertPackedNativeMetadataFailures(temporaryDirectory, runtimeCommand, runtimeName) {
   const artifactPath = await packedNativeArtifactPath(temporaryDirectory);
   const packageRoot = dirname(dirname(dirname(artifactPath)));
-  const attestationPath = join(packageRoot, "dist/native/provenance-attestation.json");
+  const provenancePath = join(packageRoot, "dist/native/provenance.json");
   const schemaPath = join(packageRoot, "native-artifacts.json");
-  const originalAttestation = await readFile(attestationPath);
+  const originalProvenance = await readFile(provenancePath);
   const originalSchema = await readFile(schemaPath, "utf8");
   try {
-    await writeFile(attestationPath, Buffer.concat([originalAttestation, Buffer.from(" ")]));
+    await writeFile(provenancePath, Buffer.concat([originalProvenance, Buffer.from(" ")]));
     await expectPackedNativeFacadeFailure(
       temporaryDirectory,
       runtimeCommand,
@@ -662,7 +628,7 @@ async function assertPackedNativeMetadataFailures(temporaryDirectory, runtimeCom
       "discard the incomplete artifact and install or build a fresh package",
       "provenance",
     );
-    await writeFile(attestationPath, originalAttestation);
+    await writeFile(provenancePath, originalProvenance);
 
     const declared = JSON.parse(originalSchema);
     assert.equal(
@@ -685,7 +651,7 @@ async function assertPackedNativeMetadataFailures(temporaryDirectory, runtimeCom
       "a manifest-conforming native artifact",
     );
   } finally {
-    await writeFile(attestationPath, originalAttestation);
+    await writeFile(provenancePath, originalProvenance);
     await writeFile(schemaPath, originalSchema);
   }
 }

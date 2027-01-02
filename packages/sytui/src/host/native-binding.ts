@@ -370,9 +370,18 @@ function loadedNativeMotionAuthoring(
 function heldStderrProvider(candidate: {
   readonly holdStderr?: unknown;
   readonly releaseStderr?: unknown;
+  readonly noteProgress?: unknown;
+  readonly sessionChanges?: unknown;
 }): Pick<NativeBinding, "heldStderr"> {
-  const { holdStderr, releaseStderr } = candidate;
-  if (typeof holdStderr !== "function" || typeof releaseStderr !== "function") return {};
+  const { holdStderr, releaseStderr, noteProgress, sessionChanges } = candidate;
+  if (
+    typeof holdStderr !== "function" ||
+    typeof releaseStderr !== "function" ||
+    typeof noteProgress !== "function" ||
+    typeof sessionChanges !== "function"
+  ) {
+    return {};
+  }
   return {
     heldStderr: {
       hold: (restore, draws) => Reflect.apply(holdStderr, undefined, [restore, draws]) === true,
@@ -380,6 +389,8 @@ function heldStderrProvider(candidate: {
         const held: unknown = Reflect.apply(releaseStderr, undefined, []);
         return typeof held === "string" ? held : null;
       },
+      noteProgress: (remove) => void Reflect.apply(noteProgress, undefined, [remove]),
+      changes: () => String(Reflect.apply(sessionChanges, undefined, [])),
     },
   };
 }

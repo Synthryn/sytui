@@ -48,7 +48,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/copy-page-sources.mjs",
     "run": "tsx src/main.ts",
-    "smoke": "node test/runtime-smoke.mjs",
+    "smoke": "pnpm run build && node test/runtime-smoke.mjs",
     "smoke:bun": "pnpm run build && bun run test/runtime-smoke.mjs",
     "pty": "node --test --test-concurrency=1 --test-timeout=300000 test/pty-smoke.test.mjs test/pty-hostile.test.mjs test/pty-scroll.test.mjs test/pty-pages.test.mjs test/pty-pointer.test.mjs",
     "pack:install": "node test/packed-install-smoke.mjs",
