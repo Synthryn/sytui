@@ -14,10 +14,10 @@ pub(crate) type Fragments = Arc<IdMap<u64, Arc<[InlineFragment]>>>;
 
 /// Placements in preorder/source order.
 ///
-/// A clone shares the array and the digest computed for it, so handing a result to the cache, to
-/// geometry binding and to paint costs a reference count each, and the digest of an unchanged
-/// array is computed once however many consumers ask. Editing copies a shared array first and
-/// forgets the digest.
+/// A clone shares the array and the facts computed for it, so handing a result to the cache, to
+/// geometry binding and to paint costs a reference count each, and the facts of an unchanged
+/// array are computed once however many consumers ask. Editing copies a shared array first and
+/// forgets them.
 #[derive(Clone, Debug, Default)]
 pub struct LayoutPlacements {
     items: Arc<Vec<LayoutPlacement>>,
@@ -25,13 +25,95 @@ pub struct LayoutPlacements {
     fragments: Fragments,
     /// The placements as they were solved, in units finer than a cell.
     exact: Option<Arc<(LayoutUnits, LayoutPlacements)>>,
-    digest: Arc<OnceLock<u64>>,
+    facts: Arc<Facts>,
+}
+
+/// What one array of placements is asked more than once.
+#[derive(Debug, Default)]
+struct Facts {
+    digest: OnceLock<u64>,
+    in_view: OnceLock<Box<[usize]>>,
+    places: OnceLock<IdMap<u64, usize>>,
 }
 
 impl LayoutPlacements {
+    /// The positions, ascending, of the placements of which something lies inside their clip:
+    /// the only ones a frame paints.
+    #[must_use]
+    pub fn in_view(&self) -> &[usize] {
+        self.facts.in_view.get_or_init(|| {
+            let shown = |(index, placement): (usize, &LayoutPlacement)| {
+                placement.clipped_rect.is_some().then_some(index)
+            };
+            self.items.iter().enumerate().filter_map(shown).collect()
+        })
+    }
+
+    /// How many placements there are.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    /// Whether nothing was laid out.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// The placement at `index` in cells from the top left corner of the viewport.
+    #[must_use]
+    pub fn at(&self, index: usize) -> Option<LayoutPlacement> {
+        self.items.get(index).copied()
+    }
+
+    /// The same in the units of the solve; `None` where those are cells.
+    #[must_use]
+    pub fn exact_at(&self, index: usize) -> Option<LayoutPlacement> {
+        self.exact.as_deref()?.1.at(index)
+    }
+
+    /// The units of the solve.
+    #[must_use]
+    pub fn units(&self) -> LayoutUnits {
+        self.exact.as_deref().map_or(LayoutUnits::CELL, |(units, _)| *units)
+    }
+
+    /// Where the placement of the node `id` stands, which is not that of its copy in an overlay.
+    #[must_use]
+    pub fn index_of(&self, id: u64) -> Option<usize> {
+        let places = self.facts.places.get_or_init(|| {
+            let nodes = self.items.iter().enumerate().filter(|(_, item)| !item.is_overlay);
+            nodes.map(|(index, item)| (item.id, index)).collect()
+        });
+        places.get(&id).copied()
+    }
+
+    /// The parts, in cells, of the box at `index` on the lines of its block: see
+    /// [`Self::fragments`].
+    #[must_use]
+    pub fn parts_at(&self, index: usize) -> Option<Arc<[InlineFragment]>> {
+        let item = self.items.get(index)?;
+        let source = item.owner_id.filter(|_| item.is_overlay).unwrap_or(item.id);
+        self.fragments(source).map(Arc::clone)
+    }
+
+    /// The same in the units of the solve; `None` where those are cells.
+    #[must_use]
+    pub fn exact_parts_at(&self, index: usize) -> Option<Arc<[InlineFragment]>> {
+        self.exact.as_deref()?.1.parts_at(index)
+    }
+
+    /// Whether both hold the same boxes, which at most stand elsewhere because what is around
+    /// them was scrolled.
+    #[must_use]
+    pub fn same_items(&self, other: &Self) -> bool {
+        self.shares_array_with(other)
+    }
+
     /// A deterministic digest of every placement's geometry, computed once per array.
     pub(super) fn digest(&self) -> u64 {
-        *self.digest.get_or_init(|| {
+        *self.facts.digest.get_or_init(|| {
             let mut hash = 14_695_981_039_346_656_037_u64;
             for placement in self.items.iter() {
                 fingerprint_u64(&mut hash, placement_digest(placement));
@@ -48,11 +130,11 @@ impl LayoutPlacements {
     }
 
     pub(super) fn with_fragments(self, fragments: Fragments) -> Self {
-        Self { fragments, digest: Arc::default(), ..self }
+        Self { fragments, facts: Arc::default(), ..self }
     }
 
     pub(super) fn with_exact(self, units: LayoutUnits, solved: Self) -> Self {
-        Self { exact: Some(Arc::new((units, solved))), digest: Arc::default(), ..self }
+        Self { exact: Some(Arc::new((units, solved))), facts: Arc::default(), ..self }
     }
 
     /// The same placements in the units they were solved in, one for each of these, when those
@@ -106,7 +188,7 @@ impl FromIterator<LayoutPlacement> for LayoutPlacements {
 
 impl Extend<LayoutPlacement> for LayoutPlacements {
     fn extend<T: IntoIterator<Item = LayoutPlacement>>(&mut self, iter: T) {
-        self.digest = Arc::default();
+        self.facts = Arc::default();
         Arc::make_mut(&mut self.items).extend(iter);
     }
 }
@@ -121,7 +203,7 @@ impl std::ops::Deref for LayoutPlacements {
 
 impl std::ops::DerefMut for LayoutPlacements {
     fn deref_mut(&mut self) -> &mut [LayoutPlacement] {
-        self.digest = Arc::default();
+        self.facts = Arc::default();
         Arc::make_mut(&mut self.items).as_mut_slice()
     }
 }
