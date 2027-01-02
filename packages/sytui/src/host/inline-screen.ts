@@ -1,5 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
 
+import { logEvent } from "../core/logging.ts";
 import type { TerminalAppFacade } from "./facade.ts";
 import type { TerminalSessionSnapshot } from "./session-receipt.ts";
 import type { TerminalSession } from "./session.ts";
@@ -105,7 +106,26 @@ export function createInlineScreen(
   let native: NativeInlineSession | null = null;
   let disturbances = 0;
   let tickets = 0;
-  const writeNative = (
+  /** The footer has another height than the last complete frame. */
+  let resized = false;
+  /**
+   * The terminal has the rows: whatever fails from here on, the caller must not take the write for
+   * a failed one and send them again.
+   */
+  const afterWrite = (draw: () => void): void => {
+    try {
+      draw();
+    } catch (cause: unknown) {
+      logEvent("warn", "sytui.inline.not-redrawn", {
+        message: cause instanceof Error ? cause.message : String(cause),
+      });
+    }
+  };
+  const redraw = (): void => {
+    session.invalidateBaseline();
+    app.repaintInFull();
+  };
+  const writeNative = async (
     terminal: NativeInlineSession,
     rows: readonly string[],
     underway: RowsUnderway | undefined,
@@ -114,10 +134,13 @@ export function createInlineScreen(
     tickets += 1;
     const ticket = tickets;
     if (underway !== undefined) underway.onTerminal = () => terminal.wroteAbove?.(ticket) === true;
-    return (
-      terminal.writeAbove?.(rows, ticket, frame?.footerRows, frame?.transaction) ??
-      unsupported("writeAbove")
-    );
+    try {
+      await (terminal.writeAbove?.(rows, ticket, frame?.footerRows, frame?.transaction) ??
+        unsupported("writeAbove"));
+    } catch (cause: unknown) {
+      // The session can fail or close between the write and its receipt.
+      if (terminal.wroteAbove?.(ticket) !== true) throw cause;
+    }
   };
   const inline: InlineScreen = Object.freeze({
     disturbances: (): number => disturbances,
@@ -154,18 +177,22 @@ export function createInlineScreen(
         disturbances += 1;
         if (rows.length > 0) await handle().writeAbove(rows);
       } else {
-        disturbances += height < before ? 2 : 1;
-        await writeNative(native, rows, underway, frame);
+        // Ahead of the write: a session whose terminal is lent refuses it.
         if (height !== before) {
           session.setFooterHeight(height);
-          app.repaintInFull();
+          resized = true;
         }
+        disturbances += height < before ? 2 : 1;
+        await writeNative(native, rows, underway, frame);
       }
-      const { renderOffset, terminalWidth } = session.snapshot.geometry;
-      if (renderOffset <= 1 || rows.some((row) => canOutgrow(row, renderOffset, terminalWidth))) {
-        session.invalidateBaseline();
-        app.repaintInFull();
-      }
+      afterWrite(() => {
+        if (resized) app.repaintInFull();
+        resized = false;
+        const { renderOffset, terminalWidth } = session.snapshot.geometry;
+        if (renderOffset <= 1 || rows.some((row) => canOutgrow(row, renderOffset, terminalWidth))) {
+          redraw();
+        }
+      });
     },
     endFooterAnswers: (): void => native?.endFooterAnswers?.(),
     async rewriteAbove(
@@ -177,15 +204,13 @@ export function createInlineScreen(
         ? handle().rewriteAbove(replaced, rows, kept)
         : (native.rewriteAbove?.(replaced, rows, kept) ?? unsupported("rewriteAbove")));
       // Either way the rows under the footer moved, so the next frame must be complete.
-      session.invalidateBaseline();
-      app.repaintInFull();
+      afterWrite(redraw);
     },
     async clearScrollback(): Promise<void> {
       await (native === null
         ? handle().clearScrollback()
         : (native.clearScrollback?.() ?? unsupported("clearScrollback")));
-      session.invalidateBaseline();
-      app.repaintInFull();
+      afterWrite(redraw);
     },
   });
   nativeBindings.set(inline, (bound) => {

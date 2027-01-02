@@ -29,7 +29,7 @@ const PLACES = [
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
 /** Runs the app in a terminal that answers as `version`, and keeps every screen a reader sees. */
-function start(t, version, { anchor, shellLines }) {
+function start(t, version, { anchor, shellLines }, environment = {}) {
   assert.ok(nodePty, "node-pty is required");
   const screen = new xterm.Terminal({
     cols: COLUMNS,
@@ -57,6 +57,7 @@ function start(t, version, { anchor, shellLines }) {
         TERM: "xterm-256color",
         COLORTERM: "truecolor",
         ANCHOR: anchor,
+        ...environment,
       },
       name: "xterm-256color",
     },
@@ -89,7 +90,18 @@ function start(t, version, { anchor, shellLines }) {
   terminal.onData((chunk) => {
     written = written.then(() => show(chunk));
   });
-  return { lines, seen };
+  /** Waits for `text`, and until the terminal has answered everything and nothing more is drawn. */
+  const settled = async (text) => {
+    const shown = () => times(lines(), text) === 1;
+    await until(t.signal, shown, () => `no "${text}":\n${lines().join("\n")}`);
+    let count = -1;
+    while (count !== seen.length) {
+      count = seen.length;
+      // lint-tests-allow no-real-sleep: what comes after the last answer can only be waited for
+      await sleep(10 * ANSWER_MS);
+    }
+  };
+  return { lines, seen, settled };
 }
 
 const times = (lines, text) => lines.filter((line) => line.startsWith(text)).length;
@@ -100,18 +112,7 @@ for (const [name, version] of Object.entries(TERMINALS)) {
       `a reply that moves from the footer to the scrollback in ${name} is always on the screen, footer at the ${place.anchor}`,
       { skip },
       async (t) => {
-        const { lines, seen } = start(t, version, place);
-        const settled = async (text) => {
-          const shown = () => times(lines(), text) === 1;
-          await until(t.signal, shown, () => `no "${text}":\n${lines().join("\n")}`);
-          let count = -1;
-          // Until the terminal has answered everything and nothing more is drawn.
-          while (count !== seen.length) {
-            count = seen.length;
-            // lint-tests-allow no-real-sleep: what comes after the last answer can only be waited for
-            await sleep(10 * ANSWER_MS);
-          }
-        };
+        const { lines, seen, settled } = start(t, version, place);
         await settled("first item");
         await settled("status running");
         const pid = Number(/status running (\d+)/u.exec(lines().join("\n"))?.[1]);
@@ -129,5 +130,32 @@ for (const [name, version] of Object.entries(TERMINALS)) {
         assert.ok(end.indexOf("reply 2") < end.indexOf("status idle"));
       },
     );
+  }
+}
+
+/** What the app does right after the reply has moved, and what the terminal shows in the end. */
+const NEXT = { loan: "editor", close: "status idle" };
+for (const [then, last] of Object.entries(NEXT)) {
+  for (const name of ["tmux", "Kitty"]) {
+    for (const after of [0, 5, 20, 40]) {
+      test(
+        `a reply is in the scrollback once in ${name} with a ${then} ${after} ms after it left the footer`,
+        { skip },
+        async (t) => {
+          const { lines, settled } = start(t, TERMINALS[name], PLACES[0], {
+            THEN: then,
+            AFTER_MS: String(after),
+          });
+          await settled("first item");
+          await settled("status running");
+          process.kill(Number(/status running (\d+)/u.exec(lines().join("\n"))?.[1]), "SIGUSR2");
+          await settled(last);
+          await settled("status idle");
+          for (const text of ["first item", "reply 0", "reply 1", "reply 2"]) {
+            assert.equal(times(lines(), text), 1, `${text}:\n${lines().join("\n")}`);
+          }
+        },
+      );
+    }
   }
 }
