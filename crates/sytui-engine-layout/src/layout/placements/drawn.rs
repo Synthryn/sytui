@@ -51,12 +51,24 @@ pub struct MovedClips {
 }
 
 /// The edges of a region, open ones at infinity.
-#[derive(Clone, Copy)]
-struct Region {
-    left: f64,
-    top: f64,
-    right: f64,
-    bottom: f64,
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Region {
+    pub(crate) left: f64,
+    pub(crate) top: f64,
+    pub(crate) right: f64,
+    pub(crate) bottom: f64,
+}
+
+impl From<LayoutRect> for Region {
+    fn from(rect: LayoutRect) -> Self {
+        let (left, top) = (f64::from(rect.x), f64::from(rect.y));
+        Self {
+            left,
+            top,
+            right: left + f64::from(rect.width),
+            bottom: top + f64::from(rect.height),
+        }
+    }
 }
 
 impl From<Clip> for Region {
@@ -76,6 +88,10 @@ impl From<Clip> for Region {
 }
 
 impl Region {
+    pub(crate) fn moved(self, by: (i64, i64)) -> Self {
+        self.shifted(exact(by))
+    }
+
     fn shifted(self, (x, y): (f64, f64)) -> Self {
         Self {
             left: self.left + x,
@@ -85,7 +101,7 @@ impl Region {
         }
     }
 
-    fn drawn(self, by: LayoutTransform) -> Self {
+    pub(crate) fn drawn(self, by: LayoutTransform) -> Self {
         // A scale of zero leaves nothing, and a negative one swaps the edges.
         let along = |start: f64, end: f64, scale: f64| {
             if scale == 0.0 {
@@ -313,6 +329,27 @@ fn around(placements: &LayoutPlacements, index: usize, natural: usize) -> Option
     }?;
     // Owners stand before what they hold; a layout that says otherwise has no way up.
     (next < index).then_some(next)
+}
+
+/// How the box at `index` is drawn by its own transform alone, for coordinates on the page in cells.
+pub(super) fn own(
+    placements: &LayoutPlacements,
+    by: &ByFrame,
+    index: usize,
+) -> Option<LayoutTransform> {
+    let frame = placements.items.get(index)?.frame;
+    let by = by.get(&frame)?;
+    let opens = |held: &Frame| held.kind == FrameKind::Drawn && place(held.opener) == index;
+    placements.frames.get(place(frame)).filter(|held| opens(held))?;
+    let (x, y) = exact(standing(&placements.frames, frame).at);
+    let (columns, rows) = (placements.units.columns, placements.units.rows);
+    let along = |scale: f64, shift: f64, at: f64, units: u32| {
+        (shift + at * (1.0 - scale)) / f64::from(units)
+    };
+    Some(LayoutTransform {
+        scale: by.scale,
+        shift: (along(by.scale.0, by.shift.0, x, columns), along(by.scale.1, by.shift.1, y, rows)),
+    })
 }
 
 /// What clips the box at `index`, where `by` says how boxes are drawn; `None` when it stays where

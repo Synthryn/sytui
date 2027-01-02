@@ -49,6 +49,7 @@ pub use overlay_placement::{
     LayoutOverlayAlign, LayoutOverlayInset, LayoutOverlayRule, LayoutOverlaySide,
 };
 pub use pixel_dimensions::PixelDimensions;
+pub(crate) use placements::Region;
 pub use placements::{
     LayoutPlacements, LayoutTransform, LocalClip, LocalFrame, LocalPlacement, MovedClip, MovedClips,
 };

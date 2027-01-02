@@ -62,5 +62,5 @@ pub(crate) use stacking::paint_levels;
 pub(crate) use text::{
     LineStyle, ProportionalText, TextFonts, TextRaster, approximates_colors, font_request,
 };
-pub(crate) use transform::as_drawn;
+pub(crate) use transform::{as_drawn, drawn_boxes};
 pub(crate) use validation::is_hidden;

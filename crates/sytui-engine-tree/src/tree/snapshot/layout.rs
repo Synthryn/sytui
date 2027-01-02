@@ -59,14 +59,21 @@ impl Engine {
         Ok(self.state.as_drawn(result))
     }
 
-    /// `layout` with its boxes where layout put them, when `translate` moved any on cells.
+    /// `layout` with its boxes where layout put them, told of how transforms draw them.
     ///
-    /// What is inside a scroll box scrolls the same wherever the box is drawn, so a focus
-    /// reveal reads these: a box sliding in from off screen still reveals what it holds.
-    pub fn untranslated_layout(&self, layout: &LayoutResult) -> Option<LayoutResult> {
-        self.state.translated.as_ref()?;
-        let columns = u16::try_from(layout.viewport.columns).ok()?;
-        self.state.layout_cache.result_for_columns(columns)
+    /// What is inside a scroll box scrolls the same wherever that box is drawn, so a focus reveal
+    /// reads these: a box sliding in from off screen still reveals what it holds.
+    pub fn reveal_layout(&self, layout: &LayoutResult) -> Option<LayoutResult> {
+        let state = &self.state;
+        if state.frame_route == crate::tree::FrameRoute::Cells {
+            let held = state.translated.as_ref()?;
+            let columns = u16::try_from(layout.viewport.columns).ok()?;
+            let solved = state.layout_cache.result_for_columns(columns)?;
+            let placements = held.told(&solved.placements);
+            return Some(LayoutResult { placements, ..solved });
+        }
+        let placements = crate::retained_render::drawn_boxes(state, &layout.placements)?;
+        Some(LayoutResult { placements, ..layout.clone() })
     }
 
     /// Re-solve while measured `@container` widths change the program styles that depend on them.

@@ -24,6 +24,7 @@ pub(crate) mod items;
 mod local;
 mod view;
 
+pub(crate) use drawn::Region;
 pub use drawn::{LayoutTransform, MovedClip, MovedClips};
 pub use local::{LocalClip, LocalFrame, LocalPlacement};
 
@@ -210,6 +211,12 @@ impl LayoutPlacements {
     #[must_use]
     pub fn moved_clips(&self, index: usize) -> Option<MovedClips> {
         drawn::clips(self, &self.facts.drawn, index)
+    }
+
+    /// How the transform of the box at `index` itself draws it, in cells on the page, by what
+    /// [`transformed`](Self::transformed) was told.
+    pub(crate) fn drawn_by(&self, index: usize) -> Option<LayoutTransform> {
+        drawn::own(self, &self.facts.drawn, index)
     }
 
     /// Whether any box stands, or holds its content, half a row off its cells.

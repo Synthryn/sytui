@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::layout::intersect;
+use crate::layout::{Region, intersect};
 use crate::{LayoutPlacement, LayoutPlacements, LayoutRect, LayoutScroll};
 
 mod owner_validation;
@@ -161,10 +161,6 @@ impl FocusGeometryError {
         Self { kind: FocusGeometryErrorKind::LimitExceeded, message: message.into() }
     }
 
-    fn overflow(message: impl Into<String>) -> Self {
-        Self { kind: FocusGeometryErrorKind::ArithmeticOverflow, message: message.into() }
-    }
-
     /// Returns the error classification.
     #[must_use]
     pub const fn kind(&self) -> FocusGeometryErrorKind {
@@ -271,6 +267,9 @@ impl FocusGeometry {
     /// every box that does not scroll. A container that does not hold the target, as it is placed
     /// by a box further out, is always passed by.
     ///
+    /// What counts is where the transforms `placements` was told of draw the target in each
+    /// container. Those of the container and of the boxes around it move its view along.
+    ///
     /// # Errors
     ///
     /// Returns an error when `target_id` is not present or the geometry of it and the boxes
@@ -297,10 +296,11 @@ impl FocusGeometry {
         };
         let target = admitted(target_id)?;
         let target_index = target.source_order;
-        let mut target_rect = target.rect;
+        let mut sought = Region::from(target.rect);
         // A box around the target that is out of view, which comes into view whole if it can:
         // across, and down.
-        let mut hidden_box: [Option<LayoutRect>; 2] = [None; 2];
+        let mut hidden_box: [Option<Region>; 2] = [None; 2];
+        let mut inner_id = target_id;
         let mut owner_id = around(&target);
         let mut adjustments = Vec::new();
         let mut depth = 0;
@@ -311,6 +311,11 @@ impl FocusGeometry {
             }
             let current = admitted(current_id)?;
             owner_id = around(&current);
+            if let Some(by) = placements.index_of(inner_id).and_then(|at| placements.drawn_by(at)) {
+                sought = sought.drawn(by);
+                hidden_box = hidden_box.map(|held| held.map(|held| held.drawn(by)));
+            }
+            inner_id = current_id;
             let scrolls = current.scroll_axes.columns || current.scroll_axes.rows;
             let passed_by = if scrolls {
                 !placements.scrolled_by(target_index, current_id)
@@ -324,28 +329,26 @@ impl FocusGeometry {
                 // A clipped-away owner has no viewport to scroll: carry its own box upward. In
                 // place of the target where that owner scrolls, as it moves the target yet.
                 if scrolls {
-                    target_rect = current.rect;
+                    sought = current.rect.into();
                 }
-                hidden_box = [Some(current.rect); 2];
+                hidden_box = [Some(current.rect.into()); 2];
                 continue;
             };
             let (max_columns, max_rows) = farthest_offset(&current);
+            let target_rect = cells(sought)?;
             // One with no room in this container stays hidden in part, whatever those further out do.
             if scrolls {
                 let [across, down] = hidden_box;
                 hidden_box = [
-                    across.filter(|held| held.width <= viewport.width),
-                    down.filter(|held| held.height <= viewport.height),
+                    across.filter(|held| held.right - held.left <= f64::from(viewport.width)),
+                    down.filter(|held| held.bottom - held.top <= f64::from(viewport.height)),
                 ];
             }
             if target_rect.width > viewport.width || target_rect.height > viewport.height {
                 // The part of the container in view cannot hold the target. Its padding shows more
                 // of it, and the ones around it can bring more of the container into view.
-                let reachable = placements.index_of(current_id).and_then(|at| {
-                    placements.reachable_at(at).filter(|_| scrolls && overlay.is_none())
-                });
-                let whole = reachable.as_ref().map(padded_viewport).transpose()?.flatten();
-                let whole = whole.or(padded_viewport(&current)?).unwrap_or(viewport);
+                let reachable = (scrolls && overlay.is_none()).then_some(placements);
+                let whole = whole_viewport(reachable, &current)?.unwrap_or(viewport);
                 if target_rect.width > viewport.width {
                     (viewport.x, viewport.width) = (whole.x, whole.width);
                 }
@@ -353,9 +356,11 @@ impl FocusGeometry {
                     (viewport.y, viewport.height) = (whole.y, whole.height);
                 }
             }
-            let [across, down] = hidden_box.map(|held| held.unwrap_or(target_rect));
-            let sought = LayoutRect { y: down.y, height: down.height, ..across };
-            let delta = reveal_delta(sought, viewport);
+            let [across, down] = hidden_box.map(|held| held.unwrap_or(sought));
+            let delta = reveal_delta(
+                cells(Region { top: down.top, bottom: down.bottom, ..across })?,
+                viewport,
+            );
             let requested_offset = LayoutScroll {
                 columns: scrolled(current.scroll_offset.columns, delta.columns, max_columns),
                 rows: scrolled(current.scroll_offset.rows, delta.rows, max_rows),
@@ -374,12 +379,11 @@ impl FocusGeometry {
                     viewport,
                     target_rect,
                 });
-                target_rect = translate(target_rect, applied)?;
-                for held in hidden_box.iter_mut().flatten() {
-                    *held = translate(*held, applied)?;
-                }
+                let content = (-applied.columns, -applied.rows);
+                sought = sought.moved(content);
+                hidden_box = hidden_box.map(|held| held.map(|held| held.moved(content)));
             }
-            target_rect = carried(target_rect, &current, only_shown);
+            sought = carried(sought, &current, only_shown);
         }
         Ok(adjustments)
     }
@@ -437,18 +441,41 @@ fn effective_viewport(placement: &LayoutPlacement) -> Result<Option<LayoutRect>,
 /// What the boxes around `container` are to show of `target`: the part that is in `container` where
 /// that is `only_shown`, and else along an axis on which the container scrolls and the target is
 /// longer than it.
-fn carried(target: LayoutRect, container: &LayoutPlacement, only_shown: bool) -> LayoutRect {
-    let room = padding_box(container);
-    let Some(part) = intersect(target, room) else { return target };
+fn carried(target: Region, container: &LayoutPlacement, only_shown: bool) -> Region {
+    let room = Region::from(padding_box(container));
+    let (left, right) = (target.left.max(room.left), target.right.min(room.right));
+    let (top, bottom) = (target.top.max(room.top), target.bottom.min(room.bottom));
+    if left >= right || top >= bottom {
+        return target;
+    }
     let axes = container.scroll_axes;
     let mut carried = target;
-    if only_shown || axes.columns && target.width > room.width {
-        (carried.x, carried.width) = (part.x, part.width);
+    if only_shown || axes.columns && target.right - target.left > room.right - room.left {
+        (carried.left, carried.right) = (left, right);
     }
-    if only_shown || axes.rows && target.height > room.height {
-        (carried.y, carried.height) = (part.y, part.height);
+    if only_shown || axes.rows && target.bottom - target.top > room.bottom - room.top {
+        (carried.top, carried.bottom) = (top, bottom);
     }
     carried
+}
+
+/// The cells that `region` touches by more than is lost when it is drawn in pixels.
+#[expect(clippy::cast_possible_truncation, reason = "checked against the range first")]
+fn cells(region: Region) -> Result<LayoutRect, GeometryFailure> {
+    const TRACE: f64 = 1.0 / 64.0;
+    let along = |start: f64, end: f64| {
+        let start = (start + TRACE).floor();
+        let end = (end - TRACE).ceil().max(start);
+        let within = start >= f64::from(i32::MIN) && end <= f64::from(i32::MAX);
+        let (start, end) = (start as i64, end as i64);
+        let cells = i32::try_from(start).ok().zip(u32::try_from(end - start).ok());
+        cells
+            .filter(|_| within)
+            .ok_or_else(|| GeometryFailure::overflow("focus target exceeds the range of cells"))
+    };
+    let (x, width) = along(region.left, region.right)?;
+    let (y, height) = along(region.top, region.bottom)?;
+    Ok(LayoutRect { x, y, width, height })
 }
 
 /// The most columns and rows a box can be scrolled by.
@@ -464,6 +491,16 @@ const fn farthest_offset(placement: &LayoutPlacement) -> (u32, u32) {
 /// The part of a box in view in which its content shows as it scrolls.
 fn padded_viewport(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, GeometryFailure> {
     Ok(visible_rect(placement)?.and_then(|visible| intersect(padding_box(placement), visible)))
+}
+
+/// The same with all that the scroll containers around it in `reachable` can bring into view.
+fn whole_viewport(
+    reachable: Option<&LayoutPlacements>,
+    container: &LayoutPlacement,
+) -> Result<Option<LayoutRect>, GeometryFailure> {
+    let whole = reachable.and_then(|all| all.reachable_at(all.index_of(container.id)?));
+    let whole = whole.as_ref().map(padded_viewport).transpose()?.flatten();
+    Ok(whole.or(padded_viewport(container)?))
 }
 
 const fn padding_box(placement: &LayoutPlacement) -> LayoutRect {
@@ -535,13 +572,4 @@ fn reveal_delta(target: LayoutRect, viewport: LayoutRect) -> FocusScrollDelta {
 
 fn scrolled(current: u32, delta: i64, max: u32) -> u32 {
     u32::try_from((i64::from(current) + delta).max(0)).map_or(max, |next| next.min(max))
-}
-
-fn translate(rect: LayoutRect, delta: FocusScrollDelta) -> Result<LayoutRect, FocusGeometryError> {
-    let exceeds = || FocusGeometryError::overflow("focus target translation exceeds range");
-    Ok(LayoutRect {
-        x: i32::try_from(i64::from(rect.x) - delta.columns).map_err(|_| exceeds())?,
-        y: i32::try_from(i64::from(rect.y) - delta.rows).map_err(|_| exceeds())?,
-        ..rect
-    })
 }

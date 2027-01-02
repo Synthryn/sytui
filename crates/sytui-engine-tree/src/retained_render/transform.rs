@@ -113,6 +113,20 @@ fn is_transformed(node: &crate::node::RetainedNode) -> bool {
     node.styles.contains_key("translate") || node.styles.contains_key("scale")
 }
 
+/// The pixels across and down a cell that pictures are drawn by, also before the terminal has told.
+pub(super) fn cell_for_drawing(state: &crate::EngineState) -> (u32, u32) {
+    state.cell_pixel_metrics.map_or((8, 16), |cell| (cell.width(), cell.height()))
+}
+
+/// [`as_drawn`] for the cell that pictures are drawn by.
+pub(crate) fn drawn_boxes(
+    state: &crate::EngineState,
+    placements: &crate::LayoutPlacements,
+) -> Option<crate::LayoutPlacements> {
+    let (width, height) = cell_for_drawing(state);
+    as_drawn(state, placements, crate::PixelDimensions::try_new(width, height).ok()?)
+}
+
 /// `placements` with what is in view told by where the transforms of `state` draw the boxes, where
 /// a cell is `cell` pixels; `None` when the same boxes are.
 pub(crate) fn as_drawn(
@@ -295,7 +309,7 @@ pub(super) fn apply(
     let Forest { state, children, window } = forest;
     let Some(record) = records.get(index) else { return Ok(()) };
     let Some(node) = state.nodes.get(&record.node_id) else { return Ok(()) };
-    let cell = state.cell_pixel_metrics.map_or((8, 16), |cell| (cell.width(), cell.height()));
+    let cell = cell_for_drawing(state);
     let original = record.bounds;
     let transformed = is_transformed(node);
     let local = if transformed {

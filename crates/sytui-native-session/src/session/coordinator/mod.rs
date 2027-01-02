@@ -1,5 +1,7 @@
 mod admission;
 mod commit;
+#[cfg(test)]
+mod drawn_reveal_tests;
 mod geometry;
 mod motion;
 mod orchestration;
