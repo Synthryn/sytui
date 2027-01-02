@@ -10,11 +10,11 @@ import { isSizeReadFailure } from "./resize-source.ts";
 /**
  * Off: synchronized output, every mouse mode, focus and colour-scheme reports, alternate scroll,
  * bracketed paste, reverse wrap, the pointer shape,
- * the kitty keyboard flags and styles. On: autowrap and the cursor. What the native session changed
+ * the kitty keyboard flags, styles and a link a cut frame left open. On: autowrap and the cursor. What the native session changed
  * beyond that, such as the background, only it can put back as it was; it tells the watcher too.
  */
 export const RESTORE_MODES =
-  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1016l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[?45l\u001b[?2031l\u001b]22;\u001b\\\u001b[=0;1u\u001b[>4m\u001b[0m\u001b[?7h\u001b[?25h";
+  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1016l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[?45l\u001b[?2031l\u001b]22;\u001b\\\u001b[=0;1u\u001b[>4m\u001b[0m\u001b]8;;\u001b\\\u001b[?7h\u001b[?25h";
 
 /**
  * For a session that could not put back what it changed: the configured cursor shape, cursor colour
@@ -149,6 +149,20 @@ export function watchTerminal(restore: string): void {
   } catch (cause: unknown) {
     logEvent("warn", "terminal.not_watched", { cause: String(cause) });
   }
+}
+
+/** Have `remove` take the progress off the terminal's tab should the process be killed. */
+export function noteProgress(remove: string): void {
+  try {
+    loadNativeBinding().heldStderr?.noteProgress(remove);
+  } catch (cause: unknown) {
+    logEvent("warn", "terminal.progress_not_watched", { cause: String(cause) });
+  }
+}
+
+/** What undoes the changes the session has made and not put back. */
+export function sessionChanges(): string {
+  return loadNativeBinding().heldStderr?.changes() ?? "";
 }
 
 /**

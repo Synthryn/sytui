@@ -4,6 +4,7 @@ import {
   releaseHeldOutput,
   RESET_CHANGES,
   RESTORE_MODES,
+  sessionChanges,
   terminalLent,
 } from "./host/held-output.ts";
 import { restoreNativeConsole } from "./host/native-loader.ts";
@@ -40,7 +41,8 @@ export function guardTerminalUntilExit(
       // move the cursor of an inline app.
       const session = ownedSession();
       if (session === null || !closeSession(session)) {
-        if (session !== null) writeRestore(RESET_CHANGES);
+        // First the settings' own values, then those that were there before.
+        if (session !== null) writeRestore(`${RESET_CHANGES}${sessionChanges()}`);
         if (alternateScreen) writeRestore(LEAVE_ALTERNATE_SCREEN);
       }
     }
