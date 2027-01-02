@@ -362,6 +362,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Keys typed while an app closes are no longer lost when another `run()` follows at once, as when a program changes its screen mode, nor are keys typed while `withTerminal` gives the terminal away. The terminal also shows what is typed between two runs for a shorter time.
 - SIGTERM and other signals that arrive while an app gives its terminal back end the program. They were lost.
 - A key held with Hyper no longer ends the app. Key handlers receive it with `hyper` among its modifiers; it runs no command and does not move the focus.
+- An app that is killed leaves the terminal as it was in three more cases: where it switched right-to-left text handling on, under an open menu in a split footer (keys kept arriving in another form), and in linear mode (pastes stayed marked and the line mode raw).
 
 #### Split footer and inline mode
 
@@ -420,6 +421,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - `TerminalSurface` behaves more like Kitty and xterm (scrollback of short panes and regions, alternate screen, soft reset, alignment pattern, unknown style codes, bursts of short lines) and draws all 16 ANSI colours readably.
 - It receives Ctrl+C, queues input, keeps colours after many styles, cuts long titles, logs refused clipboard text, and closes without hanging.
 - Bad or hostile output (C1 bytes, malformed UTF-8, stray high bytes, endless combining marks, terminal queries, repeated clears) no longer stalls, ends or blanks the pane, and resizing near the memory limit drops the oldest history instead of failing.
+- Text that the program in a `TerminalSurface` conceals, such as a password it prints with SGR 8, is blank. It was shown in clear. Selecting and copying it gives spaces.
+- Text that the program in a `TerminalSurface` crosses out (SGR 9) is crossed out.
 
 #### Forms and fields
 
@@ -453,6 +456,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `followEnd` takes effect from the frame after it is set.
 - The type error for `onClick` on list, menu and tab items, and on a `Breadcrumb`, names what to use instead.
 - `DiffView` keeps its lines inside the block with `layout: "pixels"`, and the grip of a horizontal resize handle is drawn flat.
+- Small tags keep their height of one row where controls are drawn as pictures, also around taller content. Their height class was cut apart with the corner class.
 
 #### Layout, CSS and colours
 

@@ -68,6 +68,8 @@ pub struct NativeChildStyle {
     pub italic: bool,
     /// Single underline on the cell.
     pub underline: bool,
+    /// Line through the text.
+    pub strikethrough: bool,
     /// Swapped colours.
     pub inverse: bool,
 }
@@ -286,6 +288,7 @@ impl NativeChildPty {
                     dim: style.dim,
                     italic: style.italic,
                     underline: style.underline,
+                    strikethrough: style.strikethrough,
                     inverse: style.inverse,
                 })
                 .collect(),
