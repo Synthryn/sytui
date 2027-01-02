@@ -342,6 +342,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Any number of boxes with backgrounds may lie over one another. Before, an app ended with `compositor background work exceeds ... cells` when cards, rows and menus together covered more than eight times the screen.
 - Content hidden by `Suspense` or `Activity` is given up with the page around it. Before, an app that changed such pages often ended at 65,536 elements although few were mounted.
 - An app whose rows keep changing while its terminal takes no output no longer ends with "commit bytes … exceed limit": only what is still on the page waits.
+- Dragging the window while a very large page appears or goes no longer ends the app with "Maximum call stack size exceeded".
 - Elements can be nested 256 levels deep instead of 48, so an app with many wrappers, or components in components, no longer meets the limit.
 - `capture` says which limit a page went over when it is drawn in cells instead of pictures.
 - A page that shows several long texts at once, a dialog with long texts, and a large screen full of a script such as Hindi or Japanese no longer end the app. Neither does a text just below the limit of 65,536 bytes that wraps, nor, in Kitty, a line of more than 32,768 characters.

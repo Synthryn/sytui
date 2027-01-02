@@ -72,6 +72,7 @@ import { TREE_ITEM_CLASS_NAME, type TreeItemProps, type TreeItemRenderProps } fr
 import type { TreeItemContentProps } from "./tree-item-content.ts";
 import { useRowClassName } from "../shared/lost-fills.ts";
 import { EMPTY_CLASS_NAME } from "../shared/row.ts";
+import { createParent } from "../shared/create-parent.ts";
 
 export interface TreeRenderProps extends RenderValues {
   isEmpty: boolean;
@@ -432,7 +433,7 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
       ),
     );
   }
-  return createElement(
+  return createParent(
     "div",
     toIntrinsicProps({
       id: merged.id,
@@ -447,8 +448,7 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
       role: "tree",
       ref: behavior.rootRef,
     }),
-    ...nodes,
-    ...dragNodes(dnd),
+    [...nodes, ...dragNodes(dnd)],
   );
 }
 

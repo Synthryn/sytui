@@ -17,6 +17,7 @@ import type { SytuiRenderContext, SytuiRenderOutput } from "./facade-types.ts";
 import type { DirectFramePayload } from "./host-source.ts";
 import { planDirectOverlays, type DirectOverlays } from "./direct-overlay-plan.ts";
 import type { FrameProfiler } from "./profile/index.ts";
+import { append } from "./runtime/append.ts";
 
 export interface DirectFramePublisherOptions {
   readonly graph: DirectInteractionGraph;
@@ -247,7 +248,8 @@ export class DirectFramePublisher {
       next.changed = true;
       return;
     }
-    this.#lost.push(...own);
+    if (this.#lost.length === 0) this.#lost = own;
+    else append(this.#lost, own);
     this.#options.counter?.returned(own);
     this.#options.requestFrame();
   }
