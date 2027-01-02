@@ -107,6 +107,18 @@ struct Around<'a> {
     is_hidden: bool,
 }
 
+/// Whether a box that is fixed, and that no inset places on an axis, is in an absolute or sticky one.
+pub(crate) fn holds_loose_fixed_box(root: &LayoutNode) -> bool {
+    fn holds(node: &LayoutNode, is_held: bool) -> bool {
+        let is_loose =
+            node.position == LayoutPosition::Fixed && taken_along(node, (1, 1)) != (0, 0);
+        let is_held =
+            is_held || matches!(node.position, LayoutPosition::Absolute | LayoutPosition::Sticky);
+        (is_loose && is_held) || node.children.iter().any(|child| holds(child, is_held))
+    }
+    holds(root, false)
+}
+
 /// How far `node` is taken along on each axis where no inset places it: it starts where it would
 /// be in the flow then, which has moved `by`.
 fn taken_along(node: &LayoutNode, by: (i64, i64)) -> (i64, i64) {

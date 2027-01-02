@@ -136,7 +136,8 @@ impl Session {
         let is_same = fresh == result;
         let fresh_units = seen::in_units(&fresh.placements);
         // An incremental layout could leave such a box where it was.
-        if BEFORE && fresh_units != units && hide(fresh_units.clone()) == hide(places.clone()) {
+        let is_kept = BEFORE && expected::holds_loose_fixed_box(&request.root);
+        if is_kept && fresh_units != units && hide(fresh_units.clone()) == hide(places.clone()) {
             return None;
         }
         let wrong = scrolled_as_told(page, &units)
