@@ -20,6 +20,9 @@ pub enum VisitStage {
     Routes,
     /// Choosing what a frame paints and laying out its text.
     Paint,
+    /// Holding the region of a whole stretch of boxes against the view. There is a stretch for
+    /// every [`SHARED_BLOCK`](crate::SHARED_BLOCK) boxes, so these do follow the size of the tree.
+    Stretches,
 }
 
 /// Nodes visited per [`VisitStage`].
@@ -39,6 +42,8 @@ pub struct StageVisits {
     pub routes: usize,
     /// Of [`VisitStage::Paint`].
     pub paint: usize,
+    /// Of [`VisitStage::Stretches`]; not of nodes.
+    pub stretches: usize,
 }
 
 std::thread_local! {
@@ -50,6 +55,7 @@ std::thread_local! {
         observables: 0,
         routes: 0,
         paint: 0,
+        stretches: 0,
     }) };
 }
 
@@ -65,6 +71,7 @@ pub fn count_visits(stage: VisitStage, nodes: usize) {
             VisitStage::Observables => &mut next.observables,
             VisitStage::Routes => &mut next.routes,
             VisitStage::Paint => &mut next.paint,
+            VisitStage::Stretches => &mut next.stretches,
         };
         *count = count.saturating_add(nodes);
         visits.set(next);

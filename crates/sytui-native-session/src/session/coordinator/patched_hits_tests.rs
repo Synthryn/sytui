@@ -23,18 +23,22 @@ const MENU: u64 = 3;
 const PAGES: u64 = 10;
 const COMMITS: u64 = 30;
 
-struct Random(u64);
+pub(super) struct Random(u64);
 
 impl Random {
+    pub(super) const fn new(seed: u64) -> Self {
+        Self(seed * 0x9e37_79b9 + 1)
+    }
+
     /// A number below `limit`.
-    fn below(&mut self, limit: usize) -> usize {
+    pub(super) fn below(&mut self, limit: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         usize::try_from(self.0 % limit as u64).expect("small number")
     }
 
-    fn pick(&mut self, rows: &[u64]) -> Option<u64> {
+    pub(super) fn pick(&mut self, rows: &[u64]) -> Option<u64> {
         (!rows.is_empty()).then(|| rows[self.below(rows.len())])
     }
 }
@@ -125,7 +129,7 @@ struct Page {
 impl Page {
     fn new(seed: u64) -> Self {
         let mut page = Self {
-            random: Random(seed * 0x9e37_79b9 + 1),
+            random: Random::new(seed),
             engine: Engine::new(),
             terminal: NativeTerminal::new_injected(COLUMNS, ROWS, 4 * 1024 * 1024)
                 .expect("terminal"),
@@ -253,7 +257,7 @@ impl Page {
                 let slop = [0, 32, 80][self.random.below(3)];
                 vec![property(button(row), "hitSlop", PropertyValue::Integer(slop))]
             }
-            12..=17 => {
+            12..=16 => {
                 let over = [None, Some(row), Some(button(row))][self.random.below(3)];
                 self.hover(over)
             }

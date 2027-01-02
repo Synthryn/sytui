@@ -461,6 +461,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - In 16 colours the scrim of a dialog dims a light page to grey, not to black, and in 16 and 256 colours the corners of a rounded box match the rest of it.
 - In cells a box with a gradient keeps its border.
 - A `sticky` box in a fixed or absolutely positioned box no longer sticks to a scroll container that does not scroll it.
+- A `fixed` box without insets in an absolutely positioned box stays where it is when a container that does not scroll that box is scrolled.
+- Moving, wrapping or removing parts of a page no longer ends the app, and no longer leaves a box at its old place or size until something else changes.
 
 #### Text and languages
 

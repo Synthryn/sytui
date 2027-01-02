@@ -6,6 +6,7 @@ use super::model::{
     LayoutAlign, LayoutAxis, LayoutInset, LayoutInsets, LayoutJustify, LayoutLength, LayoutNode,
     LayoutOverflow, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutScrollAxes,
 };
+use super::placements::clip::Clip;
 use super::style::LayoutDisplay;
 
 /// The cells a box shows in where nothing clips it: its border box, and its text past a side of
@@ -25,29 +26,8 @@ pub(crate) fn shown_rect(rect: LayoutRect, content: LayoutRect) -> LayoutRect {
     }
 }
 
-pub(crate) fn intersect(left: Option<LayoutRect>, right: LayoutRect) -> Option<LayoutRect> {
-    let left = left?;
-    let right_edge = i64::from(right.x) + i64::from(right.width);
-    let right_bottom = i64::from(right.y) + i64::from(right.height);
-    let left_edge = i64::from(left.x) + i64::from(left.width);
-    let left_bottom = i64::from(left.y) + i64::from(left.height);
-    let x = i64::from(left.x).max(i64::from(right.x));
-    let y = i64::from(left.y).max(i64::from(right.y));
-    let end_x = left_edge.min(right_edge);
-    let end_y = left_bottom.min(right_bottom);
-    if end_x <= x || end_y <= y {
-        return None;
-    }
-    Some(LayoutRect {
-        x: i32::try_from(x).ok()?,
-        y: i32::try_from(y).ok()?,
-        width: u32::try_from(end_x - x).ok()?,
-        height: u32::try_from(end_y - y).ok()?,
-    })
-}
-
-pub(crate) fn is_visible(rect: Option<LayoutRect>) -> bool {
-    rect.is_some_and(|rect| rect.width > 0 && rect.height > 0)
+pub(crate) fn intersect(left: LayoutRect, right: LayoutRect) -> Option<LayoutRect> {
+    Clip::of(left).intersect(Clip::of(right)).rect()
 }
 
 const MIX: u64 = 0x517c_c1b7_2722_0a95;
@@ -335,57 +315,16 @@ pub(crate) fn padding_clip_rect(content: LayoutRect, node: &LayoutNode) -> Layou
     }
 }
 
-impl LayoutNode {
-    /// The clip the boxes inside this node take: `inherited` narrowed by its overflow, when its
-    /// content box is at `content`.
-    #[must_use]
-    pub fn child_clip(
-        &self,
-        content: LayoutRect,
-        inherited: Option<LayoutRect>,
-    ) -> Option<LayoutRect> {
-        clip_for_axes(
-            inherited,
-            padding_clip_rect(content, self),
-            overflow_axes(self),
-            scrollbar_gutters(self) != (0, 0),
-        )
-    }
-}
-
+/// `inherited` narrowed to `padding_box` on the axes that clip.
 pub(crate) fn clip_for_axes(
-    inherited: Option<LayoutRect>,
+    inherited: Clip,
     padding_box: LayoutRect,
     (horizontal, vertical): (LayoutOverflow, LayoutOverflow),
     reserve_gutter: bool,
-) -> Option<LayoutRect> {
-    let inherited = inherited?;
-    let horizontal = if !reserve_gutter && !horizontal.clips() {
-        inherited
-    } else {
-        intersect(
-            Some(inherited),
-            LayoutRect {
-                x: padding_box.x,
-                y: inherited.y,
-                width: padding_box.width,
-                height: inherited.height,
-            },
-        )?
-    };
-    if !reserve_gutter && !vertical.clips() {
-        Some(horizontal)
-    } else {
-        intersect(
-            Some(horizontal),
-            LayoutRect {
-                x: horizontal.x,
-                y: padding_box.y,
-                width: horizontal.width,
-                height: padding_box.height,
-            },
-        )
-    }
+) -> Clip {
+    let (columns, rows) =
+        (reserve_gutter || horizontal.clips(), reserve_gutter || vertical.clips());
+    inherited.intersect(Clip::along(padding_box, columns, rows))
 }
 
 pub(crate) fn fingerprint_hashed_value<T: std::hash::Hash>(value: &T) -> u64 {
