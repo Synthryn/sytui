@@ -18,6 +18,7 @@ impl NativeTerminal {
                 (self.split_footer_needs_repaint()
                     || self.has_graphics_state()
                     || footer.together.waiting.is_some()
+                    || footer.together.held.is_some()
                     || footer.overlay.is_some())
                     && footer.placed.is_some()
                     && (suspending || !footer.settings.clear_on_exit)

@@ -1,9 +1,9 @@
 import type { DirectInstance } from "./contract.ts";
 import { hostElementOf } from "./html.ts";
 import { MAX_DEPTH, ReactHostError } from "../host-props.ts";
-import { ElementRoom, tooDeep } from "./element-room.ts";
+import { tooDeep } from "./fiber.ts";
 import { ownerStackOf } from "./owner-stack.ts";
-import { publicInstanceOf } from "./public-instance.ts";
+import { focusAtMount, publicInstanceOf } from "./public-instance.ts";
 import type { DirectSink } from "./sink.ts";
 
 type Props = Readonly<Record<string, unknown>>;
@@ -27,7 +27,7 @@ export function createDirectHostMethods(sink: DirectSink) {
     child: DirectInstance,
     before: DirectInstance | null,
   ): void => sink.attach(parent, child, before);
-  const room = new ElementRoom(sink.load);
+  const { room } = sink;
   const hide = (instance: DirectInstance): void => sink.hide(instance);
   return {
     createInstance(
@@ -39,7 +39,7 @@ export function createDirectHostMethods(sink: DirectSink) {
     ): DirectInstance {
       const host = hostElementOf(type, props, sink.preflight, sink.onRewrite);
       const owner = ownerStackOf(fiber);
-      if (depth >= MAX_DEPTH) throw tooDeep({ tag: type, owner });
+      if (depth >= MAX_DEPTH) throw tooDeep({ tag: type, owner }, MAX_DEPTH);
       const instance = sink.create(host.type, host.props, owner, type);
       room.add(instance, fiber);
       return instance;
@@ -50,7 +50,7 @@ export function createDirectHostMethods(sink: DirectSink) {
       { depth }: DirectHostContext,
       fiber: unknown,
     ): DirectInstance {
-      if (depth >= MAX_DEPTH) throw tooDeep({ tag: "#text", owner: "" });
+      if (depth >= MAX_DEPTH) throw tooDeep({ tag: "#text", owner: "" }, MAX_DEPTH);
       const instance = sink.createText(text);
       room.add(instance, fiber);
       return instance;
@@ -63,7 +63,7 @@ export function createDirectHostMethods(sink: DirectSink) {
       return props.autoFocus === true;
     },
     commitMount(instance: DirectInstance): void {
-      publicInstanceOf(instance).focus();
+      focusAtMount(publicInstanceOf(instance));
     },
     shouldSetTextContent(type: string, props: Props): boolean {
       const host = hostElementOf(type, props, sink.preflight, sink.onRewrite);

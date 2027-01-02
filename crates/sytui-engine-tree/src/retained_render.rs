@@ -6,6 +6,7 @@ mod canvas_producer;
 mod caret;
 mod corner_split;
 mod damage;
+mod demand;
 mod flatten;
 mod half_rows;
 mod icon_producer;
@@ -48,8 +49,9 @@ mod text_promotion_tests;
 #[cfg(test)]
 mod transform_tests;
 
+pub use demand::PictureDemand;
 pub use half_rows::HalfRows;
-pub(crate) use half_rows::{OffCells, half_rows};
+pub(crate) use half_rows::{Below, OffCells, half_rows};
 pub(crate) use off_grid::OffGrid;
 pub(crate) use planning::{
     PlannedRasters, SurfaceGrid, build_retained_paint, derive_graphics_plan_with_budget,

@@ -306,7 +306,13 @@ export class NativeSelectionPaintTicket {
       geometry,
       nativeFrame: frame,
     });
-    const evidence = nativeEvidence(commit, pending.artifacts, geometry, context.targetBindings);
+    const evidence = nativeEvidence(
+      commit,
+      pending.artifacts,
+      geometry,
+      context.targetBindings,
+      this.#host.interaction.evidenceMemory,
+    );
     if (changedGeometry(this.#baseline.geometry, evidence.commit.geometry))
       throw new Error("native selection paint changed accepted geometry");
     const attempt = this.#attempt,

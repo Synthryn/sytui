@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { failedTests, failureTable } from "../ci/nightly-loop.mjs";
 import { PUBLISHED_CELLS } from "../release/npm-stage.mjs";
@@ -54,6 +54,53 @@ void test("every tier includes the tier below it", () => {
   assert.deepEqual(heavy.slice(0, medium.length), medium);
   assert.ok(medium.length > light.length && heavy.length > medium.length);
   assert.equal(new Set(heavy).size, heavy.length, "step ids are unique");
+});
+
+void test("every test, smoke and check is run by a tier or a workflow", () => {
+  const packages = ["", "packages/sytui/", "showcase/"];
+  const scripts = new Map(
+    packages.map((at) => [at, readJson(join(ROOT, at, "package.json")).scripts]),
+  );
+  const files = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" }).split("\n");
+  const workflows = files.filter((file) => /^\.github\/.*\.ya?ml$/u.test(file));
+  const commands = [
+    ...workflows.map((file) => ["", readFileSync(join(ROOT, file), "utf8")]),
+    ...tierSteps("heavy").map(({ argv }) => ["", argv.join(" ")]),
+  ];
+  const reached = new Set();
+  // Each script found adds its own command, so the list grows while it is read.
+  for (const [at, text] of commands) {
+    for (const part of text.split(/&&|\n/u).filter((line) => !/^\s*#/u.test(line))) {
+      const named = [/packages\/sytui\b|=(?:@synthryn\/)?sytui\b(?!-)/u, /showcase\b/u];
+      const into = packages.slice(1).filter((_, index) => named[index].test(part));
+      for (const word of part.split(/[\s"'#=]+/u)) {
+        reached.add(join(at, word));
+        for (const target of into.length > 0 ? into : [at]) {
+          const script = scripts.get(target)[word];
+          const id = `${target.slice(0, -1)}#${word}`;
+          if (!/\brun\b/u.test(part) || script === undefined || reached.has(id)) continue;
+          reached.add(id);
+          commands.push([target, script]);
+        }
+      }
+    }
+  }
+  const checks = files.filter((file) => /(?:\.test|smoke)\.mjs$|\.stress\.test\.ts$/u.test(file));
+  // A test file can bring in others.
+  for (const file of checks.filter((check) => reached.has(check))) {
+    const source = readFileSync(join(ROOT, file), "utf8");
+    for (const [, path] of source.matchAll(/\b(?:from|import)[ (]"(\.[^"]+)"/gu)) {
+      reached.add(join(dirname(file), path));
+    }
+  }
+  // A check of the whole repository stands for those of its packages.
+  const checkScripts = packages.flatMap((at) =>
+    Object.keys(scripts.get(at))
+      .filter((name) => name.endsWith(":check") && !reached.has(`#${name}`))
+      .map((name) => `${at.slice(0, -1)}#${name}`),
+  );
+  const unrun = [...checks, ...checkScripts].filter((id) => !reached.has(id));
+  assert.deepEqual(unrun, []);
 });
 
 // The heavy tier holds every step, so running the branch's tier runner covers them all.

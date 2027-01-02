@@ -268,6 +268,23 @@ impl Engine {
         self.commit_cells_with_rich_budget(&options, Some(budget))
     }
 
+    /// What the page laid out in `layout` asks of the graphics layer, where `geometry` shows it;
+    /// `None` when it cannot be painted.
+    #[must_use]
+    pub fn picture_demand(
+        &self,
+        layout: &crate::LayoutResult,
+        geometry: &PixelGeometry,
+    ) -> Option<crate::PictureDemand> {
+        let paint = crate::retained_render::build_retained_paint(
+            &self.state,
+            layout,
+            Some(geometry),
+            &mut None,
+        );
+        Some(crate::PictureDemand::of(paint.ok()?.paint(), geometry))
+    }
+
     fn commit_graphics_with_rich_budget(
         &mut self,
         options: &FramePipelineOptions,

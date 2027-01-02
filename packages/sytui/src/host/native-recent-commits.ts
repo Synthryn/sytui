@@ -3,6 +3,7 @@ import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.t
 import { isFocusedTextInput } from "./interaction-event-normalization.ts";
 import type { NativeIdentityIndex } from "./native-interaction-evidence.ts";
 import type { NativeCommitKey } from "./native-input-record-route.ts";
+import { artifactTarget } from "./native-modal-scope.ts";
 
 const MAX_RECENT_COMMITS = 32;
 /** Newest commits whose frame a click or targeted keystroke may still have been aimed at. */
@@ -196,8 +197,9 @@ function readControl(
   artifacts: InputInteractionArtifactSnapshot,
   evidence: NativeIdentityIndex,
 ): string | null {
-  const identity = evidence.byNode.get(focus.toString(10));
-  const target = artifacts.targets.find((candidate) => candidate.nodeId === focus);
+  const node = focus.toString(10);
+  const identity = evidence.byNode.get(node);
+  const target = artifactTarget(artifacts, node);
   if (identity === undefined || target === undefined) return null;
   return digest([
     identity.generation,

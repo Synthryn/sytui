@@ -29,12 +29,14 @@ export async function play(
   seed: number,
   steps: number,
   look: (moment: Moment) => Promise<void> | void,
+  odd = false,
 ): Promise<void> {
   const page = createPage(seed);
   const session = await openPage(engine, {
     ...page.size(),
     root: page.root(),
     pictures: drawsPictures(seed),
+    odd,
   });
   try {
     let hadFocus = false;

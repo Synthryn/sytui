@@ -1,7 +1,10 @@
 //! Validation of graphics frame plans, placements and resource bytes.
 
+use std::collections::BTreeSet;
+
 use crate::{GraphicsBudget, GraphicsBudgetError, PaintRect, PaintResourceKind, PaintResourceRef};
 
+use super::lookup::PlanLookup;
 use super::{
     GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan, GraphicsFramePlanError,
     GraphicsFramePlanErrorKind, GraphicsFrameResource,
@@ -89,7 +92,7 @@ impl GraphicsFramePlan {
     }
 
     fn validate_resource_accounting(&self) -> Result<(), GraphicsFramePlanError> {
-        let mut resources = Vec::new();
+        let mut resources = BTreeSet::new();
         let mut resource_bytes = 0_usize;
         self.budget
             .check_resources(self.resources.len())
@@ -104,14 +107,11 @@ impl GraphicsFramePlan {
             .check_placements(self.placements.len())
             .map_err(GraphicsFramePlanError::budget)?;
         for resource in &self.resources {
-            let duplicate =
-                resources.iter().any(|current: &PaintResourceRef| *current == resource.resource());
-            if duplicate {
+            if !resources.insert(resource.resource()) {
                 return Err(GraphicsFramePlanError::invalid(
                     "graphics frame resource identities must be unique",
                 ));
             }
-            resources.push(resource.resource());
             self.budget
                 .check_resource(resource.width(), resource.height(), resource.byte_len())
                 .map_err(GraphicsFramePlanError::budget)?;
@@ -160,15 +160,9 @@ impl GraphicsFramePlan {
         &self,
         placement: &GraphicsFramePlacement,
     ) -> Result<(), GraphicsFramePlanError> {
-        let resource = self
-            .resources
-            .iter()
-            .find(|resource| resource.resource() == placement.resource())
-            .ok_or_else(|| {
-                GraphicsFramePlanError::stale(
-                    "graphics frame placement references an unknown resource",
-                )
-            })?;
+        let (_, resource) = self.resource(placement.resource()).ok_or_else(|| {
+            GraphicsFramePlanError::stale("graphics frame placement references an unknown resource")
+        })?;
         validate_placement_geometry(placement, resource)
     }
 }
@@ -202,7 +196,7 @@ fn validate_placement_geometry(
 pub(super) fn validate_placement_for_resource(
     placement: &GraphicsFramePlacement,
     resource: &GraphicsFrameResource,
-    placements: &[GraphicsFramePlacement],
+    placed: &PlanLookup,
 ) -> Result<(), GraphicsFramePlanError> {
     if placement.id() == 0 {
         return Err(GraphicsFramePlanError::invalid(
@@ -210,7 +204,7 @@ pub(super) fn validate_placement_for_resource(
         ));
     }
     validate_placement_geometry(placement, resource)?;
-    if placements.iter().any(|current| current.id() == placement.id()) {
+    if placed.has_placement_id(placement.id()) {
         return Err(GraphicsFramePlanError::invalid("graphics frame placement ids must be unique"));
     }
     Ok(())

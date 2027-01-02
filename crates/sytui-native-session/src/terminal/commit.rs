@@ -7,6 +7,7 @@ use sytui_terminal::{
     KittyFrameResource, KittyPreparedUploads, WriteReceipt,
 };
 
+use super::split_footer::{FooterChange, FrameCells};
 use super::{CommittedFrameError, KittyGraphicsCleanup, NativeTerminal};
 use crate::{BindingError, BindingResult};
 
@@ -329,7 +330,7 @@ impl NativeTerminal {
     ) -> Result<WriteReceipt, CommittedFrameError> {
         self.write_footer_frame(|terminal| {
             terminal.write_graphics_frame(
-                cell_bytes,
+                FrameCells { bytes: cell_bytes, change: None },
                 graphics,
                 screen,
                 maximum_writes,
@@ -339,9 +340,40 @@ impl NativeTerminal {
         })
     }
 
+    /// Write the complete `frame` in one update with `change`, which the footer [`Self::draws_with`].
+    pub(crate) fn write_frame_with_change(
+        &mut self,
+        frame: &sytui_engine::CommittedFrame,
+        change: &FooterChange<'_>,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+    ) -> Result<WriteReceipt, CommittedFrameError> {
+        let written = self.write_footer_frame(|terminal| {
+            terminal.write_graphics_frame(
+                FrameCells { bytes: frame.ansi().bytes(), change: Some(change) },
+                Some(frame.graphics()),
+                Some(frame.screen()),
+                maximum_writes,
+                cancel,
+                false,
+            )
+        });
+        match written {
+            // The lines are printed: they must not be sent again.
+            Err(CommittedFrameError::Written(receipt, error)) => {
+                tracing::debug!(
+                    event = "sytui.terminal.frame-not-followed",
+                    reason = error.message()
+                );
+                Ok(receipt)
+            }
+            written => written,
+        }
+    }
+
     fn write_graphics_frame(
         &mut self,
-        cell_bytes: &[u8],
+        cells: FrameCells<'_>,
         graphics: Option<&sytui_engine::GraphicsFramePlan>,
         screen: Option<&sytui_engine::ScreenBuffer>,
         maximum_writes: usize,
@@ -349,12 +381,13 @@ impl NativeTerminal {
         cursor_requires_physical_proof: bool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
         let uploads = self.prepared_uploads.take();
-        let owed_cells = self.with_waiting_cells(cell_bytes);
+        let owed_cells = self.with_waiting_cells(cells.bytes);
         let maximum_output =
             self.begin_graphics_frame(maximum_writes, cancel, cursor_requires_physical_proof)?;
         // The footer's cells go out confined to its region; its images are placed absolutely. They
         // are laid out once nothing else goes ahead of them.
-        let rewritten_cells = self.frame_cells(&owed_cells);
+        let rewritten_cells =
+            self.cells_to_write(FrameCells { bytes: &owed_cells, change: cells.change });
         let cell_bytes = rewritten_cells.as_deref().unwrap_or(&owed_cells);
         let maximum_encoded_bytes = graphics
             .map_or(sytui_terminal::MAX_KITTY_ENCODED_BYTES, |graphics| {
@@ -437,7 +470,7 @@ impl NativeTerminal {
                 if error.kind() == sytui_terminal::KittyFramePlanErrorKind::LimitExceeded =>
             {
                 self.release_graphics_upload();
-                self.give_up_graphics_for_frame("native Kitty frame exceeded the output limit");
+                self.leave_pictures_for_page("native Kitty frame exceeded the output limit");
                 return self.write_graphics_cleanup_frame(
                     cell_bytes,
                     maximum_output,
@@ -480,7 +513,7 @@ impl NativeTerminal {
             }
             self.pictures_pending = deferred || self.graphics.owed_images() > 0;
             self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
-                .map_err(CommittedFrameError::Output)?;
+                .map_err(|error| CommittedFrameError::Written(receipt, error))?;
             Ok(receipt)
         })();
         self.release_graphics_upload();
@@ -565,7 +598,7 @@ impl NativeTerminal {
         self.graphics = candidate;
         self.waiting_frame = None;
         self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
-            .map_err(CommittedFrameError::Output)?;
+            .map_err(|error| CommittedFrameError::Written(receipt, error))?;
         Ok(receipt)
     }
 }
@@ -575,15 +608,18 @@ fn resident_graphics_resources(
     plan: &KittyFramePlan,
 ) -> Vec<KittyFrameResource> {
     let resident_resource_keys = plan.resident_resource_keys();
+    let shown = graphics
+        .placements()
+        .iter()
+        .filter(|source| graphics.admits_placement_source_order(source.source_order()))
+        .map(|source| source.id())
+        .collect::<std::collections::BTreeSet<_>>();
     let resident_resources = plan
         .placements
         .iter()
         .filter(|placement| {
             resident_resource_keys.contains(&(placement.resource_id, placement.resource_generation))
-                && graphics.placements().iter().any(|source| {
-                    source.id() == placement.id
-                        && graphics.admits_placement_source_order(source.source_order())
-                })
+                && shown.contains(&placement.id)
         })
         .map(|placement| (placement.resource_id, placement.resource_generation))
         .collect::<std::collections::BTreeSet<_>>();
