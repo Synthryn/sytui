@@ -329,16 +329,7 @@ impl FocusGeometry {
                 hidden_box = [Some(current.rect); 2];
                 continue;
             };
-            let max_columns = if current.scroll_axes.columns {
-                current.scroll_extent.width.saturating_sub(current.content_rect.width)
-            } else {
-                0
-            };
-            let max_rows = if current.scroll_axes.rows {
-                current.scroll_extent.height.saturating_sub(current.content_rect.height)
-            } else {
-                0
-            };
+            let (max_columns, max_rows) = farthest_offset(&current);
             // One with no room in this container stays hidden in part, whatever those further out do.
             if scrolls {
                 let [across, down] = hidden_box;
@@ -348,13 +339,13 @@ impl FocusGeometry {
                 ];
             }
             if target_rect.width > viewport.width || target_rect.height > viewport.height {
-                // The part of the container in view cannot hold the target, and the ones around it
-                // can show more of it.
+                // The part of the container in view cannot hold the target. Its padding shows more
+                // of it, and the ones around it can bring more of the container into view.
                 let reachable = placements.index_of(current_id).and_then(|at| {
                     placements.reachable_at(at).filter(|_| scrolls && overlay.is_none())
                 });
-                let whole = reachable.as_ref().map(effective_viewport).transpose()?.flatten();
-                let whole = whole.unwrap_or(viewport);
+                let whole = reachable.as_ref().map(padded_viewport).transpose()?.flatten();
+                let whole = whole.or(padded_viewport(&current)?).unwrap_or(viewport);
                 if target_rect.width > viewport.width {
                     (viewport.x, viewport.width) = (whole.x, whole.width);
                 }
@@ -388,7 +379,7 @@ impl FocusGeometry {
                     *held = translate(*held, applied)?;
                 }
             }
-            if only_shown && let Some(part) = intersect(target_rect, current.content_rect) {
+            if only_shown && let Some(part) = intersect(target_rect, padding_box(&current)) {
                 target_rect = part;
             }
         }
@@ -443,6 +434,31 @@ fn visible_rect(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, Geome
 
 fn effective_viewport(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, GeometryFailure> {
     Ok(visible_rect(placement)?.and_then(|visible| intersect(placement.content_rect, visible)))
+}
+
+/// The most columns and rows a box can be scrolled by.
+const fn farthest_offset(placement: &LayoutPlacement) -> (u32, u32) {
+    let (extent, content) = (placement.scroll_extent, placement.content_rect);
+    let axes = placement.scroll_axes;
+    (
+        if axes.columns { extent.width.saturating_sub(content.width) } else { 0 },
+        if axes.rows { extent.height.saturating_sub(content.height) } else { 0 },
+    )
+}
+
+/// The part of a box in view in which its content shows as it scrolls.
+fn padded_viewport(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, GeometryFailure> {
+    Ok(visible_rect(placement)?.and_then(|visible| intersect(padding_box(placement), visible)))
+}
+
+const fn padding_box(placement: &LayoutPlacement) -> LayoutRect {
+    let (content, padding) = (placement.content_rect, placement.padding);
+    LayoutRect {
+        x: content.x.saturating_sub_unsigned(padding.left),
+        y: content.y.saturating_sub_unsigned(padding.top),
+        width: content.width.saturating_add(padding.left).saturating_add(padding.right),
+        height: content.height.saturating_add(padding.top).saturating_add(padding.bottom),
+    }
 }
 
 /// Primary and secondary distance to `candidate`, or `None` when it does not lie in `direction`.

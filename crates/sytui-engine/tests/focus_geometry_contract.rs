@@ -409,6 +409,16 @@ fn a_hidden_box_with_room_in_one_direction_is_brought_back_in_that_one() {
     assert_eq!(offsets, [LayoutScroll { columns: 0, rows: 6 }]);
 }
 
+#[test]
+fn a_target_longer_than_the_content_box_shows_in_the_padding_too() {
+    let mut view = container(1, 5, 3, None);
+    (view.content_rect.y, view.content_rect.height) = (1, 3);
+    (view.padding.top, view.padding.bottom) = (1, 1);
+    let page = vec![view, placement(9, 0, -2, 4, 5, Some(1))];
+    assert_eq!(revealed(&page, false), Some(vec![(1, 1)]));
+    assert_eq!(revealed(&page, true), Some(vec![(1, 1)]));
+}
+
 /// Why directional focus from the first placement is refused, which admits all of them.
 fn refusal(placements: &[LayoutPlacement]) -> Option<FocusGeometryErrorKind> {
     let targets = [target(1)];
