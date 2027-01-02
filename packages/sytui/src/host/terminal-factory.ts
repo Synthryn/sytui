@@ -11,7 +11,6 @@ import {
   type TerminalAppFacadeOptions,
 } from "./facade.ts";
 import type { TerminalAppHostEnvironment } from "./facade-style-environment.ts";
-import { leadsToProcessTerminal, onProcessTerminal } from "./process-terminal.ts";
 import {
   assembleNodeTerminalApp,
   type NodeTerminalApp,
@@ -135,15 +134,9 @@ function resolveNodeEnvironment<State, Root>(
   const remote = resolveRemote(
     options.remote,
     options.environment?.remote,
-    hasCustomStreams(input, output),
+    input !== process.stdin || output !== process.stdout,
   );
   const hostEnvironment = resolveHostEnvironment(options.environment, input, output, !remote);
-  const ownTerminal = onProcessTerminal({
-    input,
-    output,
-    remote: options.remote,
-    environment: options.environment,
-  });
   const inputSupportsRawMode = hasRawMode(input);
   const requestedRawMode: unknown = options.environment?.rawModeAvailable;
   const route = hostEnvironment.route;
@@ -169,7 +162,6 @@ function resolveNodeEnvironment<State, Root>(
     rawModeAvailable:
       (requestedRawMode === undefined || requestedRawMode === true) && inputSupportsRawMode,
     remote,
-    ...(ownTerminal ? {} : { processTerminal: false }),
     ...(resizeSource === undefined ? {} : { resizeSource }),
     ...(hostEnvironment.capabilities === undefined
       ? {}
@@ -204,11 +196,6 @@ function hasRawMode(input: StdioInputStream): boolean {
     // A throwing getter on a hostile stream means raw mode is unavailable.
     return false;
   }
-}
-
-function hasCustomStreams(input: StdioInputStream, output: StdioOutputStream): boolean {
-  if (input === process.stdin && output === process.stdout) return false;
-  return !leadsToProcessTerminal(input) || !leadsToProcessTerminal(output);
 }
 
 function resolveRemote(option: unknown, environment: unknown, customStreams: boolean): boolean {

@@ -9,9 +9,7 @@ import { loadNodePty } from "./pty/node-pty-test-helper.mjs";
 // tmux about its size from the app. With LATE_SIZES the app hears of a resize on SIGUSR2 only, and
 // SIGUSR1 is for the app. ANSWERS is how many milliseconds tmux's answers take, "never", or "after input":
 // then each comes behind the next key or mouse move. At the end LOG
-// says how long the app printed nothing at most, and how long the keys took to show. PRINTS is when the chat
-// prints on after such a part: "before" it hears of the new size, which it does not until then, or "after" the
-// pane has its size back.
+// says how long the app printed nothing at most, and how long the keys took to show.
 const FRAME = "\u001b[?7l";
 const FRAME_END = "\u001b[?7h";
 const WHERE = "\u001b[6n";
@@ -20,7 +18,6 @@ const SIZE = /.\[8;\d+;\d+t/gs;
 const tears = (process.env.TEARS ?? "").split(" ").map(Number);
 const late = process.env.LATE_SIZES !== undefined;
 const answers = process.env.ANSWERS ?? "0";
-const prints = process.env.PRINTS;
 const say = (what) => appendFileSync(process.env.LOG, `${what}\n`);
 
 const nodePty = await loadNodePty();
@@ -36,9 +33,6 @@ let sizes = 0;
 /** The app's own questions for the cursor that tmux has not answered. */
 let asked = 0;
 let untold = false;
-/** The resizes since the last part of a frame, and whether the app hears of one once it has printed. */
-let resizes = 0;
-let waitsForPrint = false;
 
 /** When the app printed last, and when each key still to be shown came. */
 let printed = 0;
@@ -89,9 +83,6 @@ function write(text) {
   measure(text);
   asked += text.split(WHERE).length - 1;
   process.stdout.write(text);
-  if (!waitsForPrint || !/note \d/.test(text)) return;
-  waitsForPrint = false;
-  tell();
 }
 
 function pass(chunk) {
@@ -158,31 +149,20 @@ process.stdin.on("data", (chunk) => {
 });
 function tell() {
   untold = false;
-  try {
-    app.resize(process.stdout.columns, process.stdout.rows);
-  } catch (error) {
-    // The app has closed its terminal, and `onExit` comes next: it has to be said how it ended.
-    if (!String(error).includes("EBADF")) throw error;
-    return;
-  }
+  app.resize(process.stdout.columns, process.stdout.rows);
   say(`told ${process.stdout.columns}x${process.stdout.rows}`);
 }
 process.stdout.on("resize", () => {
-  resizes += 1;
   if (!late) {
-    waitsForPrint = prints === "before" && resizes === 1;
-    if (!waitsForPrint) tell();
-    if (prints === "after" && resizes === 2) app.kill("SIGUSR1");
+    tell();
     return;
   }
   untold = true;
   say(`late ${process.stdout.columns}x${process.stdout.rows}`);
 });
 process.on("SIGUSR1", () => {
-  if (late || prints === "after") app.kill("SIGUSR1");
-  if (late) return;
-  resizes = 0;
-  state = "armed";
+  if (late) app.kill("SIGUSR1");
+  else state = "armed";
 });
 process.on("SIGUSR2", () => {
   if (untold) {

@@ -380,8 +380,9 @@ fn a_target_beside_the_box_that_holds_it_is_revealed_itself() {
     around.scroll_axes = LayoutScrollAxes::default();
     (around.visible, around.clipped_rect) = (false, None);
     let page = [container(1, 4, 16, None), around, placement(9, 0, 2, 4, 1, Some(2))];
-    // Four rows never show both, and the target is in view.
-    assert_eq!(revealed(&page, false), Some(vec![]));
+    // The box that holds the target is brought back first; where that has hidden the target
+    // before, the target stays.
+    assert_eq!(revealed(&page, false), Some(vec![(1, 4)]));
     assert_eq!(revealed(&page, true), Some(vec![]));
 }
 
@@ -406,81 +407,6 @@ fn a_hidden_box_with_room_in_one_direction_is_brought_back_in_that_one() {
     let moved = FocusGeometry::scroll_into_view(&page.into(), 9, None, false).expect("reveal");
     let offsets: Vec<_> = moved.iter().map(|to| to.requested_offset).collect();
     assert_eq!(offsets, [LayoutScroll { columns: 0, rows: 6 }]);
-}
-
-#[test]
-fn a_hidden_box_with_room_in_one_direction_keeps_no_target_out_of_view() {
-    // As wide as the view and longer, below it: the target in it is beside the view.
-    let mut view = container(1, 3, 0, None);
-    view.scroll_extent.width = 31;
-    let mut around = placement(2, 0, 4, 10, 8, Some(1));
-    around.scroll_axes = LayoutScrollAxes::default();
-    (around.visible, around.clipped_rect) = (false, None);
-    let page = vec![view, around, placement(9, 21, 1, 10, 8, Some(2))];
-    let moved = FocusGeometry::scroll_into_view(&page.into(), 9, None, false).expect("reveal");
-    let offsets: Vec<_> = moved.iter().map(|to| to.requested_offset).collect();
-    assert_eq!(offsets, [LayoutScroll { columns: 21, rows: 1 }]);
-}
-
-#[test]
-fn a_container_of_which_only_the_border_shows_is_brought_further() {
-    // One row in view, which the border of the longer inner one covers.
-    let mut inner = container(2, 4, 0, Some(1));
-    inner.rect = LayoutRect { x: 0, y: 0, width: 10, height: 6 };
-    inner.content_rect = LayoutRect { x: 1, y: 1, width: 8, height: 4 };
-    inner.clipped_rect = Some(LayoutRect { x: 0, y: 0, width: 10, height: 1 });
-    let page = [container(1, 1, 3, None), inner, placement(9, 1, 1, 4, 1, Some(2))];
-    assert_eq!(revealed(&page, false), Some(vec![(1, 4)]));
-}
-
-/// A container of four rows from `y` with a border, in which the padding leaves no row for content.
-fn padded_away(id: u64, y: i32, width: u32, owner_id: u64) -> LayoutPlacement {
-    let mut held = container(id, 4, 0, Some(owner_id));
-    held.rect = LayoutRect { x: 0, y, width, height: 4 };
-    held.content_rect = LayoutRect { x: 2, y: y + 2, width: width - 4, height: 0 };
-    held.padding = LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 };
-    held.scroll_extent = LayoutSize { width: width - 4, height: 2 };
-    held
-}
-
-#[test]
-fn a_container_without_a_row_for_its_content_shows_it_in_the_padding() {
-    // The first two rows of the inner one are in view: its border and the padding above.
-    let mut inner = padded_away(2, 1, 10, 1);
-    inner.clipped_rect = Some(LayoutRect { x: 0, y: 1, width: 10, height: 2 });
-    let mut target = placement(9, 2, 3, 6, 2, Some(2));
-    (target.visible, target.clipped_rect) = (false, None);
-    let page = [container(1, 3, 6, None), inner, target];
-    assert_eq!(revealed(&page, false), Some(vec![(2, 1), (1, 7)]));
-}
-
-#[test]
-fn a_container_without_a_row_for_its_content_is_not_gone_to_when_it_shows() {
-    // Twice as wide as the view: what is brought into view across is the target alone.
-    let mut view = container(1, 6, 0, None);
-    view.scroll_extent.width = 20;
-    let mut inner = padded_away(2, 0, 20, 1);
-    inner.clipped_rect = Some(LayoutRect { x: 0, y: 0, width: 10, height: 4 });
-    let page = [view, inner, placement(9, 1, 2, 9, 1, Some(2))];
-    assert_eq!(revealed(&page, false), Some(vec![]));
-}
-
-#[test]
-fn a_hidden_box_in_one_too_long_to_show_is_gone_to() {
-    let hidden = |id, y, rows, owner| {
-        let mut held = placement(id, 0, y, 10, rows, Some(owner));
-        held.scroll_axes = LayoutScrollAxes::default();
-        (held.visible, held.clipped_rect) = (false, None);
-        held
-    };
-    // The box of three rows shows whole, and the target above it is in view then.
-    let page = [
-        container(1, 5, 0, None),
-        hidden(2, 6, 9, 1),
-        hidden(3, 11, 3, 2),
-        placement(9, 0, 10, 4, 1, Some(3)),
-    ];
-    assert_eq!(revealed(&page, false), Some(vec![(1, 9)]));
 }
 
 #[test]

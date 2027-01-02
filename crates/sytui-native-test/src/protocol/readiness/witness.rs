@@ -126,6 +126,7 @@ pub(crate) fn fingerprint_geometry(
         fingerprint_target(hasher, &region.owner);
         fingerprint_rect(hasher, &region.rect);
         fingerprint_option(hasher, region.clip_rect.as_ref(), fingerprint_rect);
+        fingerprint_option(hasher, region.owner_span.as_ref(), fingerprint_rect);
         fingerprint_len(hasher, region.parts.as_ref().map_or(0, Vec::len));
         for part in region.parts.iter().flatten() {
             fingerprint_rect(hasher, part);

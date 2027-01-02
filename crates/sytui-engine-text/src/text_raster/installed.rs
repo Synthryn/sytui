@@ -1,9 +1,7 @@
 //! Installed fonts: which of them stands in for letters no bundled face has.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{LazyLock, Mutex, OnceLock, PoisonError};
-use std::thread::JoinHandle;
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use fontdb::{Database, FaceInfo, ID, Stretch, Style};
 use harfrust::{Buffer, Script, Tag};
@@ -15,80 +13,18 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::fonts::{FontFamily, FontRequest, bundled_covers};
 use super::shaping::is_emoji;
 
-static INSTALLED: Early<Database> = Early::new();
-
-/// The fonts of this computer, read once a process: ahead of need by [`prepare_installed_fonts`],
-/// else the first time a text needs one of them.
+/// The fonts of this computer, read once, the first time a text needs one of them.
 pub(super) fn installed() -> &'static Database {
-    INSTALLED.get(search)
-}
-
-fn search() -> Database {
-    let mut db = Database::new();
-    db.load_system_fonts();
-    let unfit: Vec<ID> = db.faces().filter(|info| !draws_letters(info)).map(|i| i.id).collect();
-    for id in unfit {
-        db.remove_face(id);
-    }
-    db
-}
-
-/// Reads the installed fonts on a thread of its own, once a process.
-///
-/// The first letter no bundled face has then does not wait for the disk; one that arrives during
-/// the search waits for it. For a `locale` (such as `ja_JP.UTF-8`, asked on that thread) with a
-/// script of its own, the fonts that can draw it are read too: which of them draws a letter is
-/// still decided by that letter.
-pub fn prepare_installed_fonts(locale: fn() -> Option<String>) {
-    // Nobody joins the thread, so it does not keep the process from ending. Without one, the
-    // first letter that needs the fonts reads them.
-    drop(INSTALLED.ahead(move |fonts| {
-        let db = fonts.get(search);
-        if let Some(letter) = locale().as_deref().and_then(locale_letter) {
-            drop(suited(db, &[letter], Look::of(&FontRequest::sans(), false)));
+    static INSTALLED: LazyLock<Database> = LazyLock::new(|| {
+        let mut db = Database::new();
+        db.load_system_fonts();
+        let unfit: Vec<ID> = db.faces().filter(|info| !draws_letters(info)).map(|i| i.id).collect();
+        for id in unfit {
+            db.remove_face(id);
         }
-    }));
-}
-
-/// A letter of the script `locale` is written in that no bundled face has.
-fn locale_letter(locale: &str) -> Option<char> {
-    match locale.split(['_', '.', '@']).next()? {
-        "ja" => Some('\u{8a9e}'),
-        "zh" => Some('\u{9ad4}'),
-        "ko" => Some('\u{d55c}'),
-        "th" => Some('\u{e01}'),
-        "he" | "yi" => Some('\u{5d0}'),
-        "hi" | "mr" | "ne" => Some('\u{915}'),
-        _ => None,
-    }
-}
-
-/// A value that is made once, on whichever thread asks first; the others wait for that one.
-struct Early<T> {
-    value: OnceLock<T>,
-    started: AtomicBool,
-}
-
-impl<T: Send + Sync + 'static> Early<T> {
-    const fn new() -> Self {
-        Self { value: OnceLock::new(), started: AtomicBool::new(false) }
-    }
-
-    /// A `make` that panics leaves nothing behind, and the next caller makes the value itself.
-    fn get(&self, make: impl FnOnce() -> T) -> &T {
-        self.value.get_or_init(make)
-    }
-
-    /// Runs `work` on a thread of its own, the first time only.
-    fn ahead(
-        &'static self,
-        work: impl FnOnce(&'static Self) + Send + 'static,
-    ) -> Option<JoinHandle<()>> {
-        if self.started.swap(true, Ordering::Relaxed) {
-            return None;
-        }
-        std::thread::Builder::new().name("sytui-fonts".to_owned()).spawn(move || work(self)).ok()
-    }
+        db
+    });
+    &INSTALLED
 }
 
 /// Whether the face has letters to show. The ones of last resort have a box with a code for every
@@ -278,7 +214,7 @@ fn is_of_letters(ch: char) -> bool {
 ///
 /// A bundled face has it, or an installed face has it and it is a letter, a mark of a script or an
 /// emoji (symbols such as ticks and spinners stay with the terminal's font), an emoji in color.
-/// The first letter no bundled face has waits for the installed fonts unless they were read ahead.
+/// Installed fonts are read once, on the first letter no bundled face has.
 #[must_use]
 pub fn pixels_draw(ch: char) -> bool {
     static KNOWN: LazyLock<Mutex<HashMap<char, bool>>> = LazyLock::new(Mutex::default);
@@ -300,7 +236,6 @@ pub fn pixels_draw(ch: char) -> bool {
 mod tests {
     use fontdb::Source;
     use std::sync::Arc;
-    use std::sync::mpsc::channel;
 
     use super::*;
 
@@ -342,47 +277,6 @@ mod tests {
         ] {
             let id = add(&mut db, TEXT, family, name);
             assert_eq!(draws_letters(db.face(id).expect("info")), used, "{family}");
-        }
-    }
-
-    #[test]
-    fn a_letter_that_arrives_during_the_search_ahead_does_not_search_again() {
-        static FONTS: Early<u32> = Early::new();
-        let (begun, has_begun) = channel();
-        let (release, released) = channel::<()>();
-        let ahead = FONTS.ahead(move |fonts| {
-            fonts.get(|| {
-                begun.send(()).expect("test waits");
-                released.recv().expect("test releases");
-                1
-            });
-        });
-        has_begun.recv().expect("the search ahead begins");
-        assert!(FONTS.ahead(|_| {}).is_none(), "one search ahead a process");
-        let letter = std::thread::spawn(|| *FONTS.get(|| 2));
-        release.send(()).expect("the search ahead waits");
-        assert_eq!(letter.join().expect("letter"), 1);
-        ahead.expect("thread").join().expect("search ahead");
-    }
-
-    #[test]
-    fn a_search_ahead_that_fails_leaves_the_letter_to_search() {
-        static FONTS: Early<u32> = Early::new();
-        let ahead = FONTS.ahead(|fonts| {
-            fonts.get(|| std::panic::resume_unwind(Box::new("no fonts")));
-        });
-        assert!(ahead.expect("thread").join().is_err());
-        assert_eq!(*FONTS.get(|| 2), 2);
-    }
-
-    #[test]
-    fn only_a_locale_with_a_script_no_bundled_face_has_reads_fonts_ahead() {
-        for locale in ["ja_JP.UTF-8", "zh_TW", "ko_KR.UTF-8", "th_TH", "he_IL", "hi_IN"] {
-            let letter = locale_letter(locale).expect(locale);
-            assert!(!bundled_covers(letter), "{locale}");
-        }
-        for locale in ["en_US.UTF-8", "C", "POSIX", "de_DE@euro", ""] {
-            assert_eq!(locale_letter(locale), None, "{locale}");
         }
     }
 

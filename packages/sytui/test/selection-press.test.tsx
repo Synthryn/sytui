@@ -69,7 +69,6 @@ async function mount(body: ReactNode, rows = 8) {
     copied,
     down: (column: number, row = 0, code = 0) => report(code, column, row),
     move: (column: number, row = 0) => report(32, column, row),
-    hover: (column: number, row = 0) => report(35, column, row),
     up: (column: number, row = 0, code = 0) => report(code, column, row, "m"),
     key: async (bytes: string) => {
       input.emit("data", Buffer.from(bytes));
@@ -300,37 +299,29 @@ describe("a press on text", () => {
       expect(clicks).toBe(0);
     });
 
-    it.each<[string, (run: Run) => Promise<void>]>([
-      ["a release", (run) => run.up(4, 7)],
-      ["a release outside the window", (run) => run.up(90, 30)],
-      ["no release, then a move without a button", (run) => run.hover(4, 1)],
-    ])(
-      "is selected past the edge of a feed by %s, and nothing in it is clicked",
-      async (_name, end) => {
-        const clicks: number[] = [];
-        const items = Array.from({ length: 60 }, (_, index) => index);
-        const run = await mount(
-          <VirtualFeed
-            items={items}
-            getKey={(item) => item}
-            initialPosition="head"
-            renderItem={(item) => (
-              <div onClick={() => clicks.push(item)}>
-                <span selectable>{`item ${String(item)}.`}</span>
-              </div>
-            )}
-          />,
-        );
-        await run.down(1, 2);
-        await run.move(4, 4);
-        await run.move(4, 7);
-        await eventually(() => expect(run.selection.copy()).toContain("item 20."));
-        await end(run);
-        expect(run.selection.snapshot.dragging).toBe(false);
-        expect(run.selection.copy()).toMatch(/^item 2\.\nitem 3\.\n[^]*\nitem 20\./u);
-        expect(clicks).toEqual([]);
-      },
-    );
+    it("is selected past the edge of a feed, and nothing in it is clicked", async () => {
+      const clicks: number[] = [];
+      const items = Array.from({ length: 60 }, (_, index) => index);
+      const run = await mount(
+        <VirtualFeed
+          items={items}
+          getKey={(item) => item}
+          initialPosition="head"
+          renderItem={(item) => (
+            <div onClick={() => clicks.push(item)}>
+              <span selectable>{`item ${String(item)}.`}</span>
+            </div>
+          )}
+        />,
+      );
+      await run.down(1, 2);
+      await run.move(4, 4);
+      await run.move(4, 7);
+      await eventually(() => expect(run.selection.copy()).toContain("item 20."));
+      await run.up(4, 7);
+      expect(run.selection.copy()).toMatch(/^item 2\.\nitem 3\.\n[^]*\nitem 20\./u);
+      expect(clicks).toEqual([]);
+    });
 
     it("still clicks a box that is dragged where it has no text to select", async () => {
       let clicks = 0;

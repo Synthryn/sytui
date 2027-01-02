@@ -5,9 +5,6 @@ import type { TextSelectionScrollArea } from "./text-selection-scroll.ts";
 /** Steps to wait for a frame that shows what was asked, or that has rows seen before. */
 export const PATIENCE = 6;
 
-/** Steps to wait, once the drag is over, for the frame of the scroll that was asked for last. */
-export const LAST_PATIENCE = 100;
-
 export interface HeldFrame {
   readonly frame: TextSelectionFrame | null;
   readonly sources: TextSources;

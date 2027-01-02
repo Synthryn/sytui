@@ -11,7 +11,8 @@ use super::model::{
 };
 use super::validation::{
     KittyFramePlanError, KittyFramePlanErrorKind, bounded_output_budget, ensure_output_budget,
-    failure_cleanup_commands, proof_matches, validate_encoded_budget, validate_plan,
+    failure_cleanup_commands, preflight_cleanup_budget, preflight_output_budget, proof_matches,
+    validate_encoded_budget, validate_plan,
 };
 use crate::kitty::transfer::temp_file::sweep_stale_kitty_temp_files;
 use crate::kitty_crop::KittyCropResult;
@@ -32,7 +33,6 @@ mod tint;
 mod uploads;
 use supported::push_frees;
 
-pub use ahead::KittyImagesAhead;
 pub use scrolled::KittyScrollGuard;
 pub use uploads::KittyPreparedUploads;
 #[cfg(test)]
@@ -245,14 +245,15 @@ impl KittyFrameBridge {
         self.prepare_with_budget(cell_bytes, plan, geometry, graphics, MAX_KITTY_FRAME_OUTPUT_BYTES)
     }
 
-    /// Prepare one frame of at most `maximum_output` bytes.
+    /// Prepare one frame after checking the caller's terminal output budget.
     ///
-    /// Unsupported/stale evidence returns changed cell bytes and shares the
-    /// immutable resident resource ledger.
+    /// The byte preflight runs before candidate cloning, resource reservation,
+    /// or transfer framing. Unsupported/stale evidence returns changed cell
+    /// bytes and shares the immutable resident resource ledger.
     ///
     /// # Errors
     ///
-    /// Returns an error when the plan is invalid or the frame is over the budget.
+    /// Returns an error when the plan or conservative output bound is invalid.
     pub fn prepare_with_budget(
         &self,
         cell_bytes: &[u8],
@@ -365,6 +366,7 @@ impl KittyFrameBridge {
         if !proof_matches(plan, geometry, graphics) {
             return Ok(self.prepare_without_proof(cell_bytes, plan));
         }
+        preflight_output_budget(self, cell_bytes, plan, maximum_output)?;
         let stale_cleanup = self
             .generation
             .as_ref()
@@ -416,6 +418,7 @@ impl KittyFrameBridge {
         if self.resources.is_empty() && self.images.is_empty() && self.placement_tokens.is_empty() {
             return Ok(self.prepare_cell_only(cell_bytes));
         }
+        preflight_cleanup_budget(cell_bytes, self, maximum_output)?;
         let mut candidate = self.clone();
         let cells_changed = candidate.last_cell_bytes.as_deref() != Some(cell_bytes);
         let mut envelope = candidate.envelope(Vec::new());

@@ -173,10 +173,7 @@ export interface SytuiInterruptOptions {
   readonly jobControlStop?: () => void;
   /** Explicit SIGTSTP/SIGCONT boundary; never inferred from process hooks. */
   readonly jobControlSource?: SytuiJobControlHooks;
-  /**
-   * Leave process signal ownership with the caller for this high-level run. The default for an app
-   * that is not on the terminal of the process.
-   */
+  /** Leave process signal ownership with the caller for this high-level run. */
   readonly signalPolicy?: SytuiSignalPolicy;
   /** Inject process hooks for tests or an embedding runtime. */
   readonly process?: SytuiProcessHooks;
@@ -406,8 +403,7 @@ export interface SytuiAdvancedAppOptions {
   readonly exitFooter?: "keep" | "clear";
   /**
    * Send the OSC 133 marks of `<Scrollback mark>` and the working directory (OSC 7) in
-   * split-footer. Default: true. An app that is not on the terminal of the process starts without a
-   * directory; `useApp().setWorkingDirectory` names one.
+   * split-footer. Default: true.
    */
   readonly shellIntegration?: boolean;
   /**
@@ -422,12 +418,7 @@ export interface SytuiAdvancedAppOptions {
   readonly resizeScrollbackLimit?: number;
   /** Route configured output writes through split-footer capture. */
   readonly externalOutputMode?: ExternalOutputMode;
-  /**
-   * Treat custom streams as remote unless explicitly disabled. An app with neither the input nor the
-   * output of the process uses no clipboard program, tmux, browser, signal or variable of this
-   * machine. Streams opened on the terminal the process was started on are recognised;
-   * `false` says that wrapped ones lead there.
-   */
+  /** Treat custom streams as remote unless explicitly disabled. */
   readonly remote?: boolean;
   /**
    * Borrow a live native session, or provide a one-shot factory whose result
@@ -681,11 +672,9 @@ export interface SytuiApp<State> {
   close(): Promise<SytuiCloseReport>;
   invalidate(): Promise<SytuiWriteReceipt | null>;
   /**
-   * Resolves once every change made and all input received by the call is handled and on the
-   * screen, and so is what showing it asks for at once, such as a layout that answers a measured
-   * size. Later changes are not waited for, so it also resolves while an app keeps drawing. Native
-   * input callbacks cannot join themselves: use invalidate for repaint and await whenIdle outside
-   * the callback.
+   * Join rendering and native input completion. Native input callbacks cannot
+   * join themselves: use invalidate for repaint and await whenIdle outside the callback.
+   * It does not settle for an app that never rests, one that asks for a new frame from every frame.
    */
   whenIdle(): Promise<void>;
   /** Close the terminal and restore owned input/mode/listener state. */

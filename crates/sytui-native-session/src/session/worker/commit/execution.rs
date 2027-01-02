@@ -94,7 +94,7 @@ pub(super) struct CommitExecution<'a> {
 impl<'a> CommitExecution<'a> {
     /// `None` after a failure outcome was published.
     pub(super) fn render(
-        mut reporter: CommitReporter<'a>,
+        reporter: CommitReporter<'a>,
         runtime: &mut WorkerRuntime,
         mut pending: PendingCommit,
         mut rich_budget: RichExecutionBudget,
@@ -143,8 +143,6 @@ impl<'a> CommitExecution<'a> {
             base_engine(runtime).reclaim_scroll_positions(candidate);
             return None;
         };
-        // The page may have changed between cells and pictures in this very commit.
-        reporter.full_frame = pending.context.full_frame;
         let (
             mut event,
             frame,

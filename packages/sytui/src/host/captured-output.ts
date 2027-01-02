@@ -2,7 +2,7 @@ import type { NativeSessionHandle } from "./native-public-types.ts";
 import {
   HeldBytes,
   onHeldOutputExit,
-  printHeld,
+  writeAll,
   terminalLent,
   writesForLoan,
 } from "./held-output.ts";
@@ -31,7 +31,6 @@ import {
 import { consoleOutput } from "../core/console-output.ts";
 import { concatBytes } from "./stdio-utils.ts";
 import { CapturedRows, type CaptureRoute } from "./captured-rows.ts";
-import { append } from "../runtime/append.ts";
 
 type CapturedWrite = (...arguments_: unknown[]) => boolean;
 
@@ -385,12 +384,6 @@ export class CapturedOutput {
       this.#patched = false;
       throw new Error("stdio output write was replaced while captured");
     }
-    // The stream's own writer, which blocks for as long as a terminal takes nothing.
-    const blocks =
-      this.#descriptor === undefined &&
-      output === process.stdout &&
-      process.stdout.isTTY &&
-      process.platform !== "win32";
     if (this.#descriptor === undefined) {
       if (!Reflect.deleteProperty(output, "write")) {
         throw new Error("stdio output write could not be restored");
@@ -403,7 +396,7 @@ export class CapturedOutput {
     this.#patched = false;
     // An app that closed while its terminal was lent wrote nothing more.
     this.#holdUnwritten();
-    this.#printHeld(blocks ? writeToStdout : (bytes) => void this.#writeOutput(bytes));
+    this.#printHeld((bytes) => void this.#writeOutput(bytes));
   }
 
   /** Handle what others wrote while the terminal was lent. */
@@ -507,8 +500,8 @@ export class CapturedOutput {
     const chunk = arguments_[0];
     const encoding = typeof arguments_[1] === "string" ? arguments_[1] : undefined;
     const bytes = chunk === undefined ? new Uint8Array() : toCapturedBytes(chunk, encoding);
-    if (terminalLent(this.#output)) {
-      if (writesForLoan(this.#output)) return this.#writeOutput(bytes, callback);
+    if (terminalLent()) {
+      if (writesForLoan()) return this.#writeOutput(bytes, callback);
       this.#lentWrites.add(bytes);
       if (callback !== undefined) queueMicrotask(() => callback());
       return true;
@@ -545,7 +538,7 @@ export class CapturedOutput {
   }
 
   #releaseDeferredCallbacks(): void {
-    append(this.#callbacks, this.#deferredCallbacks.splice(0));
+    this.#callbacks.push(...this.#deferredCallbacks.splice(0));
   }
 
   #appendCaptured(bytes: Uint8Array, cost: number): void {
@@ -817,5 +810,5 @@ export function suspendWithRows(
 }
 
 function writeToStdout(bytes: Uint8Array): void {
-  printHeld(1, bytes);
+  writeAll(1, bytes);
 }

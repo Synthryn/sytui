@@ -28,6 +28,8 @@ function validateHitBox(region: NativeInteractionHitRegion): void {
   nativeRect(region.rect, "evidence.hit-region.rect");
   if (region.clipRect !== undefined && region.clipRect !== null)
     nativeRect(region.clipRect, "evidence.hit-region.clipRect");
+  if (region.ownerSpan !== undefined && region.ownerSpan !== null)
+    nativeRect(region.ownerSpan, "evidence.hit-region.ownerSpan");
   for (const part of region.parts ?? []) nativeRect(part, "evidence.hit-region.parts");
   if (region.scrollOffset !== undefined) {
     safeInteger(region.scrollOffset.column, "evidence.hit-region.scrollOffset.column");

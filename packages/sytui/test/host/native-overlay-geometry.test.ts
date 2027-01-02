@@ -4,41 +4,7 @@ import type {
   NativeGeometryHitRegion,
   NativeGeometryPlacement,
 } from "../../src/host/native-geometry-model.ts";
-import type { StoredPlacement } from "../../src/host/geometry-frames.ts";
-import { NativeEvidenceMemory } from "../../src/host/native-evidence-memory.ts";
-import { PlacementItems } from "../../src/host/placement-items.ts";
-import {
-  geometryOf,
-  placementsOf,
-  regionsOf,
-  type HitRegionRecord,
-} from "../../src/host/placement-list.ts";
-import { patchStep } from "../../src/runtime/array-patch.ts";
-import {
-  VIEWPORT,
-  WITNESS,
-  commitOf,
-  random,
-  storedPlacement,
-} from "./stored-geometry-fixtures.ts";
 import { normalizeNativeOverlayGeometry } from "../../src/host/native-overlay-geometry.ts";
-
-const storedRegion = (position: number): HitRegionRecord => {
-  const nativeNode = `${100 + position}`;
-  const target = { node: nativeNode, nativeNode, generation: "1" };
-  const place = { placement: nativeNode, owner: nativeNode };
-  return Object.freeze({ target, owner: target, place, paintOrder: position });
-};
-
-/** The placement at `position`: that at 7 is the copy an overlay shows of the one at 3. */
-function stored(position: number, width: number): StoredPlacement {
-  const copy = { nativeNode: projectionId, nativeOwner: "103", isOverlay: true };
-  return storedPlacement(100 + position, position, {
-    nativeNode: `${100 + position}`,
-    rect: { column: 0, row: position, width, height: 1 },
-    ...(position === 7 ? copy : {}),
-  });
-}
 
 const syntheticRoot = "18446744073709551615";
 const projectionId = "18446744073709551614";
@@ -80,6 +46,7 @@ function hitRegion(
     owner: target,
     rect,
     clipRect: rect,
+    ownerSpan: rect,
     scrollOffset: { columns: 0, rows: 0 },
     visible: true,
     paintOrder,
@@ -205,31 +172,5 @@ describe("native overlay geometry", () => {
     );
     expect(normalized.hitRegions.map((region) => region.target.node)).toEqual(["7", "42"]);
     expect(normalized.hitRegions[1]).toMatchObject({ backdrop: true, modalScope: scope });
-  });
-
-  it("takes over placements that changed or moved as a reading of the whole commit does", () => {
-    const next = random(5);
-    const overlays = { ...plan(), retainedNativeNodes: new Set(["103", "104"]) };
-    const memory = new NativeEvidenceMemory();
-    const regions = Object.freeze([0, 3, 9].map(storedRegion));
-    let items = PlacementItems.of(Array.from({ length: 12 }, (_, at) => stored(at, 9)));
-    const patched: unknown[] = [];
-    for (let step = 0; step < 200; step += 1) {
-      const changed = Math.floor(next() * 12);
-      const rows = 1 + Math.floor(next() * 3);
-      const start = Math.floor(next() * 11);
-      items = items.revised([{ start, count: 12 - start, columns: 0, rows }], {
-        replaced: new Map([[changed, stored(changed, 1 + step)]]),
-      });
-      const list = commitOf(items, [VIEWPORT]);
-      const geometry = geometryOf({ geometryHash: "1", witness: WITNESS }, list, regions);
-      const warm = normalizeNativeOverlayGeometry(geometry, overlays, memory);
-      const cold = normalizeNativeOverlayGeometry(geometry, overlays);
-
-      expect(placementsOf(warm).items.toArray()).toEqual(placementsOf(cold).items.toArray());
-      expect(regionsOf(warm)).toEqual(regionsOf(cold));
-      patched.push(patchStep(placementsOf(warm).items));
-    }
-    expect(patched.slice(1)).not.toContain(undefined);
   });
 });

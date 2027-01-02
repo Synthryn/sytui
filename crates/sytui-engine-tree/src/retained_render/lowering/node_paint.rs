@@ -532,11 +532,12 @@ impl NodePaint<'_> {
 
     pub(super) fn push_text(
         &self,
+        arcs: &[(PaintRect, crate::CornerRadii)],
         body: &mut RichPaintNodes,
         rich_budget: RichBudget<'_, '_>,
     ) -> Result<(), FramePipelineError> {
         let (state, record, node, content) = (self.state, self.record, self.node, self.content);
-        let content_bounds = record.content_bounds;
+        let (bounds, content_bounds, radii) = (record.bounds, record.content_bounds, self.radii);
         let Some(text) = drawn_text(node, record.parts.as_deref()).filter(|_| !record.hidden)
         else {
             return Ok(());
@@ -588,14 +589,20 @@ impl NodePaint<'_> {
                         state.foreground_known(),
                     )
                     .is_some()));
+        // An arc of this box or of a rounded ancestor cuts the text box.
+        let cut = pixel_text
+            && ((!radii.is_zero() && !crate::arcs_clear_of(bounds, radii, content_bounds))
+                || arcs
+                    .iter()
+                    .any(|(clip, radii)| !crate::arcs_clear_of(*clip, *radii, content_bounds)));
         // Cells sit on the layout box: the text of a box a transform moved is pixels,
         // drawn where the box is.
         let moved = pixel_text && record.moved == Moved::Transform;
-        if display || pixel_text {
+        if display || cut || moved {
             // Cells cannot draw the authored weight, family or size, nor
-            // clip a glyph along an arc, nor show one between two pictures. The
-            // text is its own stacking context, so only its own box becomes
-            // pixels and everything around it stays cells.
+            // clip a glyph along an arc. The text is its own stacking
+            // context, so only its own box becomes pixels and everything
+            // around it stays cells.
             anchor =
                 anchor.with_stacking(StackingMetadata::isolated(content.z_index, content.order));
         }

@@ -806,7 +806,7 @@ describe("native recovery fence", () => {
       expect(fixture.enqueue()).toBeUndefined();
       const drain = fixture.fence.drainDeferredInputs();
       await fixture.entered.promise;
-      const idle = fixture.fence.whenInputsHandled();
+      const idle = fixture.fence.whenInputsIdle();
       fixture.fence.withdrawRoot("20");
       expect(fixture.activeCancelled()).toBe(false);
       expect(fixture.fence.hasInputWork()).toBe(true);
@@ -910,7 +910,7 @@ describe("native recovery fence", () => {
 
     await expect(fence.drainDeferredInputs()).rejects.toBe(failure);
     await fence.drainDeferredInputs();
-    await fence.whenInputsHandled();
+    await fence.whenInputsIdle();
 
     expect(attempts).toBe(1);
     expect(errors).toEqual([failure]);

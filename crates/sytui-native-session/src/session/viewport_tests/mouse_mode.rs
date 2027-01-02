@@ -278,7 +278,6 @@ fn a_resize_does_not_refuse_a_waiting_print() {
         .split_footer_handle(crate::SplitFooterOp::WriteAbove {
             rows: vec!["item".to_owned()],
             ticket: None,
-            hand_over: None,
         })
         .expect("print queued");
     session.resize_handle(40, 10).expect("new terminal generation queued");
@@ -307,11 +306,8 @@ fn a_print_over_two_megabytes_is_admitted() {
     let session = NativeSession::with_event_limit(4);
     mark_test_terminal_physical(&session);
     let rows = vec!["x".repeat(500); 4300];
-    let result = session.split_footer_handle(crate::SplitFooterOp::WriteAbove {
-        rows,
-        ticket: None,
-        hand_over: None,
-    });
+    let result =
+        session.split_footer_handle(crate::SplitFooterOp::WriteAbove { rows, ticket: None });
     assert!(result.is_ok(), "{:?}", result.err());
 }
 

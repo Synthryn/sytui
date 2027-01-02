@@ -97,8 +97,7 @@ export interface SytuiConfig {
   readonly bell?: boolean;
   /**
    * Whether a press on a `Link`, `<a href>` or Markdown link without its own handler opens a web
-   * or mail address on this machine. That includes links in text written by others. Default true;
-   * an app that is not on the terminal of the process opens none.
+   * or mail address on this machine. That includes links in text written by others. Default true.
    */
   readonly openLinks?: boolean;
   /**

@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { NativeGeometryAssembler } from "../../src/host/native-geometry-assembler.ts";
-import { unpackNativeGeometry } from "../../src/host/native-geometry-packed.ts";
-import {
-  MAX_NATIVE_GEOMETRY_PLACEMENTS,
-  parseNativeGeometry,
-} from "../../src/host/native-geometry.ts";
+import { parseNativeGeometry } from "../../src/host/native-geometry.ts";
 import {
   VIEWPORT_FRAME,
   absoluteHitRegion,
@@ -128,14 +124,14 @@ const hitRegions: readonly Wire[] = [
   {
     target: target(12),
     owner: target(11),
-    place: { placement: "12" },
+    place: { placement: "12", owner: "11" },
     paintOrder: 7,
     backdrop: false,
   },
   {
     target: { node: String(WIDE), generation: String(WIDE + 1), nativeNode: String(WIDE + 2) },
     owner: target(10),
-    place: { placement: String(WIDE + 2) },
+    place: { placement: String(WIDE + 2), owner: null },
     paintOrder: 9 * 2 ** 20 + 3,
     backdrop: true,
     modalScope: target(10),
@@ -151,7 +147,7 @@ const hitRegions: readonly Wire[] = [
   {
     target: target(10),
     owner: target(10),
-    place: { placement: "10" },
+    place: { placement: "10", owner: null },
     paintOrder: 1,
     backdrop: false,
     roundedMask: {
@@ -206,14 +202,6 @@ const framesWith = (at: number, word: number): Uint32Array => {
   return words;
 };
 
-/** A message without an entry that says there are `frameCount` frames. */
-const unpackFrames = (frameCount: number) =>
-  unpackNativeGeometry(
-    packGeometry({ delta: true, placements: [], hitRegions: [], frameCount }),
-    "a",
-    fail,
-  );
-
 describe("packed native geometry", () => {
   it("decodes every optional field to what the object parser reads", () => {
     const decoded = decode({ ...packed() });
@@ -260,7 +248,9 @@ describe("packed native geometry", () => {
       ...packGeometry({
         delta: false,
         placements: [{ ...box, contentRect: box.rect }],
-        hitRegions: [{ ...hitRegions[0], target: target(10), place: { placement: "10" } }],
+        hitRegions: [
+          { ...hitRegions[0], target: target(10), place: { placement: "10", owner: null } },
+        ],
         units: { columns: 64, rows: 64 },
         cell: { width: 10, height: 20 },
         inView: ["10"],
@@ -275,57 +265,21 @@ describe("packed native geometry", () => {
 
     const lowered = decode({
       ...packed(),
-      header: Uint32Array.of(3, 0, 1, 1, 10, 20, frames.length),
+      header: Uint32Array.of(2, 0, 1, 1, 10, 20, frames.length),
       halfRows: Uint32Array.of(12, 0, 10),
     });
     expect(lowered?.placements[2]?.pixelBox).toMatchObject({ top: 10, cellHeight: 20 });
     expect(lowered?.placements[0]).not.toHaveProperty("pixelBox");
   });
 
-  it("tells a box half a row off in the cells of the font now in use", () => {
-    const host = new NativeGeometryAssembler();
-    const [first = {}] = placements;
-    const box = { ...first, rect: rect(2, 3, 10, 1), portFrame: 0 };
-    const pixelBoxAt = (delta: boolean, sent: readonly Wire[], width: number) =>
-      host.apply(
-        {
-          ...header,
-          packed: packGeometry({
-            delta,
-            placements: sent,
-            hitRegions: [],
-            cell: { width, height: 20 },
-            halfRows: [["10", 10]],
-            inView: ["10"],
-          }),
-        },
-        "a",
-        fail,
-      )?.placements[0]?.pixelBox;
-    expect(pixelBoxAt(false, [box], 10)).toMatchObject({ width: 100, cellWidth: 10 });
-    expect(pixelBoxAt(true, [], 11)).toMatchObject({ width: 110, cellWidth: 11 });
-  });
-
   it.each([
-    ["another version", [1, 0, 1, 1, 0, 0, 4], /version 1 instead of 3/u],
-    ["an unknown kind of message", [3, 2, 1, 1, 0, 0, 4], /unknown flags/u],
-    ["units of no size", [3, 0, 1, 0, 0, 0, 4], /units of no size/u],
-    ["a cell of no width", [3, 0, 1, 1, 0, 20, 4], /cell of no size/u],
-    ["no frame", [3, 0, 1, 1, 0, 0, 0], /impossible number of frames/u],
+    ["another version", [1, 0, 1, 1, 0, 0, 4], /version 1 instead of 2/u],
+    ["an unknown kind of message", [2, 2, 1, 1, 0, 0, 4], /unknown flags/u],
+    ["units of no size", [2, 0, 1, 0, 0, 0, 4], /units of no size/u],
+    ["a cell of no width", [2, 0, 1, 1, 0, 20, 4], /cell of no size/u],
+    ["no frame", [2, 0, 1, 1, 0, 0, 0], /impossible number of frames/u],
   ])("rejects a header with %s", (_name, words, problem) => {
     expect(() => decode({ ...packed(), header: Uint32Array.from(words) })).toThrow(problem);
-  });
-
-  it("takes three frames for each placement and one for the viewport, and no more", () => {
-    const most = 3 * MAX_NATIVE_GEOMETRY_PLACEMENTS + 1;
-    expect(unpackFrames(most).frames.frameCount).toBe(most);
-    expect(() => unpackFrames(most + 1)).toThrow(/impossible number of frames/u);
-    // A number alone makes no frames: each new one has to be in the message.
-    expect(() =>
-      decode({
-        ...packGeometry({ delta: false, placements: [], hitRegions: [], frameCount: most }),
-      }),
-    ).toThrow(/leave out a frame/u);
   });
 
   it("rejects a message of the format without a header", () => {
@@ -357,15 +311,18 @@ describe("packed native geometry", () => {
         hitRegions: [{ ...region, place }],
         frameCount: 1,
       });
-    const own = { placement: "10" };
+    const own = { placement: "10", owner: null };
     expect(() => decode({ ...message({ ...first, portFrame: 0, frame: 1 }, own) })).toThrow(
       /unknown frame/u,
     );
     expect(() => decode({ ...message(first, own) })).toThrow(/unknown frame/u);
     const placed = { ...first, portFrame: 0 };
     expect(() => decode({ ...message(placed, own) })).not.toThrow();
-    expect(() => decode({ ...message(placed, { placement: "11" }) })).toThrow(
+    expect(() => decode({ ...message(placed, { ...own, placement: "11" }) })).toThrow(
       /unknown placement 11/u,
+    );
+    expect(() => decode({ ...message(placed, { ...own, owner: "12" }) })).toThrow(
+      /unknown placement 12/u,
     );
   });
 
@@ -377,7 +334,7 @@ describe("packed native geometry", () => {
     expect(() => decode({ ...wire, placements: wire.placements.subarray(1) })).toThrow(
       /invalid native geometry placements/u,
     );
-    expect(() => decode({ ...wire, hitRegions: wire.hitRegions.subarray(0, 31) })).toThrow(
+    expect(() => decode({ ...wire, hitRegions: wire.hitRegions.subarray(0, 33) })).toThrow(
       /invalid native geometry hit regions/u,
     );
     expect(() => decode({ ...wire, inView: [] })).toThrow(/invalid native geometry placements in/u);
@@ -397,16 +354,16 @@ describe("packed native geometry", () => {
     expect(() => decode({ ...wire, masks: Uint8Array.of(...wire.masks, 1) })).toThrow(
       /rounded mask data unused/u,
     );
-    // The mask bounds of a region start at word 22 of its 32-word record.
+    // The mask bounds of a region start at word 24 of its 34-word record.
     const resized = Uint32Array.from(wire.hitRegions);
-    resized[64 + 25] = 2;
+    resized[68 + 27] = 2;
     expect(() => decode({ ...wire, hitRegions: resized })).toThrow(/stale rounded mask data/u);
   });
 
   it.each([
     ["placements", 0x100, /native geometry placements that hold unknown flags/u],
     ["placements", 0x8000_0000, /native geometry placements that hold unknown flags/u],
-    ["hitRegions", 0x20, /native geometry hit regions that hold unknown flags/u],
+    ["hitRegions", 0x40, /native geometry hit regions that hold unknown flags/u],
     ["hitRegions", 0x8000_0000, /native geometry hit regions that hold unknown flags/u],
   ] as const)("rejects %s with unknown flag %i", (table, bit, problem) => {
     const wire = packed();
@@ -414,18 +371,19 @@ describe("packed native geometry", () => {
     expect(() => decode({ ...wire, [table]: words })).toThrow(problem);
   });
 
-  // Record starts: placements 0, 37, 74, 111 words; hit regions 0, 32, 64 words.
+  // Record starts: placements 0, 37, 74, 111 words; hit regions 0, 34, 68 words.
   it.each([
     ["placements", "owner", 5],
     ["placements", "native owner high word", 10],
     ["placements", "local clip height", 23],
     ["placements", "modal scope", 28],
     ["placements", "port frame", 74 + 34],
-    ["hitRegions", "modal scope", 16],
-    ["hitRegions", "mask bounds", 22],
-    ["hitRegions", "mask depth", 26],
-    ["hitRegions", "mask shape generation", 27],
-    ["hitRegions", "mask byte count", 29],
+    ["hitRegions", "owner's placement", 34 + 15],
+    ["hitRegions", "modal scope", 18],
+    ["hitRegions", "mask bounds", 24],
+    ["hitRegions", "mask depth", 28],
+    ["hitRegions", "mask shape generation", 29],
+    ["hitRegions", "mask byte count", 31],
   ] as const)("rejects %s that carry an absent %s", (table, _field, at) => {
     const wire = packed();
     expect(wire[table][at]).toBe(0);
@@ -470,7 +428,7 @@ describe("packed native geometry", () => {
         {
           target: wide,
           owner,
-          place: { placement: maximum },
+          place: { placement: maximum, owner: owner.nativeNode },
           paintOrder: 0,
           backdrop: false,
           modalScope: owner,

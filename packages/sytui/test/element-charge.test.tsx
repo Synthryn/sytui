@@ -1,7 +1,7 @@
 import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Markdown } from "../src/components/markdown/index.ts";
-import type { Load, Measure } from "../src/react/direct/load.ts";
+import type { Load } from "../src/react/direct/load.ts";
 import { mount, unmountAll } from "./components/support.ts";
 
 const MIB = 1024 * 1024;
@@ -15,10 +15,10 @@ vi.mock(import("../src/react/direct/load.ts"), async (load) => {
   const real = await load();
   return {
     ...real,
-    excess: (mounted: Load, built: Load, shares: number): Measure | null => {
+    excess: (mounted: Load, built: Load, boundaries: number): string | null => {
       seen.waiting = Math.max(seen.waiting, real.waitingBytes(mounted, built));
-      seen.sent = Math.max(seen.sent, real.frameBytes(mounted, built));
-      return real.excess(mounted, built, shares);
+      seen.sent = Math.max(seen.sent, mounted.sent + built.sent);
+      return real.excess(mounted, built, boundaries);
     },
   };
 });

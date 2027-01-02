@@ -134,7 +134,7 @@ describe("native slice scheduler", () => {
     const scheduler = new NativeSliceScheduler({ session });
     await scheduler.wake();
     let settled = false;
-    const idle = scheduler.turnEnd().then(() => {
+    const idle = scheduler.waitForIdle().then(() => {
       settled = true;
       return undefined;
     });

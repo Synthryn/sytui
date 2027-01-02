@@ -122,7 +122,7 @@ describe("native orchestrator", () => {
     await secondStarted.promise;
     fixture.setOutputRecoveryTransaction("1");
     fixture.setDrainErrorTransaction("1");
-    orchestrator.resize(100, 30);
+    orchestrator.resize(100, 30, "physical");
     fixture.enqueue({ kind: "commit", transaction: "stale", nodeCount: 0 });
     secondReconcile.resolve(Uint8Array.of(2));
     await orchestrator.flush();
@@ -138,7 +138,7 @@ describe("native orchestrator", () => {
     await orchestrator.disposeAsync();
   });
 
-  it("fails closed when a replay resize rejects after mixed successors queue", async () => {
+  it("fails closed when a replay resize acknowledgement rejects after mixed successors queue", async () => {
     const source = new FakeSource();
     const fixture = fakeSession({
       appliedCommits: true,
@@ -150,6 +150,8 @@ describe("native orchestrator", () => {
     const routedInput: number[] = [];
     const secondStarted = Promise.withResolvers<void>();
     const secondReconcile = Promise.withResolvers<Uint8Array>();
+    const resizeStarted = Promise.withResolvers<void>();
+    const resizeAcknowledgement = Promise.withResolvers<never>();
     const reconciler = {
       reconcile: vi
         .fn<(reason: NativeOrchestratorReconcileReason) => Uint8Array | Promise<Uint8Array>>()
@@ -173,12 +175,16 @@ describe("native orchestrator", () => {
       session: fixture.session,
       onCommitFailure: () => {
         fixture.enqueueInput(encodedKey(1n));
-        orchestrator.resize(100, 30);
+        orchestrator.resize(100, 30, "physical");
         secondReconcile.resolve(Uint8Array.of(2));
         return Object.freeze({ submission: Uint8Array.of(9), recoveryFor: "1" });
       },
       onInput: (batch) => {
         routedInput.push(batch.events.length);
+      },
+      onResizeAcknowledged: async () => {
+        resizeStarted.resolve();
+        await resizeAcknowledgement.promise;
       },
       onTerminalFailure: (error) => {
         terminalFailures.push(error);
@@ -186,24 +192,22 @@ describe("native orchestrator", () => {
       reconciler,
     });
 
-    // More work arrives while the replay is offering the size, and then native fails it.
-    const resize = fixture.session.resize.bind(fixture.session);
-    vi.spyOn(fixture.session, "resize").mockImplementationOnce((columns, rows) => {
-      resize(columns, rows);
-      source.emit(3n);
-      fixture.enqueueInput(encodedKey(2n));
-      orchestrator.resize(120, 40);
-      throw new Error("replay resize failed");
-    });
-
     await new Promise<void>((resolve) => setImmediate(resolve));
     source.emit(2n);
     await secondStarted.promise;
     fixture.releaseDelayedCommits();
+    await resizeStarted.promise;
 
-    await expect(orchestrator.whenIdle()).rejects.toThrow("replay resize failed");
-    await expect(orchestrator.flush()).rejects.toThrow("replay resize failed");
-    await expect(orchestrator.disposeAsync()).rejects.toThrow("replay resize failed");
+    source.emit(3n);
+    fixture.enqueueInput(encodedKey(2n));
+    orchestrator.resize(120, 40, "physical");
+    resizeAcknowledgement.reject(new Error("replay resize acknowledgement failed"));
+
+    await expect(orchestrator.whenIdle()).rejects.toThrow("replay resize acknowledgement failed");
+    await expect(orchestrator.flush()).rejects.toThrow("replay resize acknowledgement failed");
+    await expect(orchestrator.disposeAsync()).rejects.toThrow(
+      "replay resize acknowledgement failed",
+    );
 
     expect(reconcileReasons).toEqual(["initial", "source"]);
     expect(fixture.commits).toEqual([Uint8Array.of(1), Uint8Array.of(9), Uint8Array.of(2)]);

@@ -6,7 +6,6 @@ import { consoleOutput } from "./console-output.ts";
 import { environmentValue, logSetting } from "../env/env.ts";
 import { isNativeError } from "../runtime/native-safe.ts";
 import { safeErrorName } from "../runtime/text.ts";
-import { writeWithoutHanging } from "../runtime/write-all.ts";
 
 export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";
 /** A JSON value a log record may carry; strings are sanitized at any depth. */
@@ -66,12 +65,14 @@ function reportLogFailure(file: string, failure: Error): void {
   if (logFailureReported || (logSetting() ?? "") === "") return;
   logFailureReported = true;
   process.once("exit", () => {
-    writeWithoutHanging(
-      2,
-      Buffer.from(
+    try {
+      writeSync(
+        2,
         `sytui: the log ${file} is incomplete: ${sanitizeSytuiReceiptText(failure.message, 256)}\n`,
-      ),
-    );
+      );
+    } catch {
+      // stderr is closed: there is nowhere left to say it.
+    }
   });
 }
 

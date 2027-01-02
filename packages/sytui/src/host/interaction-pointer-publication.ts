@@ -1,7 +1,6 @@
-import type { EventDispatcher } from "../core/interaction-events.ts";
+import { EventDispatcher } from "../core/interaction-events.ts";
 import { FocusManager } from "../core/interaction-focus.ts";
 import type { HitTester, PointerOutcome, PointerRouter } from "../core/interaction-pointer.ts";
-import { validateTargetReplacement } from "../core/interaction-reconciliation.ts";
 import { type InteractionResult } from "../core/interaction-shared.ts";
 import { overColumn } from "../core/pointer-column.ts";
 import {
@@ -13,7 +12,6 @@ import {
 import type { InputInteractionPublicationState } from "./interaction-publication-state.ts";
 import { isPointerTargetAllowed } from "./interaction-pointer-authorization.ts";
 import type { ActivePointerState } from "./interaction-pointer-state.ts";
-import { artifactTarget } from "./native-modal-scope.ts";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
 import { success, failure } from "../runtime/result.ts";
 
@@ -76,8 +74,8 @@ export function pointerPublicationRequiresCancellation(
   const { activePointer: active, artifacts } = options;
   if (active === null) return false;
   if (isCompleteArtifactSnapshot(artifacts)) {
-    const target = artifactTarget(artifacts, active.targetId.toString(10));
-    const owner = artifactTarget(artifacts, active.ownerId.toString(10));
+    const target = artifacts.targets.find((candidate) => candidate.nodeId === active.targetId);
+    const owner = artifacts.targets.find((candidate) => candidate.nodeId === active.ownerId);
     if (!pointerTargetEnabled(target) || !pointerTargetEnabled(owner)) return true;
     if (!publicationAllowsPointer(options, artifacts, active)) return true;
   }
@@ -101,13 +99,8 @@ function publicationAllowsPointer(
   artifacts: InputInteractionArtifactSnapshot,
   active: ActivePointerState,
 ): boolean {
-  const checked = validateTargetReplacement(
-    artifacts.targets,
-    options.dispatcher.limits.maxTargets,
-  );
-  if (!checked.ok) return false;
-  const targets = { targets: checked.value };
-  const lookup = { getTarget: (node: bigint) => artifactTarget(targets, node.toString(10)) };
+  const dispatcher = new EventDispatcher({ maxTargets: options.dispatcher.limits.maxTargets });
+  if (!dispatcher.replaceTargets(artifacts.targets).ok) return false;
   const focus = new FocusManager({
     maxScopes: options.focus.limits.maxScopes,
     rootScopeId: options.focus.limits.rootScopeId,
@@ -117,7 +110,7 @@ function publicationAllowsPointer(
     if (scope.modal !== true) continue;
     if (!focus.pushModal(scope.id).ok) return false;
   }
-  return isPointerTargetAllowed(focus, lookup, active.targetId, active.ownerId, {
+  return isPointerTargetAllowed(focus, dispatcher, active.targetId, active.ownerId, {
     focusScopes: artifacts.focusScopes,
     targets: artifacts.targets,
   });

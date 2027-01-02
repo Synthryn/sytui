@@ -183,11 +183,10 @@ export function retireTerminalPresentationLease(lease: InputInteractionPublicati
   PRESENTATION_LEASES.delete(lease);
 }
 
-/** Waits for the presentations under way; later ones are not waited for. */
 export async function waitForTerminalPresentations(app: object): Promise<void> {
   const pending = PRESENTATION_PENDING.get(app);
   if (pending === undefined) throw new Error("terminal presentation owner is unavailable");
-  await Promise.all(pending);
+  while (pending.size > 0) await Promise.all(pending);
 }
 
 export async function writeTerminalNativeOnly(
@@ -355,12 +354,7 @@ export function createNativePresentationPreparer(
       baseline.inFlight !== 0
     )
       throw new Error("native presentation has no settled input authority");
-    const checked = validateNativeEvidence(
-      artifacts,
-      request.evidence,
-      session,
-      host.evidenceMemory,
-    );
+    const checked = validateNativeEvidence(artifacts, request.evidence, session);
     if (!checked.ok) throw new Error(checked.error.remedy);
     const candidate = checked.value,
       next = candidate.commit;
@@ -372,13 +366,7 @@ export function createNativePresentationPreparer(
       BigInt(next.rootEpoch) !== baseline.root
     )
       throw new Error("native presentation changed its accepted scene or transaction");
-    const projected = projectNativeEvidence(
-      artifacts,
-      request.evidence,
-      session,
-      candidate,
-      host.evidenceMemory,
-    );
+    const projected = projectNativeEvidence(artifacts, request.evidence, session, candidate);
     if (!samePresentationArtifacts(artifacts, projected))
       throw new Error("native presentation changed interaction artifacts");
     let used = false,
@@ -637,12 +625,7 @@ export async function stageNativeRenderLayout(
     )
       throw new Error("native render layout does not match its host publication");
     const { prepared } = layout;
-    const checked = validateNativeEvidence(
-      prepared,
-      evidence,
-      prepared.sessionGeneration,
-      host.evidenceMemory,
-    );
+    const checked = validateNativeEvidence(prepared, evidence, prepared.sessionGeneration);
     if (!checked.ok) throw new Error(checked.error.remedy);
     layout.rootEpoch = context.rootEpoch;
     const projected = projectNativeEvidence(
@@ -650,7 +633,6 @@ export async function stageNativeRenderLayout(
       evidence,
       prepared.sessionGeneration,
       checked.value,
-      host.evidenceMemory,
     );
     stageRenderProjection(host, projected, evidence);
     layout.resolve({ artifacts: projected, outdated: runRenderLayoutEffects(host, evidence) });

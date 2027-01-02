@@ -33,15 +33,13 @@ pub(crate) struct LineFrame<'a> {
     pub(crate) frame: u32,
     pub(crate) clip: Clip,
     pub(crate) block: ContainingBlock,
-    pub(crate) basis: LineBasis,
+    /// The width of the container, and its height where that does not follow its content: what the
+    /// percentages in the offsets of a relative box refer to.
+    pub(crate) basis: (i64, Option<i64>),
 }
 
-/// The width of a container, and its height where that does not follow its content: what the
-/// percentages in the offsets of the relative boxes on its lines refer to.
-pub(crate) type LineBasis = (i64, Option<i64>);
-
 /// How far `position: relative` moves an inline box, with everything in it.
-pub(crate) fn relative_offset(node: &LayoutNode, (width, height): LineBasis) -> (i64, i64) {
+fn relative_offset(node: &LayoutNode, (width, height): (i64, Option<i64>)) -> (i64, i64) {
     if node.position != LayoutPosition::Relative {
         return (0, 0);
     }
@@ -139,7 +137,7 @@ impl SolveContext<'_, '_> {
         id: u64,
         lines: &LinePlans,
         content: NodeBox,
-    ) -> Result<LineBasis, LayoutError> {
+    ) -> Result<(i64, Option<i64>), LayoutError> {
         let definite = !lines.is_empty() && self.tree.has_definite_height(id)?;
         Ok((content.width, definite.then_some(content.height)))
     }
@@ -187,7 +185,7 @@ impl SolveContext<'_, '_> {
             Arc::make_mut(&mut self.fragments).insert(node.id, parts);
         }
         let (inside, clip) = self.open_drawn(node, (frame.frame, clip))?;
-        self.push_item(Item {
+        self.items.push(Item {
             owner_id: Some(owner_id),
             frame: inside,
             clip,

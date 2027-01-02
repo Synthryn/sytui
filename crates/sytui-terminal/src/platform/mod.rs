@@ -27,8 +27,6 @@ use crate::{TerminalCapabilities, TerminalSize};
 
 #[cfg(unix)]
 mod posix;
-#[cfg(unix)]
-mod refused;
 mod tmux;
 #[cfg(not(any(unix, windows)))]
 mod unsupported;
@@ -40,8 +38,6 @@ pub use posix::{
     PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, reclaim_console,
     restore_console, take_unread_input,
 };
-#[cfg(unix)]
-pub use refused::output_refused_bytes;
 pub use tmux::{TmuxClientDiscards, tmux_discards, tmux_graphics};
 #[cfg(not(any(unix, windows)))]
 pub use unsupported::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};

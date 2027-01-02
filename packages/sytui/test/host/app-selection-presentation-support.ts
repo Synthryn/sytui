@@ -136,6 +136,7 @@ export function modalEvidence(transaction: string): BoxedEvidence {
           owner: { node: placement.node, nativeNode: placement.node, generation: "1" },
           rect: placement.rect,
           clipRect: null,
+          ownerSpan: null,
           scrollOffset: { columns: 0, rows: 0 },
           visible: true,
           paintOrder: index,

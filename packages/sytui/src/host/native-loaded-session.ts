@@ -248,15 +248,9 @@ function installNativeLoadedSplitFooterMethods(
   }
   if (handle.writeAbove !== undefined) {
     defineProperty(target, "writeAbove", {
-      value: function (
-        this: unknown,
-        rows: readonly string[],
-        ticket?: number,
-        footerRows?: number,
-        transaction?: string,
-      ) {
+      value: function (this: unknown, rows: readonly string[], ticket?: number) {
         receiverGuard(this);
-        return handle.writeAbove?.(rows, ticket, footerRows, transaction);
+        return handle.writeAbove?.(rows, ticket);
       },
     });
   }
@@ -475,16 +469,9 @@ function installNativeLoadedHitTestMethod(
 ): void {
   if (handle.hitTest === undefined) return;
   defineProperty(target, "hitTest", {
-    value: function (
-      this: unknown,
-      column: number,
-      row: number,
-      pointerId?: string | null,
-      offsetColumn?: number,
-      offsetRow?: number,
-    ) {
+    value: function (this: unknown, column: number, row: number, pointerId?: string | null) {
       receiverGuard(this);
-      return handle.hitTest?.(column, row, pointerId, offsetColumn, offsetRow) ?? null;
+      return handle.hitTest?.(column, row, pointerId) ?? null;
     },
   });
 }

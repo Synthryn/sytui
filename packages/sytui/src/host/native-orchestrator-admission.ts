@@ -131,6 +131,7 @@ export class NativeOrchestratorAdmission<TReason> {
   readonly #fullFrameTransactions = new Set<string>();
   readonly #quarantinedCommits = new Map<string, readonly NativeCommitAcknowledgement[]>();
   #retainedGraphBytes = 0;
+  #settled = Promise.withResolvers<void>();
 
   constructor(options: NativeOrchestratorAdmissionOptions<TReason>) {
     this.#maxPending = options.maxPending;
@@ -149,15 +150,20 @@ export class NativeOrchestratorAdmission<TReason> {
     this.#recoveringCommits.clear();
     this.#fullFrameTransactions.clear();
     this.#retainedGraphBytes = 0;
+    this.#noteSettled();
   }
 
-  /** The commits admitted by now that are neither applied and published nor dropped. */
-  transactions(): readonly string[] {
-    return Array.from(this.#admittedCommits.keys());
+  /** Settles once every commit admitted by now is applied and published, or was dropped. */
+  async whenAdmittedSettled(): Promise<void> {
+    const admitted = Array.from(this.#admittedCommits.keys());
+    while (admitted.some((transaction) => this.#admittedCommits.has(transaction))) {
+      await this.#settled.promise;
+    }
   }
 
-  holdsAny(transactions: readonly string[]): boolean {
-    return transactions.some((transaction) => this.#admittedCommits.has(transaction));
+  #noteSettled(): void {
+    this.#settled.resolve();
+    this.#settled = Promise.withResolvers<void>();
   }
 
   /** Whether a new commit would exceed the cap; drained events free room. */
@@ -327,6 +333,7 @@ export class NativeOrchestratorAdmission<TReason> {
         this.#admittedCommits.delete(event.transaction);
         this.#fullFrameTransactions.delete(event.transaction);
         this.#releaseAdmissionGraph(admitted.retainedGraphBytes);
+        this.#noteSettled();
       }
     }
     if (recoveryFenceToResume !== null) await this.#recoveryFence.resume(recoveryFenceToResume);
@@ -362,6 +369,7 @@ export class NativeOrchestratorAdmission<TReason> {
     }
     this.#admittedCommits.delete(recoveryFor);
     this.#recoveringCommits.delete(recoveryFor);
+    this.#noteSettled();
     const retained =
       submission === undefined
         ? {
@@ -534,6 +542,7 @@ export class NativeOrchestratorAdmission<TReason> {
     if (admitted === undefined) return;
     this.#admittedCommits.delete(transaction);
     this.#releaseAdmissionGraph(admitted.retainedGraphBytes);
+    this.#noteSettled();
     // A commit a newer one overtook was never applied and cannot be: a burst of them must not
     // fill the quarantine, which is reserved for commits whose late events would be a protocol breach.
     if (superseded) return;

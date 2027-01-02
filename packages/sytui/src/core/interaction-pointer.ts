@@ -53,6 +53,7 @@ export interface HitRegion {
   readonly ownerId: NodeId;
   readonly rect: InteractionRect;
   readonly clipRect?: InteractionRect | null;
+  readonly ownerSpan?: InteractionRect | null;
   /**
    * The rectangles an inline element on several lines covers, relative to `rect`, which spans them
    * all. A point between them is outside the region.
@@ -67,13 +68,14 @@ export interface HitRegion {
   readonly roundedMask?: RoundedHitMask | null;
 }
 
-/** The placement a hit region takes its rectangles from, by its name in the native message. */
+/** The placements a hit region takes its rectangles from, by their names in the native message. */
 export interface HitPlace {
   readonly placement: string;
+  readonly owner: string | null;
 }
 
 /** Where a hit region is, which a scroll changes, as opposed to what it is. */
-export type HitBox = Pick<HitRegion, "rect" | "clipRect" | "parts" | "visible">;
+export type HitBox = Pick<HitRegion, "rect" | "clipRect" | "ownerSpan" | "parts" | "visible">;
 
 /** Where the placements of one commit stand. Another commit, were it only a scroll, has another. */
 export interface HitPlaces {
@@ -212,13 +214,17 @@ function contains(rect: InteractionRect, column: number, row: number): boolean {
 }
 
 function visibleRegionRect(region: HitRegion): InteractionRect {
-  const rect =
+  let rect =
     region.scrollOffset === undefined
       ? region.rect
       : translateRect(region.rect, region.scrollOffset);
-  return region.clipRect === null || region.clipRect === undefined
-    ? rect
-    : intersectRect(rect, region.clipRect);
+  if (region.clipRect !== null && region.clipRect !== undefined) {
+    rect = intersectRect(rect, region.clipRect);
+  }
+  if (region.ownerSpan !== null && region.ownerSpan !== undefined) {
+    rect = intersectRect(rect, region.ownerSpan);
+  }
+  return rect;
 }
 
 /** Whether a point in the rectangle of `region` is on one of its parts, when it has any. */
@@ -242,19 +248,13 @@ function quantizeParts(
   return success(Object.freeze(checked));
 }
 
-/** What decides which of two elements is painted over the other. */
-type Painted = Pick<HitRegion, "layer" | "paintOrder">;
-
-/** Positive when `a` is painted over `b`. */
-export function comparePainted(a: Painted, b: Painted): number {
-  return LAYER_RANK[a.layer] - LAYER_RANK[b.layer] || a.paintOrder - b.paintOrder;
-}
-
 function isHigherHit(
   candidate: { readonly region: HitRegion; readonly visibleRect: InteractionRect },
   current: { readonly region: HitRegion; readonly visibleRect: InteractionRect },
 ): boolean {
-  const order = comparePainted(candidate.region, current.region);
+  const layer = LAYER_RANK[candidate.region.layer] - LAYER_RANK[current.region.layer];
+  if (layer !== 0) return layer > 0;
+  const order = candidate.region.paintOrder - current.region.paintOrder;
   if (order !== 0) return order > 0;
   return (
     compareOrdinal(decimalId(candidate.region.targetId), decimalId(current.region.targetId)) > 0
@@ -308,6 +308,11 @@ function checkHitBox(region: HitRegion): InteractionResult<Omit<HitBox, "visible
       ? null
       : quantizeInteractionRect(region.clipRect);
   if (clip !== null && !clip.ok) return clip;
+  const ownerSpan =
+    region.ownerSpan === undefined || region.ownerSpan === null
+      ? null
+      : quantizeInteractionRect(region.ownerSpan);
+  if (ownerSpan !== null && !ownerSpan.ok) return ownerSpan;
   const parts = region.parts === undefined ? undefined : quantizeParts(region.parts);
   if (parts !== undefined && !parts.ok) return parts;
   if (
@@ -328,6 +333,7 @@ function checkHitBox(region: HitRegion): InteractionResult<Omit<HitBox, "visible
     Object.freeze({
       rect: rect.value,
       clipRect: clip === null ? null : clip.value,
+      ownerSpan: ownerSpan === null ? null : ownerSpan.value,
       ...(parts === undefined ? {} : { parts: parts.value }),
       ...(region.scrollOffset === undefined
         ? {}

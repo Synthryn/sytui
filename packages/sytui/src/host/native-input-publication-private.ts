@@ -35,7 +35,7 @@ export function registerNativeInputPublicationTransport<TReason>(
       setRouteIdentity: (identity: object | null) => fence.setRouteIdentity(identity),
       cancel: () => fence.cancelInputs(),
       hasPending: () => fence.hasInputWork(),
-      whenIdle: () => fence.whenInputsHandled(),
+      whenIdle: () => fence.whenInputsIdle(),
     }),
   );
 }

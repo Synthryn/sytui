@@ -2,11 +2,9 @@
 //!
 //! A surface left to cells takes every picture under it along, so a dialog that needs more than
 //! one write would turn the whole window into cells and back. Where the screen stands in pictures
-//! it keeps them instead, as a browser keeps the last frame until the next one is ready: the
-//! missing images go out in small writes of their own, and then the frame is written.
+//! it keeps them instead, as a browser keeps the last frame until the next one is ready: each
+//! write sends some of the missing images, and the one that sends the last also shows the frame.
 //! Only photographs beside other content are not waited for.
-//!
-//! A page that moves does not wait: with each key or wheel step the screen would stand still.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,51 +16,69 @@ use super::KittyFrameBridge;
 use super::budget::visible_resource_keys;
 use super::coverage::with_covered_surfaces;
 use super::kept::decoded_bytes;
-use super::supported::{PlannedEdit, ScreenCell, first_cells, push_frees};
+use super::supported::{PlannedEdit, ScreenCell, first_cells};
 use super::uploads::KittyPreparedUploads;
 use crate::{KittyCommand, KittyFormat, KittyFrameEnvelope, KittyProbeCapabilities};
 
 /// Encoded image bytes after which a write sends no further image ahead: a key pressed meanwhile
-/// waits for what is on its way. What is left and no more than this goes with the frame.
+/// waits for what is on its way.
 pub(super) const AHEAD_BYTES: usize = 32 * 1024;
+/// Frames that may each take the place of one still waiting. Every one may send more than the last,
+/// so that a picture that never stops changing is shown in the end; after these, cells take over.
+const MAX_REPLACED_FRAMES: u32 = 8;
 /// What a frame may still send by the estimate where its images do not fit beside the shown ones.
 const MAX_REST_BYTES: usize = 4 * MAX_FRAME_TRANSFER_BYTES;
-/// The pictures that move in a frame besides the spinners and carets in it.
-const FEW_PICTURES: usize = 3;
 
 /// What is on the screen and what it waits for.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Progress {
     /// The last frame left no surface to cells.
     stands: bool,
-    /// The images sent ahead of a frame that is not written yet, and where they will be seen.
-    ahead: BTreeMap<(u64, u64), ScreenCell>,
-    /// How much of its photographs is still to come, falling with every write.
+    waiting: Option<Waiting>,
+    /// How much is still to come, falling with every write.
     owed: usize,
 }
 
-/// What became of the images a frame is not shown without.
-#[derive(Debug)]
-pub enum KittyImagesAhead {
-    /// The frame does not wait for them: cells stand in for what the terminal lacks.
-    NotAwaited,
-    /// What is still missing goes with the frame.
-    Ready,
-    /// A write with some of them, and the state once it is written.
-    Part(Box<KittyFrameBridge>, KittyFrameEnvelope),
-    /// Too many of them have no room beside the images on the screen.
-    NoRoom,
+/// A frame whose images are on their way.
+#[derive(Clone, Debug)]
+struct Waiting {
+    /// Its images and where they will be seen.
+    cells: BTreeMap<(u64, u64), ScreenCell>,
+    /// Frames it took the place of that were never shown.
+    replaced: u32,
 }
 
 impl Progress {
     /// A frame is on the screen; `owed` of its pictures follow later.
     pub(super) const fn shown(whole: bool, owed: usize) -> Self {
-        Self { stands: whole, ahead: BTreeMap::new(), owed }
+        Self { stands: whole, waiting: None, owed }
     }
 
-    /// The images sent ahead of a frame and the cells they will be seen in.
+    /// The images of the frame that waits and the cells they will be seen in.
     pub(super) fn awaited_cells(&self) -> impl Iterator<Item = ((u64, u64), ScreenCell)> {
-        self.ahead.iter().map(|(key, at)| (*key, *at))
+        self.waiting.iter().flat_map(|waiting| waiting.cells.iter().map(|(key, at)| (*key, *at)))
+    }
+
+    fn wait(&mut self, cells: BTreeMap<(u64, u64), ScreenCell>, owed: usize) {
+        let replaced = self
+            .waiting
+            .as_ref()
+            .map_or(0, |before| before.replaced + u32::from(!before.cells.keys().eq(cells.keys())));
+        self.waiting = Some(Waiting { cells, replaced });
+        self.owed = owed;
+    }
+
+    /// Whether a frame of the images `cells` may wait, after those that were never shown.
+    fn admits(&self, cells: &BTreeMap<(u64, u64), ScreenCell>) -> bool {
+        self.waiting.as_ref().is_none_or(|before| {
+            before.replaced < MAX_REPLACED_FRAMES || before.cells.keys().eq(cells.keys())
+        })
+    }
+
+    fn allowance(&self) -> usize {
+        // A key pressed while a frame is on its way takes its place as well, so the first is free.
+        let replaced = self.waiting.as_ref().map_or(0, |waiting| waiting.replaced);
+        (AHEAD_BYTES << replaced.saturating_sub(1)).min(MAX_FRAME_TRANSFER_BYTES)
     }
 }
 
@@ -86,53 +102,20 @@ pub(super) struct Ahead<'p> {
 }
 
 impl KittyFrameBridge {
-    /// The next write of images `plan` is not shown without, if it waits for them. Nothing on the
-    /// screen changes with it.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when an image cannot be admitted or encoded.
-    pub fn prepare_images_ahead(
-        &self,
-        plan: &KittyFramePlan,
-        graphics: &KittyProbeCapabilities,
-        maximum_output: usize,
-    ) -> Result<KittyImagesAhead, KittyFramePlanError> {
-        if !self.waits_for(plan) {
-            return Ok(KittyImagesAhead::NotAwaited);
-        }
-        let ahead =
-            self.plan_ahead(plan, self.late_photographs(plan), graphics.supports_frame_edit());
-        let cost = |limit: usize| {
-            ahead.required.iter().fold(0, |sum, resource| {
-                if sum > limit { sum } else { sum + transfer_estimate(resource, limit) }
-            })
-        };
-        if cost(AHEAD_BYTES) <= AHEAD_BYTES {
-            return Ok(KittyImagesAhead::Ready);
-        }
-        let mut next = self.clone();
-        let mut envelope = next.envelope(Vec::new());
-        let mut frees = Vec::new();
-        let (sent, _) =
-            next.send_ahead(plan, &ahead, None, graphics, AHEAD_BYTES, &mut envelope, &mut frees)?;
-        if sent == 0 {
-            // They take the room of the images on the screen, in the write that replaces those.
-            return Ok(if cost(MAX_REST_BYTES) > MAX_REST_BYTES {
-                KittyImagesAhead::NoRoom
-            } else {
-                KittyImagesAhead::Ready
-            });
-        }
-        push_frees(&frees, &mut envelope)?;
-        if envelope.len() > maximum_output {
-            return Ok(KittyImagesAhead::NoRoom);
-        }
-        next.progress.ahead = first_cells(plan);
-        Ok(KittyImagesAhead::Part(Box::new(next), envelope))
+    /// Whether the last prepared frame only sent images: its cells and placements are still to be
+    /// written, and the frame before it is on the screen.
+    #[must_use]
+    pub const fn keeps_earlier_frame(&self) -> bool {
+        self.progress.waiting.is_some()
     }
 
-    /// A measure of what is still to come for the last frame, zero once it is whole.
+    /// Whether `plan`, whose images the last frames sent, can go on from where they stopped.
+    #[must_use]
+    pub fn continues_with(&self, plan: &KittyFramePlan) -> bool {
+        self.keeps_earlier_frame() && self.waits_for(plan)
+    }
+
+    /// A measure of what is still to come for a frame that may wait, zero once it is whole.
     #[must_use]
     pub const fn owed_images(&self) -> usize {
         self.progress.owed
@@ -153,21 +136,7 @@ impl KittyFrameBridge {
                     && *route == plan.geometry.route_generation
             })
             && self.fits_when_shown(plan)
-            && !self.moves_page(plan)
-    }
-
-    /// Whether `plan` shows more than a few pictures of the last frame, sent or shown, at another
-    /// place.
-    fn moves_page(&self, plan: &KittyFramePlan) -> bool {
-        let held = self.held_by_cell();
-        let before = held.values().flatten().collect::<BTreeSet<_>>();
-        let moved = first_cells(plan)
-            .iter()
-            .filter(|(key, at)| {
-                before.contains(key) && !held.get(at).is_some_and(|keys| keys.contains(key))
-            })
-            .count();
-        moved > FEW_PICTURES
+            && self.progress.admits(&first_cells(plan))
     }
 
     fn fits_when_shown(&self, plan: &KittyFramePlan) -> bool {
@@ -351,22 +320,22 @@ impl KittyFrameBridge {
         Ahead { late, edits, required, optional }
     }
 
-    /// Send the images of `ahead` a frame is not shown without, until `allowance` is used up. Returns
-    /// the bytes sent and the room left for other images. The commands that free images nothing
-    /// needs are added to `frees`. An image without room stays for the write that shows the frame.
-    #[expect(clippy::too_many_arguments, reason = "the two writes that send images share it")]
-    fn send_ahead(
+    /// Send images of `ahead` until the write is full. Returns whether the frame can be shown now;
+    /// if so, `ahead` keeps the edits that go with it. The commands that free images nothing
+    /// needs are added to `frees`.
+    pub(super) fn send_ahead(
         &mut self,
         plan: &KittyFramePlan,
-        ahead: &Ahead<'_>,
+        ahead: &mut Ahead<'_>,
         uploads: Option<&KittyPreparedUploads>,
         graphics: &KittyProbeCapabilities,
-        allowance: usize,
         envelope: &mut KittyFrameEnvelope,
         frees: &mut Vec<KittyCommand>,
-    ) -> Result<(usize, usize), KittyFramePlanError> {
+    ) -> Result<bool, KittyFramePlanError> {
         let shown = self.shown_images();
         self.release_replaced(plan, ahead, &shown, frees)?;
+        let allowance = self.progress.allowance();
+        let mut sent = self.edit_unseen(plan, ahead, &shown, graphics, envelope)?;
         let required = ahead.required.iter().map(|resource| resource.rgba.len()).sum::<usize>();
         let live = self.resource_keys.values().map(|key| {
             let size = key.dimensions();
@@ -375,8 +344,37 @@ impl KittyFrameBridge {
         self.trim_kept_images(live.sum::<usize>() + required, frees)?;
         let held = self.images.residencies().map(decoded_bytes).sum::<usize>();
         let mut room = self.resource_budget.quota.saturating_sub(held);
-        let mut sent = 0;
+        let (mut missing, mut rest) = (0, Vec::new());
         for resource in &ahead.required {
+            if sent >= allowance {
+                missing += 1;
+            } else if resource.rgba.len() > room || self.resource_ids.contains(&resource.id) {
+                rest.push(*resource);
+            } else {
+                room -= resource.rgba.len();
+                sent += self.send_image(resource, uploads, graphics, envelope)?;
+            }
+        }
+        if missing > 0 {
+            let owed = missing + rest.len() + self.owed_late(plan, &ahead.late);
+            self.progress.wait(first_cells(plan), owed);
+            return Ok(false);
+        }
+        // These take the room of the images on the screen, in the write that replaces them.
+        let cost = rest.iter().fold(0, |sum, resource| {
+            if sum > MAX_REST_BYTES {
+                sum
+            } else {
+                sum + transfer_estimate(resource, MAX_REST_BYTES)
+            }
+        });
+        if cost > MAX_REST_BYTES {
+            self.progress.waiting =
+                Some(Waiting { cells: BTreeMap::new(), replaced: MAX_REPLACED_FRAMES });
+            self.progress.owed = usize::MAX;
+            return Ok(false);
+        }
+        for resource in &ahead.optional {
             if sent >= allowance {
                 break;
             }
@@ -385,32 +383,7 @@ impl KittyFrameBridge {
                 sent += self.send_image(resource, uploads, graphics, envelope)?;
             }
         }
-        Ok((sent, room))
-    }
-
-    /// Send what a frame is written with: every image it is not shown without, and as many of the
-    /// others as one write holds.
-    pub(super) fn send_with_frame(
-        &mut self,
-        plan: &KittyFramePlan,
-        ahead: &Ahead<'_>,
-        uploads: Option<&KittyPreparedUploads>,
-        graphics: &KittyProbeCapabilities,
-        envelope: &mut KittyFrameEnvelope,
-        frees: &mut Vec<KittyCommand>,
-    ) -> Result<(), KittyFramePlanError> {
-        let (mut sent, mut room) =
-            self.send_ahead(plan, ahead, uploads, graphics, usize::MAX, envelope, frees)?;
-        for resource in &ahead.optional {
-            if sent >= AHEAD_BYTES {
-                break;
-            }
-            if resource.rgba.len() <= room && !self.resource_ids.contains(&resource.id) {
-                room -= resource.rgba.len();
-                sent += self.send_image(resource, uploads, graphics, envelope)?;
-            }
-        }
-        Ok(())
+        Ok(true)
     }
 
     /// The images a frame is shown with, once what it waited for is there.
@@ -469,6 +442,48 @@ impl KittyFrameBridge {
         frees.extend(deletes);
         frees.extend(retired);
         Ok(())
+    }
+
+    /// Edit the images among `ahead.edits` that no placement shows yet, and return the bytes sent.
+    /// The others change what is on the screen, so they stay for the write that shows the frame.
+    fn edit_unseen(
+        &mut self,
+        plan: &KittyFramePlan,
+        ahead: &mut Ahead<'_>,
+        shown: &BTreeSet<(u64, u64)>,
+        graphics: &KittyProbeCapabilities,
+        envelope: &mut KittyFrameEnvelope,
+    ) -> Result<usize, KittyFramePlanError> {
+        let mut sent = 0;
+        for resource in &plan.resources {
+            let key = (resource.id, resource.generation);
+            let Some(edit) = ahead
+                .edits
+                .get(&key)
+                .filter(|edit| !shown.contains(&resource_identity(edit.old.resource())))
+            else {
+                continue;
+            };
+            let old = edit.old.resource();
+            let before = self.resource_keys.iter().find(|(_, held)| **held == old);
+            if let Some(before) = before.map(|(before, _)| *before) {
+                self.release_resource(before);
+            }
+            let hash = edit.regions.is_empty().then(|| old.hash());
+            let resource_key = self.admit_resource(key.0, key.1, resource, hash)?;
+            let image = self.images.adopt(edit.old, resource_key).map_err(|error| {
+                KittyFramePlanError::new(
+                    KittyFramePlanErrorKind::StaleGeneration,
+                    error.to_string(),
+                )
+            })?;
+            for transfer in self.frame_edit_transfers(resource, image, &edit.regions, graphics)? {
+                sent += transfer.as_bytes().len();
+                envelope.push_transfer(&transfer);
+            }
+            ahead.edits.remove(&key);
+        }
+        Ok(sent)
     }
 
     /// Send one new image and return its encoded bytes.

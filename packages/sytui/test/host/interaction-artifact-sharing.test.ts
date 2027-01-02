@@ -3,7 +3,6 @@ import { DEEP_FROZEN } from "../../src/core/interaction-prepared-private.ts";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  artifactSharing,
   freezeArtifactSnapshot,
   sameArtifactData,
 } from "../../src/host/interaction-artifact-sharing.ts";
@@ -300,14 +299,12 @@ describe("a publication that differs from its base in what is out of view", () =
     const shown = { ...artifacts(), targets: producer };
     const hidden = { ...target(20n), visible: false };
     const base = freezeArtifactSnapshot({ ...shown, targets: [target(10n), hidden] });
-    const sharing = artifactSharing();
-    const frame = () =>
-      freezeArtifactSnapshot({ ...shown, targets: [...producer] }, base, sharing).targets;
+    const frame = () => freezeArtifactSnapshot({ ...shown, targets: [...producer] }, base).targets;
     const first = frame();
     expect(first).not.toBe(base.targets);
     expect(frame()).toBe(first);
     const moved = [kept, vouched({ ...target(20n), disabled: true })] as const;
-    const changed = freezeArtifactSnapshot({ ...shown, targets: moved }, base, sharing).targets;
+    const changed = freezeArtifactSnapshot({ ...shown, targets: moved }, base).targets;
     expect(changed).toEqual(moved);
   });
 });

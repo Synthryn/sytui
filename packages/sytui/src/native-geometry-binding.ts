@@ -3,7 +3,6 @@ import type {
   NativeInteractionGeometry,
   NativeTargetBinding,
 } from "./host/index.ts";
-import type { BoundGeometry, NativeEvidenceMemory } from "./host/native-evidence-memory.ts";
 import { patchShifts } from "./runtime/array-patch.ts";
 import {
   departures,
@@ -51,6 +50,16 @@ export const MAX_PATCHED_ENTRIES = 1024;
 export const isPatch = (edit: ListEdit | undefined): edit is ListEdit =>
   edit !== undefined && Math.max(edit.gone.length, edit.fresh.length) <= MAX_PATCHED_ENTRIES;
 
+interface BoundMemo {
+  readonly bindings: readonly NativeTargetBinding[];
+  readonly placements: PlacementItems;
+  readonly hitRegions: readonly HitRegionRecord[] | undefined;
+  readonly bound: NativeInteractionGeometry;
+}
+
+// The next commit that replaced only a few entries of this binds only those.
+let lastBound: BoundMemo | undefined;
+
 /** A placement keeps the identity everything else resolves it by. */
 const sameFixedPlacement = (before: PlacementIdentity, after: PlacementIdentity): boolean =>
   before.nativeNode === after.nativeNode &&
@@ -89,7 +98,7 @@ const namesLost = (region: HitRegionRecord, lost: ReadonlySet<string>): boolean 
  * then rename others, which an edit of the placements does not name.
  */
 function rebindsPlacements(
-  last: BoundGeometry,
+  last: BoundMemo,
   bindings: readonly NativeTargetBinding[],
   { gone, fresh }: ListEdit,
   isNew: (nativeNode: string) => boolean,
@@ -112,7 +121,7 @@ interface BoundEdits {
 }
 
 function boundEdits(
-  last: BoundGeometry,
+  last: BoundMemo,
   geometry: NativeInteractionGeometry,
   bindings: readonly NativeTargetBinding[],
 ): BoundEdits | undefined {
@@ -136,9 +145,8 @@ function boundEdits(
 function patchBoundGeometry(
   geometry: NativeInteractionGeometry,
   bindings: readonly NativeTargetBinding[],
-  memory: NativeEvidenceMemory,
 ): NativeInteractionGeometry | undefined {
-  const last = memory.bound;
+  const last = lastBound;
   if (last === undefined) return undefined;
   const edits = boundEdits(last, geometry, bindings);
   if (edits === undefined) return undefined;
@@ -189,13 +197,13 @@ function patchBoundGeometry(
   const hitRegions = patchedArray(regionsOf(last.bound), edits.regions, rebound);
   if (boundRegionsByKey(hitRegions).size !== hitRegions.length) return undefined;
   const bound = geometryOf(geometry, list.with(boundPlacements), hitRegions);
-  memory.bound = { bindings, placements, hitRegions: regionsOf(geometry), bound };
+  lastBound = { bindings, placements, hitRegions: regionsOf(geometry), bound };
   return bound;
 }
 
 /** The bound form of `placements`, whose entries at the fresh positions of `edit` bind to `rebound`. */
 function patchBoundPlacements(
-  last: BoundGeometry,
+  last: BoundMemo,
   placements: PlacementItems,
   edit: ListEdit,
   rebound: readonly PlacementRecord[],
@@ -225,14 +233,13 @@ const hitRegionKey = (region: HitRegionRecord): string =>
 export function boundGeometry(
   geometry: NativeInteractionGeometry | undefined,
   bindings: readonly NativeTargetBinding[],
-  memory: NativeEvidenceMemory,
 ): NativeInteractionGeometry | undefined {
   if (geometry === undefined) return undefined;
-  const patched = patchBoundGeometry(geometry, bindings, memory);
+  const patched = patchBoundGeometry(geometry, bindings);
   if (patched !== undefined) return patched;
   const bound = bindGeometryFully(geometry, bindings);
   const placements = placementsOf(geometry).items;
-  memory.bound = { bindings, placements, hitRegions: regionsOf(geometry), bound };
+  lastBound = { bindings, placements, hitRegions: regionsOf(geometry), bound };
   return bound;
 }
 

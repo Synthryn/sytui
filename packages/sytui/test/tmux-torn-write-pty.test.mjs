@@ -146,32 +146,12 @@ test(
   },
 );
 
-/**
- * How many rows of the footer may stay. A frame asks tmux for its size on every second row of this footer, and
- * those the cursor was between can stay: less than one for each resize on average. A line printed on the
- * shorter pane also keeps what tmux has moved out of that into its scrollback, where no program can erase it:
- * at most the rows the footer is taller. What a narrower pane wraps besides has no such limit.
- */
-function mostLeft(what, prints, sizes) {
-  if (prints === "after") return sizes.length;
-  if (what !== "height") return Number.POSITIVE_INFINITY;
-  return sizes.reduce((sum, [, rows]) => sum + Math.max(1, REPLY_ROWS + 1 - rows), 0);
-}
-
-/** When the next line is printed: tmux tells an app of a resize up to a quarter of a second late. */
-const PRINTS = {
-  before: "one is printed before the app hears of it",
-  after: "none is printed until the pane has its size back",
-};
-for (const [what, prints] of Object.keys(RESIZES).flatMap((change) =>
-  Object.keys(PRINTS).map((time) => [change, time]),
-)) {
-  const sizes = RESIZES[what];
+for (const [what, sizes] of Object.entries(RESIZES)) {
   test(
-    `tmux loses no printed line when the ${what} of the pane changes while it has read half a frame and ${PRINTS[prints]}`,
+    `tmux loses no printed line when the ${what} of the pane changes while it has read half a frame`,
     { skip: skip || toolSkip(hasTmux, "tmux") },
     async (t) => {
-      const chat = await streamingChat(t, { TEARS: TEARS.join(" "), PRINTS: prints });
+      const chat = await streamingChat(t, { TEARS: TEARS.join(" ") });
       const { tmux, summary, count, names, goesOn, pid } = chat;
 
       for (const [columns, rows] of sizes) {
@@ -194,10 +174,11 @@ for (const [what, prints] of Object.keys(RESIZES).flatMap((change) =>
       const notes = printed.filter((name) => name.startsWith("note")).length;
       const all = [...numbered("note", notes), ...numbered("reply", REPLY_ROWS)];
       assert.deepEqual(printed, ["prompt 0", ...all, "end 0"], shown.join("\n"));
+      // A frame asks tmux for its size on every second row of this footer. Those the cursor was between can stay,
+      // which is less than one for each resize on average.
       const left = shown.filter((name) => /^(?:draft|input)/.test(name)).length - 1;
       t.diagnostic(`${left} rows of the footer stayed`);
-      const most = mostLeft(what, prints, sizes);
-      assert.ok(left <= most, `${left} rows of ${most}:\n${shown.join("\n")}`);
+      assert.ok(left <= sizes.length, shown.join("\n"));
     },
   );
 }

@@ -6,7 +6,7 @@
 
 import type { NativeKey, NativePointer } from "./direct-event-records.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
-import type { DirectInstance } from "./react/index.ts";
+import type { DirectInstance, PointerPlace, PointerPoint } from "./react/index.ts";
 import { reachable } from "./direct-focus.ts";
 import {
   clickReceiver,
@@ -14,7 +14,7 @@ import {
   isPressable,
   propFunction,
 } from "./direct-interaction-props.ts";
-import type { PointerGround } from "./direct-pointer-buttons.ts";
+import { underPointer } from "./direct-pointer-buttons.ts";
 import { openAddress } from "./terminal-services/open-address.ts";
 
 /** The address this element opens by itself, or null. */
@@ -36,12 +36,16 @@ export class LinkOpening {
   readonly #held = new Map<number, Held>();
   readonly #enabled: boolean;
   readonly #graph: DirectInteractionGraph;
-  readonly #ground: PointerGround;
+  readonly #place: (node: bigint, point: PointerPoint) => PointerPlace | null;
 
-  constructor(enabled: boolean, graph: DirectInteractionGraph, ground: PointerGround) {
+  constructor(
+    enabled: boolean,
+    graph: DirectInteractionGraph,
+    place: (node: bigint, point: PointerPoint) => PointerPlace | null,
+  ) {
     this.#enabled = enabled;
     this.#graph = graph;
-    this.#ground = ground;
+    this.#place = place;
   }
 
   /** The link a press on `hit` opens by itself, and its address; null for none. */
@@ -81,7 +85,7 @@ export class LinkOpening {
     const { link, address } = held;
     // Text that changed under a held button does not open what moved there.
     if (ownAddress(link) !== address || !reachable(link, this.#graph.topModal())) return;
-    if (this.#ground.under(link.handle.node, input)) openAddress(address);
+    if (underPointer(this.#place, link.handle.node, input)) openAddress(address);
   }
 
   /** Enter on a focused link, unless a key handler took it. */

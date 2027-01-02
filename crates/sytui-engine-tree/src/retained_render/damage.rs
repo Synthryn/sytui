@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use crate::{GraphicsFramePlacement, GraphicsFramePlan, PaintRect};
 
 pub(super) fn damage_regions(
@@ -10,14 +8,12 @@ pub(super) fn damage_regions(
     let previous = previous.map_or(&[][..], GraphicsFramePlan::placements);
     let current = current.placements();
     for (side, other) in [(previous, current), (current, previous)] {
-        let twins: BTreeMap<u64, &GraphicsFramePlacement> =
-            other.iter().map(|placement| (placement.id(), placement)).collect();
         for placement in side {
-            let twin = twins.get(&placement.id());
+            let twin = other.iter().find(|twin| twin.id() == placement.id());
             if twin.is_none_or(|twin| changed(placement, twin))
                 && let Some(bounds) = placement.visible_destination()
             {
-                damage.push(bounds);
+                push_damage(&mut damage, bounds);
             }
         }
     }
@@ -52,29 +48,27 @@ pub(super) fn placement_damage_bounds(
     bounds
 }
 
-/// The regions compared with each other for the two that cost least to join. A page that changes as
-/// a whole has thousands; the work grows with the cube of their number.
-const MAX_COMPARED: usize = 64;
-
-/// Joins what touches, and then the regions whose union is smallest until few enough are left.
-pub(super) fn coalesce_damage(mut damage: Vec<PaintRect>) -> Vec<PaintRect> {
-    damage.sort_unstable_by_key(|rect| (rect.y, rect.x, rect.width, rect.height));
-    damage.dedup();
-    if damage.len() > MAX_COMPARED {
-        // Neighbours in reading order.
-        let run = damage.len().div_ceil(MAX_COMPARED);
-        damage =
-            damage.chunks(run).filter_map(|run| run.iter().copied().reduce(union_damage)).collect();
+fn push_damage(damage: &mut Vec<PaintRect>, rect: PaintRect) {
+    if !damage.contains(&rect) {
+        damage.push(rect);
     }
+}
+
+pub(super) fn coalesce_damage(mut damage: Vec<PaintRect>) -> Vec<PaintRect> {
+    damage.sort_by_key(|rect| (rect.y, rect.x, rect.width, rect.height));
     let mut index = 0;
     while index < damage.len() {
-        let region = damage[index];
-        if let Some(next) =
-            damage[index + 1..].iter().position(|next| damage_touches(region, *next))
-        {
-            damage[index] = union_damage(region, damage.remove(index + 1 + next));
-        } else {
-            index += 1;
+        let mut merged = false;
+        for next in index.saturating_add(1)..damage.len() {
+            if damage_touches(damage[index], damage[next]) {
+                damage[index] = union_damage(damage[index], damage[next]);
+                damage.remove(next);
+                merged = true;
+                break;
+            }
+        }
+        if !merged {
+            index = index.saturating_add(1);
         }
     }
     while damage.len() > crate::MAX_GRAPHICS_FRAME_DAMAGE_REGIONS {

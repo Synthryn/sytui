@@ -68,7 +68,6 @@ export function Calendar<T extends DateValue = DateValue>(props: CalendarProps<T
   );
   return createElement(CalendarFrame<CalendarState>, {
     props: merged,
-    autoFocus: merged.autoFocus === true,
     frameRef: ref,
     state,
     stateContext: CalendarStateContext,

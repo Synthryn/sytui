@@ -9,12 +9,6 @@ export type PlacementsByNode = Iterable<readonly [string, NativeGeometryPlacemen
 };
 
 /**
- * Whether a box takes up room at all. One that is not displayed has none, wherever it is scrolled
- * to; one for screen readers only has a cell.
- */
-export const hasArea = ({ width, height }: NativeGeometryRect): boolean => width > 0 && height > 0;
-
-/**
  * Nodes out of view only because a scroll owner clipped them. They stay focusable: the native
  * commit that follows a focus change scrolls the owner to reveal the focused node.
  */
@@ -25,7 +19,6 @@ export function scrollRevealableNodeIds(placements: PlacementsByNode): ReadonlyS
     if (placement.visible) continue;
     if (
       placement.owner !== null &&
-      hasArea(placement.rect) &&
       hasVisibleScrollableAncestor(placement.owner, placements, lifted)
     ) {
       revealable.add(node);
@@ -42,7 +35,8 @@ export type ScreenSize = Pick<NativeGeometryWitness, "columns" | "rows">;
  */
 export function isOffScreen(rect: NativeGeometryRect, screen: ScreenSize): boolean {
   return (
-    hasArea(rect) &&
+    rect.width > 0 &&
+    rect.height > 0 &&
     (rect.column >= screen.columns ||
       rect.row >= screen.rows ||
       rect.column + rect.width <= 0 ||
@@ -57,7 +51,6 @@ export function isScrollRevealable(
   return (
     !placement.visible &&
     placement.owner !== null &&
-    hasArea(placement.rect) &&
     hasVisibleScrollableAncestor(placement.owner, placements, new Map())
   );
 }

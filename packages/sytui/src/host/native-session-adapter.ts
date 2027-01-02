@@ -337,11 +337,11 @@ function nativeOptionalHitTestMethod(
   if (!isFunction(hitTest)) return {};
   return {
     hitTest: guardedNativeMethod<
-      [number, number, string | null | undefined, number | undefined, number | undefined],
+      [number, number, string | null | undefined],
       NativeHitTestReceipt | null
-    >(receiverGuard, (column, row, pointerId, offsetColumn, offsetRow) =>
+    >(receiverGuard, (column, row, pointerId) =>
       nativeHitTestReceipt(
-        hitTest.call(value, column, row, pointerId, offsetColumn, offsetRow),
+        hitTest.call(value, column, row, pointerId),
         artifactPath,
         invalidArtifact,
       ),
@@ -730,14 +730,10 @@ function nativeOptionalSplitFooterMethods(
       : {}),
     ...(isFunction(writeAbove)
       ? {
-          writeAbove: guardedNativeMethod<
-            [readonly string[], number?, number?, string?],
-            Promise<void>
-          >(receiverGuard, (rows, ticket, footerRows, transaction) =>
-            completion(
-              writeAbove.call(value, [...rows], ticket, footerRows, transaction),
-              "scrollback write",
-            ),
+          writeAbove: guardedNativeMethod<[readonly string[], number?], Promise<void>>(
+            receiverGuard,
+            (rows, ticket) =>
+              completion(writeAbove.call(value, [...rows], ticket), "scrollback write"),
           ),
         }
       : {}),

@@ -157,7 +157,7 @@
     "style-parameter-update",
     "custom-paint-update"
   ],
-  "manifestDigest": "179ea55dcaa4e52c0608b6b904c4e5d96ab9b4385bf9400b95a0e53713df7621",
+  "manifestDigest": "e902a95c081881e6d0a85d3063205b34819766946de89630fa87c9f549264241",
   "richStyleContract": {
     "minimumProtocolRevision": {
       "major": 0,
@@ -385,19 +385,21 @@
           ]
         },
         "hitRegion": {
-          "words": 32,
+          "words": 34,
           "flags": {
-            "backdrop": 0,
-            "modalScope": 1,
-            "pointerEventsNone": 2,
-            "disabled": 3,
-            "roundedMask": 4
+            "place.owner": 0,
+            "backdrop": 1,
+            "modalScope": 2,
+            "pointerEventsNone": 3,
+            "disabled": 4,
+            "roundedMask": 5
           },
           "layout": [
             "flags:flags",
             "target:target",
             "owner:target",
             "place.placement:u64",
+            "place.owner:u64",
             "paintOrder.rank:u32",
             "modalScope:target",
             "roundedMask.bounds:rect",

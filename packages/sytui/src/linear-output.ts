@@ -1,11 +1,5 @@
-import { processEnvironment, type Environment } from "./env/env.ts";
-import {
-  onProcessTerminal,
-  standForProcessOutput,
-  terminalVariables,
-} from "./host/process-terminal.ts";
+import { environmentValue } from "./env/env.ts";
 import { fieldEcho, type LinearFieldSource } from "./linear-echo.ts";
-import { releaseStderr, watchTerminal } from "./host/held-output.ts";
 import type { SytuiFrameAccessibility, SytuiOutputStream } from "./facade-types.ts";
 import {
   describeNode,
@@ -176,12 +170,7 @@ function pasteModeFollower(
   terminal: SytuiOutputStream,
   released: () => void,
 ): (bytes: Uint8Array | string) => void {
-  // The line mode, which a killed process leaves raw, is put back with it.
-  const watched = terminal === process.stdout;
-  const off = (): void => {
-    terminal.write(PASTE_MODE_OFF);
-    if (watched) releaseStderr();
-  };
+  const off = (): void => void terminal.write(PASTE_MODE_OFF);
   return (bytes) => {
     const written =
       typeof bytes === "string"
@@ -191,7 +180,6 @@ function pasteModeFollower(
     if (written.includes(PASTE_MODE_OFF)) released();
     if (terminal.isTTY !== true) return;
     if (written.includes(PASTE_MODE_ON)) {
-      if (watched) watchTerminal(PASTE_MODE_OFF);
       terminal.write(PASTE_MODE_ON);
       process.on("exit", off);
     }
@@ -217,8 +205,8 @@ function usableTerm(term: string | undefined): boolean {
 }
 
 /** A terminal name that admits raw input: lines are written whatever the terminal can draw. */
-function lineTerm(variables: Environment): string {
-  const term = variables.TERM?.trim();
+function lineTerm(): string {
+  const term = environmentValue("TERM")?.trim();
   return term !== undefined && usableTerm(term) ? term : "vt100";
 }
 
@@ -229,11 +217,10 @@ function lineTerm(variables: Environment): string {
  */
 export function linearOptions(options: RunOptions, terminal: SytuiOutputStream): RunOptions {
   const { advanced } = options;
-  const variables = terminalVariables(advanced) ?? processEnvironment();
   const echo = fieldEcho({
     write: (text) => void terminal.write(text),
     terminal: terminal.isTTY === true,
-    rewrites: usableTerm(advanced?.environment?.term ?? variables.TERM?.trim()),
+    rewrites: usableTerm(advanced?.environment?.term ?? environmentValue("TERM")?.trim()),
     columns: () => terminal.columns ?? 80,
     field: (node) => fields?.field(node) ?? null,
   });
@@ -274,7 +261,6 @@ export function linearOptions(options: RunOptions, terminal: SytuiOutputStream):
       return true;
     },
   };
-  if (onProcessTerminal(advanced)) standForProcessOutput(output);
   return {
     ...options,
     advanced: {
@@ -284,7 +270,7 @@ export function linearOptions(options: RunOptions, terminal: SytuiOutputStream):
       externalOutputMode: "passthrough",
       // Replacing the output must not make the terminal read as a remote, unnamed one.
       remote: advanced?.remote ?? advanced?.environment?.remote ?? ownStreams,
-      environment: { term: lineTerm(variables), ...advanced?.environment },
+      environment: { term: lineTerm(), ...advanced?.environment },
     },
     onFrameAccessibility,
   };

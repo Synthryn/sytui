@@ -569,7 +569,14 @@ pub(crate) fn build_retained_paint(
             record.placement.owner_id.is_some_and(|owner_id| normal_ids.contains(&owner_id));
         if (!is_child || record.placement.is_overlay) && !faded.contains(&index) {
             paint_nodes.extend(
-                build_paint_nodes(state, (&records, &met), &children, index, rich_budget)?,
+                build_paint_nodes(
+                    state,
+                    (&records, &met),
+                    &children,
+                    index,
+                    &mut Vec::new(),
+                    rich_budget,
+                )?,
                 rich_budget,
             )?;
         }
@@ -741,8 +748,9 @@ fn promotion_context_admitted(
     order: &PaintOrder<'_>,
     text: &TextRaster<'_>,
 ) -> bool {
-    !context.source_orders().iter().any(|order| promotion.falls_back(*order))
-        && context_has_raster_output(context, order, text)
+    !context.source_orders().iter().any(|source_order| {
+        promotion.fallbacks().iter().any(|fallback| fallback.source_order() == *source_order)
+    }) && context_has_raster_output(context, order, text)
 }
 
 pub(super) fn graphics_node_bounds(

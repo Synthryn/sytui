@@ -70,7 +70,6 @@ export function RangeCalendar<T extends DateValue = DateValue>(
   );
   return createElement(CalendarFrame<RangeCalendarState>, {
     props: merged,
-    autoFocus: merged.autoFocus === true,
     frameRef: ref,
     state,
     stateContext: RangeCalendarStateContext,

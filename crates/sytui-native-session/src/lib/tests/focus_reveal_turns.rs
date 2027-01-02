@@ -52,22 +52,6 @@ fn a_field_that_stands_far_below_its_box_is_shown() {
 }
 
 #[test]
-fn a_field_beside_its_box_is_shown_where_that_is_too_long_to_show() {
-    // The box is as wide as the view and longer, so across it is in place wherever it is down.
-    let mut inside = vec![
-        Mutation::CreateView { handle: handle(4), parent: handle(2) },
-        Mutation::CreateView { handle: handle(FIELD), parent: handle(4) },
-        style(4, "position", PropertyValue::Text(text("relative"))),
-        style(FIELD, "position", PropertyValue::Text(text("absolute"))),
-        style(FIELD, "left", PropertyValue::Integer(21)),
-        style(FIELD, "top", PropertyValue::Integer(-3)),
-    ];
-    inside.extend(rigid(4, 10, 8));
-    inside.extend(size(FIELD, 10, 2));
-    assert!(on_screen(&revealed(&scene(4, inside)), FIELD));
-}
-
-#[test]
 fn text_that_hangs_over_its_box_elsewhere_does_not_stop_the_reveal() {
     let mut inside = vec![
         Mutation::CreateText { handle: handle(4), parent: handle(2), text: text("\u{6f22}") },

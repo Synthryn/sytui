@@ -212,34 +212,6 @@ describe("gliding jumps", () => {
     expect(topLine(result)).toBe(50);
   });
 
-  it("goes to the end the frame has for Infinity, over what was asked before, and stays there", async () => {
-    const box: { current: DirectHandle | null } = { current: null };
-    const app: { show?: (count: number) => void } = {};
-    const List = (): ReactElement => {
-      const [count, setCount] = useState(20);
-      app.show = setCount;
-      return createElement(
-        "view",
-        { ref: box, className: "flex flex-col h-full w-full overflow-y-auto" },
-        lines(count),
-      );
-    };
-    mounted = await render(createElement(List), { columns: 20, rows: VIEW_ROWS });
-    const last = (): string | undefined => mounted?.frame().split("\n").at(-1);
-    box.current?.scrollTo(2);
-    box.current?.scrollTo(Number.POSITIVE_INFINITY);
-    app.show?.(50);
-    await mounted.user.advanceTime(0);
-    expect(last()).toBe("row49");
-    app.show?.(60);
-    await mounted.user.advanceTime(0);
-    expect(last()).toBe("row49");
-    box.current?.scrollTo(Number.POSITIVE_INFINITY);
-    box.current?.scrollTo(2);
-    await mounted.user.advanceTime(0);
-    expect(last()).toBe("row11");
-  });
-
   it("glides for a smooth scrollTo and jumps for a plain one, which also ends a glide", async () => {
     const clock = manualClock();
     const handle: { current: DirectHandle | null } = { current: null };

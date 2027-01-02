@@ -306,13 +306,7 @@ export class NativeSelectionPaintTicket {
       geometry,
       nativeFrame: frame,
     });
-    const evidence = nativeEvidence(
-      commit,
-      pending.artifacts,
-      geometry,
-      context.targetBindings,
-      this.#host.interaction.evidenceMemory,
-    );
+    const evidence = nativeEvidence(commit, pending.artifacts, geometry, context.targetBindings);
     if (changedGeometry(this.#baseline.geometry, evidence.commit.geometry))
       throw new Error("native selection paint changed accepted geometry");
     const attempt = this.#attempt,
@@ -488,7 +482,7 @@ export class SelectionPaintCoordinator<State> {
     const runtime = this.#runtime;
     if (runtime.nativeInputCallbacks.isCurrentRoute()) throw new NativeInputIdleError();
     assertNativeFacadeRuntimeHealthy(runtime);
-    await this.#running;
+    while (this.#running !== null) await this.#running;
     await runtime.rootCommitTail;
     const orchestrator = runtime.orchestrator;
     if (orchestrator !== null) {
@@ -527,8 +521,6 @@ export class SelectionPaintCoordinator<State> {
         continue;
       }
       if (runtime.nativeInputCallbacks.hasDeferredRoutes()) continue;
-      // A frame that began meanwhile would take the baseline away; it may paint the selection too.
-      if (runtime.orchestrator?.quiet === false) continue;
       const latest = this.#dirty;
       if (latest === null || latest.owner !== requested.owner) continue;
       this.#dirty = null;

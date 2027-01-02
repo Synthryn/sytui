@@ -67,7 +67,7 @@ const WORKER_SETTLE_TIMEOUT: std::time::Duration = std::time::Duration::from_sec
     clippy::disallowed_methods,
     reason = "Test synchronization bounds worker settlement by wall-clock time, not by scheduler yields."
 )]
-pub(super) fn worker_settles(mut condition: impl FnMut() -> bool) -> bool {
+fn worker_settles(mut condition: impl FnMut() -> bool) -> bool {
     let deadline = std::time::Instant::now() + WORKER_SETTLE_TIMEOUT;
     loop {
         if condition() {

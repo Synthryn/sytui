@@ -1,6 +1,6 @@
 import { startTimer, type Timer } from "./runtime/timers.ts";
 import type { NativeAppliedCommit } from "./host/index.ts";
-import type { TerminalFocus } from "./runtime/terminal-focus.ts";
+import { onTerminalFocusChange, terminalFocus } from "./runtime/terminal-focus.ts";
 
 /** How soon a held wake asks again. */
 const HELD_RETRY_MILLIS = 25;
@@ -17,21 +17,14 @@ export class NativeMotionWake {
   readonly #live: () => boolean;
   readonly #wake: () => void;
   readonly #held: () => boolean;
-  readonly #focus: () => TerminalFocus;
   #timer: Timer | null = null;
   #anchor: number | null = null;
   #unwatch: (() => void) | null = null;
 
-  constructor(
-    live: () => boolean,
-    wake: () => void,
-    held: () => boolean,
-    focus: () => TerminalFocus,
-  ) {
+  constructor(live: () => boolean, wake: () => void, held: () => boolean) {
     this.#live = live;
     this.#wake = wake;
     this.#held = held;
-    this.#focus = focus;
   }
 
   schedule(commit: Pick<NativeAppliedCommit, "motionWakeDelayMicros"> | null): void {
@@ -44,7 +37,7 @@ export class NativeMotionWake {
     if (delay === undefined || !this.#live()) return;
     const interval = Math.max(
       Number(delay) / 1000,
-      this.#focus().focused === false ? BACKGROUND_MILLIS : 0,
+      terminalFocus() === false ? BACKGROUND_MILLIS : 0,
     );
     const now = performance.now();
     // An anchor older than two intervals belongs to an earlier wake, not this commit.
@@ -58,8 +51,8 @@ export class NativeMotionWake {
     this.#unwatch?.();
     // Regaining the focus draws the pending frame at once.
     this.#unwatch =
-      this.#focus().focused === false
-        ? this.#focus().onChange((focused) => {
+      terminalFocus() === false
+        ? onTerminalFocusChange((focused) => {
             if (!focused) return;
             this.#timer?.cancel();
             this.#start(performance.now() + 1, 1);

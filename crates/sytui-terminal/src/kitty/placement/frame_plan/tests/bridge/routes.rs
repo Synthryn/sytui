@@ -321,26 +321,6 @@ fn route_change_abandons_old_ids_without_sending_them_to_the_new_route() {
     assert_eq!(candidate.residency_count(), 0);
 }
 
-/// A frame is judged by the bytes it has, not by how many placements the page holds.
-#[test]
-fn a_page_of_thousands_of_placements_stays_within_the_output_budget() {
-    const BUDGET: usize = 4 * 1024 * 1024;
-    let (text, graphics) = proof();
-    let mut plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
-    let template = plan.placements[0];
-    for id in 2..=5_000 {
-        plan.placements.push(KittyFramePlacement { id, source_order: id, ..template });
-    }
-    let (bridge, first) = KittyFrameBridge::new()
-        .prepare_with_budget(b"cells", &plan, Some(&text), Some(&graphics), BUDGET)
-        .expect("first frame");
-    assert!(first.len() < BUDGET);
-    let (_, next) = bridge
-        .prepare_with_budget(b"other", &plan, Some(&text), Some(&graphics), BUDGET)
-        .expect("a frame in which no picture changes");
-    assert!(next.len() < 1_024, "{} bytes", next.len());
-}
-
 #[test]
 fn output_budget_rejects_before_candidate_admission() {
     let (text, graphics) = proof();

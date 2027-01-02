@@ -30,6 +30,7 @@ import {
   dispatchNativeInputRecordConsumed,
   dispatchNativeInputRecordsBatchAsync,
   type NativeInputRecordRouteContext,
+  parsePositiveUint64,
 } from "./native-input-record-route.ts";
 import { isRenderProjection, projectNativeEvidence } from "./native-interaction-projection.ts";
 import {
@@ -62,6 +63,7 @@ export type {
 } from "./native-interaction-evidence.ts";
 
 const MAX_NATIVE_EVENTS = 4_096;
+const MAX_SUPPRESSED_RESIZE_SEQUENCES = 4_096;
 
 export type NativeInteractionDispatchValue = InputInteractionReceipt | null;
 
@@ -92,6 +94,7 @@ export class NativeInteractionRouteBridge {
   #lastRootEpoch = -1n;
   #lastCommitTransaction = 0n;
   readonly #closeController = new AbortController();
+  readonly #suppressedResizeSequences = new Set<string>();
   readonly #inFlightDispatches = new Set<Promise<unknown>>();
   readonly #inFlightDispatchOperations = new Set<Promise<unknown>>();
   #closeOperation: Promise<void> | null = null;
@@ -164,12 +167,22 @@ export class NativeInteractionRouteBridge {
     return this.#evidence?.sceneRevision ?? null;
   }
 
+  /** Suppress the semantic resize echo for a host-initiated control resize. */
+  suppressResizeSequence(sequence: string): void {
+    const parsed = parsePositiveUint64(sequence, "resize sequence");
+    if (this.#suppressedResizeSequences.size >= MAX_SUPPRESSED_RESIZE_SEQUENCES) {
+      throw new RangeError("native resize suppression queue is full");
+    }
+    this.#suppressedResizeSequences.add(parsed.toString(10));
+  }
+
   setRouteGeneration(routeGeneration: string): void {
     if (typeof routeGeneration !== "string" || routeGeneration.length === 0)
       throw new TypeError("routeGeneration must not be empty");
     this.#routeGeneration = routeGeneration;
     this.#evidence = null;
     this.#recentCommits.resetRoutedInput();
+    this.#suppressedResizeSequences.clear();
   }
 
   publish(evidence: NativeInteractionEvidence): InteractionResult<boolean> {
@@ -193,12 +206,7 @@ export class NativeInteractionRouteBridge {
       );
     let checked: InteractionResult<NativeIdentityIndex>;
     try {
-      checked = validateNativeEvidence(
-        artifacts,
-        evidence,
-        this.#sessionGeneration,
-        this.#interaction.evidenceMemory,
-      );
+      checked = validateNativeEvidence(artifacts, evidence, this.#sessionGeneration);
     } catch (cause: unknown) {
       return targetError(
         "interaction.native.publish",
@@ -246,13 +254,7 @@ export class NativeInteractionRouteBridge {
         // The render that committed its own projection of this evidence left nothing to project.
         projected = isRenderProjection(this.#interaction, artifacts, evidence)
           ? artifacts
-          : projectNativeEvidence(
-              artifacts,
-              evidence,
-              this.#sessionGeneration,
-              checked.value,
-              this.#interaction.evidenceMemory,
-            );
+          : projectNativeEvidence(artifacts, evidence, this.#sessionGeneration, checked.value);
       } catch (cause: unknown) {
         return failure(
           routeError(
@@ -290,6 +292,7 @@ export class NativeInteractionRouteBridge {
     this.#closed = true;
     this.#closeController.abort();
     this.#evidence = null;
+    this.#suppressedResizeSequences.clear();
     let cancelOperation: Promise<void>;
     try {
       // The host can cancel queued admissions even though an application
@@ -329,6 +332,7 @@ export class NativeInteractionRouteBridge {
   dispatch(event: SemanticEvent): InteractionResult<NativeInteractionDispatchValue> {
     const route = this.prepareRoute(event);
     if (!route.ok) return route;
+    if (route.value.suppressed) return success(null);
     try {
       if (event.kind === "focus" && event.focused && route.value.target !== null) {
         const focused = this.#interaction.focusNode(route.value.target.node);
@@ -583,6 +587,7 @@ export class NativeInteractionRouteBridge {
     readonly artifacts: NonNullable<InputInteractionHost["artifacts"]>;
     readonly evidence: NativeIdentityIndex;
     readonly target: SemanticEventTarget | null;
+    readonly suppressed: boolean;
     /** A pointer admitted under an older commit, routed by the current layout instead. */
     readonly superseded: boolean;
   }> {
@@ -615,8 +620,11 @@ export class NativeInteractionRouteBridge {
       ? success(null)
       : validateEventIdentity(event, this.#sessionGeneration, artifacts, evidence);
     if (!identity.ok) return identity;
+    const suppressed =
+      event.kind === "resize" &&
+      this.#suppressedResizeSequences.delete(event.sequence.toString(10));
     this.#lastEventSequence = sequence.value;
-    return success({ artifacts, evidence, target: identity.value, superseded });
+    return success({ artifacts, evidence, target: identity.value, suppressed, superseded });
   }
 
   private routeFailure(cause: unknown): InteractionResult<NativeInteractionDispatchValue> {
@@ -663,6 +671,7 @@ export class NativeInteractionRouteBridge {
   ): Promise<InteractionResult<NativeInteractionDispatchValue>> {
     const route = this.prepareRoute(event, admission);
     if (!route.ok) return route;
+    if (route.value.suppressed) return success(null);
     if (route.value.superseded) markNativeRecordSuperseded(event);
     try {
       const input = nativeInputEvent(event, this.#routeGeneration);

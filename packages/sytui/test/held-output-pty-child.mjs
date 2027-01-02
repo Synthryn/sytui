@@ -2,25 +2,15 @@ import { spawn, spawnSync } from "node:child_process";
 import { error as logError, log } from "node:console";
 import { existsSync, writeSync } from "node:fs";
 import process from "node:process";
-import { createElement, useEffect, useState } from "react";
-import { run, useApp, useTerminalProgress, useTerminalTitle } from "@synthryn/sytui";
-import { fillTerminal } from "./support/fill-terminal.mjs";
+import { createElement, useEffect } from "react";
+import { run, useApp } from "@synthryn/sytui";
 
 const mode = process.env.SYTUI_TEST_HELD;
 /** With this set, the app goes on once the file is there. */
 const goFile = process.env.SYTUI_TEST_HELD_GO;
 
-/** More than a terminal takes while nobody reads it. */
-function flood(write) {
-  for (let line = 0; line < 1000; line += 1) write(`flood-${line}-${"x".repeat(150)}-end`);
-}
-
 function Screen() {
   const app = useApp();
-  const [broken, setBroken] = useState(false);
-  if (broken) throw new Error("stalled-boom");
-  const progress = useTerminalProgress();
-  const title = useTerminalTitle();
   useEffect(() => {
     // Started again after a kill: report the line mode once the watcher has long had its turn.
     if (mode === "restarted") {
@@ -32,20 +22,6 @@ function Screen() {
       return;
     }
     const act = () => {
-      if (mode === "flood-exit") {
-        flood(log);
-        process.exit(7);
-      }
-      if (mode === "flood-close" || mode === "flood-close-log") {
-        flood(mode === "flood-close" ? logError : log);
-        process.exitCode = 7;
-        app.exit();
-        return;
-      }
-      if (mode.startsWith("stalled")) {
-        endStalled(app, setBroken);
-        return;
-      }
       if (mode === "oom") {
         const kept = [];
         for (;;) kept.push(Array.from({ length: 100_000 }, () => ({})));
@@ -69,20 +45,15 @@ function Screen() {
         process.abort();
       }
       spawnSync("sh", ["-c", "echo held-$((6 * 7))-child >&2"], { stdio: "inherit" });
-      if (mode === "marks-kill") return void markAndDie(progress);
       if (mode === "suspend") return suspendAndResume(app);
       if (mode === "abort") process.abort();
-      if (mode.endsWith("kill")) process.kill(process.pid, "SIGKILL");
+      if (mode === "kill" || mode === "split-kill") process.kill(process.pid, "SIGKILL");
       if (mode === "exit") process.exit(0);
       setTimeout(() => {
         process.stdout.write("");
         app.exit();
       }, 500);
     };
-    // Shown while the terminal still reads. Their restores at exit must not wait for it either.
-    if (mode.startsWith("stalled")) {
-      void title("stalled").then(() => progress({ value: 0.5 }));
-    }
     if (goFile === undefined) {
       setTimeout(act, 200);
       return;
@@ -92,29 +63,8 @@ function Screen() {
       clearInterval(waiting);
       act();
     }, 20);
-  }, [app, progress, title]);
+  }, [app]);
   return createElement("div", { className: "h-full w-full bg-[#101418]" }, "page-up");
-}
-
-function endStalled(app, setBroken) {
-  openLink();
-  // Nothing more fits, so not one byte of the restore goes out now.
-  fillTerminal(true);
-  if (mode.endsWith("exit")) process.exit(7);
-  process.exitCode = 7;
-  if (mode === "stalled-failure") setBroken(true);
-  else app.exit();
-}
-
-async function markAndDie(progress) {
-  await progress({ value: 0.5 });
-  openLink();
-  process.kill(process.pid, "SIGKILL");
-}
-
-/** As a frame leaves it that is cut inside a link. */
-function openLink() {
-  writeSync(1, "\u001b]8;;https://example.com\u001b\\");
 }
 
 function suspendAndResume(app) {
@@ -135,10 +85,7 @@ const options = {
   split: { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   "split-kill": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   "split-exit": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
-  "linear-kill": { linear: true },
-  "stalled-split-exit": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   suspend: { advanced: { interrupts: { jobControl: true, jobControlStop } } },
 };
 const handle = run(createElement(Screen), options[mode] ?? {});
-// With nobody waiting for the end, the run says itself why it failed.
-if (mode !== "stalled-failure") await handle.waitUntilExit();
+await handle.waitUntilExit();

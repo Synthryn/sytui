@@ -19,7 +19,6 @@ use sytui_protocol::PropertyValue;
 
 use super::lowering::corner_radii;
 use super::model::{PlacementPaint, paint_rect};
-use super::transform::is_transformed;
 use crate::frame_pipeline::drawn_text;
 use crate::{CornerRadii, CornerRadius, EngineState, PaintRect, PixelGeometry};
 
@@ -44,15 +43,6 @@ pub(super) struct MetBorder {
 
 /// The extended fills, by the position of their box among the records.
 pub(super) type MetBorders = BTreeMap<usize, MetBorder>;
-
-/// A clip of a box with a transform that was moved to the line of a border. It cuts all that is in
-/// the box, and what runs past the line stays cut where the clip was.
-#[derive(Clone, Copy)]
-struct MovedClip {
-    clip: Edges,
-    /// Where the clip was and the line, on the sides that moved.
-    sides: [Option<(i64, i64)>; 4],
-}
 
 /// What the children of a box can lie against.
 #[derive(Clone, Copy)]
@@ -105,13 +95,7 @@ pub(super) fn close(
     let mut seen = BTreeSet::new();
     for index in 0..records.len() {
         if border_widths(&records[index]) != [0; 4] && !seen.contains(&index) {
-            descend(
-                state,
-                geometry,
-                records,
-                (children, &mut seen, &mut met),
-                (index, None, None, None),
-            );
+            descend(state, geometry, records, (children, &mut seen, &mut met), (index, None, None));
         }
     }
     met
@@ -127,42 +111,36 @@ fn descend(
     geometry: &PixelGeometry,
     records: &mut [PlacementPaint],
     (children, seen, met): (&BTreeMap<u64, Vec<usize>>, &mut BTreeSet<usize>, &mut MetBorders),
-    (index, around, cut, held): (usize, Option<Inner>, Option<Inner>, Option<MovedClip>),
+    (index, around, cut): (usize, Option<Inner>, Option<Inner>),
 ) {
     let Some(record) = records.get_mut(index) else { return };
     let id = record.placement.id;
     if border_widths(record) != [0; 4] {
         seen.insert(index);
     }
-    // The boxes of an overlay paint one by one, so nothing around them cuts them.
-    let held = held.filter(|_| !record.placement.is_overlay);
-    if let Some(held) = held {
-        cut_inside(record, &held);
+    if let Some(cut) = cut {
+        cut_at_line(record, &cut);
     }
-    let sides = cut.map_or([None; 4], |cut| cut_at_line(record, &cut));
-    let held = passed_on(state, record, sides, held);
     let (extended, inner) = extend(state, geometry, record, around);
     if let Some(extended) = extended {
         met.insert(index, extended);
     }
     let cut = inner.filter(|_| border_widths(record) != [0; 4]).or(cut);
-    if inner.is_none() && cut.is_none() && held.is_none() {
+    if inner.is_none() && cut.is_none() {
         return;
     }
     for &child in children.get(&id).map_or(&[][..], Vec::as_slice) {
-        let next = (child, inner, cut, held);
-        descend(state, geometry, records, (children, &mut *seen, &mut *met), next);
+        descend(state, geometry, records, (children, &mut *seen, &mut *met), (child, inner, cut));
     }
 }
 
 /// Move a clip that the bordered box `around` set to its line, for a box that would end between
-/// the two. What runs further, as scrolled lines do, stays cut where it was. Returns where the clip
-/// was and the line, for the sides that moved.
-fn cut_at_line(record: &mut PlacementPaint, around: &Inner) -> [Option<(i64, i64)>; 4] {
-    let mut sides = [None; 4];
-    let Some(mut clip) = record.clip.map(edges) else { return sides };
+/// the two. What runs further, as scrolled lines do, stays cut where it was.
+fn cut_at_line(record: &mut PlacementPaint, around: &Inner) {
+    let Some(mut clip) = record.clip.map(edges) else { return };
     let bounds = edges(record.bounds);
     let limit = around.clip.map(edges);
+    let mut moved = false;
     for side in [TOP, RIGHT, BOTTOM, LEFT] {
         let Some(line) = around.line[side] else { continue };
         if clip[side] == around.layout[side]
@@ -170,51 +148,12 @@ fn cut_at_line(record: &mut PlacementPaint, around: &Inner) -> [Option<(i64, i64
             && outside(side, bounds[side], line) <= 0
             && limit.is_none_or(|limit| outside(side, line, limit[side]) <= 0)
         {
-            sides[side] = Some((clip[side], line));
             clip[side] = line;
+            moved = true;
         }
     }
-    if sides != [None; 4] {
+    if moved {
         record.clip = rect_between(clip).or(record.clip);
-    }
-    sides
-}
-
-/// What cuts the boxes in `record`, whose clip moved on `sides` and which a clip `held` around it
-/// cuts too.
-fn passed_on(
-    state: &EngineState,
-    record: &PlacementPaint,
-    sides: [Option<(i64, i64)>; 4],
-    held: Option<MovedClip>,
-) -> Option<MovedClip> {
-    let transformed = || state.nodes.get(&record.node_id).is_some_and(|node| is_transformed(node));
-    if sides == [None; 4] || record.placement.is_overlay || !transformed() {
-        return held;
-    }
-    let outer = held.map_or([None; 4], |held| held.sides);
-    let sides = std::array::from_fn(|side| sides[side].or(outer[side]));
-    Some(MovedClip { clip: edges(record.clip?), sides })
-}
-
-/// Cut a box that runs past the line in a box whose clip was `held` there to where that clip was.
-fn cut_inside(record: &mut PlacementPaint, held: &MovedClip) {
-    let bounds = edges(record.bounds);
-    let mut clip = record.clip.map_or(held.clip, edges);
-    let mut cut = false;
-    for side in [TOP, RIGHT, BOTTOM, LEFT] {
-        let Some((edge, line)) = held.sides[side] else { continue };
-        if outside(side, bounds[side], line) > 0 && outside(side, clip[side], edge) > 0 {
-            clip[side] = edge;
-            cut = true;
-        }
-    }
-    if cut {
-        // Nothing between the edges is nothing that shows.
-        match rect_between(clip) {
-            Some(clip) => record.clip = Some(clip),
-            None => record.hidden = true,
-        }
     }
 }
 

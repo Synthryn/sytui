@@ -52,7 +52,6 @@ import { continuePointerDispatch } from "./interaction-pointer-continuation.ts";
 import { ignoredInteractionReceipt } from "./interaction-host-validation.ts";
 import type { ValidatedNativeHitTest } from "./interaction-native-hit-test.ts";
 import { failure } from "../runtime/result.ts";
-import { append } from "../runtime/append.ts";
 
 type Receipt = (
   event: InputEvent,
@@ -343,9 +342,8 @@ export function dispatchHostBatch(
       index += 1;
       continue;
     }
-    append(
-      results,
-      dispatchWheelBurst(
+    results.push(
+      ...dispatchWheelBurst(
         burst,
         (event, delta, deltaColumn) => context.dispatchMouse(event, delta, deltaColumn),
         (event, value) =>
@@ -380,9 +378,8 @@ export async function dispatchHostBatchAsync(
       !context.dispatchGenerationCurrent(dispatchGeneration) ||
       context.dispatchQueue.generation !== queueGeneration
     ) {
-      append(
-        results,
-        events.slice(index).map((event) => ignoredInteractionReceipt(event, context.receipt)),
+      results.push(
+        ...events.slice(index).map((event) => ignoredInteractionReceipt(event, context.receipt)),
       );
       break;
     }
@@ -396,14 +393,13 @@ export async function dispatchHostBatchAsync(
       index += 1;
       continue;
     }
-    append(
-      results,
-      await dispatchWheelBurstAsync(
+    results.push(
+      ...(await dispatchWheelBurstAsync(
         burst,
         (event, delta, deltaColumn) =>
           context.dispatchMouseAsync(event, dispatchGeneration, delta, deltaColumn),
         (event, value) => repeatWheelAsync(context, event, value),
-      ),
+      )),
     );
     index += burst.events.length;
   }

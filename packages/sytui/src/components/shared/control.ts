@@ -19,26 +19,24 @@ export type TextSize = Exclude<ControlSize, "icon">;
  * - `cells`: characters only. Three rows, the least that has a middle row.
  * A small box is one row high: `rounded` is the theme's radius there and would make a pill of it.
  */
-const BOX: Readonly<
-  Record<Drawing, Readonly<Record<ControlSize, readonly [height: string, radius: string]>>>
-> = {
+const BOX: Readonly<Record<Drawing, Readonly<Record<ControlSize, string>>>> = {
   pixels: {
-    small: ["h-4", "rounded-sm"],
-    default: ["h-8", "rounded-md"],
-    large: ["h-12", "rounded-md"],
-    icon: ["h-8 w-[4ch]", "rounded-md"],
+    small: "h-4 rounded-sm",
+    default: "h-8 rounded-md",
+    large: "h-12 rounded-md",
+    icon: "h-8 w-[4ch] rounded-md",
   },
   mixed: {
-    small: ["h-4", "rounded-sm"],
-    default: ["mt-4 h-8", "rounded-md"],
-    large: ["h-12", "rounded-md"],
-    icon: ["mt-4 h-8 w-[4ch]", "rounded-md"],
+    small: "h-4 rounded-sm",
+    default: "mt-4 h-8 rounded-md",
+    large: "h-12 rounded-md",
+    icon: "mt-4 h-8 w-[4ch] rounded-md",
   },
   cells: {
-    small: ["h-4", "rounded"],
-    default: ["h-12", "rounded-md"],
-    large: ["h-12", "rounded-md"],
-    icon: ["h-12 w-[7ch]", "rounded-md"],
+    small: "h-4 rounded",
+    default: "h-12 rounded-md",
+    large: "h-12 rounded-md",
+    icon: "h-12 w-[7ch] rounded-md",
   },
 };
 
@@ -81,7 +79,7 @@ export interface Control {
   readonly drawing: Drawing;
   /** Height and corners of the box. */
   readonly box: string;
-  /** The corner class that ends `box`, for a surface drawn within the control. */
+  /** The corner class inside `box`, for a surface drawn within the control. */
   readonly radius: string;
   /** Space beside the content. */
   readonly padding: string;
@@ -94,8 +92,9 @@ export function useControl(own: ControlSize | undefined): Control {
   const drawing = useDrawing();
   const fewColors = useFewColors();
   const size = knownName("size", own ?? inherited ?? "default", PADDING, "default");
-  const [height, radius] = BOX[drawing][size];
-  return { size, drawing, box: `${height} ${radius}`, radius, padding: PADDING[size], fewColors };
+  const box = BOX[drawing][size];
+  const radius = size === "small" ? "rounded" : "rounded-md";
+  return { size, drawing, box, radius, padding: PADDING[size], fewColors };
 }
 
 /** The state of a field that shows its focus: its own, or that of the input inside its box. */

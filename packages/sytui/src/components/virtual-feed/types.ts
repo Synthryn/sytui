@@ -22,21 +22,9 @@ export interface VirtualFeedVisibleRange {
 }
 
 export interface VirtualFeedHandle {
-  /**
-   * Mounts the newest items, scrolls to the end of the feed and keeps it in view while the items
-   * there are still getting their heights. Any other scroll of the feed, or a press on it, ends that
-   * at once, and the last of several requests made together counts.
-   *
-   * With `followTail` the feed then goes on following. With `followTail={false}` the jump is to the
-   * item that is newest in the update it is asked in: the feed stays at the end of that item until
-   * that end has not moved for one second, or for three seconds in all if it keeps growing. Items
-   * that arrive after it do not move the feed.
-   */
+  /** Mounts the newest items and scrolls to the end of the feed, wherever it is now. */
   jumpToTail(): void;
-  /**
-   * Scrolls item `index` into view, mounting its neighbourhood first when it is far away. The
-   * `"end"` of the newest item is the end of the feed, as with `jumpToTail()`.
-   */
+  /** Scrolls item `index` into view, mounting its neighbourhood first when it is far away. */
   scrollToIndex(index: number, align?: VirtualFeedAlign): void;
   /**
    * Scrolls by `delta` rows (negative is up), or by `delta` viewport heights with `"viewport"`
@@ -58,11 +46,11 @@ export interface VirtualFeedProps<T> {
   overscan?: number;
   /** Rows assumed for an item that has not been laid out yet. Default 4. */
   estimatedItemHeight?: number;
-  /** Items mounted before the viewport is measured, at least one. Default 24. */
+  /** Items mounted before the viewport is measured. Default 24. */
   initialItems?: number;
   /** `"tail"` opens at the newest item, `"head"` at the oldest. Default `"tail"`. */
   initialPosition?: "head" | "tail";
-  /** Keep following the tail while the viewport is at it. Scrolling away stops it, reaching the end again resumes it. When false only a jump moves the feed. Default true. */
+  /** Keep following the tail while the viewport is at it. Scrolling away stops it, reaching the end again resumes it. Default true. */
   followTail?: boolean;
   /** The viewport reached or left the end of the newest item. */
   onTailChange?: (atTail: boolean) => void;

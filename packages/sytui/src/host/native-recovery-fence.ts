@@ -117,7 +117,8 @@ export class NativeRecoveryFence<TReason> {
   #routeIdentityGeneration = 0;
   #activeInput: NativeRecoveryFenceInput | null = null;
   #inputDrain: Promise<void> | null = null;
-  #inputMoved: PromiseWithResolvers<void> | null = null;
+  #resolveInputIdle: (() => void) | null = null;
+  #inputIdle: Promise<void> | null = null;
 
   constructor(options: NativeRecoveryFenceOptions<TReason>) {
     this.#options = options;
@@ -232,6 +233,7 @@ export class NativeRecoveryFence<TReason> {
       // An input group that cannot be snapshotted within bounds is rejected rather than queued.
       return false;
     }
+    void this.#ensureInputIdle();
     this.#options.onInputsReady?.();
     return;
   }
@@ -280,6 +282,7 @@ export class NativeRecoveryFence<TReason> {
       // Input records that cannot be snapshotted within bounds are rejected rather than queued.
       return false;
     }
+    void this.#ensureInputIdle();
     this.#options.onInputsReady?.();
     return;
   }
@@ -326,7 +329,7 @@ export class NativeRecoveryFence<TReason> {
     }
     this.#activeInput?.cancellation.cancel();
     if (changed) this.#options.onInputsReady?.();
-    this.#noteInputMoved();
+    this.#resolveInputsIdle();
     return changed;
   }
 
@@ -338,19 +341,9 @@ export class NativeRecoveryFence<TReason> {
     return this.#inputDrain;
   }
 
-  /** Waits until the input routed by now is handled or dropped. Later input is not waited for. */
-  async whenInputsHandled(): Promise<void> {
-    const active = this.#activeInput;
-    const last = this.#inputs.at(-1);
-    const isHeld = (input: NativeRecoveryFenceInput | null | undefined): boolean =>
-      input !== null &&
-      input !== undefined &&
-      (this.#activeInput === input || this.#inputs.includes(input));
-    // Input is handled in order, but a cancellation drops the last one under the active one.
-    while (isHeld(active) || isHeld(last)) {
-      this.#inputMoved ??= Promise.withResolvers<void>();
-      await this.#inputMoved.promise;
-    }
+  whenInputsIdle(): Promise<void> {
+    if (!this.hasInputWork()) return Promise.resolve();
+    return this.#ensureInputIdle();
   }
 
   async drainDeferredInputs(): Promise<void> {
@@ -363,7 +356,7 @@ export class NativeRecoveryFence<TReason> {
       await operation;
     } finally {
       if (this.#inputDrain === operation) this.#inputDrain = null;
-      this.#noteInputMoved();
+      this.#resolveInputsIdle();
       if (this.#hasDispatchableInput()) this.#options.onInputsReady?.();
     }
   }
@@ -381,11 +374,21 @@ export class NativeRecoveryFence<TReason> {
     );
   }
 
-  #noteInputMoved(): void {
-    this.#inputMoved?.resolve();
-    this.#inputMoved = null;
-    if (this.#options.isClosed() && !this.hasInputWork() && this.#inputDrain === null)
-      this.#inputContext.disable();
+  #ensureInputIdle(): Promise<void> {
+    if (this.#inputIdle !== null) return this.#inputIdle;
+    const idle = Promise.withResolvers<void>();
+    this.#resolveInputIdle = idle.resolve;
+    this.#inputIdle = idle.promise;
+    return idle.promise;
+  }
+
+  #resolveInputsIdle(): void {
+    if (this.hasInputWork() || this.#inputDrain !== null) return;
+    if (this.#options.isClosed()) this.#inputContext.disable();
+    const resolve = this.#resolveInputIdle;
+    this.#resolveInputIdle = null;
+    this.#inputIdle = null;
+    resolve?.();
   }
 
   #publicationPending(input: NativeRecoveryFenceInput): boolean {
@@ -469,7 +472,7 @@ export class NativeRecoveryFence<TReason> {
     this.#replayingWorkCount = Math.max(0, this.#replayingWorkCount - 1);
     this.#inputAdmissionCount -= input.admissionCount;
     this.#activeInput = null;
-    this.#noteInputMoved();
+    this.#resolveInputsIdle();
   }
 
   async #deliverInput(input: NativeRecoveryFenceInput): Promise<void> {
@@ -553,7 +556,7 @@ export class NativeRecoveryFence<TReason> {
     this.#inputAdmissionCount = this.#activeInput?.admissionCount ?? 0;
     this.#replayFailure = undefined;
     this.#replayFailed = false;
-    this.#noteInputMoved();
+    this.#resolveInputsIdle();
   }
 
   /**

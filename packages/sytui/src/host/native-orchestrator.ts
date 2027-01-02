@@ -16,6 +16,7 @@ import type {
   NativeCommitContext,
   NativeCommitSubmission,
   NativeSessionHandle,
+  NativeResizeAcknowledgement,
 } from "./native.ts";
 import { NativeMotionOrchestrator } from "./native-motion-orchestrator.ts";
 import { createNativeOrchestratorSchedulers } from "./native-orchestrator-scheduler.ts";
@@ -66,6 +67,7 @@ import {
   type NativeOrchestratorReconcileReason,
   type NativeOrchestratorReconcileResult,
   type NativeOrchestratorReconciler,
+  type NativeOrchestratorResizeOrigin,
   type NativeOrchestratorScheduler,
   type NativeOrchestratorSource,
 } from "./native-orchestrator-contract.ts";
@@ -87,6 +89,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   readonly #maxPending: number;
   readonly #onError: NativeOrchestratorOptions["onError"];
   readonly #shouldAdmitCommit: NativeOrchestratorOptions["shouldAdmitCommit"];
+  readonly #onResizeAcknowledged: NativeOrchestratorOptions["onResizeAcknowledged"];
   readonly #onTerminalFailure: NativeOrchestratorOptions["onTerminalFailure"];
   readonly #renderFeedback: NativeRenderFeedbackDetector;
   readonly #unsubscribe: () => void;
@@ -98,9 +101,11 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   #scheduled = false;
   #initial = true;
   #latestReason: NativeOrchestratorReconcileReason = INITIAL_REASON;
-  /** Reconciliations and recoveries finished so far, and a wait for the next change of that. */
+  /** Reconciliations finished so far, and a wait for the next change of that. */
   #rounds = 0;
   #roundEnd: PromiseWithResolvers<void> | null = null;
+  #idle: Promise<void> | null = null;
+  #resolveIdle: (() => void) | null = null;
   #lastError: unknown = null;
   #resizePending: NativeOrchestratorPendingResize | null;
   #removeAbortListener: (() => void) | null = null;
@@ -151,6 +156,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#onError = options.onError;
     this.#shouldAdmitCommit = options.shouldAdmitCommit;
     this.#deferredSessionDispose = options.beforeSessionDispose !== undefined;
+    this.#onResizeAcknowledged = options.onResizeAcknowledged;
     this.#onTerminalFailure = options.onTerminalFailure;
     this.#resizePending =
       options.columns === undefined || options.rows === undefined
@@ -158,6 +164,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         : Object.freeze({
             columns: bounded(options.columns, 1, "columns"),
             rows: bounded(options.rows, 1, "rows"),
+            origin: "control" as const,
           });
     this.#recoveryFence = new NativeRecoveryFence({
       maxPending: this.#maxPending,
@@ -173,8 +180,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       replayResize: () => this.#replayPendingResize(),
       onReplayError: (error) => this.#scheduleFatalDisposal(error),
       onReleased: () => {
-        this.#rounds += 1;
-        this.#endRound();
+        this.#resolveIdleIfReady();
         this.#schedule();
         this.#inputTransport.schedule();
       },
@@ -232,21 +238,18 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   get pending(): boolean {
     return this.#pending > 0 || this.#running || this.#scheduled || this.#recoveryFence.paused;
   }
-  /** Whether nothing is being drawn and every commit has been answered. */
-  get quiet(): boolean {
-    return !this.pending && !this.#slice.owesCommits;
-  }
   get lastError(): unknown {
     return this.#lastError;
   }
   get transactionAllocator(): MutationTransactionAllocator {
     return this.#transactionAllocator;
   }
-  resize(columns: number, rows: number): void {
+  resize(columns: number, rows: number, origin: NativeOrchestratorResizeOrigin = "control"): void {
     if (this.#closed) return;
     this.#resizePending = Object.freeze({
       columns: bounded(columns, 1, "columns"),
       rows: bounded(rows, 1, "rows"),
+      origin,
     });
     // Preserve queued source work when resize arrives during recovery.
     const recoveryPaused = this.#isRecoveryPaused();
@@ -259,7 +262,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   settleDisposedSession(): void {
     this.#slice.settleDisposedSession();
   }
-  /** Settles once what was asked for by now is applied and its output written. */
+  /**
+   * Settles once what was asked for by now is applied and its output written, or everything is
+   * idle. An app that keeps animating may never be idle: later frames are not waited for.
+   */
   async flush(): Promise<void> {
     if (this.#closed) {
       await this.disposeAsync();
@@ -279,61 +285,55 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       return;
     }
     this.#schedule();
-    await this.#settleRound();
-    // What the first round's commits brought up, such as a layout that answers a measured size.
-    if (!this.#slice.ended) await this.#settleRound();
+    await Promise.race([this.#whenSchedulerIdle(), this.#whenRequestedSettled()]);
     if (this.#closed) {
       await this.disposeAsync();
       this.#throwTerminalFailure();
-      return;
     }
-    if (!this.#slice.ended) await this.#slice.wake();
-    this.#slice.assertSound();
   }
-  /**
-   * Waits for the reconciliations asked for by now and the commits admitted by then. The target is
-   * fixed when it begins: an app that keeps animating always has a next one.
-   */
+  async #whenRequestedSettled(): Promise<void> {
+    await this.#settleRound();
+    // What the first round's commits brought up, such as a layout that answers a measured size.
+    await this.#settleRound();
+    // The turn that settled the last of them is over once its drain is.
+    await this.#slice.wake();
+  }
   async #settleRound(): Promise<void> {
-    const last =
-      this.#rounds +
-      Number(this.#recoveryFence.paused) +
-      Number(this.#running) +
-      Number(this.#pending > 0);
+    const last = this.#rounds + (this.#running ? 1 : 0) + (this.#pending > 0 ? 1 : 0);
     while (this.#rounds < last && this.pending && !this.#closed) {
       this.#roundEnd ??= Promise.withResolvers<void>();
       await this.#roundEnd.promise;
     }
-    const admitted = this.#admission.transactions();
-    // What is ready is taken now, not in the scheduler's next turn.
-    if (admitted.length > 0 && !this.#slice.ended) await this.#slice.wake();
-    while (this.#slice.owesCommits && this.#admission.holdsAny(admitted)) {
-      await this.#slice.turnEnd();
-    }
+    await this.#admission.whenAdmittedSettled();
   }
   #endRound(): void {
     this.#roundEnd?.resolve();
     this.#roundEnd = null;
   }
-  /**
-   * As `flush`, and joins the input that has arrived by now with its callbacks; a callback cannot
-   * join its own completion.
-   */
+  /** Joins native work and callbacks; a callback cannot join its own completion. */
   async whenIdle(): Promise<void> {
     if (this.#recoveryFence.isCurrentInputRoute()) throw new NativeInputIdleError();
-    if (!this.#closed) {
+    while (true) {
+      await this.#whenSchedulerIdle();
+      await this.#recoveryFence.whenInputsIdle();
+      if (!this.pending) return;
+    }
+  }
+  async #whenSchedulerIdle(): Promise<void> {
+    while (true) {
+      await this.#whenReconciliationIdle();
+      if (this.#closed) {
+        this.#throwTerminalFailure();
+        return;
+      }
       await this.#slice.wake();
-      await this.#settleRound();
-      await this.#slice.whenInputTaken();
-      await this.#recoveryFence.whenInputsHandled();
-      await this.#settleRound();
+      await this.#slice.waitForIdle();
+      if (this.#closed) {
+        this.#throwTerminalFailure();
+        return;
+      }
+      if (!this.pending) return;
     }
-    if (this.#closed) {
-      this.#throwTerminalFailure();
-      return;
-    }
-    await this.#slice.wake();
-    this.#slice.assertSound();
   }
   /** Request shutdown without joining the calling input callback. */
   dispose(): void {
@@ -426,7 +426,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       markReconcilerDisposed: () => (this.#reconcilerDisposed = true),
       markCallbackRegistryClosed: () => (this.#callbackRegistryClosed = true),
       recordError: (error) => this.#recordError(error),
-      settleIdle: () => this.#endRound(),
+      settleIdle: () => this.#resolveIdleIfReady(),
       clearAdmission: () => this.#admission.clear(),
       clearRecoveryState: () => this.#clearRecoveryState(),
     };
@@ -467,6 +467,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       if (this.#runOperation === operation) this.#runOperation = null;
       this.#running = false;
       this.#endRound();
+      this.#resolveIdleIfReady();
       if (!this.#closed && this.#pending > 0) this.#schedule();
     }
   }
@@ -763,22 +764,25 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
    * the next one.
    */
   async #offerResize(resize: NativeOrchestratorPendingResize): Promise<boolean> {
-    const offer = (): boolean => {
+    const offer = (): NativeResizeAcknowledgement | null => {
       try {
-        this.#session.resize(resize.columns, resize.rows);
-        return true;
+        return this.#session.resize(resize.columns, resize.rows);
       } catch (error: unknown) {
-        if (isNativeOutputRecovering(error)) return false;
+        if (isNativeOutputRecovering(error)) return null;
         throw error;
       }
     };
+    let acknowledgement: NativeResizeAcknowledgement | null;
     try {
-      return await retryWhileNativeBackpressured(offer, () => !this.#closed);
+      acknowledgement = await retryWhileNativeBackpressured(offer, () => !this.#closed);
     } catch (error: unknown) {
       // An app that closes has no use for a new size.
       if (this.#closed) return false;
       throw error;
     }
+    if (acknowledgement === null) return false;
+    await this.#onResizeAcknowledged?.(acknowledgement, resize.origin);
+    return true;
   }
   async #replayPendingResize(): Promise<void> {
     while (this.#resizePending !== null && !this.#closed) {
@@ -800,6 +804,21 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   }
   #clearRecoveryState(): void {
     this.#recoveryFence.clear();
+  }
+  #resolveIdleIfReady(): void {
+    if (this.pending) return;
+    this.#endRound();
+    this.#resolveIdle?.();
+    this.#resolveIdle = null;
+    this.#idle = null;
+  }
+  #whenReconciliationIdle(): Promise<void> {
+    if (!this.pending) return Promise.resolve();
+    if (this.#idle !== null) return this.#idle;
+    const idle = Promise.withResolvers<void>();
+    this.#idle = idle.promise;
+    this.#resolveIdle = idle.resolve;
+    return idle.promise;
   }
 }
 export function createNativeOrchestrator(options: NativeOrchestratorOptions): NativeOrchestrator {

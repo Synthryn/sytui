@@ -72,7 +72,6 @@ import { TREE_ITEM_CLASS_NAME, type TreeItemProps, type TreeItemRenderProps } fr
 import type { TreeItemContentProps } from "./tree-item-content.ts";
 import { useRowClassName } from "../shared/lost-fills.ts";
 import { EMPTY_CLASS_NAME } from "../shared/row.ts";
-import { createParent } from "../shared/create-parent.ts";
 
 export interface TreeRenderProps extends RenderValues {
   isEmpty: boolean;
@@ -191,7 +190,7 @@ const TreeRow = memo(function TreeRow(props: {
     onFocusedLayout: props.onFocusedLayout,
     // Focus already inside the row (the chevron or a button) stays where it is.
     focus: () => {
-      if (!isWithin(getFocused(row.current), row.current)) row.current?.focus();
+      if (!isWithin(getFocused(), row.current)) row.current?.focus();
     },
     dnd: dnd.enabled
       ? {
@@ -280,7 +279,7 @@ function handleSideKey<T>(
   const node = focusedKey === null ? null : collection.getItem(focusedKey);
   if (focusedKey === null || node === null) return false;
   const row = behavior.items.get(focusedKey);
-  const active = getFocused(row ?? null);
+  const active = getFocused();
   const rowInstance = row === undefined ? undefined : instanceOfHandle(row);
   const inside =
     row !== undefined &&
@@ -433,7 +432,7 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
       ),
     );
   }
-  return createParent(
+  return createElement(
     "div",
     toIntrinsicProps({
       id: merged.id,
@@ -448,7 +447,8 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
       role: "tree",
       ref: behavior.rootRef,
     }),
-    [...nodes, ...dragNodes(dnd)],
+    ...nodes,
+    ...dragNodes(dnd),
   );
 }
 

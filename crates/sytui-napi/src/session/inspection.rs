@@ -18,21 +18,15 @@ impl NativeSession {
     /// Resolves one terminal cell through the current Rust-owned hit-test map.
     ///
     /// `pointer_id` is optional for an uncaptured query and uses the native
-    /// capture state when supplied. The offsets say where in the cell the pointer
-    /// is, in 256ths from its left and top edges; without them only the cell is known.
+    /// capture state when supplied.
     #[napi(catch_unwind)]
     pub fn hit_test(
         &self,
         column: u32,
         row: u32,
         pointer_id: Option<String>,
-        offset_column: Option<u8>,
-        offset_row: Option<u8>,
     ) -> napi::Result<Option<NativeHitTestReceipt>> {
-        let offset = (offset_column.unwrap_or(0), offset_row.unwrap_or(0));
-        self.inner
-            .hit_test_within_handle(column, row, offset, pointer_id.as_deref())
-            .map_err(Into::into)
+        self.inner.hit_test_handle(column, row, pointer_id.as_deref()).map_err(Into::into)
     }
 
     /// Resolves a structural source-map caret candidate from a full hit receipt.

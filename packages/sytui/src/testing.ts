@@ -38,7 +38,6 @@ import { TestInputStream, TestOutputStream } from "./testing-streams.ts";
 import { createUser, type User } from "./testing-user.ts";
 import { screenAnsi, screenHtml } from "./testing-export.ts";
 import { registerUsableProbe } from "./testing-usable.ts";
-import { append } from "./runtime/append.ts";
 
 export type {
   PointerAction,
@@ -217,12 +216,8 @@ function createTestClock(
 /** The terminal's side of a split footer: rows written above it are kept as plain text. */
 function recordedScreen(written: string[], setFooterRows: (rows: number) => void): InlineScreen {
   return {
-    writeAbove: (lines, _underway, frame) => {
-      if (frame !== undefined) setFooterRows(frame.footerRows);
-      append(
-        written,
-        lines.map((line) => stripVTControlCharacters(line)),
-      );
+    writeAbove: (lines) => {
+      written.push(...lines.map((line) => stripVTControlCharacters(line)));
       return Promise.resolve();
     },
     setFooterRows: (next) => {

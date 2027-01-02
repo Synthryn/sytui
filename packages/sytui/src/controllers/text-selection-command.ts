@@ -17,12 +17,7 @@ import { extractSelection, type SelectionEnds } from "./text-selection-extract.t
 import { clickedFromGap, hasTextAround, selectionFromGap } from "./text-selection-gap.ts";
 import { readSources } from "./text-selection-rows.ts";
 import { noProgress } from "./text-selection-progress.ts";
-import {
-  endDrag,
-  holdScrolledFrame,
-  installScrolledFrame,
-  moveScrolled,
-} from "./text-selection-scroll.ts";
+import { holdScrolledFrame, installScrolledFrame, moveScrolled } from "./text-selection-scroll.ts";
 import {
   commitTextSelection,
   createTextSelectionSnapshot,
@@ -372,10 +367,10 @@ export function pointerTextSelection(
   if (state.disposed) return createTextSelectionSnapshot(state);
   const action = input.action ?? "release";
   if (state.frame === null || !validPointer(input)) return createTextSelectionSnapshot(state);
-  // A move that names no button during a drag: the release was never reported, as outside the window.
-  if (action === "cancel" || (action === "move" && input.button === "none" && state.dragging)) {
-    if (state.dragging) installScrolledFrame(state);
-    endDrag(state);
+  if (action === "cancel") {
+    state.dragAnchor = null;
+    state.dragRange = null;
+    state.dragging = false;
     return commitTextSelection(state);
   }
   if (input.button !== undefined && input.button !== "none" && input.button !== "primary") {
@@ -410,7 +405,9 @@ export function pointerTextSelection(
       if (state.scrolled !== null) moveScrolled(state, point);
       else dragTo(state, state.frame, point);
     }
-    endDrag(state);
+    state.dragging = false;
+    state.dragAnchor = null;
+    state.dragRange = null;
     return commitTextSelection(state);
   }
   return createTextSelectionSnapshot(state);

@@ -1,39 +1,34 @@
-//! Pictures that go ahead of the frame they belong to, while the one before it stays on the screen.
+//! A frame that waits for its pictures while the one before it stays on the screen.
 
-use std::sync::atomic::AtomicBool;
+use std::borrow::Cow;
+use std::sync::{Arc, atomic::AtomicBool};
 
-use sytui_terminal::{KittyFrameBridge, KittyFrameEnvelope, KittyImagesAhead, WriteReceipt};
+use sytui_terminal::{KittyFramePlan, WriteReceipt};
 
-use super::{CommittedFrameError, NativeTerminal};
-use crate::BindingError;
+use super::{CommittedFrameError, FrameLimits, NativeTerminal};
 
-/// What became of the pictures a composed frame is not shown without.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum PicturesAhead {
-    /// The frame does not wait for them: it has cells for what is missing.
-    NotAwaited,
-    /// The frame can be written.
-    Ready,
-    /// Some were written, and the frame needs more.
-    Sent,
-    /// They do not fit beside those on the screen, so the frame has to be composed with cells.
-    NoRoom,
+/// A frame some of whose pictures were sent, while the one before it stays on the screen.
+pub(in crate::terminal) struct WaitingFrame {
+    plan: Arc<KittyFramePlan>,
+    /// The cells to write once its pictures are there.
+    cells: Vec<u8>,
+    maximum_encoded_bytes: usize,
+}
+
+impl WaitingFrame {
+    pub(super) fn new(
+        plan: &Arc<KittyFramePlan>,
+        cells: &[u8],
+        maximum_encoded_bytes: usize,
+    ) -> Self {
+        Self { plan: Arc::clone(plan), cells: cells.to_vec(), maximum_encoded_bytes }
+    }
 }
 
 impl NativeTerminal {
-    /// The frame composed next clears the screen, or does not.
+    /// Tells whether the frame composed next clears the screen.
     pub(crate) fn note_frame_clears(&self, clears: bool) {
         self.frame_clears.set(clears);
-    }
-
-    /// Whether the frames composed from now on wait for their pictures where they may.
-    pub(crate) fn let_frames_wait(&self, wait: bool) {
-        self.frames_wait.set(wait);
-    }
-
-    /// Whether photographs the last frame was shown without are still to come.
-    pub(crate) const fn owes_photographs(&self) -> bool {
-        self.graphics.owed_images() > 0
     }
 
     /// What is still to come for the frame last written, of which `deferred` surfaces were
@@ -45,72 +40,46 @@ impl NativeTerminal {
     /// Whether the screen may keep its frame until the next one has its pictures.
     // shortcut: a footer moves between frames and its cells with it, so it does not wait.
     pub(super) fn may_keep_earlier_frame(&self) -> bool {
-        self.frames_wait.get()
-            && !self.behind_tmux
-            && self.split_footer.is_none()
-            && !self.frame_clears.get()
+        !self.behind_tmux && self.split_footer.is_none() && !self.frame_clears.get()
     }
 
-    /// Write some of the pictures the frame of `graphics` is not shown without, and nothing else.
-    pub(crate) fn send_pictures_ahead(
-        &mut self,
-        graphics: &sytui_engine::GraphicsFramePlan,
-        maximum_writes: usize,
-        cancel: &AtomicBool,
-    ) -> Result<PicturesAhead, CommittedFrameError> {
-        let plan = self.committed_graphics_plan(graphics).filter(|plan| plan.may_wait);
-        let Some((plan, evidence)) = plan.zip(self.trusted_graphics_evidence()) else {
-            return Ok(PicturesAhead::NotAwaited);
-        };
-        let proof = evidence.graphics.clone();
-        let maximum_output = self.begin_graphics_frame(maximum_writes, cancel, false)?;
-        let ahead = self.graphics.prepare_images_ahead(&plan, &proof, maximum_output);
-        let (next, mut envelope) = match ahead {
-            Ok(KittyImagesAhead::Part(next, envelope)) => (*next, envelope),
-            Ok(KittyImagesAhead::NotAwaited) => return Ok(PicturesAhead::NotAwaited),
-            Ok(KittyImagesAhead::Ready) => return Ok(PicturesAhead::Ready),
-            Ok(KittyImagesAhead::NoRoom) => return Ok(PicturesAhead::NoRoom),
-            Err(error) => {
-                return Err(CommittedFrameError::Preparation(BindingError::invalid_input(
-                    format!("native graphics could not be sent ahead: {error}"),
-                )));
+    /// The cells to write with `cells`: those of frames still waiting for their pictures go
+    /// first, unless the screen is cleared.
+    pub(super) fn with_waiting_cells<'a>(&self, cells: &'a [u8]) -> Cow<'a, [u8]> {
+        match &self.waiting_frame {
+            Some(waiting) if !cells.windows(4).any(|control| control == b"\x1b[2J") => {
+                Cow::Owned([&waiting.cells, cells].concat())
             }
-        };
-        self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;
-        let written =
-            self.write_graphics_state(next, &mut envelope, maximum_output, maximum_writes, cancel);
-        self.release_graphics_upload();
-        written.map(|_| PicturesAhead::Sent)
+            _ => Cow::Borrowed(cells),
+        }
     }
 
-    /// Write `envelope`, after which the terminal holds the pictures of `next`.
-    pub(super) fn write_graphics_state(
+    /// Whether the last frame is still to be shown.
+    pub(crate) const fn has_waiting_frame(&self) -> bool {
+        self.waiting_frame.is_some()
+    }
+
+    /// Send more pictures of the frame that waits for them, and show it with the last. `None`
+    /// where it has to be composed again.
+    pub(crate) fn continue_waiting_frame(
         &mut self,
-        next: KittyFrameBridge,
-        envelope: &mut KittyFrameEnvelope,
-        maximum_output: usize,
         maximum_writes: usize,
         cancel: &AtomicBool,
-    ) -> Result<WriteReceipt, CommittedFrameError> {
-        let failure_cleanup = self
-            .prepare_graphics_failure_cleanup(&next, maximum_output)
-            .map_err(CommittedFrameError::Preparation)?;
-        let receipt = match self.write_frame_after_cleanup(envelope, maximum_writes, cancel) {
-            Ok(receipt) => receipt,
-            Err(error) => {
-                // A one-chunk transfer can fail without setting the session
-                // fence even though the terminal may retain its image id.
-                // Retain a bounded delete candidate for every failed frame;
-                // the next write clears it only after cleanup succeeds.
-                if let Some(cleanup) = failure_cleanup {
-                    self.retain_failed_frame_cleanup(cleanup);
-                }
-                return Err(CommittedFrameError::Output(error));
-            }
-        };
-        let source = std::mem::replace(&mut self.graphics, next);
-        self.retain_runtime_kitty_frame(envelope, source, self.graphics.clone())
-            .map_err(|error| CommittedFrameError::Written(receipt, error))?;
-        Ok(receipt)
+        cursor_requires_physical_proof: bool,
+    ) -> Option<Result<WriteReceipt, CommittedFrameError>> {
+        let evidence = self.trusted_graphics_evidence()?;
+        let waiting = self.waiting_frame.as_ref().filter(|waiting| {
+            waiting.plan.geometry.resize_generation == evidence.resize_generation
+                && self.graphics.continues_with(&waiting.plan)
+        })?;
+        let (cells, plan) = (waiting.cells.clone(), Arc::clone(&waiting.plan));
+        let encoded_bytes = waiting.maximum_encoded_bytes;
+        let limits =
+            self.begin_graphics_frame(maximum_writes, cancel, cursor_requires_physical_proof).map(
+                |output_bytes| FrameLimits { output_bytes, writes: maximum_writes, encoded_bytes },
+            );
+        Some(
+            limits.and_then(|limits| self.write_planned_frame(&cells, &plan, None, limits, cancel)),
+        )
     }
 }

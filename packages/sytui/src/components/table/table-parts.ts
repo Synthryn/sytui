@@ -104,7 +104,7 @@ function TableCell(props: CellViewProps): ReactElement {
     // A cell with a control hands focus to it; focus already inside stays where it is.
     focus: () => {
       const cell = handle.current;
-      if (cell === null || isWithin(getFocused(cell), cell)) return;
+      if (cell === null || isWithin(getFocused(), cell)) return;
       if (focusFirst(cell, { accept: (other) => other !== cell }) === null) cell.focus();
     },
     ref: handle,

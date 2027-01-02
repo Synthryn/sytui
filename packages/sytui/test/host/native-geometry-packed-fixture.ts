@@ -85,14 +85,16 @@ function hitRegionWords(region: Wire, masks: number[]): number[] {
   const data = mask.data instanceof Uint8Array ? [...mask.data] : [];
   masks.push(...data);
   return [
-    flag(0, region.backdrop === true) |
-      flag(1, present(region.modalScope)) |
-      flag(2, region.pointerEvents === "none") |
-      flag(3, region.disabled === true) |
-      flag(4, present(region.roundedMask)),
+    flag(0, present(place.owner)) |
+      flag(1, region.backdrop === true) |
+      flag(2, present(region.modalScope)) |
+      flag(3, region.pointerEvents === "none") |
+      flag(4, region.disabled === true) |
+      flag(5, present(region.roundedMask)),
     ...target(region.target),
     ...target(region.owner),
     ...id(place.placement),
+    ...id(place.owner),
     Math.floor(Number(region.paintOrder) / 2 ** 20),
     ...target(region.modalScope),
     ...rect(mask.bounds),
@@ -166,7 +168,7 @@ export function packGeometry(
   const { units = { columns: 1, rows: 1 }, cell = { width: 0, height: 0 } } = entries;
   return {
     header: Uint32Array.of(
-      3,
+      2,
       Number(entries.delta),
       units.columns,
       units.rows,
@@ -276,10 +278,12 @@ export function absoluteHitRegion(stored: Wire, placements: readonly Wire[]): Wi
   const named = (node: unknown): Wire =>
     placements.find((entry) => entry.nativeNode === node) ?? {};
   const box = named(record(place).placement);
+  const owner = record(place).owner;
   return {
     ...facts,
     rect: box.rect,
     clipRect: box.clippedRect,
+    ownerSpan: owner === null ? null : named(owner).clippedRect,
     scrollOffset: { columns: 0, rows: 0 },
     visible: box.visible,
   };

@@ -86,12 +86,11 @@ const sameView = (known: GeometryView, next: GeometryView): boolean =>
   sameGeometryData([...known.parts], [...next.parts]) &&
   sameGeometryData([...known.halfRows], [...next.halfRows]);
 
-/** Whether `step` leaves every frame of `frames` as it is, what shows in them and the font's cell. */
+/** Whether `step` leaves every frame of `frames` as it is, and what shows in them. */
 const keepsFrames = (frames: GeometryFrames, step: GeometryFrameStep): boolean =>
   [...step.changed].every(([number, frame]) => sameGeometryData(frames.frame(number), frame)) &&
   step.frameCount === frames.count &&
   sameGeometryData(step.units, frames.units) &&
-  sameGeometryData(step.cell, frames.cell) &&
   sameView(frames.view, step.view);
 
 const NOTHING = PlacementList.of(Object.freeze([]));
@@ -339,9 +338,12 @@ function refuseUnplaced(
   refuse: (message: string) => Error,
 ): void {
   for (const region of regions) {
-    if (!("place" in region) || places.has(region.place.placement)) continue;
-    const { placement } = region.place;
-    throw refuse(`the artifact returned a native hit region of unknown placement ${placement}`);
+    if (!("place" in region)) continue;
+    const { placement, owner } = region.place;
+    const missing = [placement, owner].find((node) => node !== null && !places.has(node));
+    if (missing !== undefined) {
+      throw refuse(`the artifact returned a native hit region of unknown placement ${missing}`);
+    }
   }
 }
 

@@ -1,13 +1,12 @@
 // First, so an unsupported React is named before the reconciler loads against it.
 import { isProduction } from "../../env/env.ts";
 import { assertReactCompatibility } from "../compatibility.ts";
-import { createContext, createElement, isValidElement, StrictMode, type ReactNode } from "react";
+import { createContext, type ReactNode } from "react";
 import { startTimer, type Timer } from "../../runtime/timers.ts";
-import { noteUpdate } from "../../runtime/update-origin.ts";
 import { createRequire } from "node:module";
 import { VERSION } from "../../runtime/version.ts";
 import type ReactReconciler from "react-reconciler";
-import type { SliceHandle, SliceMutation } from "../../jsx/index.ts";
+import type { SliceHandle } from "../../jsx/index.ts";
 import type * as ReconcilerConstants from "react-reconciler/constants.js";
 import { ReactHostError } from "../host-props.ts";
 import type { ReactHostFrameGate, ReactPrimitiveHandle } from "../host-types.ts";
@@ -26,7 +25,6 @@ import { createDirectHostMethods, type DirectHostContext } from "./host-config.t
 import { declarationReason } from "./class-limits.ts";
 import { rootReads, type ComponentTiming } from "./fiber-timings.ts";
 import { classStringNaming, contextOf } from "./class-origin.ts";
-import { RoomSharing, RoomSharingContext } from "./room-sharing.ts";
 import { DirectSink } from "./sink.ts";
 import type { StyleEvidenceMap } from "./style-evidence.ts";
 import type { WebRewrite } from "./web-preset.ts";
@@ -39,65 +37,15 @@ const createReconciler = requireCommonJs("react-reconciler") as typeof ReactReco
 const { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority } = requireCommonJs(
   "react-reconciler/constants.js",
 ) as typeof ReconcilerConstants;
-type TransitionHook = (transition: unknown, returnValue: unknown) => void;
-/** The slots all renderers of the process share: the hooks dispatcher and the transition hook. */
+/**
+ * Every `createReconciler` call chains its own transition hook onto this shared slot and never
+ * unlinks it, so each reconciler (and the root its host config closes over) would live as long as
+ * the process. A root restores the slot when it is released last-in-first-out.
+ */
 const reactSharedInternals = Reflect.get(
   requireCommonJs("react") as object,
   "__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE",
-) as { H: unknown; S: TransitionHook | null };
-
-/** The transition hooks of the open roots. */
-const transitionHooks = new Set<TransitionHook>();
-/** What the slot held before `callTransitionHooks`; `undefined` while that is not linked. */
-let outerTransitionHook: TransitionHook | null | undefined;
-
-const callTransitionHooks: TransitionHook = (transition, returnValue) => {
-  for (const hook of transitionHooks) hook(transition, returnValue);
-  outerTransitionHook?.(transition, returnValue);
-};
-
-/**
- * Every `createReconciler` call chains its transition hook onto the shared slot and never unlinks
- * it, so each reconciler, and the root its host config closes over, would live as long as the
- * process. The slot holds one hook for all roots instead, which a root leaves in any order.
- */
-function createLinkedReconciler(config: DirectHostConfig) {
-  const linked = reactSharedInternals.S;
-  reactSharedInternals.S = null;
-  const reconciler = createReconciler(config);
-  const hook = reactSharedInternals.S as TransitionHook | null;
-  reactSharedInternals.S = linked;
-  if (hook !== null) transitionHooks.add(hook);
-  if (outerTransitionHook === undefined) {
-    outerTransitionHook = linked;
-    reactSharedInternals.S = callTransitionHooks;
-  }
-  return {
-    reconciler,
-    unlink: (): void => {
-      if (hook !== null) transitionHooks.delete(hook);
-      // Another renderer may have chained onto the slot meanwhile: it goes on calling this one.
-      if (transitionHooks.size > 0 || reactSharedInternals.S !== callTransitionHooks) return;
-      reactSharedInternals.S = outerTransitionHook ?? null;
-      outerTransitionHook = undefined;
-    },
-  };
-}
-
-/**
- * Runs the last `work` of a reconciler. React leaves the dispatcher of the first one that rendered
- * in the shared slot, which would keep that reconciler and its root.
- */
-function leavingNoDispatcher(work: () => void): void {
-  const before = reactSharedInternals.H;
-  reactSharedInternals.H = null;
-  try {
-    work();
-  } finally {
-    // A render that finds the slot empty leaves its own dispatcher there.
-    reactSharedInternals.H = reactSharedInternals.H === before ? null : before;
-  }
-}
+) as { S: unknown };
 
 type Props = Readonly<Record<string, unknown>>;
 type DirectHostConfig = ReactReconciler.HostConfig<
@@ -226,10 +174,6 @@ export interface DirectRoot extends DirectCommitSource {
   removeThemeScope(scopeId: number): void;
   /** The components the last commit rendered with their own time; call it from a `Profiler` `onRender`. */
   renderTimings(): readonly ComponentTiming[];
-  /** What was taken is on its way to the engine; until then the next take joins it in one frame. */
-  sent(): void;
-  /** What was on its way did not go: it joins the next frame. */
-  returned(operations: readonly SliceMutation[]): void;
   /** What React has still to render, a bit for each kind of update; 0 when it is done. */
   pendingWork(): number;
 }
@@ -284,7 +228,6 @@ function rethrowLater(error: unknown): void {
 
 function createHostConfig(
   sink: DirectSink,
-  sharing: RoomSharing,
   gate: ReactHostFrameGate,
   deferred: Array<() => void>,
   onCommit: () => void,
@@ -304,10 +247,7 @@ function createHostConfig(
     NotPendingTransition: null,
     HostTransitionContext: hostTransitionContext,
     prepareForCommit: () => null,
-    resetAfterCommit: () => {
-      onCommit();
-      sharing.committed();
-    },
+    resetAfterCommit: onCommit,
     preparePortalMount: noop,
     detachDeletedInstance: noop,
     setCurrentUpdatePriority(priority) {
@@ -315,7 +255,6 @@ function createHostConfig(
     },
     getCurrentUpdatePriority: () => currentUpdatePriority,
     resolveUpdatePriority() {
-      noteUpdate();
       // Updates of a frame-gated root use the synchronous lane so the frame,
       // not React's own scheduler task, renders them.
       return gate.active() && currentUpdatePriority === DefaultEventPriority
@@ -384,25 +323,6 @@ function createHostConfig(
   };
 }
 
-function frameReports(
-  sink: DirectSink,
-  sharing: RoomSharing,
-  settle: () => void,
-): Pick<DirectRoot, "take" | "sent" | "returned"> {
-  const { load } = sink;
-  return {
-    take() {
-      settle();
-      return sink.take();
-    },
-    sent: () => {
-      load.sentFrame();
-      sharing.sent();
-    },
-    returned: (operations) => load.returnFrame(operations),
-  };
-}
-
 /** Append the application's part of React's component stack to the error's own stack. */
 function withComponentStack(error: unknown, stack: string | null | undefined): unknown {
   if (!(error instanceof Error) || !stack) return error;
@@ -415,70 +335,6 @@ function withComponentStack(error: unknown, stack: string | null | undefined): u
   // Not an assignment: a frozen error refuses the new stack rather than throwing here.
   Reflect.set(error, "stack", [error.stack ?? error.message, ...frames].join("\n"));
   return error;
-}
-
-/** `element` with the sharing around it. React mounts effects twice only in a StrictMode that is outermost. */
-function withSharing(sharing: RoomSharing, element: ReactNode): ReactNode {
-  const shared = createElement(RoomSharingContext.Provider, { value: sharing }, element);
-  const isStrict = isValidElement(element) && element.type === StrictMode;
-  return isStrict ? createElement(StrictMode, null, shared) : shared;
-}
-
-/** What a settle calls of React. */
-interface Flushing {
-  flushSyncWork(): unknown;
-  flushPassiveEffects(): unknown;
-}
-
-/** The sharing of the room among texts, and the settling of React with it. */
-function createSettling(
-  sink: DirectSink,
-  gate: ReactHostFrameGate,
-  deferred: Array<() => void>,
-): {
-  readonly sharing: RoomSharing;
-  readonly settle: (reconciler: Flushing) => void;
-} {
-  let isSettling = false;
-  /** Divides the room anew; what the texts draw then belongs to the same frame. */
-  const share = (): void => {
-    const before = currentUpdatePriority;
-    currentUpdatePriority = DiscreteEventPriority;
-    try {
-      sharing.run();
-    } finally {
-      currentUpdatePriority = before;
-    }
-  };
-  const sharing = new RoomSharing(sink, () => {
-    if (isSettling) return;
-    if (gate.active()) gate.requestFrame();
-    else queueMicrotask(share);
-  });
-  /**
-   * Run React's deferred tasks and trailing passes until neither queues more.
-   * The passes (passive effects, sync work) schedule a task of their own, and a
-   * task left queued stops React from scheduling work, and so from asking the
-   * host for a frame, until something else runs it.
-   */
-  const settle = (reconciler: Flushing): void => {
-    isSettling = true;
-    try {
-      for (let pass = 0; pass < MAX_SETTLE_PASSES; pass += 1) {
-        for (const task of deferred.splice(0)) task();
-        share();
-        reconciler.flushSyncWork();
-        reconciler.flushPassiveEffects();
-        reconciler.flushSyncWork();
-        if (deferred.length === 0 && !sharing.isDue) return;
-      }
-    } finally {
-      isSettling = false;
-    }
-    // Work that outlasts the passes runs in a frame of its own.
-    gate.requestFrame();
-  };
-  return { sharing, settle };
 }
 
 /**
@@ -504,15 +360,16 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
   });
   const listeners = new Set<() => void>();
   const deferred: Array<() => void> = [];
-  const { sharing, settle: settleWith } = createSettling(sink, gate, deferred);
-  const { reconciler, unlink } = createLinkedReconciler(
-    createHostConfig(sink, sharing, gate, deferred, () => {
+  const outerTransitionHook = reactSharedInternals.S;
+  const reconciler = createReconciler(
+    createHostConfig(sink, gate, deferred, () => {
       if (!sink.pending) return;
       for (const listener of listeners) listener();
     }),
   );
   // React DevTools and Fast Refresh find the renderer through this; without their hook it does nothing.
   if (!isProduction()) reconciler.injectIntoDevTools();
+  const ownTransitionHook = reactSharedInternals.S;
   const candidate: unknown = reconciler.createContainer(
     sink.root,
     ConcurrentRoot,
@@ -530,7 +387,24 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
   );
   if (!isOpaqueRoot(candidate)) throw new ReactHostError("react host root is unavailable");
   const root = candidate;
-  const settle = (): void => settleWith(reconciler);
+
+  /**
+   * Run React's deferred tasks and trailing passes until neither queues more.
+   * The passes (passive effects, sync work) schedule a task of their own, and a
+   * task left queued stops React from scheduling work, and so from asking the
+   * host for a frame, until something else runs it.
+   */
+  function settle(): void {
+    for (let pass = 0; pass < MAX_SETTLE_PASSES; pass += 1) {
+      for (const task of deferred.splice(0)) task();
+      reconciler.flushSyncWork();
+      reconciler.flushPassiveEffects();
+      reconciler.flushSyncWork();
+      if (deferred.length === 0) return;
+    }
+    // Work that outlasts the passes runs in a frame of its own.
+    gate.requestFrame();
+  }
 
   return Object.freeze({
     overlays: sink.overlays,
@@ -557,8 +431,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     ): void => sink.setThemeScope(scopeId, parentScopeId, variables),
     removeThemeScope: (scopeId: number): void => sink.removeThemeScope(scopeId),
     render(element: ReactNode): void {
-      const content = element === null ? null : withSharing(sharing, element);
-      reconciler.updateContainerSync(content, root, null);
+      reconciler.updateContainerSync(element, root, null);
       settle();
     },
     flush: settle,
@@ -580,17 +453,21 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
       sink.scrollTo(instance, offset, axis);
     },
     unmount(): void {
-      leavingNoDispatcher(() => {
-        reconciler.updateContainerSync(null, root, null);
-        settle();
-      });
+      reconciler.updateContainerSync(null, root, null);
+      settle();
     },
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    ...frameReports(sink, sharing, settle),
-    release: unlink,
+    take() {
+      settle();
+      return sink.take();
+    },
+    release(): void {
+      if (reactSharedInternals.S === ownTransitionHook)
+        reactSharedInternals.S = outerTransitionHook;
+    },
     dispose() {
       listeners.clear();
       return sink.dispose();

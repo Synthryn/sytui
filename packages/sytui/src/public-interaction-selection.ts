@@ -26,18 +26,15 @@ export function createPublicSelectionPointerBridge(
   elements?: Pick<DirectInputHooks, "pressKeepsText" | "selectableBoxes" | "selectionStarted">,
 ): PublicSelectionPointerBridge {
   const decisions = new WeakSet<object>();
-  // A pointer held still past a scroll area's edge sends no events; this keeps it scrolling, and
-  // has the selection painted where the last scroll put it once the button is up.
+  // A pointer held still past a scroll area's edge sends no events; this keeps it scrolling.
   let scrolling: Timer | undefined;
   const followDrag = (event: InputMouseEvent): void => {
     scrolling?.cancel();
-    let { revision } = controller.snapshot;
     const step = (): boolean => {
+      const { revision } = controller.snapshot;
       const more = controller.scrollDrag();
-      const { revision: now } = controller.snapshot;
-      // A frame that came since the last step can have moved a selection that is finished.
-      if (now !== revision) onSelectionChange({ event, handled: true, changed: true });
-      revision = now;
+      if (controller.snapshot.revision !== revision)
+        onSelectionChange({ event, handled: true, changed: true });
       return more;
     };
     if (!step()) return;

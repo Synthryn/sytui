@@ -135,22 +135,6 @@ impl NativeSession {
         row: u32,
         pointer_id: Option<&str>,
     ) -> BindingResult<Option<NativeHitTestReceipt>> {
-        self.hit_test_within_handle(column, row, (0, 0), pointer_id)
-    }
-
-    /// [`Self::hit_test_handle`] for a pointer whose position inside the cell is known, in 256ths
-    /// from its left and top edges; `(0, 0)` means unknown.
-    ///
-    /// # Errors
-    ///
-    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    pub fn hit_test_within_handle(
-        &self,
-        column: u32,
-        row: u32,
-        offset: (u8, u8),
-        pointer_id: Option<&str>,
-    ) -> BindingResult<Option<NativeHitTestReceipt>> {
         let pointer_id = pointer_id
             .map(|value| parse_binding_id(value, "hit-test pointer identifier", true))
             .transpose()?;
@@ -172,7 +156,7 @@ impl NativeSession {
         };
         applied
             .hit_test
-            .resolve_pointer_hit(pointer_id.unwrap_or(0), i64::from(column), i64::from(row), offset)
+            .resolve_pointer_hit(pointer_id.unwrap_or(0), i64::from(column), i64::from(row), (0, 0))
             .map_err(|error| {
                 BindingError::invalid_input(format!("native hit-test query failed: {error}"))
             })?
@@ -725,11 +709,10 @@ pub(crate) fn native_vector_graphics_evidence_is_current(
     if state.disposed
         || state.worker_failure.is_some()
         || state.output_desynchronized
-        || state.work.iter().any(|work| match work {
-            PendingWork::Input(input) => input.may_answer(),
-            PendingWork::Resize { .. } => true,
-            _ => false,
-        })
+        || state
+            .work
+            .iter()
+            .any(|work| matches!(work, PendingWork::Input(_) | PendingWork::Resize { .. }))
     {
         return false;
     }

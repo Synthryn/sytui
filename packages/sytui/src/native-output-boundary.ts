@@ -22,13 +22,15 @@ export function assertNativeOutputReceipt(
     !isRecord(writer) ||
     session.transactionId !== expectedFrameId ||
     session.targetFrameId !== expectedFrameId ||
+    session.baselineFrameId !== expectedFrameId ||
     session.outcome !== "completed" ||
     session.acceptedByteOffset !== bytes.byteLength ||
-    // Stopped or resized meanwhile: the terminal has the bytes, and a full frame follows.
-    (session.state !== "active" && session.state !== "suspended") ||
+    session.recoveryState !== "none" ||
+    session.state !== "active" ||
     writer.transactionId !== expectedFrameId ||
     writer.outcome !== "completed" ||
     writer.acceptedByteOffset !== bytes.byteLength ||
+    writer.writerState !== "idle" ||
     writer.error !== null
   ) {
     throw new Error(

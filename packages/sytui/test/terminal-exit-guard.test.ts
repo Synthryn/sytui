@@ -10,10 +10,7 @@ vi.mock("node:fs", async (importOriginal) => ({
   ...(await importOriginal<typeof NodeFs>()),
   writeSync: write,
 }));
-vi.mock("../src/host/native-loader.ts", () => ({
-  restoreNativeConsole: gone,
-  loadNativeBinding: () => ({ heldStderr: { changes: () => "\u001b[8l" } }),
-}));
+vi.mock("../src/host/native-loader.ts", () => ({ restoreNativeConsole: gone }));
 
 /** The listener `guardTerminalUntilExit` would run when the process exits. */
 function exitRestore(
@@ -61,10 +58,5 @@ describe("the exit guard", () => {
       expect(restored(alternateScreen, { dispose: () => undefined })).not.toContain(reset);
       expect(restored(alternateScreen, { dispose: gone })).toContain(reset);
     }
-  });
-
-  it("undoes what only the session knows it changed, for a session that could not", () => {
-    expect(restored(true, { dispose: () => undefined })).not.toContain("\u001b[8l");
-    expect(restored(true, { dispose: gone })).toContain("\u001b[8l");
   });
 });

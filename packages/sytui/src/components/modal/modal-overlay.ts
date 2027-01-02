@@ -106,7 +106,7 @@ function contains(outer: DirectHandle | null, inner: DirectHandle | null): boole
 
 /** Whether an HTML element with `autoFocus` inside `root` has the focus: it makes no claim. */
 function holdsAutoFocus(root: DirectHandle | null): boolean {
-  const focused = getFocused(root);
+  const focused = getFocused();
   return (
     focused !== null &&
     instanceOfHandle(focused)?.props.autoFocus === true &&
@@ -154,7 +154,7 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
     focused.current = true;
     if (claim.current || holdsAutoFocus(root.current)) return;
     props.initialFocus?.current?.focus();
-    if (contains(root.current, getFocused(root.current))) return;
+    if (contains(root.current, getFocused())) return;
     if (manager.focusFirst({ accept: tabStop }) === null) manager.focusFirst();
   });
   const values: ModalOverlayRenderProps = { isEntering: useEntering(), isExiting: props.isExiting };

@@ -818,11 +818,13 @@ export class NativeFacadeOperations<State> {
 
   private async waitForNativeInputRoutes(orchestrator: NativeOrchestrator): Promise<void> {
     const runtime = this.#runtime;
-    await orchestrator.whenIdle();
-    await runtime.rootCommitTail;
-    // A root handed over by then is a request of its own.
-    await orchestrator.whenIdle();
-    await runtime.rootCommitTail;
+    do {
+      await orchestrator.whenIdle();
+      await runtime.rootCommitTail;
+      await runtime.nativeInputCallbacks.whenRoutesIdle();
+      await orchestrator.whenIdle();
+      await runtime.rootCommitTail;
+    } while (runtime.nativeInputCallbacks.hasDeferredRoutes());
   }
 
   private requestBackgroundDrain(): void {

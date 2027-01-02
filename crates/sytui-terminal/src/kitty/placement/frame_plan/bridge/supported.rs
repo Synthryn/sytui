@@ -204,6 +204,10 @@ impl KittyFrameBridge {
             &mut envelope,
             &mut deletes,
         )?;
+        let Some(admission) = admission else {
+            push_frees(&deletes, &mut envelope)?;
+            return Ok(envelope);
+        };
         let staged = self.stage_resources(
             plan,
             admission,
@@ -301,7 +305,8 @@ impl KittyFrameBridge {
         Ok(envelope)
     }
 
-    /// Choose what a frame holds. `late`: the photographs a frame that may wait is shown without.
+    /// Choose what a frame holds. `None` once images went ahead of it and more have to follow
+    /// before it can be shown. `late`: the photographs a frame that may wait is shown without.
     fn admit_frame(
         &mut self,
         frame: &SupportedFrame<'_>,
@@ -310,19 +315,21 @@ impl KittyFrameBridge {
         allow_frame_edit: bool,
         envelope: &mut KittyFrameEnvelope,
         deletes: &mut Vec<crate::KittyCommand>,
-    ) -> Result<Admission, KittyFramePlanError> {
+    ) -> Result<Option<Admission>, KittyFramePlanError> {
         let plan = frame.plan;
         let Some(late) = late else {
             let resident = self.admit_frame_resources(plan);
             let deferred = super::budget::deferred_orders(plan, &resident);
-            return Ok(Admission { resident, deferred, edits: None });
+            return Ok(Some(Admission { resident, deferred, edits: None }));
         };
-        let ahead = self.plan_ahead(plan, late, allow_frame_edit);
-        if !frame.clears_screen {
-            self.send_with_frame(plan, &ahead, uploads, frame.graphics, envelope, deletes)?;
+        let mut ahead = self.plan_ahead(plan, late, allow_frame_edit);
+        if !frame.clears_screen
+            && !self.send_ahead(plan, &mut ahead, uploads, frame.graphics, envelope, deletes)?
+        {
+            return Ok(None);
         }
         let resident = self.admit_whole(plan, &ahead);
-        Ok(Admission { resident, deferred: ahead.late, edits: Some(ahead.edits) })
+        Ok(Some(Admission { resident, deferred: ahead.late, edits: Some(ahead.edits) }))
     }
 
     /// Admit the frame's resources, retire the ones it does not name, and upload the rest.

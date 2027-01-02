@@ -16,7 +16,7 @@ vi.mock("node:fs", async (original) => ({
   ...(await original<typeof FileSystem>()),
   writeSync: vi.fn<(fd: number, data: Uint8Array) => number>((fd, data) => {
     synchronous.push([fd, Buffer.from(data).toString()]);
-    return data.byteLength;
+    return 0;
   }),
 }));
 

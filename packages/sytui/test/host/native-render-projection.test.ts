@@ -1,5 +1,4 @@
 import { CommandRegistry } from "../../src/core/interaction-commands.ts";
-import { NativeEvidenceMemory } from "../../src/host/native-evidence-memory.ts";
 import { EventDispatcher } from "../../src/core/interaction-events.ts";
 import { FocusManager } from "../../src/core/interaction-focus.ts";
 import { HitTester } from "../../src/core/interaction-pointer.ts";
@@ -289,6 +288,7 @@ function measured(node: bigint, rect: Rect, visible = true): NativeGeometryHitRe
     owner: witness,
     rect,
     clipRect: rect,
+    ownerSpan: rect,
     scrollOffset: Object.freeze({ columns: 0, rows: 0 }),
     visible,
     paintOrder: Number(node),
@@ -325,9 +325,6 @@ function commitRecord(
   });
 }
 
-/** What the commits of one session leave for the next one. */
-const SESSION = new NativeEvidenceMemory();
-
 // The assembler reuses its derived arrays only for the binding array it saw before.
 const NO_BINDINGS = Object.freeze([]);
 
@@ -338,7 +335,7 @@ function assembled(
 ): NativeInteractionEvidence {
   const witness = Object.freeze({ ...STAMP, transaction });
   const geometry = Object.freeze({ geometryHash: "test", witness, ...layout });
-  return nativeEvidence(commitRecord(witness, geometry), source, geometry, NO_BINDINGS, SESSION);
+  return nativeEvidence(commitRecord(witness, geometry), source, geometry, NO_BINDINGS);
 }
 
 /**

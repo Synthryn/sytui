@@ -1,7 +1,6 @@
 /** @jsxImportSource @synthryn/sytui */
 import {
   createElement,
-  createRef,
   useEffect,
   useRef,
   useSyncExternalStore,
@@ -9,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Markdown, VirtualFeed, type VirtualFeedHandle } from "../src/index.ts";
+import { Markdown, VirtualFeed } from "../src/index.ts";
 import { TextSelectionController } from "../src/controllers/index.ts";
 import type { DirectHandle } from "../src/react/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
@@ -341,33 +340,6 @@ describe("a selection dragged past the screen in a VirtualFeed", () => {
     });
     expect(mounted).toBe(lines(items.slice(16)));
     expect(feed).toBe(mounted);
-  });
-
-  it.each([true, false])("goes on over a jump to the end, followTail=%s", async (followTail) => {
-    const items = texts(50);
-    const feed = createRef<VirtualFeedHandle>();
-    const run = await mount({ items }, (props) => (
-      <VirtualFeed
-        ref={feed}
-        className={LIST}
-        items={props.items}
-        getKey={(item) => item.id}
-        renderItem={(item) => item.body}
-        initialPosition="head"
-        followTail={followTail}
-      />
-    ));
-    await run.press("P01:");
-    await run.to("end-P20", "below");
-    feed.current?.jumpToTail();
-    for (let count = 0; count < 10; count += 1) await run.step();
-    expect(run.shows("end-P49")).toBe(true);
-    run.hold("above");
-    for (let count = 0; count < 20; count += 1) await run.step();
-    await run.update(grown(items, ["P49"], 20));
-    expect(run.shows("end-P49")).toBe(false);
-    expect(feed.current?.isAtTail()).toBe(false);
-    run.release();
   });
 
   it("takes each of several items with the same text", async () => {

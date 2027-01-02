@@ -11,7 +11,7 @@ use sytui_protocol::NodeId;
 use super::Engine;
 use super::cell_translate::cells;
 use crate::node::RetainedNode;
-use crate::retained_render::{Below, OffCells, device_edge};
+use crate::retained_render::{OffCells, device_edge};
 use crate::tree::FrameRoute;
 use crate::{
     DrawnBox, DrawnRegion, EngineState, LayoutPlacement, LayoutPlacements, LayoutRect,
@@ -62,6 +62,8 @@ pub struct DrawnHit {
     pub rect: LayoutRect,
     /// Those that show; `None` when nothing of it does.
     pub clipped_rect: Option<LayoutRect>,
+    /// Every cell with something of it that shows, which is more where it ends inside one.
+    pub touched: Option<LayoutRect>,
     /// The device pixels that show: left, top, right and bottom.
     pub pixels: [i32; 4],
 }
@@ -91,12 +93,12 @@ impl Engine {
             let at = drawn.drawn_box(index)?;
             let placement = drawn.at(index)?;
             let keeps = keeps_size(&drawn, index, node_of(state, &placement)?);
-            let held = grid.holding(&placement, &at, keeps, None);
+            let held = grid.holding(&placement, &at, keeps, 0);
             let pixels = grid.shown(&placement, &at);
             // A sliver at the edge of its clip can round out of it, and still shows.
-            let touched = || grid.touched(pixels).filter(|_| !at.hidden);
-            let clipped_rect = held.clipped_rect.or_else(touched);
-            Some(DrawnHit { index, rect: held.rect, clipped_rect, pixels })
+            let touched = grid.touched(pixels).filter(|_| !at.hidden);
+            let clipped_rect = held.clipped_rect.or(touched);
+            Some(DrawnHit { index, rect: held.rect, clipped_rect, touched, pixels })
         };
         looked_at.into_iter().filter_map(hit).collect()
     }
@@ -124,19 +126,19 @@ impl Grid {
     }
 
     /// `placement` in the cells it is `drawn` on. A box of `parts` of lines keeps its size, and so
-    /// does the content of one of `letters`. The box is painted so far `below` its cells,
+    /// does the content of one of `letters`. The box is painted `below` its cells by so many pixels,
     /// which the transforms scale as well.
     fn holding(
         &self,
         placement: &LayoutPlacement,
         drawn: &DrawnBox,
         (parts, letters): (bool, bool),
-        below: Option<Below>,
+        below: i32,
     ) -> LayoutPlacement {
         let pixels = self.pixels(drawn.rect);
         let painted = self.painted(placement, drawn, below);
         let mut rect = self.held(placement.rect, pixels, parts);
-        if below.is_some() && !parts {
+        if below != 0 && !parts {
             rect = self.under(rect, painted);
         }
         let content_rect =
@@ -162,18 +164,13 @@ impl Grid {
     }
 
     /// The pixels of the box where it is painted `below` the cells it has before it is transformed.
-    fn painted(
-        &self,
-        placement: &LayoutPlacement,
-        drawn: &DrawnBox,
-        below: Option<Below>,
-    ) -> Edges {
-        let Some(below) = below.filter(|_| placement.rect.height != 0) else {
+    fn painted(&self, placement: &LayoutPlacement, drawn: &DrawnBox, below: i32) -> Edges {
+        if below == 0 || placement.rect.height == 0 {
             return self.pixels(drawn.rect);
-        };
+        }
         let DrawnRegion { left, top, right, bottom } = drawn.rect;
         let rows = f64::from(placement.rect.height) * f64::from(self.units.rows);
-        let by = below.scaled((bottom - top) / rows) * f64::from(self.units.rows)
+        let by = f64::from(below) * (bottom - top) / rows * f64::from(self.units.rows)
             / f64::from(self.cell.1);
         self.pixels(DrawnRegion { left, top: top + by, right, bottom: bottom + by })
     }

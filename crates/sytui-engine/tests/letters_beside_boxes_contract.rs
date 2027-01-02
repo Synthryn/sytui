@@ -462,7 +462,7 @@ fn a_box_half_a_row_off_takes_the_letters_it_is_drawn_over() {
 #[test]
 fn a_letter_is_gone_where_a_box_is_drawn_and_nowhere_else() {
     let whole = letters(&kitty_frame(&mut page(CELL, Vec::new())));
-    for seed in (1..=150_u64).chain([4050]) {
+    for seed in 1..=150_u64 {
         let mut random = Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let cell = CELLS[random.index(3)];
         let scene = boxes(&mut random);

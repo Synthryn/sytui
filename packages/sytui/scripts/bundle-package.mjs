@@ -3,8 +3,7 @@
 // files. Bare imports stay external so each package keeps one runtime identity, and the bundles sit
 // at the same depth as the tsc modules so `new URL("../", import.meta.url)` still finds the package
 // root. The per-module tsc output is published too: bundlers take it (the `module` export condition),
-// because they can drop unused modules of it and cannot drop parts of a merged chunk. Those modules
-// lose most of their comments, a megabyte in all: editors show the ones in the `.d.ts` files.
+// because they can drop unused modules of it and cannot drop parts of a merged chunk.
 
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
@@ -82,33 +81,7 @@ export async function bundlePackage(packageDirectory) {
       bootstrap(name, [...new Set([...exported, ...starred])]),
     );
   }
-  await dropComments(packageDirectory);
   return result.metafile;
-}
-
-/**
- * Rewrites the tsc modules in place without the comments between statements. Names, licence comments
- * and the notes bundlers read stay, and the source maps are carried over to the new lines.
- */
-async function dropComments(packageDirectory) {
-  const modules = readdirSync(join(packageDirectory, "dist"), { recursive: true })
-    .map((file) => file.replaceAll("\\", "/"))
-    .filter((file) => file.endsWith(".js") && !GENERATED_PATTERN.test(file));
-  await build({
-    absWorkingDir: packageDirectory,
-    entryPoints: modules.map((file) => `dist/${file}`),
-    outdir: "dist",
-    outbase: "dist",
-    allowOverwrite: true,
-    format: "esm",
-    target: "esnext",
-    tsconfigRaw: {},
-    legalComments: "inline",
-    charset: "utf8",
-    sourcemap: true,
-    sourcesContent: false,
-    logLevel: "warning",
-  });
 }
 
 /**

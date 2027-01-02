@@ -3,12 +3,7 @@ import { carried, merged, type ListEdit } from "../runtime/list-edit.ts";
 import { framesChanged } from "./commit-places.ts";
 import type { GeometryFrames } from "./geometry-frames.ts";
 import type { NativeGeometryPlacement } from "./native-geometry-model.ts";
-import {
-  hasArea,
-  isOffScreen,
-  revealsClipped,
-  type ScreenSize,
-} from "./native-interaction-reveal.ts";
+import { isOffScreen, revealsClipped, type ScreenSize } from "./native-interaction-reveal.ts";
 import { PlacementItems, placedByNode, portsByFrame } from "./placement-items.ts";
 import type { PlacementList } from "./placement-list.ts";
 
@@ -21,10 +16,10 @@ interface Step {
 }
 
 /**
- * The nodes whose placements came, went, show differently, or without showing crossed the edge of
- * the screen or got room or lost it. That is all the projection of targets reads of them, while
- * the scroll owners they are revealed through stay. `undefined` when a placement moved in the tree,
- * or started or stopped revealing what it clips.
+ * The nodes whose placements came, went, show differently or crossed the edge of the screen without
+ * showing. That is all the projection of targets reads of them, while the scroll owners they are
+ * revealed through stay. `undefined` when a placement moved in the tree, names a modal scope, or
+ * started or stopped revealing what it clips.
  *
  * What a scroll box reveals can be focused in view and out of it, so whatever moves in one that
  * reveals in both commits changes nothing: a scroll costs its frames and not what they hold.
@@ -43,7 +38,9 @@ export function changedVisibility(
   const nodes: string[] = [];
   for (const position of edit.fresh) {
     const now = after.at(position);
-    if (now === undefined) return undefined;
+    if (now === undefined || (now.modalScope !== undefined && now.modalScope !== null)) {
+      return undefined;
+    }
     const was = replaced.get(now.node);
     replaced.delete(now.node);
     if (was !== undefined) {
@@ -63,10 +60,7 @@ export function changedVisibility(
   return [...nodes, ...replaced.keys()];
 }
 
-/**
- * Whether both show, or neither does and they are alike in having room and in being on the screen
- * or beside it.
- */
+/** Whether both show, or neither does and both are on the screen or both beside it. */
 const showsAlike = (
   before: NativeGeometryPlacement,
   after: NativeGeometryPlacement,
@@ -74,9 +68,8 @@ const showsAlike = (
 ): boolean =>
   before.visible === after.visible &&
   (after.visible ||
-    (hasArea(before.rect) === hasArea(after.rect) &&
-      (screen === undefined ||
-        isOffScreen(before.rect, screen) === isOffScreen(after.rect, screen))));
+    screen === undefined ||
+    isOffScreen(before.rect, screen) === isOffScreen(after.rect, screen));
 
 /**
  * The positions in the later list of the placements that both commits hold and that moved, by their

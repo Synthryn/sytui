@@ -1,4 +1,4 @@
-import { nearest, type Entries } from "./array-patch.ts";
+import type { Entries } from "./array-patch.ts";
 import { comparedEdit, keptRuns, listEdit, recordedEdit } from "./list-edit.ts";
 
 /**
@@ -11,37 +11,10 @@ export type IncrementalIndex<Item, Key, Value> = (
 ) => ReadonlyMap<Key, Value>;
 
 interface Held<Item, Key, Value> {
-  readonly items: readonly Item[];
-  readonly map: Map<Key, Value>;
+  items: readonly Item[];
+  map: Map<Key, Value>;
   /** No key repeats, so removing a record removes exactly its entry. */
-  readonly unique: boolean;
-}
-
-/**
- * What `scratch` makes of a list, led on by `derive` from what was made of the list it was patched
- * from. Lists that follow from each other are one line, and only what was made of the last one asked
- * for is held. It is reached through the lists of its line alone: those of another app never take its
- * place, and it goes when they do. `derive` gives `undefined`, and leaves what it was given as it is,
- * for a list that differs in too much.
- */
-function byLine<Items extends Entries<unknown>, Made extends { readonly items: Items }>(
-  scratch: (items: Items) => Made,
-  derive: (from: Made, items: Items) => Made | undefined,
-): (items: Items) => Made {
-  const lines = new WeakMap<Entries<unknown>, { made: Made }>();
-  return (items) => {
-    const line = nearest(items, (list) => lines.get(list));
-    if (line?.made.items === items) return line.made;
-    const made = line && derive(line.made, items);
-    if (line === undefined || made === undefined) {
-      const first = { made: scratch(items) };
-      lines.set(items, first);
-      return first.made;
-    }
-    line.made = made;
-    lines.set(items, line);
-    return made;
-  };
+  unique: boolean;
 }
 
 export function incrementalIndex<Item extends object, Key, Value>(
@@ -49,6 +22,9 @@ export function incrementalIndex<Item extends object, Key, Value>(
   valueOf: (item: Item) => Value,
   firstWins: boolean,
 ): IncrementalIndex<Item, Key, Value> {
+  const built = new WeakMap<readonly Item[], Map<Key, Value>>();
+  let held: Held<Item, Key, Value> | undefined;
+
   const scratch = (items: readonly Item[]): Held<Item, Key, Value> => {
     const map = new Map<Key, Value>();
     let unique = true;
@@ -63,14 +39,13 @@ export function incrementalIndex<Item extends object, Key, Value>(
     return { items, map, unique };
   };
 
-  const derive = (
-    from: Held<Item, Key, Value>,
-    items: readonly Item[],
-  ): Held<Item, Key, Value> | undefined => {
+  const derive = (from: Held<Item, Key, Value>, items: readonly Item[]): Held<Item, Key, Value> => {
     const before = from.items;
     const edit = from.unique ? listEdit(items, before) : undefined;
-    if (edit === undefined) return undefined;
+    if (edit === undefined) return scratch(items);
     const map = from.map;
+    // From here the previous array's map is edited: it no longer indexes that array.
+    built.delete(before);
     for (const position of edit.gone) {
       const gone = before[position];
       if (gone !== undefined) map.delete(keyOf(gone));
@@ -86,8 +61,14 @@ export function incrementalIndex<Item extends object, Key, Value>(
     return { items, map, unique: true };
   };
 
-  const madeOf = byLine(scratch, derive);
-  return (items) => madeOf(items).map;
+  return (items) => {
+    const known = built.get(items);
+    if (known !== undefined) return known;
+    const next = held === undefined ? scratch(items) : derive(held, items);
+    held = next;
+    built.set(items, next.map);
+    return next.map;
+  };
 }
 
 /** Finds the records of an immutable array by their key. */
@@ -155,6 +136,9 @@ export function positionIndex<Items extends Entries<unknown>, Item extends objec
   keyOf: (item: Item) => Key,
   firstWins: boolean,
 ): (items: Items) => PositionIndex<Item, Key> {
+  const built = new WeakMap<Items, Positions<Items, Item, Key>>();
+  let held: Positions<Items, Item, Key> | undefined;
+
   const scratch = (items: Items): Positions<Items, Item, Key> => {
     const at = new Map<Key, number>();
     let unique = true;
@@ -174,15 +158,14 @@ export function positionIndex<Items extends Entries<unknown>, Item extends objec
   const readAll = (items: Items): readonly unknown[] =>
     Array.from({ length: items.length }, (_, position) => read(items, position));
 
-  const derive = (
-    from: Positions<Items, Item, Key>,
-    items: Items,
-  ): Positions<Items, Item, Key> | undefined => {
+  const derive = (from: Positions<Items, Item, Key>, items: Items): Positions<Items, Item, Key> => {
     const before = from.items;
     const edit = from.unique
       ? (recordedEdit(items, before, true) ?? comparedEdit(readAll(items), readAll(before)))
       : undefined;
-    if (edit === undefined) return undefined;
+    if (edit === undefined) return scratch(items);
+    // From here the previous array's map is edited: it no longer indexes that array.
+    built.delete(before);
     const { at } = from;
     for (const position of edit.gone) {
       const gone = read(before, position);
@@ -206,5 +189,12 @@ export function positionIndex<Items extends Entries<unknown>, Item extends objec
     return new Positions(items, at, true, read);
   };
 
-  return byLine(scratch, derive);
+  return (items) => {
+    const known = built.get(items);
+    if (known !== undefined) return known;
+    const next = held === undefined ? scratch(items) : derive(held, items);
+    held = next;
+    built.set(items, next);
+    return next;
+  };
 }

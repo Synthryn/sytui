@@ -33,9 +33,8 @@ import {
 } from "./interaction-wheel-receipts.ts";
 import { success, failure } from "../runtime/result.ts";
 import { compareReceiptTarget } from "./native-interaction-events.ts";
-import { append } from "../runtime/append.ts";
 
-function parsePositiveUint64(value: string, label: string): bigint {
+export function parsePositiveUint64(value: string, label: string): bigint {
   if (!/^[1-9][0-9]*$/u.test(value)) throw new TypeError(`${label} must be positive decimal`);
   const parsed = BigInt(value);
   if (parsed > (1n << 64n) - 1n) throw new RangeError(`${label} exceeds the unsigned 64-bit bound`);
@@ -768,7 +767,7 @@ export async function dispatchNativeInputRecordsBatchAsync(
       wheel.burst,
       wheel.routes,
     );
-    append(results, routed);
+    results.push(...routed);
     index += routed.length;
   }
   return Object.freeze(results);

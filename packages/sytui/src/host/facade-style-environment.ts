@@ -50,8 +50,6 @@ export interface TerminalAppHostEnvironment {
   readonly outputIsTTY?: boolean;
   readonly rawModeAvailable?: boolean;
   readonly remote?: boolean;
-  /** `false`: another terminal than the process's own, which its variables do not describe. */
-  readonly processTerminal?: boolean;
   readonly route?: PlatformRouteHint;
   readonly term?: string;
 }
@@ -85,15 +83,10 @@ export function resolveStyleEnvironment(
     noColorAbsolute,
     reportedScheme,
   } = resolveColorEnvironment(hostEnvironment, outputIsTTY, selection, colorRequested, witness);
-  const ownTerminal = hostEnvironment.processTerminal !== false;
   const preferred: Preferences = {
     ...(reportedScheme === null ? {} : { colorScheme: reportedScheme }),
-    ...(ownTerminal
-      ? {
-          ...systemPreferences(),
-          ...environmentPreferences(processEnvironment(), invalidPreference),
-        }
-      : {}),
+    ...systemPreferences(),
+    ...environmentPreferences(processEnvironment(), invalidPreference),
   };
   const defaults: StyleEnvironment = Object.freeze({
     ascii: conservativeAscii,
@@ -113,9 +106,7 @@ export function resolveStyleEnvironment(
   const merged = {
     ...defaults,
     // Only a default: an app that knows its terminal better may still ask for Unicode.
-    ...(ownTerminal && outputIsTTY && !localeShowsUnicode(processEnvironment())
-      ? { ascii: true }
-      : {}),
+    ...(outputIsTTY && !localeShowsUnicode(processEnvironment()) ? { ascii: true } : {}),
     ...explicit,
     colorDepth: minColorDepth(
       explicit?.colorDepth ?? defaults.colorDepth ?? "monochrome",

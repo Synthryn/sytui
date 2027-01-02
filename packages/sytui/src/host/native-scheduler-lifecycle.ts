@@ -16,7 +16,8 @@ export interface NativeSliceDisposalContext {
   readonly setDisposeOperation: (operation: Promise<void> | null) => void;
   readonly getRetainedFailures: () => readonly unknown[] | null;
   readonly setRetainedFailures: (failures: readonly unknown[] | null) => void;
-  readonly fail: (error: unknown, retainForDisposal?: boolean) => void;
+  readonly failIdle: (error: unknown, retainForDisposal?: boolean) => void;
+  readonly resolveIdleIfReady: (disposed?: boolean) => void;
 }
 
 interface SliceSessionDisposal {
@@ -118,9 +119,10 @@ async function finishNativeSliceDispose(
   const error = aggregateNativeSliceDisposeFailures(uniqueNativeSliceFailures(allFailures));
   context.lateFailures.length = 0;
   if (error !== null) {
-    context.fail(error, false);
+    context.failIdle(error, false);
     throw error;
   }
+  context.resolveIdleIfReady(true);
 }
 
 function observeNativeSliceDispose(
@@ -131,10 +133,11 @@ function observeNativeSliceDispose(
   void operation.then(
     () => {
       context.setRetainedFailures(null);
+      context.resolveIdleIfReady(true);
       return undefined;
     },
     (error: unknown) => {
-      context.fail(nativeFailure(error, "native scheduler disposal failed"), false);
+      context.failIdle(nativeFailure(error, "native scheduler disposal failed"), false);
       const retainedFailures = context.getRetainedFailures();
       if (retainedFailures !== null) context.lateFailures.unshift(...retainedFailures);
       context.setRetainedFailures(null);
@@ -166,6 +169,27 @@ export class NativeSliceSchedulerLifecycle {
 
   constructor(state: NativeSliceSchedulerState) {
     this.#state = state;
+  }
+
+  waitForIdle(): Promise<void> {
+    if (this.#state.idleFailed) return Promise.reject(this.#state.idleFailure);
+    if (this.#state.disposeOperation !== null) return this.#state.disposeOperation;
+    let idle = false;
+    try {
+      idle = this.#state.closed || this.isNativeIdle();
+    } catch (error: unknown) {
+      const failure = nativeFailure(error, "native scheduler idle inspection failed");
+      this.failIdle(failure);
+      return Promise.reject(failure);
+    }
+    if (idle) return Promise.resolve();
+    if (this.#state.idle !== null) return this.#state.idle;
+    const deferred = Promise.withResolvers<void>();
+    this.#state.resolveIdle = deferred.resolve;
+    this.#state.rejectIdle = deferred.reject;
+    this.#state.idle = deferred.promise;
+    this.resolveIdleIfReady();
+    return deferred.promise;
   }
 
   dispose(): void {
@@ -203,7 +227,6 @@ export class NativeSliceSchedulerLifecycle {
   } {
     const context = this.disposalContext();
     this.#state.closed = true;
-    this.#state.endTurn();
     this.#state.wakePending = false;
     this.#state.pendingAdmissions.clear();
     this.#state.recoveryLineage.clear();
@@ -245,7 +268,7 @@ export class NativeSliceSchedulerLifecycle {
 
   failTerminal(error: unknown): void {
     const failure = nativeFailure(error, "native scheduler entered a terminal failure");
-    this.fail(failure);
+    this.failIdle(failure);
     if (!this.#state.terminalFailureNotified) {
       this.#state.terminalFailureNotified = true;
       try {
@@ -282,7 +305,7 @@ export class NativeSliceSchedulerLifecycle {
     } catch (failure: unknown) {
       const normalized = nativeFailure(failure, "native scheduler disposal failed");
       this.#state.lastError = normalized;
-      this.fail(normalized);
+      this.failIdle(normalized);
     }
   }
 
@@ -332,15 +355,55 @@ export class NativeSliceSchedulerLifecycle {
       setRetainedFailures: (failures) => {
         this.#state.disposeRetainedFailures = failures;
       },
-      fail: (error, retainForDisposal) => this.fail(error, retainForDisposal),
+      failIdle: (error, retainForDisposal) => this.failIdle(error, retainForDisposal),
+      resolveIdleIfReady: (disposed) => this.resolveIdleIfReady(disposed),
     };
   }
 
-  fail(error: unknown, retainForDisposal = true): void {
-    const failure = nativeFailure(error, "native scheduler failed");
+  private isNativeIdle(): boolean {
+    if (this.#state.active !== null) return false;
+    // A disposed session never wakes the scheduler again, so nothing is left to wait for.
+    if (this.#state.session.isDisposed()) return true;
+    return (
+      !this.#state.wakePending &&
+      this.#state.followupScheduled === null &&
+      this.#state.session.pendingEvents() === 0 &&
+      this.#state.session.pendingInputEvents() === 0
+    );
+  }
+
+  resolveIdleIfReady(disposed = false): void {
+    if (this.#state.idle === null) return;
+    if (!disposed) {
+      if (this.#state.closed) return;
+      let idle = false;
+      try {
+        idle = this.isNativeIdle();
+      } catch (error: unknown) {
+        this.failIdle(nativeFailure(error, "native scheduler idle inspection failed"));
+        return;
+      }
+      if (!idle) return;
+    }
+    const resolve = this.#state.resolveIdle;
+    this.#state.idle = null;
+    this.#state.resolveIdle = null;
+    this.#state.rejectIdle = null;
+    resolve?.();
+  }
+
+  failIdle(error: unknown, retainForDisposal = true): void {
+    const failure = nativeFailure(error, "native scheduler idle failure");
     this.#state.lastError ??= failure;
     if (retainForDisposal) this.#state.recordLateFailure(failure);
-    this.#state.failure ??= failure;
-    this.#state.endTurn();
+    if (!this.#state.idleFailed) {
+      this.#state.idleFailed = true;
+      this.#state.idleFailure = failure;
+    }
+    const reject = this.#state.rejectIdle;
+    this.#state.idle = null;
+    this.#state.resolveIdle = null;
+    this.#state.rejectIdle = null;
+    reject?.(this.#state.idleFailure);
   }
 }

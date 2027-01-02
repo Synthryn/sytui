@@ -1,4 +1,3 @@
-import type { Environment } from "./env/env.ts";
 import { observeRejection } from "./runtime/promise-observation.ts";
 import { NativeMotionWake } from "./native-motion-wake.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
@@ -120,7 +119,6 @@ export class NativeFacadeRuntime<State> {
       this.notifySourceCommit?.("native-motion");
     },
     () => this.session?.motionWakeHeld?.() ?? false,
-    () => this.source.direct.terminalFocus,
   );
   disposed = false;
   disposing = false;
@@ -179,11 +177,8 @@ export class NativeFacadeRuntime<State> {
     },
   );
 
-  readonly variables: Environment | undefined;
-
   constructor(options: NativeFacadeBridgeOptions<State>) {
     this.source = options.source;
-    this.variables = options.variables;
     this.viewport = { columns: options.viewport.columns, rows: options.viewport.rows };
     this.committedViewport = { columns: options.viewport.columns, rows: options.viewport.rows };
     this.rootCommitSource = options.rootCommitSource;

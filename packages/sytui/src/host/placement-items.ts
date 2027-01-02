@@ -247,7 +247,7 @@ function carriedEntries(
 }
 
 /** `runs` once the entries at `removed` are out of the list. */
-export function carriedRuns(
+function carriedRuns(
   runs: readonly PositionShift[],
   removed: readonly number[],
 ): readonly PositionShift[] {

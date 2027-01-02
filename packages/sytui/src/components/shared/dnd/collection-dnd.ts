@@ -1,29 +1,25 @@
-import { startInterval } from "../../../runtime/timers.ts";
+import { startInterval, type Timer } from "../../../runtime/timers.ts";
 import { watchHandlerProps } from "../../../handler-errors.ts";
 import { at } from "../../../runtime/indexed.ts";
 import * as React from "react";
-import { createElement, useContext, useLayoutEffect, useState, type ReactNode } from "react";
+import { createElement, useLayoutEffect, useState, type ReactNode } from "react";
 import type { Key } from "react-stately";
 import {
   focusHostOf,
   instanceOfHandle,
-  isReachable,
+  latestFocusHost,
   pointerInside,
   pointerPlace,
   pointOf,
   type DirectHandle,
-  type DirectRect,
   type DirectKeyObservation,
   type PointerPoint,
 } from "../../../react/index.ts";
 import type { KeyboardEvent, PointerEvent } from "../events.ts";
 import { defineStrings } from "../strings.ts";
 import type { CollectionSelectionManager } from "../collections/index.ts";
-import { FocusHostContext } from "../../../direct-focus.ts";
-import { dragsOf, type DragMode, type DragState, type Session } from "./drag-state.ts";
 import { CollectionDndContext } from "./context.ts";
 import { DropIndicator } from "./drop-indicator.ts";
-import { pickTarget } from "./pick-target.ts";
 import type {
   DragAndDropHooks,
   DragAndDropOptions,
@@ -116,9 +112,40 @@ export interface DndAdapter {
   direction: "ltr" | "rtl";
 }
 
+type Mode = "pointer" | "keyboard";
+
 const EDGE_SCROLL_MS = 100;
 /** The leading columns of a one or two row item that insert beside it when it also takes a drop. */
 const INSERT_COLUMNS = 4;
+
+interface Session {
+  readonly source: CollectionDnd;
+  readonly keys: ReadonlySet<Key>;
+  readonly items: readonly DragItem[];
+  readonly mode: Mode;
+  over: { readonly dnd: CollectionDnd; readonly target: DropTarget } | null;
+  point: PointerPoint;
+  readonly unsubscribe: () => void;
+  /** Scrolls on while the pointer is held at an edge of a collection. */
+  edge: Timer | null;
+}
+
+/** One drag at a time per process: the drag source and the drop targets share this state. */
+let session: Session | null = null;
+let announcement: { readonly owner: CollectionDnd; readonly text: string } | null = null;
+const droppables = new Set<CollectionDnd>();
+const listeners = new Set<() => void>();
+
+function emit(): void {
+  for (const listener of Array.from(listeners)) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
 
 const sameTarget = (a: DropTarget, b: DropTarget): boolean =>
   a.type === "root"
@@ -161,16 +188,13 @@ function dropWithin(
 /** The drag and drop state of one collection: its items' drag props, drop targets and what it renders while a drag is under way. */
 export class CollectionDnd {
   adapter: DndAdapter;
-  /** The drag of the app the collection is in. */
-  readonly drags: DragState;
   /** The shown drop indicator, so hit testing can discount the row it adds. */
   readonly indicatorRef: { current: DirectHandle | null } = { current: null };
   /** The press that may become a pointer drag. */
   #pending: { key: Key; column: number; row: number } | null = null;
 
-  constructor(adapter: DndAdapter, drags: DragState) {
+  constructor(adapter: DndAdapter) {
     this.adapter = adapter;
-    this.drags = drags;
   }
 
   get options(): DragAndDropOptions {
@@ -188,25 +212,25 @@ export class CollectionDnd {
 
   /** What the collection's render depends on: it re-renders when this changes. */
   signature(): string {
-    const s = this.drags.session;
+    const s = session;
     const host = s === null ? null : (s.over?.dnd ?? s.source);
     return JSON.stringify([
       s !== null,
       s?.source === this ? [...s.keys] : null,
       s?.over?.dnd === this ? s.over.target : null,
       s?.mode === "pointer" && host === this ? [s.point.column, s.point.row] : null,
-      this.drags.announcement?.owner === this ? this.drags.announcement.text : null,
+      announcement?.owner === this ? announcement.text : null,
     ]);
   }
 
   /** Whether `key` is being dragged. */
   isDragging(key: Key): boolean {
-    return this.drags.session?.source === this && this.drags.session.keys.has(key);
+    return session?.source === this && session.keys.has(key);
   }
 
   /** The drop target `key` is, when the drop would land on it. */
   isDropOn(key: Key): boolean {
-    const over = this.drags.session?.over;
+    const over = session?.over;
     return (
       over?.dnd === this &&
       over.target.type === "item" &&
@@ -217,30 +241,28 @@ export class CollectionDnd {
 
   /** The target the drag is over in this collection. */
   get target(): DropTarget | null {
-    return this.drags.session?.over?.dnd === this ? this.drags.session.over.target : null;
+    return session?.over?.dnd === this ? session.over.target : null;
   }
 
   /** The text of the polite status the collection announces drags with. */
   get announcement(): string {
-    return this.drags.announcement?.owner === this ? this.drags.announcement.text : "";
+    return announcement?.owner === this ? announcement.text : "";
   }
 
   /** Whether this collection hosts the pointer drag preview, and where the pointer is. */
   get previewPoint(): { column: number; row: number } | null {
-    const s = this.drags.session;
+    const s = session;
     if (s === null || s.mode !== "pointer" || (s.over?.dnd ?? s.source) !== this) return null;
     return s.point;
   }
 
   get previewItems(): readonly DragItem[] {
-    return this.drags.session?.items ?? [];
+    return session?.items ?? [];
   }
 
   /** The name of what the running drag carries: the item's text, or how many items. */
   get previewLabel(): string {
-    return this.drags.session === null
-      ? ""
-      : keysLabelOf(this.drags.session.source, this.drags.session.keys);
+    return session === null ? "" : keysLabelOf(session.source, session.keys);
   }
 
   /** The draggable item's handlers: a pointer drag from the item, and Alt+Enter for a keyboard drag. */
@@ -249,7 +271,7 @@ export class CollectionDnd {
     return {
       onPointerDown: (event: PointerEvent): void => {
         this.#pending =
-          event.button === "primary" && this.drags.session === null
+          event.button === "primary" && session === null
             ? { key, column: event.column, row: event.row }
             : null;
       },
@@ -261,11 +283,10 @@ export class CollectionDnd {
       },
       onPointerCancel: (): void => {
         this.#pending = null;
-        if (this.drags.session?.source === this && this.drags.session.mode === "pointer")
-          cancel(this.drags);
+        if (session?.source === this && session.mode === "pointer") cancel();
       },
       // A wheel step moves the items under a resting pointer.
-      onLayoutChange: (): void => repickSoon(this.drags),
+      onLayoutChange: (): void => repickSoon(),
       // Enter starts the drag unless it runs the item's action, which Alt+Enter then keeps for the drag.
       onKeyDownCapture: (event: KeyboardEvent): void => {
         if (event.key.toLowerCase() !== "enter") return;
@@ -331,10 +352,10 @@ export class CollectionDnd {
     return fill(dndString(locale, target.dropPosition), { item: this.adapter.textOf(target.key) });
   }
 
-  /** Whether the running drag may be dropped here. Nothing behind an open modal takes it. */
+  /** Whether the running drag may be dropped here. */
   accepts(s: Session): boolean {
     const options = this.options;
-    if (!this.enabled || !isReachable(this.adapter.root())) return false;
+    if (!this.enabled) return false;
     const types = options.acceptedDragTypes;
     if (types !== undefined && !s.items.every((item) => types.some((type) => type in item))) {
       return false;
@@ -379,65 +400,29 @@ export class CollectionDnd {
     return out;
   }
 
-  /**
-   * Where the items are and start, and how far the shown drop line pushes those after it on, by its
-   * own size and a gap: measured as if it were not there, the target does not flicker.
-   */
-  #measure(keys: readonly Key[], pointer: PointerPoint) {
-    const vertical = this.adapter.orientation === "vertical";
-    const items = keys.map(
-      (key) => pointerPlace(this.adapter.handleOf(key), pointer)?.rect ?? null,
-    );
-    const shown = pointerPlace(this.indicatorRef.current, pointer)?.rect ?? null;
-    const shownAt = shown === null ? Infinity : vertical ? shown.row : shown.column;
-    const starts = items.map((item) => (item === null ? null : vertical ? item.row : item.column));
-    const pushed = starts.reduce<number>(
-      (least, begin) => (begin !== null && begin > shownAt ? Math.min(least, begin) : least),
-      Infinity,
-    );
-    return { items, starts, shownAt, shift: Number.isFinite(pushed) ? pushed - shownAt : 0 };
-  }
-
-  /** The place that shows what the pointer would be on without the drop line; null where that is its own. */
-  pushedCell(pointer: PointerPoint): PointerPoint | null {
-    const place = pointerPlace(this.adapter.root(), pointer);
-    if (place === null) return null;
-    const { shownAt, shift } = this.#measure(this.adapter.keys(), pointer);
-    const vertical = this.adapter.orientation === "vertical";
-    const point = vertical ? place.row : place.column;
-    if (shift === 0 || point < shownAt) return null;
-    const { column, row, columnFraction, rowFraction } = pointer;
-    const moved = (vertical ? row + (rowFraction ?? 0) : column + (columnFraction ?? 0)) + shift;
-    const cell = Math.floor(moved);
-    if (columnFraction === undefined || rowFraction === undefined) {
-      return vertical ? { column, row: cell } : { column: cell, row };
-    }
-    return vertical
-      ? { column, row: cell, columnFraction, rowFraction: moved - cell }
-      : { column: cell, row, columnFraction: moved - cell, rowFraction };
-  }
-
-  /** The box of the item at a cell, whatever lies over it. */
-  itemAt(cell: PointerPoint): DirectRect | null {
-    for (const key of this.adapter.keys()) {
-      const place = pointerPlace(this.adapter.handleOf(key), cell);
-      if (place !== null && pointerInside(place)) return place.rect;
-    }
-    return null;
-  }
-
-  /** The target that is at the pointer along this collection, or null. */
+  /** The target under a pointer, or null. */
   targetAt(s: Session, pointer: PointerPoint): DropTarget | null {
     const list = this.targets(s);
     const place = pointerPlace(this.adapter.root(), pointer);
-    if (list.length === 0 || place === null) return null;
+    if (list.length === 0 || place === null || !pointerInside(place)) return null;
     const vertical = this.adapter.orientation === "vertical";
     const point = vertical ? place.row : place.column;
     const find = (key: Key, dropPosition: ItemDropTarget["dropPosition"]): DropTarget | null =>
       list.find((t) => t.type === "item" && t.key === key && t.dropPosition === dropPosition) ??
       null;
     const keys = this.adapter.keys();
-    const { items, starts, shownAt, shift } = this.#measure(keys, pointer);
+    const items = keys.map(
+      (key) => pointerPlace(this.adapter.handleOf(key), pointer)?.rect ?? null,
+    );
+    // The shown indicator pushes the items after it on, by its own size and a gap: measure as if
+    // it were not there, so the target does not flicker.
+    const shown = pointerPlace(this.indicatorRef.current, pointer)?.rect ?? null;
+    const shownAt = shown === null ? Infinity : vertical ? shown.row : shown.column;
+    const starts = items.map((item) => (item === null ? null : vertical ? item.row : item.column));
+    const pushed = Math.min(
+      ...starts.filter((begin): begin is number => begin !== null && begin > shownAt),
+    );
+    const shift = Number.isFinite(pushed) ? pushed - shownAt : 0;
     const after = (index: number): DropTarget | null => {
       const next = keys[index + 1];
       const key = at(keys, index);
@@ -472,10 +457,9 @@ export class CollectionDnd {
   }
 
   /** Starts a drag of `key` (and the rest of the selection when `key` is selected). */
-  begin(key: Key, mode: DragMode, point?: PointerPoint): boolean {
+  begin(key: Key, mode: Mode, point?: PointerPoint): boolean {
     const options = this.options;
-    if (this.drags.session !== null || !this.canDrag(key) || options.getItems === undefined)
-      return false;
+    if (session !== null || !this.canDrag(key) || options.getItems === undefined) return false;
     const { manager } = this.adapter;
     const selected = this.adapter
       .keys()
@@ -483,11 +467,8 @@ export class CollectionDnd {
     const keys: ReadonlySet<Key> = new Set(manager.isSelected(key) ? selected : [key]);
     const handle = this.adapter.handleOf(key) ?? this.adapter.root();
     const instance = handle === null ? undefined : instanceOfHandle(handle);
-    const host = (instance === undefined ? undefined : focusHostOf(instance)) ?? this.drags.host;
-    const stopKeys = host?.subscribeKey((event) => onKey(this.drags, event));
-    const stopScroll = host?.subscribeScroll(() => {
-      started.left = null;
-    });
+    const host = (instance === undefined ? undefined : focusHostOf(instance)) ?? latestFocusHost();
+    const unsubscribe = host?.subscribeKey((event) => onKey(event)) ?? ((): void => undefined);
     const started: Session = {
       source: this,
       keys,
@@ -495,15 +476,10 @@ export class CollectionDnd {
       mode,
       over: null,
       point: point ?? { column: 0, row: 0 },
-      left: null,
-      host,
-      unsubscribe: () => {
-        stopKeys?.();
-        stopScroll?.();
-      },
+      unsubscribe,
       edge: null,
     };
-    this.drags.session = started;
+    session = started;
     this.#pending = null;
     options.onDragStart?.({ keys });
     const text = fill(
@@ -514,7 +490,7 @@ export class CollectionDnd {
     );
     announce(this, text);
     if (mode === "keyboard") {
-      const first = [this, ...this.drags.droppables]
+      const first = [this, ...droppables]
         .map((dnd) => ({
           dnd,
           target: dnd === this ? dnd.firstTarget(started, key) : dnd.entryTarget(started),
@@ -525,7 +501,7 @@ export class CollectionDnd {
         announce(this, `${text} ${first.dnd.describe(first.target)}`);
       }
     }
-    this.drags.emit();
+    emit();
     return true;
   }
 
@@ -573,7 +549,7 @@ export class CollectionDnd {
   /** Scrolls the item beyond the edge the pointer is on into view; false when it is on none. */
   scrollAtEdge(pointer: PointerPoint): boolean {
     const place = pointerPlace(this.adapter.root(), pointer);
-    if (place === null || !pointerInside(place) || !isReachable(this.adapter.root())) return false;
+    if (place === null || !pointerInside(place)) return false;
     const { rect } = place;
     const vertical = this.adapter.orientation === "vertical";
     const point = vertical ? place.row : place.column;
@@ -597,7 +573,7 @@ export class CollectionDnd {
 
   /** Brings the keyboard drag's target into view. */
   revealTarget(): void {
-    const s = this.drags.session;
+    const s = session;
     const target = s?.mode === "keyboard" ? this.target : null;
     if (target?.type !== "item") return;
     const shown = this.indicatorRef.current ?? this.adapter.handleOf(target.key);
@@ -622,48 +598,48 @@ export class CollectionDnd {
 
   #pointerMove(event: PointerEvent): void {
     const pending = this.#pending;
-    if (this.drags.session === null && pending !== null) {
+    if (session === null && pending !== null) {
       if (event.column === pending.column && event.row === pending.row) return;
       this.begin(pending.key, "pointer", pointOf(event));
     }
-    const s = this.drags.session;
+    const s = session;
     if (s === null || s.source !== this || s.mode !== "pointer") return;
-    movePointer(s, event);
+    s.point = pointOf(event);
     pick(s);
     watchEdge(s);
-    this.drags.emit();
+    emit();
   }
 
   #pointerUp(event: PointerEvent): void {
     this.#pending = null;
-    const s = this.drags.session;
+    const s = session;
     if (s === null || s.source !== this || s.mode !== "pointer") return;
-    movePointer(s, event);
+    s.point = pointOf(event);
     pick(s);
-    if (s.over === null) cancel(this.drags);
+    if (s.over === null) cancel();
     else drop(s);
   }
 
   /** Called by the owner while it is mounted: registers the collection as a drop target. */
   register(): () => void {
-    this.drags.droppables.add(this);
+    droppables.add(this);
     return () => {
-      this.drags.droppables.delete(this);
-      if (this.drags.session?.source === this) cancel(this.drags, false);
-      else if (this.drags.session?.over?.dnd === this) {
-        this.drags.session.over = null;
-        this.drags.emit();
+      droppables.delete(this);
+      if (session?.source === this) cancel(false);
+      else if (session?.over?.dnd === this) {
+        session.over = null;
+        emit();
       }
     };
   }
 }
 
 function announce(owner: CollectionDnd, text: string): void {
-  owner.drags.announcement = { owner, text };
+  announcement = { owner, text };
 }
 
 function setOver(dnd: CollectionDnd, target: DropTarget | null, speak: boolean): void {
-  const s = dnd.drags.session;
+  const s = session;
   if (s === null) return;
   const same =
     s.over === null
@@ -674,18 +650,23 @@ function setOver(dnd: CollectionDnd, target: DropTarget | null, speak: boolean):
   if (speak && target !== null) announce(dnd, dnd.describe(target));
 }
 
-function movePointer(s: Session, event: PointerEvent): void {
-  if (event.column !== s.point.column || event.row !== s.point.row) s.left = null;
-  s.point = pointOf(event);
-}
-
+/** The collection under the pointer and its target there. */
 function pick(s: Session): void {
-  const over = pickTarget(s);
-  setOver(over?.dnd ?? s.source, over?.target ?? null, false);
+  let best: { dnd: CollectionDnd; target: DropTarget; area: number } | null = null;
+  for (const dnd of droppables) {
+    const place = pointerPlace(dnd.adapter.root(), s.point);
+    if (place === null || !pointerInside(place)) continue;
+    const target = dnd.targetAt(s, s.point);
+    const area = place.rect.width * place.rect.height;
+    if (target !== null && (best === null || area < best.area)) best = { dnd, target, area };
+  }
+  setOver(best?.dnd ?? s.source, best?.target ?? null, false);
 }
 
-function finish(s: Session, isDropped: boolean): void {
-  s.source.drags.session = null;
+function finish(isDropped: boolean): void {
+  const s = session;
+  if (s === null) return;
+  session = null;
   s.unsubscribe();
   stopEdge(s);
   s.source.options.onDragEnd?.({ keys: s.keys, isDropped });
@@ -701,14 +682,14 @@ function drop(s: Session): void {
     s.source,
     fill(dndString(s.source.adapter.locale, "dropped"), { item: keysLabelOf(s.source, s.keys) }),
   );
-  finish(s, true);
+  finish(true);
   if (target.type === "root") options.onRootDrop?.({ items: s.items, isInternal: internal });
   else if (target.dropPosition === "on") {
     options.onItemDrop?.({ items: s.items, target, isInternal: internal });
   } else if (internal && options.onReorder !== undefined) {
     options.onReorder({ keys: s.keys, target });
   } else options.onInsert?.({ items: s.items, target });
-  s.source.drags.emit();
+  emit();
 }
 
 function keysLabelOf(source: CollectionDnd, keys: ReadonlySet<Key>): string {
@@ -718,12 +699,12 @@ function keysLabelOf(source: CollectionDnd, keys: ReadonlySet<Key>): string {
     : fill(dndString(source.adapter.locale, "items"), { count: String(keys.size) });
 }
 
-function cancel(drags: DragState, speak = true): void {
-  const s = drags.session;
+function cancel(speak = true): void {
+  const s = session;
   if (s === null) return;
   if (speak) announce(s.source, dndString(s.source.adapter.locale, "cancelled"));
-  finish(s, false);
-  drags.emit();
+  finish(false);
+  emit();
 }
 
 function stopEdge(s: Session): void {
@@ -739,19 +720,21 @@ function watchEdge(s: Session): void {
   s.edge = startInterval(() => {
     if (!scroll()) return stopEdge(s);
     pick(s);
-    s.source.drags.emit();
+    emit();
   }, EDGE_SCROLL_MS);
 }
 
+let repicking = false;
+
 /** Picks the pointer drag's target again, once for the items one commit moved. */
-function repickSoon(drags: DragState): void {
-  if (drags.repicking || drags.session?.mode !== "pointer") return;
-  drags.repicking = true;
+function repickSoon(): void {
+  if (repicking || session?.mode !== "pointer") return;
+  repicking = true;
   queueMicrotask(() => {
-    drags.repicking = false;
-    if (drags.session?.mode !== "pointer") return;
-    pick(drags.session);
-    drags.emit();
+    repicking = false;
+    if (session?.mode !== "pointer") return;
+    pick(session);
+    emit();
   });
 }
 
@@ -802,7 +785,7 @@ function stepPage(s: Session, direction: 1 | -1): void {
 
 /** Moves the keyboard drag to the first target of the next or previous collection that takes it. */
 function stepCollection(s: Session, delta: number): void {
-  const all = [...s.source.drags.droppables].filter((dnd) => dnd.targets(s).length > 0);
+  const all = [...droppables].filter((dnd) => dnd.targets(s).length > 0);
   if (all.length === 0) return;
   const current = s.over?.dnd ?? s.source;
   const position = all.indexOf(current);
@@ -811,18 +794,13 @@ function stepCollection(s: Session, delta: number): void {
   if (next !== undefined && target !== undefined) setOver(next, target, true);
 }
 
-function onKey(drags: DragState, event: DirectKeyObservation): void {
-  const s = drags.session;
+function onKey(event: DirectKeyObservation): void {
+  const s = session;
   if (s === null || event.phase === "release") return;
-  // A modal opened over the collection: the keys are its own.
-  if (s.mode === "keyboard" && !isReachable(s.source.adapter.root())) {
-    cancel(drags);
-    return;
-  }
   const key = event.key.toLowerCase();
   if (key === "escape") {
     event.consume();
-    cancel(drags);
+    cancel();
     return;
   }
   if (s.mode !== "keyboard") return;
@@ -840,7 +818,7 @@ function onKey(drags: DragState, event: DirectKeyObservation): void {
   else if (key === "home") step(s, -Number.MAX_SAFE_INTEGER);
   else if (key === "tab") stepCollection(s, shift ? -1 : 1);
   else return;
-  drags.emit();
+  emit();
 }
 
 /**
@@ -848,8 +826,7 @@ function onKey(drags: DragState, event: DirectKeyObservation): void {
  * live announcements and the pointer drag preview. Inert without `hooks`.
  */
 export function useCollectionDnd(adapter: DndAdapter): CollectionDnd {
-  const host = useContext(FocusHostContext);
-  const [dnd] = useState(() => new CollectionDnd(adapter, dragsOf(host)));
+  const [dnd] = useState(() => new CollectionDnd(adapter));
   // The latest adapter is what handlers read; the drag state itself lives outside React.
   dnd.adapter = adapter;
   const enabled = dnd.enabled;
@@ -857,7 +834,7 @@ export function useCollectionDnd(adapter: DndAdapter): CollectionDnd {
   // After the render that shows the indicator, so that it is scrolled to as well.
   useLayoutEffect(() => dnd.revealTarget());
   // A namespace read: React 17 lacks the hook, and a named import would fail before the version guard.
-  React.useSyncExternalStore(enabled ? dnd.drags.subscribe : noopSubscribe, () =>
+  React.useSyncExternalStore(enabled ? subscribe : noopSubscribe, () =>
     enabled ? dnd.signature() : "",
   );
   return dnd;

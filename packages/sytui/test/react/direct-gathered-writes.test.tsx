@@ -111,38 +111,3 @@ describe("changes gathered before a frame goes out", () => {
     expect(encoded).toBeLessThan(40_000);
   });
 });
-
-const rowsOf = (round: number): ReactElement =>
-  h(
-    "view",
-    null,
-    h("view", { key: "first" }, "first"),
-    Array.from({ length: 30 }, (_, row) =>
-      h("view", { key: `${round}-${row}`, title: `row ${row}` }, h("view", null, `in ${round}`)),
-    ),
-    h("view", { key: "last" }, "last"),
-  );
-
-describe("changes a terminal does not take", () => {
-  it("take no more room than the page they end in", () => {
-    const waiting = createHarness();
-    const late = new MirrorTree();
-    waiting.root.render(rowsOf(0));
-    late.apply(decode(waiting.take()));
-    for (let round = 1; round <= 2_500; round += 1) {
-      waiting.root.render(rowsOf(round));
-      waiting.root.flush();
-    }
-    expect(waiting.errors).toEqual([]);
-    const commit = waiting.take();
-    late.apply(decode(commit));
-
-    const fresh = createHarness();
-    const now = new MirrorTree();
-    fresh.root.render(rowsOf(2_500));
-    const first = fresh.take();
-    now.apply(decode(first));
-    expect(late.dump()).toBe(now.dump());
-    expect(commit?.encoded.length).toBeLessThan((first?.encoded.length ?? 0) * 2);
-  });
-});

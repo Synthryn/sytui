@@ -142,7 +142,7 @@ function barRows(
   const values = points.map((point) =>
     point.state === "valid" && point.value !== null ? point.value : 0,
   );
-  const observedMax = values.reduce((most, value) => Math.max(most, value), 0);
+  const observedMax = Math.max(0, ...values);
   const scale = Math.max(1, Number.isFinite(props.maxValue) ? (props.maxValue ?? 0) : observedMax);
   const showValues = props.showValues ?? true;
   const barWidth = Math.max(1, Math.min(MAX_BAR_WIDTH, width - 17 - (showValues ? 12 : 0)));

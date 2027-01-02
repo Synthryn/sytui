@@ -2,7 +2,6 @@ import * as React from "react";
 import { watchHandlerResult } from "../../runtime/handler-result.ts";
 import { createContext, useContext, useLayoutEffect, useRef, useState, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import { focusAtMount } from "../../react/direct/public-instance.ts";
 import type { KeyboardEvent, StateEvent } from "./events.ts";
 import { useKeyboard } from "./keyboard.ts";
 import { useMergedRefs, useEvent } from "./utils.ts";
@@ -80,7 +79,7 @@ export function useFocusable(props: UseFocusableProps = {}): FocusableProps {
   const ref = useMergedRefs<DirectHandle>(handle, external);
   const focusOnMount = React.useEffectEvent(() => {
     if (!autoFocus || isDisabled) return;
-    focusAtMount(handle.current);
+    handle.current?.focus();
     claim?.();
   });
   // Focus on mount only; a later change of the prop does not steal focus.

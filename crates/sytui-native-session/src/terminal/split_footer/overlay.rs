@@ -39,7 +39,7 @@ const MOST_GROWTHS: u8 = 3;
 const KEPT_LINES: usize = 256;
 /// How long lines wait to be printed under a menu with pictures, and how many bytes of them.
 const HELD_MS: u64 = 1_000;
-pub(super) const HELD_BYTES: usize = 64 * 1024;
+const HELD_BYTES: usize = 64 * 1024;
 
 const ENTER: &[u8] = b"\x1b[?1049h";
 const LEAVE: &[u8] = b"\x1b[?1049l";
@@ -285,9 +285,6 @@ impl SplitFooter {
         let mut main = *overlay.main;
         main.together.pressed = self.together.pressed;
         main.together.growth = self.together.growth;
-        // It waits for lines, whichever screen it is on, and no more once they are printed.
-        main.together.held = self.together.held;
-        main.together.behind = self.together.behind;
         *self = Self {
             recent: Arc::clone(&self.recent),
             background: std::mem::take(&mut self.background),
@@ -378,7 +375,7 @@ impl SplitFooter {
     }
 
     /// Whether `lines` wait under a menu, from `now_ms` on, instead of being printed: `most` bytes do.
-    pub(super) fn holds_back(&mut self, lines: &[String], most: usize, now_ms: u64) -> bool {
+    fn holds_back(&mut self, lines: &[String], most: usize, now_ms: u64) -> bool {
         if self.leaves_with_lines() {
             return false;
         }

@@ -9,10 +9,7 @@ mod moved_hits_tests;
 mod orchestration;
 mod output;
 #[cfg(test)]
-mod outside_hits_tests;
-#[cfg(test)]
 mod patched_hits_tests;
-mod picture_limit;
 #[cfg(test)]
 mod pixel_box_tests;
 mod reveal;
@@ -31,7 +28,7 @@ pub(super) use admission::assemble_input;
 pub(super) use commit::committed_focus;
 #[cfg(all(test, feature = "napi"))]
 pub(super) use commit::style_cache_color_depth;
-pub(super) use commit::{apply_pending_commit, commit_frame_for, take_route};
+pub(super) use commit::{apply_pending_commit, commit_frame_for};
 pub(super) use geometry::PreviousReceipt;
 #[cfg(any(feature = "napi", test))]
 pub(super) use orchestration::{WakeHandlerReleaseError, release_wake_handler};

@@ -1,7 +1,7 @@
 import type { NativeFacadeBridgeOptions } from "./native-facade-options.ts";
 import { lookupSystemPreferences } from "./env/preferences.ts";
 import type { SelectionInputDecision } from "./selection-paint.ts";
-import { environmentValue, processEnvironment, type Environment } from "./env/env.ts";
+import { environmentValue, processEnvironment } from "./env/env.ts";
 import { followScreen } from "./settled.ts";
 import { logEvent, logSuppressedFailure } from "./core/logging.ts";
 import { createNativeSession, isLoadedNativeSession } from "./host/native.ts";
@@ -354,16 +354,7 @@ async function disposeNativeBridge<State>(
   }
 }
 
-function selectionPaintHost<State>({
-  app,
-  host,
-  interaction,
-}: NodeTerminalApp<State, PublicTypes.UIElement>) {
-  return { app: app.app, host, interaction };
-}
-
 interface PublicNativeBridgeInput<State> {
-  readonly variables: Environment | undefined;
   readonly source: FrameSource<State>;
   readonly dimensions: TerminalDimensions;
   readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
@@ -387,7 +378,6 @@ interface PublicNativeBridgeInput<State> {
 }
 
 function createPublicNativeBridge<State>({
-  variables,
   source,
   dimensions,
   trackedRoot,
@@ -418,7 +408,6 @@ function createPublicNativeBridge<State>({
     );
   nativeBridge = createNativeFacadeBridge(
     omitUndefinedFor({
-      variables,
       source,
       viewport: dimensions,
       rootCommitSource: trackedRoot,
@@ -457,7 +446,11 @@ function createPublicNativeBridge<State>({
       ...publicSelectionOptions(textSelection, source, source.direct),
       consumeInterrupts,
       inputIngressHost: assembled.host,
-      selectionPaintHost: selectionPaintHost(assembled),
+      selectionPaintHost: {
+        app: assembled.app.app,
+        host: assembled.host,
+        interaction: assembled.interaction,
+      },
       setNativePointerInputAdmission: (admitted, suppressHostParsedPointers = false) =>
         setNativePointerAdmissionForCurrentRoute(
           assembled,
@@ -578,8 +571,6 @@ export interface CapturedRowsSink {
 }
 
 export interface PublicNativeAppOptions<State> {
-  /** What describes the terminal of an app that is not on the process's own. */
-  readonly variables?: Environment;
   readonly assembled: NodeTerminalApp<State, PublicTypes.UIElement>;
   readonly consumeInterrupts: boolean;
   readonly dimensions: TerminalDimensions;
@@ -650,7 +641,6 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     () => bridge.disposed || backendRepaint.rendersKitty(),
   );
   const bridge = createPublicNativeBridge({
-    variables: options.variables,
     source: options.source,
     dimensions: options.dimensions,
     trackedRoot: options.trackedRoot,
@@ -669,8 +659,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
         firstFrameChecked = true;
         backendWatch.afterFirstFrame();
         // Asked after the first frame, so it never delays the start.
-        if (options.variables === undefined)
-          void lookupSystemPreferences(processEnvironment()).then(() => refreshStyle());
+        void lookupSystemPreferences(processEnvironment()).then(() => refreshStyle());
       }
       if (commit !== null) backendRepaint.check();
       options.nativeVectorGraphicsEvidence.refresh();

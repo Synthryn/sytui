@@ -66,7 +66,6 @@ export interface DirectFrameSourceOptions {
   readonly signals: DirectFrameSignals;
   readonly publisher: DirectFramePublisher;
   readonly events: DirectInputHooks;
-  readonly terminalFocus: FrameSource<null>["direct"]["terminalFocus"];
   readonly transactionAllocator: NativeMutationTransactionAllocator;
   readonly focusedNode: () => bigint | null;
   readonly defaultFocusTarget: () => bigint | null;
@@ -269,7 +268,6 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
         options.tellImageFailures(problems, (run) => env.flushSync(run));
       },
       renderRoot: options.renderRoot,
-      terminalFocus: options.terminalFocus,
       events,
       profile: options.profiler,
       layoutEffects: layoutEffects(options),

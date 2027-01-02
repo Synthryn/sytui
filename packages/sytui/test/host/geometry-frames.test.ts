@@ -142,7 +142,7 @@ describe("geometry frames", () => {
       const text = storedPlacement(2, 0, { frame: 1, contentRect });
       const frames = [FULL_VIEWPORT, portFrame(list, scrolled)];
       const { places } = commitOf(PlacementItems.of([list, text]), frames);
-      return places.boxOf({ placement: text.nativeNode });
+      return places.boxOf({ placement: text.nativeNode, owner: null });
     };
     // The box is one row high and scrolled away; the last of its three lines shows.
     expect(clickedAfter(2, 9, 3)).toMatchObject({

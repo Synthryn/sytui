@@ -105,35 +105,6 @@ describe("native public facade bridge", () => {
     expect(bridge.disposed).toBe(true);
   });
 
-  // A size the app chose itself: nothing may be kept for it that fills up in a long session.
-  it("takes 5,000 sizes from the app through one session", async () => {
-    const interaction = new InputInteractionHost({
-      commands: new CommandRegistry(),
-      dispatcher: new EventDispatcher(),
-      focus: new FocusManager(),
-      hitTester: new HitTester(),
-    });
-    interaction.replaceArtifacts(nativeInteractionArtifacts());
-    const fixture = directSource({ current: null });
-    const session = new FakeNativeSession();
-    const bridge = createNativeFacadeBridge({
-      ...fixture,
-      viewport: { columns: 80, rows: 24 },
-      interaction,
-      routeGeneration: "native-1",
-      sessionFactory: () => session,
-    });
-    await bridge.start();
-    for (let change = 0; change < 5_000; change += 1) {
-      const viewport = { columns: 80, rows: 23 + (change % 2) };
-      bridge.resize(viewport.columns, viewport.rows);
-      fixture.commit(undefined, viewport);
-      await bridge.flush();
-    }
-    expect(session.resizes).toHaveLength(5_001);
-    await bridge.dispose();
-  });
-
   it("admits startup viewport evidence once when a root commit source is present", async () => {
     const session = new FakeNativeSession();
     const tracked = trackNativeRoot(() => fakeDirectOutput({ nativeFrameId: "startup" }));

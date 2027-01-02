@@ -6,7 +6,6 @@ import type {
 } from "./jsx/index.ts";
 import { publicInstanceOf, type DirectInstance } from "./react/index.ts";
 import { isFocusable } from "./direct-interaction-props.ts";
-import { inPaintOrder, noteOpenings, overlayLayer } from "./direct-overlay-order.ts";
 import { parsePlacement } from "./overlay-placement.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
 
@@ -166,7 +165,11 @@ function collectGroup(root: DirectInstance): Group {
   // The backdrop's own subtree paints with the content: only the backdrop node itself leads.
   visit(root);
   const entries = [root, ...(backdrop === null ? [] : [backdrop]), ...content];
-  return { entries, backdrop, layer: overlayLayer(root) };
+  let layer = layerOf(root);
+  for (let at = nativeParent(root); at.type !== ROOT_TYPE; at = nativeParent(at)) {
+    if (at.kind === "overlay") layer = Math.max(layer, layerOf(at));
+  }
+  return { entries, backdrop, layer };
 }
 
 /** The element's nearest ancestor that has a native node. */
@@ -177,25 +180,54 @@ function nativeParent(instance: DirectInstance): DirectInstance {
   return at;
 }
 
-/** Emitted overlay roots that are attached and shown, in paint order; notes which ones this frame opens. */
-function orderedRoots(roots: Iterable<DirectInstance>): readonly DirectInstance[] {
-  const shown: { readonly root: DirectInstance; readonly path: readonly number[] }[] = [];
-  const gone: DirectInstance[] = [];
+function layerOf(root: DirectInstance): number {
+  switch (root.props.layer) {
+    case "chrome":
+      return 0;
+    case "modal":
+      return 2;
+    case "system":
+      return 3;
+    default:
+      return 1;
+  }
+}
+
+/** When each shown overlay root opened: roots that open together share a number, and a root forgets it while detached or hidden. */
+const openedAt = new WeakMap<DirectInstance, number>();
+let openings = 0;
+
+/**
+ * Emitted overlay roots that are attached and shown, in paint order: the order they opened in, so
+ * that a confirm opened from a dialog is above it wherever it sits in the tree. Roots that opened
+ * together keep tree order, which puts a parent below its child.
+ */
+function orderedRoots(roots: Iterable<DirectInstance>): DirectInstance[] {
+  const shown: {
+    readonly root: DirectInstance;
+    readonly path: readonly number[];
+    readonly opened: number;
+  }[] = [];
+  openings += 1;
   for (const root of roots) {
     const path = pathOf(root);
-    if (path === null) gone.push(root);
-    else shown.push({ root, path });
+    if (path === null) {
+      openedAt.delete(root);
+      continue;
+    }
+    const opened = openedAt.get(root) ?? openings;
+    openedAt.set(root, opened);
+    shown.push({ root, path, opened });
   }
   shown.sort((a, b) => {
+    if (a.opened !== b.opened) return a.opened - b.opened;
     for (let index = 0; index < Math.min(a.path.length, b.path.length); index += 1) {
       const delta = (a.path[index] ?? 0) - (b.path[index] ?? 0);
       if (delta !== 0) return delta;
     }
     return a.path.length - b.path.length;
   });
-  const inTree = shown.map(({ root }) => root);
-  noteOpenings(inTree, gone);
-  return inPaintOrder(inTree);
+  return shown.map(({ root }) => root);
 }
 
 /** Child indices from the container down to `instance`; null when it is detached, hidden or not emitted. */

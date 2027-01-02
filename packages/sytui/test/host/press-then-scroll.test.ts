@@ -46,7 +46,7 @@ function shown(places: CommitPlaces, focusable: boolean): InputInteractionArtifa
         layer: "content",
         paintOrder: 0,
         pointerEvents: "auto",
-        place: { placement: "1002" },
+        place: { placement: "1002", owner: null },
       },
     ],
   };

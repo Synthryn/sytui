@@ -113,8 +113,6 @@ pub struct NativeAppliedCommit {
     /// The nodes marked `data-exiting` whose transitions are over or never started, as decimal
     /// identifiers.
     pub settled_exits: Vec<String>,
-    /// The containers this commit scrolled to show the focused node, as decimal identifiers.
-    pub revealed: Vec<String>,
 }
 
 /// A bounded byte range from one commit-framed native output record.

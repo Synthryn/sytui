@@ -47,7 +47,6 @@ import {
   resolvePublicTerminalPolicy,
   type PublicAppAssemblyRequest,
 } from "./app-assembly.ts";
-import { onProcessTerminal } from "./host/process-terminal.ts";
 import { bindRenderLayoutEffects } from "./host/render-layout-effects.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import { withDefaultNativeSession, type CapturedRowsSink } from "./native-public-bridge.ts";
@@ -146,16 +145,14 @@ function bindDirectHost<State>(
   };
   source.direct.bind({
     caretAt: (node, column, row, value) => caretInFrame(session(), node, column, row, value),
-    hitAt: ({ column, row, columnFraction = 0, rowFraction = 0 }) => {
-      const offsets = [Math.floor(columnFraction * 256), Math.floor(rowFraction * 256)] as const;
-      const hit = session()?.hitTest?.(column, row, null, ...offsets) ?? null;
-      if (hit === null) return null;
-      return { node: BigInt(hit.target.node), layer: hit.layer, paintOrder: hit.paintOrder };
+    nodeAt: (column, row) => {
+      const node = session()?.hitTest?.(column, row)?.target.node;
+      return node === undefined ? null : BigInt(node);
     },
     isInputBound: (node) => inputBindings.some((binding) => binding.nodeId === node),
     defaultFocusTarget: () => interactionOptions?.defaultFocusTarget?.() ?? null,
     focusedNode: () => interactionState.current?.focusedNodeId ?? null,
-    focus: (node, atMount) => {
+    focus: (node) => {
       const app = interactionState.app;
       if (app === undefined || app === null) throw new TypeError("the application has not started");
       // A node created in the commit being rendered is not published yet, and focus moves are
@@ -163,7 +160,7 @@ function bindDirectHost<State>(
       // publication, and the throw makes the graph retry it after publications that still lack
       // the node or were overtaken by other focus moves.
       if (app.interaction.focus(node).ok) return;
-      interactionState.current?.requestFocusOnPublication(node, atMount);
+      app.interaction.focusOnPublish(node);
       source.invalidate?.();
       throw new TypeError("focus is waiting for the next publication");
     },
@@ -287,11 +284,7 @@ function linkInline<State>(
       clearOnExit: advanced.exitFooter === "clear",
     });
   }
-  options.inline?.link({
-    screen: assembled.inline,
-    session,
-    elsewhere: !onProcessTerminal(advanced),
-  });
+  options.inline?.link({ screen: assembled.inline, session });
 }
 
 /** Releasing the source also cancels the compositions of the explicitly bound inputs. */

@@ -9,7 +9,7 @@ import type {
 } from "./native-geometry-model.ts";
 import { PlacementItems, type PlacementIdentity } from "./placement-items.ts";
 
-/** A hit region as it is kept: by its placement, or as the object it was read as. */
+/** A hit region as it is kept: by its placements, or as the object it was read as. */
 export type HitRegionRecord = StoredHitRegion | NativeGeometryHitRegion;
 
 const ABSOLUTE = new WeakMap<PlacementItems, PlacementList>();
@@ -143,11 +143,12 @@ function absoluteRegions(
 function absoluteRegion(record: HitRegionRecord, places: CommitPlaces): NativeGeometryHitRegion {
   if (!("place" in record)) return record;
   const { place, ...region } = record;
-  const { rect, clipRect, parts, visible } = places.boxOf(place);
+  const { rect, clipRect, ownerSpan, parts, visible } = places.boxOf(place);
   return Object.freeze({
     ...region,
     rect,
     clipRect: clipRect ?? null,
+    ownerSpan: ownerSpan ?? null,
     ...(parts === undefined ? {} : { parts }),
     // Placements already stand where every scroll moved them.
     scrollOffset: NO_SCROLL,

@@ -14,28 +14,27 @@ use super::patched_hits_tests::{Random, hover_program};
 use super::pixel_box_tests::{CELL, COLUMNS, ROWS, node_at, terminal_with};
 use super::scale_tests::{Unlimited, handle, pending, property, style, text};
 use super::{PreviousReceipt, apply_pending_commit};
-use crate::session::worker::shape_at;
 use crate::session::{AuthoritySnapshot, CommitContext, NativeInputDispatcher, NativeTerminal};
 use crate::types::KeptGeometry;
 
-pub(super) const ROOT: u64 = 1;
-pub(super) const WINDOW: u64 = 2;
+const ROOT: u64 = 1;
+const WINDOW: u64 = 2;
 const SPACER: u64 = 3;
-pub(super) const PANEL: u64 = 4;
-pub(super) const BUTTON: u64 = 5;
-pub(super) const MENU: u64 = 6;
+const PANEL: u64 = 4;
+const BUTTON: u64 = 5;
+const MENU: u64 = 6;
 /// The first line of a long page.
 const LINE: u64 = 10;
 
-pub(super) fn int(value: i64) -> PropertyValue {
+fn int(value: i64) -> PropertyValue {
     PropertyValue::Integer(value)
 }
 
-pub(super) fn word(value: &str) -> PropertyValue {
+fn word(value: &str) -> PropertyValue {
     PropertyValue::Text(text(value))
 }
 
-pub(super) fn view(node: u64, parent: u64, width: i64, height: i64) -> Vec<Mutation> {
+fn view(node: u64, parent: u64, width: i64, height: i64) -> Vec<Mutation> {
     vec![
         Mutation::CreateView { handle: handle(node), parent: handle(parent) },
         style(node, "width", int(width)),
@@ -44,12 +43,12 @@ pub(super) fn view(node: u64, parent: u64, width: i64, height: i64) -> Vec<Mutat
     ]
 }
 
-pub(super) fn translate(node: u64, by: &str) -> Mutation {
+fn translate(node: u64, by: &str) -> Mutation {
     style(node, "translate", word(by))
 }
 
 /// So many rows up or down: a row is 16 CSS pixels.
-pub(super) fn rows(rows: i32) -> String {
+fn rows(rows: i32) -> String {
     format!("0 0 0 {} 0 0", rows * 16)
 }
 
@@ -83,7 +82,7 @@ struct Kept {
     frame: CommittedFrame,
 }
 
-pub(super) struct Session {
+struct Session {
     terminal: NativeTerminal,
     context: CommitContext,
     engine: Engine,
@@ -92,21 +91,7 @@ pub(super) struct Session {
 }
 
 impl Session {
-    pub(super) fn open(
-        pixel_layout: bool,
-        overlays: Vec<LayoutOverlay>,
-        scene: Vec<Mutation>,
-    ) -> Self {
-        Self::on(terminal_with(pixel_layout), overlays, scene)
-    }
-
-    /// A session on a terminal without pictures.
-    pub(super) fn in_cells(scene: Vec<Mutation>) -> Self {
-        let terminal = NativeTerminal::new_injected(COLUMNS, ROWS, 4 * 1024 * 1024);
-        Self::on(terminal.expect("terminal"), Vec::new(), scene)
-    }
-
-    fn on(terminal: NativeTerminal, overlays: Vec<LayoutOverlay>, scene: Vec<Mutation>) -> Self {
+    fn open(pixel_layout: bool, overlays: Vec<LayoutOverlay>, scene: Vec<Mutation>) -> Self {
         let binding =
             |node| crate::TargetBinding { public_node: node, native_node: node, generation: 1 };
         let context = CommitContext {
@@ -116,13 +101,18 @@ impl Session {
             target_bindings: Arc::new([PANEL, BUTTON, MENU].into_iter().map(binding).collect()),
             ..CommitContext::default()
         };
-        let mut session =
-            Self { terminal, context, engine: Engine::new(), transaction: 0, kept: None };
+        let mut session = Self {
+            terminal: terminal_with(pixel_layout),
+            context,
+            engine: Engine::new(),
+            transaction: 0,
+            kept: None,
+        };
         session.commit(scene);
         session
     }
 
-    pub(super) fn commit(&mut self, operations: Vec<Mutation>) {
+    fn commit(&mut self, operations: Vec<Mutation>) {
         let _visits = self.commit_under(self.context.clone(), operations);
     }
 
@@ -163,7 +153,7 @@ impl Session {
     }
 
     /// What is hit in the middle of each of these cells.
-    pub(super) fn hits<const N: usize>(&self, cells: [(u32, u32); N]) -> [Option<u64>; N] {
+    fn hits<const N: usize>(&self, cells: [(u32, u32); N]) -> [Option<u64>; N] {
         cells.map(|(column, row)| {
             let (x, y) = (column * CELL.0 + CELL.0 / 2, row * CELL.1 + CELL.1 / 2);
             self.hit(x, y)
@@ -172,11 +162,6 @@ impl Session {
 
     fn hit(&self, x: u32, y: u32) -> Option<u64> {
         node_at(&self.engine, x, y).map(|hit| hit.node().get())
-    }
-
-    /// The shape the pointer has in the middle of this cell.
-    pub(super) fn shape(&self, (column, row): (u32, u32)) -> Option<&str> {
-        shape_at(&self.engine, (column.into(), row.into(), (128, 128)))
     }
 
     /// The cells the host is told the node shows in: column, row, width and height.

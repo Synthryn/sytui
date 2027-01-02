@@ -12,7 +12,7 @@ import { useControlledState } from "react-stately/useControlledState";
 import type { DirectHandle, DirectWheelEvent } from "../../react/index.ts";
 import type { DirectInputCutEvent, DirectPasteEvent } from "../../direct-event-types.ts";
 import { isPasswordType } from "../../react/direct/html.ts";
-import { focusedAheadOfView, focusStaysPut } from "../../react/direct/public-instance.ts";
+import { focusStaysPut } from "../../react/direct/public-instance.ts";
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { FieldGroupContext, fieldBox, type FieldSize } from "../shared/field-surface.ts";
@@ -267,8 +267,7 @@ export function Input(props: InputProps): ReactElement {
   const boxed = useRef<DirectHandle | null>(null);
   const attach = useMergedRefs<DirectHandle>(boxed, anchor?.attach);
   useEffect(() => {
-    const field = press.target.current;
-    if (text.values.isFocused && !focusStaysPut(field) && !focusedAheadOfView(field))
+    if (text.values.isFocused && !focusStaysPut(press.target.current))
       boxed.current?.scrollIntoView({ block: "nearest" });
   }, [text.values.isFocused, press.target]);
   const box = useRenderProps<InputRenderProps>({

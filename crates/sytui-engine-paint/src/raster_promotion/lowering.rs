@@ -250,12 +250,6 @@ impl RasterPromotionPlan {
         &self.fallbacks
     }
 
-    /// Return whether the text at `source_order` is a blocked candidate, which stays in cells.
-    #[must_use]
-    pub fn falls_back(&self, source_order: usize) -> bool {
-        self.fallbacks.binary_search_by_key(&source_order, |text| text.source_order).is_ok()
-    }
-
     /// Return whether no candidate required promotion or fallback.
     #[must_use]
     pub fn is_empty(&self) -> bool {

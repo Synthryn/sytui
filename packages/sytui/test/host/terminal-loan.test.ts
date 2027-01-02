@@ -1,15 +1,9 @@
 import { EventEmitter } from "node:events";
 import type * as NodeFs from "node:fs";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as NativeLoader from "../../src/host/native-loader.ts";
-import { resolveProcessHooks } from "../../src/app-process-hooks.ts";
-import {
-  endTerminalLoan,
-  markTerminalLent,
-  releaseStderr,
-  terminalLent,
-} from "../../src/host/held-output.ts";
+import { releaseStderr } from "../../src/host/held-output.ts";
 import {
   createStdioTerminal,
   lendStdioTerminal,
@@ -43,11 +37,7 @@ vi.mock("node:fs", async (importOriginal) => ({
 vi.mock("../../src/host/native-loader.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof NativeLoader>()),
   restoreNativeConsole: () => undefined,
-  takeNativeUnreadInput: () => {
-    const taken = Buffer.from(typed.unread);
-    typed.unread = "";
-    return taken;
-  },
+  takeNativeUnreadInput: () => Buffer.from(typed.unread),
   loadNativeBinding: () => ({
     heldStderr: {
       hold: () => {
@@ -102,19 +92,10 @@ function pretendStdoutIsTTY(): () => void {
   };
 }
 
-/** A scripted input in the place of the process's own, until the test ends. */
-function standardInput(): FakeInput {
-  const input = new FakeInput();
-  const earlier = Object.getOwnPropertyDescriptor(process, "stdin");
-  Object.defineProperty(process, "stdin", { configurable: true, value: input });
-  onTestFinished(() => void Object.defineProperty(process, "stdin", { ...earlier }));
-  return input;
-}
-
 /** Runs the exit guard's listeners and returns the restore writes they made. */
-function exitProcess(output: object) {
+function exitProcess() {
   const before = process.listeners("exit");
-  const release = guardTerminalUntilExit(true, () => null, output);
+  const release = guardTerminalUntilExit(true);
   const added = process.listeners("exit").filter((listener) => !before.includes(listener));
   fs.written.length = 0;
   for (const listener of added) listener.call(process, 0);
@@ -265,43 +246,6 @@ describe("lending the terminal", () => {
     }
   });
 
-  it("leaves standard error held for the app on the process's terminal when another app lends and closes", async () => {
-    const stdout = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
-    const restoreTTY = pretendStdoutIsTTY();
-    try {
-      const own = createStdioTerminal({
-        input: new FakeInput(),
-        output: process.stdout,
-        outputIsTTY: true,
-        modes: { alternateScreen: true },
-      });
-      own.handle.open(OPEN_PLAN);
-      const channel = setup();
-      const loan = await lendStdioTerminal(channel.terminal.handle, channel.hooks);
-      loan.end();
-      await channel.terminal.handle.close(CLOSE_PLAN);
-      expect(redirect.events).toEqual(["hold"]);
-      await own.handle.close(CLOSE_PLAN);
-      expect(redirect.events).toEqual(["hold", "release"]);
-    } finally {
-      releaseStderr();
-      stdout.mockRestore();
-      restoreTTY();
-    }
-  });
-
-  it("outlasts the loan of an app on another terminal", async () => {
-    const footer = { screenMode: "split-footer", footerHeight: 4 } as const;
-    const first = open(footer);
-    const second = open(footer);
-    const loan = await lendStdioTerminal(first.terminal.handle, first.hooks);
-    const other = await lendStdioTerminal(second.terminal.handle, second.hooks);
-    loan.end();
-    await other.run(() => void second.output.write("from work"));
-    expect(written(second.output)).toContain("from work");
-    other.end();
-  });
-
   it("prints inline lines still waiting for a frame when the process exits", async () => {
     const stdout = vi.spyOn(stdoutPrototype(), "write").mockImplementation(acknowledge);
     const restoreTTY = pretendStdoutIsTTY();
@@ -316,7 +260,7 @@ describe("lending the terminal", () => {
       });
       terminal.handle.open(OPEN_PLAN);
       process.stdout.write("before the first frame\n");
-      exitProcess(process.stdout);
+      exitProcess();
       expect(fs.written.map(({ text }) => text).join("")).toContain("before the first frame");
       await terminal.handle.close(CLOSE_PLAN);
     } finally {
@@ -326,7 +270,7 @@ describe("lending the terminal", () => {
     }
   });
 
-  it("ignores Ctrl+C and Ctrl+\\ on the process's terminal and then restores the earlier listeners in order", async () => {
+  it("ignores Ctrl+C and Ctrl+\\ and then restores the earlier listeners in order", async () => {
     const first = vi.fn<() => void>();
     const second = vi.fn<() => void>();
     process.on("SIGINT", first);
@@ -334,7 +278,7 @@ describe("lending the terminal", () => {
     const earlier = process.rawListeners("SIGINT");
     const quit = process.rawListeners("SIGQUIT");
     try {
-      const { hooks, terminal } = open({ processTerminal: true });
+      const { hooks, terminal } = open();
       const loan = await lendStdioTerminal(terminal.handle, hooks);
 
       process.emit("SIGINT", "SIGINT");
@@ -349,44 +293,6 @@ describe("lending the terminal", () => {
       process.removeListener("SIGINT", first);
       process.removeListener("SIGINT", second);
     }
-  });
-
-  it("leaves the signals of the process as they are on another terminal", async () => {
-    const interrupted = vi.fn<() => void>();
-    process.on("SIGINT", interrupted);
-    const earlier = process.rawListeners("SIGINT");
-    try {
-      const { hooks, terminal } = open();
-      const loan = await lendStdioTerminal(terminal.handle, hooks);
-      expect(process.rawListeners("SIGINT")).toEqual(earlier);
-      process.emit("SIGINT", "SIGINT");
-      expect(interrupted).toHaveBeenCalledOnce();
-      loan.end();
-    } finally {
-      process.removeListener("SIGINT", interrupted);
-    }
-  });
-
-  it("restores no listener of an app that ended during the loan", async () => {
-    const hooks = resolveProcessHooks(undefined);
-    const ended = vi.fn<() => void>();
-    const earlier = process.rawListeners("SIGINT");
-    hooks.on("SIGINT", ended);
-    const own = open({ processTerminal: true });
-    const loan = await lendStdioTerminal(own.terminal.handle, own.hooks);
-    hooks.removeListener("SIGINT", ended);
-    loan.end();
-    expect(process.rawListeners("SIGINT")).toEqual(earlier);
-  });
-
-  it("goes on when an earlier loan of the same terminal ends late", () => {
-    const [output, first, second] = [{}, {}, {}];
-    markTerminalLent(output, first);
-    markTerminalLent(output, second);
-    endTerminalLoan(output, first);
-    expect(terminalLent(output)).toBe(true);
-    endTerminalLoan(output, second);
-    expect(terminalLent(output)).toBe(false);
   });
 
   it("does not close on an interrupt from an injected signal source", async () => {
@@ -459,7 +365,7 @@ describe("lending the terminal", () => {
     ],
     ["hands nothing on once a Ctrl+C has ended the app", true, { outcome: "eof" }],
   ])("%s, and waits for nothing", async (_, ends, read) => {
-    const { hooks, terminal } = setup({ input: standardInput() });
+    const { hooks, terminal } = setup();
     hooks.interrupt.mockReturnValue(ends);
     typed.unread = "a\u001b[<35;4;4M\u0003\u001b[0nb";
     // The app reads no further until the loan is over, as one does whose handler waits for it.
@@ -469,40 +375,6 @@ describe("lending the terminal", () => {
     terminal.handle.enqueue({ outcome: "eof" });
     await expect(terminal.handle.read()).resolves.toMatchObject(read);
     await terminal.handle.close(CLOSE_PLAN);
-  });
-
-  it("leaves what was typed at the process's terminal to the app that reads there", async () => {
-    const { hooks, terminal } = open();
-    typed.unread = "a\u0003b";
-    const loan = await lendStdioTerminal(terminal.handle, hooks);
-    expect(hooks.interrupt).not.toHaveBeenCalled();
-    loan.end();
-    await terminal.handle.close(CLOSE_PLAN);
-    expect(typed.unread).toBe("a\u0003b");
-  });
-
-  it.each([
-    ["the output fails", ({ output }: ReturnType<typeof setup>) => void output.emit("error")],
-    [
-      "nobody asked to keep it",
-      ({ terminal }: ReturnType<typeof setup>) => void terminal.handle.close(CLOSE_PLAN),
-    ],
-  ])("forgets what was typed when the app ends and %s", (_, end) => {
-    const context = setup({ input: standardInput() });
-    typed.unread = "typed";
-    end(context);
-    expect(typed.unread).toBe("");
-  });
-
-  it("forgets what was typed when the terminal cannot be opened", () => {
-    const input = standardInput();
-    input.setRawMode = () => {
-      throw new Error("raw mode failed");
-    };
-    const terminal = createStdioTerminal({ input, output: new FakeOutput() });
-    typed.unread = "typed";
-    expect(terminal.handle.open(OPEN_PLAN)).toMatchObject({ outcome: "refused" });
-    expect(typed.unread).toBe("");
   });
 
   it("refuses a second loan and a closed terminal", async () => {
@@ -534,24 +406,24 @@ describe("process exit around a loan", () => {
   beforeEach(forget);
 
   it("writes no restore bytes during a loan and writes them once after it", async () => {
-    const { output, hooks, terminal } = setup();
+    const { hooks, terminal } = setup();
     const loan = await lendStdioTerminal(terminal.handle, hooks);
 
-    expect(exitProcess(output)).toEqual([]);
+    expect(exitProcess()).toEqual([]);
     loan.end();
-    expect(exitProcess(output)).toHaveLength(1);
+    expect(exitProcess()).toHaveLength(1);
     await terminal.handle.close(CLOSE_PLAN);
   });
 
   it("still restores after a loan that failed to start", async () => {
-    const { output, hooks, terminal } = setup();
+    const { hooks, terminal } = setup();
     hooks.suspend.mockImplementationOnce(() => {
       throw new Error("session refused");
     });
 
     await expect(lendStdioTerminal(terminal.handle, hooks)).rejects.toThrow("session refused");
 
-    expect(exitProcess(output)).toHaveLength(1);
+    expect(exitProcess()).toHaveLength(1);
     await terminal.handle.close(CLOSE_PLAN);
   });
 });

@@ -32,7 +32,6 @@ import { highlightRows, type Highlighted } from "./diff-view-highlight.ts";
 import { noNewlineNote, renderRow } from "./diff-view-render.ts";
 import { textWidth } from "../shared/utils.ts";
 import { useWidthAsked } from "./diff-view-width.ts";
-import { createParent } from "../shared/create-parent.ts";
 
 /** The window of a large diff a view draws, counted in rows after unchanged runs fold. */
 export interface DiffViewRange {
@@ -289,7 +288,7 @@ export function DiffView(props: DiffViewProps): ReactElement {
     note: textWidth(noNewlineNote(locale)),
   });
   const rootClass = cn(classes.root, merged.className);
-  return createParent(
+  return createElement(
     "div",
     {
       ...forwardedAttributes(merged),
@@ -302,19 +301,17 @@ export function DiffView(props: DiffViewProps): ReactElement {
       onLayoutChange,
       "data-diff-view": split ? "split" : "unified",
     },
-    [
-      spacer,
-      ...elements,
-      hasChange(files)
-        ? null
-        : createElement("span", { key: "empty", className: classes.empty }, emptyLabel),
-      hidden > 0
-        ? createElement(
-            Button,
-            { key: "more", look: classes.more, onPress: openMore },
-            moreLabel(hidden, locale),
-          )
-        : null,
-    ],
+    spacer,
+    ...elements,
+    hasChange(files)
+      ? null
+      : createElement("span", { key: "empty", className: classes.empty }, emptyLabel),
+    hidden > 0
+      ? createElement(
+          Button,
+          { key: "more", look: classes.more, onPress: openMore },
+          moreLabel(hidden, locale),
+        )
+      : null,
   );
 }

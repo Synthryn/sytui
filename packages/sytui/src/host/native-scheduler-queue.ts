@@ -136,7 +136,6 @@ export class NativeSliceSchedulerQueue {
   async drainInputWhileStopped(): Promise<void> {
     while (this.#isOutputStopped() && this.pendingCounts().input > 0) {
       const { source } = await this.drainSource("input");
-      this.#state.endTurn();
       if (source === null) return;
     }
   }
@@ -167,7 +166,7 @@ export class NativeSliceSchedulerQueue {
 
   private async drainSource(source: "input" | "commit"): Promise<NativeSliceSourceDrainResult> {
     if (source === "input") {
-      const result = await drainNativeInputSource({
+      return drainNativeInputSource({
         session: this.#state.session,
         maxDrain: this.#state.maxDrain,
         callbackRegistry: this.#state.callbackRegistry,
@@ -175,8 +174,6 @@ export class NativeSliceSchedulerQueue {
         onInputRecords: this.#state.onInputRecords,
         reportInputError: (error) => this.#handlers.reportInputError(error),
       });
-      this.#state.inputTaken += result.inputDrained;
-      return result;
     }
 
     const events = drainNativeCommitEvents({

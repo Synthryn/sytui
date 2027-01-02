@@ -92,32 +92,14 @@ impl<'a> OffCells<'a> {
         }
     }
 
-    /// How far below its cells the box of `placement`, the one at `index`, is painted; `None` for
-    /// one painted on them.
-    pub(crate) fn below(&self, index: usize, placement: &LayoutPlacement) -> Option<Below> {
+    /// How many pixels below its cells the box of `placement`, the one at `index`, is painted.
+    pub(crate) fn below(&self, index: usize, placement: &LayoutPlacement) -> i32 {
         match self {
-            Self::Lifts(scale) => Some(Below { rows: lift_pixels(*scale, placement), alone: true }),
+            Self::Lifts(scale) => lift_pixels(*scale, placement),
             Self::Pixels(half_rows) => {
-                half_rows.as_ref()?.below(index).map(|rows| Below { rows, alone: false })
+                half_rows.as_ref().and_then(|half_rows| half_rows.below(index)).unwrap_or(0)
             }
         }
-        .filter(|below| below.rows != 0)
-    }
-}
-
-/// How many pixels below its cells a box is painted.
-#[derive(Clone, Copy)]
-pub(crate) struct Below {
-    rows: i32,
-    /// It moves the box after the transforms, which are rounded to pixels before.
-    alone: bool,
-}
-
-impl Below {
-    /// The pixels it is in a box drawn `scale` times as high.
-    pub(crate) fn scaled(self, scale: f64) -> f64 {
-        let rows = scale * f64::from(self.rows);
-        if self.alone { f64::from(device(rows)) } else { rows }
     }
 }
 

@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   isSytuiError,
-  run,
   SytuiAppError,
   type SytuiJobControlHooks,
   type SytuiJobControlSignal,
@@ -311,28 +310,6 @@ describe("sytui process boundary", () => {
     expect(first.raised).toEqual(["SIGTERM"]);
     expect(second.raised).toEqual([]);
     expect(processReads).toBe(1);
-  });
-
-  it.each([
-    ["named in the log", {}, true],
-    ["not named where the app says what it is", { remote: true }, false],
-  ])("is on terminals the process does not know: %s", async (_, place, named) => {
-    const directory = mkdtempSync(join(tmpdir(), "sytui-terminal-unknown-"));
-    const log = join(directory, "events.jsonl");
-    writeFileSync(log, "");
-    vi.stubEnv("SYTUI_LOG", `warn,file=${log}`);
-    try {
-      const handle = run(<span>up</span>, {
-        advanced: { input: new TestInput(), output: new TestOutput(), ...place },
-      });
-      await handle.whenIdle();
-      handle.exit();
-      await handle.waitUntilExit();
-      expect(readFileSync(log, "utf8").includes("app.terminal_unknown")).toBe(named);
-    } finally {
-      vi.unstubAllEnvs();
-      rmSync(directory, { recursive: true });
-    }
   });
 
   it("restores before re-raising uncaught process failures", async () => {

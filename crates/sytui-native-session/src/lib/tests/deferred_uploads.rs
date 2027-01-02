@@ -88,42 +88,6 @@ fn an_oversized_static_scene_finishes_uploading_without_new_input() {
     reason = "The follow-up is worker-timed; the test bounds its wait by wall-clock time."
 )]
 #[test]
-fn a_refused_commit_leaves_the_pictures_still_to_come_to_the_frame_before_it() {
-    let session = NativeSession::with_event_limit_and_trusted_graphics(8);
-    session.resize_handle(128, 128).assert_value("resize");
-    let _ = drain_ready_input(&session, 1);
-    session.commit_handle(&wide_scene()).assert_value("admit");
-    // The host has not taken the first frame, so the second panel is still to come.
-    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
-    let unknown = MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
-        vec![
-            Mutation::Delete { handle: handle(99) },
-            Mutation::Commit { transaction: TransactionId::new(2).assert_value("tx") },
-        ],
-    )
-    .assert_value("batch")
-    .encode()
-    .assert_value("wire");
-    session.commit_handle(&unknown).assert_value("queued");
-    wait_for_ready_events(&session);
-    session.drain_events_handle(1).expect_err("the batch names a node that is not there");
-
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    let mut output = Vec::new();
-    while uploads(&output) < 2 {
-        assert!(std::time::Instant::now() < deadline, "the second panel never came");
-        output.extend(session.drain_output_handle(u32::MAX).assert_value("output"));
-        std::thread::yield_now();
-    }
-    session.dispose_handle().assert_value("dispose");
-}
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The follow-up is worker-timed; the test bounds its wait by wall-clock time."
-)]
-#[test]
 fn removing_every_image_node_clears_its_cells_and_deletes_the_placements() {
     let session = NativeSession::with_event_limit_and_trusted_graphics(8);
     session.resize_handle(128, 128).assert_value("resize");

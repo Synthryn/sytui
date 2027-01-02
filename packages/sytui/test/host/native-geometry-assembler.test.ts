@@ -97,7 +97,7 @@ function hitRegion(native: number, owner: number, width: number): Wire {
   return {
     target: target(native),
     owner: target(owner),
-    place: { placement: String(native) },
+    place: { placement: String(native), owner: width % 3 === 0 ? String(owner) : null },
     paintOrder: native,
     backdrop: false,
     ...(width % 6 === 0
@@ -648,17 +648,22 @@ describe("native geometry delta assembly", () => {
 
   it("refuses a changed hit region of a placement the commit does not hold", () => {
     const first = initial();
-    const assembler = new NativeGeometryAssembler();
-    const wire = (baseline: Snapshot | undefined, region: Wire) =>
-      nativeWire({ ...first, hitRegions: [region] }, baseline, 1);
-    const unplaced = { ...hitRegion(2, 1, 10), place: { placement: "9" } };
-    assembler.apply(wire(undefined, hitRegion(2, 1, 10)), "fixture", fail);
-    expect(() => assembler.apply(wire(first, unplaced), "fixture", fail)).toThrow(
-      /unknown placement 9/u,
-    );
-    expect(() => assembler.apply(wire(undefined, unplaced), "fixture", fail)).toThrow(
-      /unknown placement 9/u,
-    );
+    for (const place of [
+      { placement: "9", owner: null },
+      { placement: "2", owner: "9" },
+    ]) {
+      const assembler = new NativeGeometryAssembler();
+      const wire = (baseline: Snapshot | undefined, region: Wire) =>
+        nativeWire({ ...first, hitRegions: [region] }, baseline, 1);
+      const unplaced = { ...hitRegion(2, 1, 10), place };
+      assembler.apply(wire(undefined, hitRegion(2, 1, 10)), "fixture", fail);
+      expect(() => assembler.apply(wire(first, unplaced), "fixture", fail)).toThrow(
+        /unknown placement 9/u,
+      );
+      expect(() => assembler.apply(wire(undefined, unplaced), "fixture", fail)).toThrow(
+        /unknown placement 9/u,
+      );
+    }
   });
 
   it("removes keys above 2^53 and at the u64 maximum", () => {
@@ -678,7 +683,7 @@ describe("native geometry delta assembly", () => {
           ...hitRegion(4, 1, 10),
           target: wide(maximum),
           owner: wide(precise),
-          place: { placement: maximum },
+          place: { placement: maximum, owner: precise },
         },
       ],
     };

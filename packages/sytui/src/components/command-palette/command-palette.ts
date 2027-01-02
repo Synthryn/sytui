@@ -27,7 +27,6 @@ import {
 } from "./command-palette-source.ts";
 import { useAscii } from "../../react/root-context.ts";
 import { asciiText } from "../shared/ascii.ts";
-import { createParent } from "../shared/create-parent.ts";
 
 export interface CommandPaletteProps extends Pick<
   ModalOverlayProps,
@@ -141,10 +140,12 @@ function renderGroups(groups: readonly Group[], classes: CommandPaletteClasses):
   return groups.map((group) =>
     group.title === ""
       ? group.results.map((result) => row(result, classes))
-      : createParent(ListBoxSection, { key: group.title, id: group.title }, [
+      : createElement(
+          ListBoxSection,
+          { key: group.title, id: group.title },
           createElement(Header, { className: classes.header }, group.title),
           ...group.results.map((result) => row(result, classes)),
-        ]),
+        ),
   );
 }
 
@@ -208,7 +209,7 @@ function PaletteBody(props: BodyProps): ReactElement {
       createElement(
         FramedListContext.Provider,
         { value: true },
-        createParent(
+        createElement(
           ListBox,
           {
             "aria-label": title,
@@ -218,7 +219,7 @@ function PaletteBody(props: BodyProps): ReactElement {
             renderEmptyState: () =>
               loading ? null : createElement("div", { className: classes.empty }, emptyLabel),
           },
-          renderGroups(groups, classes),
+          ...renderGroups(groups, classes),
         ),
       ),
     ),

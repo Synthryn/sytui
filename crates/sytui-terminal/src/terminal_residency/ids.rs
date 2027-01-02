@@ -2,9 +2,7 @@ use std::hash::Hash;
 
 use crate::kitty_probe::{release_kitty_runtime_image_id, reserve_kitty_runtime_image_id};
 use crate::{
-    GRAPHICS_CONTENT_HASH_BYTES, GraphicsContentHash, GraphicsDimensions, GraphicsEncoding,
-    GraphicsResourceGeneration, GraphicsResourceId, GraphicsResourceKey, GraphicsResourceKind,
-    KittyFormat, KittyQueryId,
+    GraphicsDimensions, GraphicsResourceId, GraphicsResourceKey, KittyFormat, KittyQueryId,
 };
 
 use super::{model::TerminalImageResidencyLedger, validation::TerminalImageResidencyError};
@@ -39,19 +37,6 @@ impl TerminalImageResidencyKey {
     #[must_use]
     pub const fn new(resource: GraphicsResourceKey, format: KittyFormat) -> Self {
         Self { resource, format }
-    }
-
-    /// The key that sorts before every key of the application identity `id`.
-    const fn first_of(id: GraphicsResourceId) -> Self {
-        let resource = GraphicsResourceKey::new(
-            id,
-            GraphicsResourceGeneration::FIRST,
-            GraphicsResourceKind::Media,
-            GraphicsEncoding::Unknown,
-            GraphicsDimensions { width: 0, height: 0 },
-            GraphicsContentHash::new([0; GRAPHICS_CONTENT_HASH_BYTES]),
-        );
-        Self::new(resource, KittyFormat::Rgb)
     }
 
     /// Return the immutable application resource key.
@@ -110,17 +95,6 @@ impl TerminalImageResidencyLedger {
                 return Ok(image_id);
             }
         }
-    }
-
-    /// The residencies of one application identity, whatever their generation and format.
-    pub(super) fn keys_of(
-        &self,
-        id: GraphicsResourceId,
-    ) -> impl Iterator<Item = TerminalImageResidencyKey> {
-        self.entries
-            .range(TerminalImageResidencyKey::first_of(id)..)
-            .map(|(key, _)| *key)
-            .take_while(move |key| key.resource_id() == id)
     }
 
     pub(super) fn remove_entry(&mut self, key: TerminalImageResidencyKey) {

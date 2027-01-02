@@ -227,14 +227,6 @@ impl SolveContext<'_, '_> {
         }
     }
 
-    /// Append `item`, sharing the box the previous solve had there when it is the same.
-    pub(crate) fn push_item(&mut self, item: Item) {
-        match self.previous {
-            Some(previous) => self.items.push_shared(item, previous.result.placements.items()),
-            None => self.items.push(item),
-        }
-    }
-
     pub(crate) fn place_node(
         &mut self,
         node: &LayoutNode,
@@ -252,7 +244,7 @@ impl SolveContext<'_, '_> {
             self.apart.absolute.push(Absolute { index, block });
         }
         let (frame, clip) = self.open_drawn(node, (frame, clip))?;
-        let item = Item {
+        self.items.push(Item {
             owner_id,
             frame,
             clip,
@@ -261,15 +253,7 @@ impl SolveContext<'_, '_> {
             cell_fallback: node.cell_fallback,
             scrolls: self.scrolls,
             ..Item::of(node, geometry.rect, geometry.content_rect)
-        };
-        // What its children decide is taken to be as it was until they are placed.
-        let before = self.previous.and_then(|held| held.result.placements.items().get(at));
-        self.push_item(before.map_or(item, |before| Item {
-            scroll_extent: before.scroll_extent,
-            paint_lift: before.paint_lift,
-            port: before.port,
-            ..item
-        }));
+        });
         let reroomed = self.rerooms(node, &geometry, self.fraction_of(node));
         let around = self.around;
         self.around = Around {
@@ -316,15 +300,13 @@ impl SolveContext<'_, '_> {
             paint_lift = 0;
         }
         let scroll_extent = extent.projected_extent(geometry.content_rect)?;
-        let decided = (scroll_extent, paint_lift, if is_port { inside.frame } else { VIEWPORT });
-        let differs = |item: &Item| (item.scroll_extent, item.paint_lift, item.port) != decided;
-        if self.items.get(at).is_none_or(differs) {
-            let item = self
-                .items
-                .get_mut(at)
-                .ok_or_else(|| LayoutError::invalid("layout placement disappeared during solve"))?;
-            (item.scroll_extent, item.paint_lift, item.port) = decided;
-        }
+        let item = self
+            .items
+            .get_mut(at)
+            .ok_or_else(|| LayoutError::invalid("layout placement disappeared during solve"))?;
+        item.scroll_extent = scroll_extent;
+        item.paint_lift = paint_lift;
+        item.port = if is_port { inside.frame } else { VIEWPORT };
         Ok(())
     }
 }

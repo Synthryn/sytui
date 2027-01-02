@@ -76,9 +76,6 @@ jobs:
       - name: Draw a frame from the packed packages
         if: matrix.cell != 'linux-x64-musl'
         run: node scripts/release/dry-run.mjs
-      - name: Install the packed package and use it in a terminal
-        if: matrix.cell == 'linux-x64-gnu'
-        run: pnpm --filter=@synthryn/sytui run pack:install:node
       - name: Draw a frame on Alpine
         if: matrix.cell == 'linux-x64-musl'
         run: bash scripts/release/container-frame.sh musl

@@ -125,35 +125,25 @@ impl Terminal {
         envelope.as_bytes().to_vec()
     }
 
-    /// Send some images `plan` needs, if it waits for them. Returns the bytes.
-    fn send_ahead(&mut self, plan: &KittyFramePlan) -> Option<Vec<u8>> {
-        assert_eq!(self.bridge.deferred_source_orders(plan), BTreeSet::new(), "no cells");
-        match self.bridge.prepare_images_ahead(plan, &self.graphics, usize::MAX).expect("images") {
-            KittyImagesAhead::Part(next, envelope) => {
-                assert_eq!(self.bridge.placement_tokens, next.placement_tokens, "nothing moves");
-                let bytes = envelope.as_bytes().to_vec();
-                assert_eq!(count(&bytes, b"a=p,"), 0);
-                assert!(count(&bytes, b"a=t,") > 0, "every write brings the frame nearer");
-                self.bridge = *next;
-                Some(bytes)
-            }
-            KittyImagesAhead::Ready => None,
-            other => panic!("the frame does not wait: {other:?}"),
-        }
-    }
-
-    /// Send the images of `plan` ahead and then the frame.
+    /// Write `plan` until it is shown. Every write before that leaves the screen as it is.
     fn show(&mut self, plan: &KittyFramePlan) -> Vec<Vec<u8>> {
         let mut writes = Vec::new();
-        while let Some(write) = self.send_ahead(plan) {
-            writes.push(write);
-        }
-        writes.push(self.write(plan, b"next"));
-        for write in &writes {
+        let mut owed = usize::MAX;
+        loop {
+            let shown = self.bridge.placement_tokens.clone();
+            assert_eq!(self.bridge.deferred_source_orders(plan), BTreeSet::new(), "no cells");
+            writes.push(self.write(plan, b"next"));
+            let write = writes.last().expect("just written");
             assert!(write.len() < LARGEST_WRITE, "{} bytes", write.len());
+            if !self.bridge.keeps_earlier_frame() {
+                assert!(self.bridge.placement_tokens.len() >= plan.placements.len());
+                return writes;
+            }
+            assert_eq!(self.bridge.placement_tokens, shown);
+            assert_eq!((count(write, b"a=p,"), count(write, b"next")), (0, 0));
+            assert!(self.bridge.owed_images() < owed, "every write brings it nearer");
+            owed = self.bridge.owed_images();
         }
-        assert!(self.bridge.placement_tokens.len() >= plan.placements.len());
-        writes
     }
 }
 
@@ -193,11 +183,9 @@ fn a_dialog_over_a_large_window_appears_whole_and_the_page_stays_until_then() {
 fn a_letter_typed_while_a_dialog_is_on_its_way_sends_nothing_again() {
     let mut terminal = Terminal::showing(&bare_page());
     let first = dialog(100, false);
-    let mut uploads = 0;
-    for _ in 0..2 {
-        let write = terminal.send_ahead(&first).expect("more than one write holds");
-        uploads += count(&write, b"a=t,");
-    }
+    let mut uploads = count(&terminal.write(&first, b"dialog"), b"a=t,");
+    uploads += count(&terminal.write(&first, b""), b"a=t,");
+    assert!(terminal.bridge.keeps_earlier_frame());
 
     let typed = dialog(100, true);
     uploads += terminal.show(&typed).iter().map(|write| count(write, b"a=t,")).sum::<usize>();
@@ -223,8 +211,8 @@ fn a_photograph_does_not_keep_the_rest_of_the_page_waiting() {
         .with(8, (2, 2), 34, [200, 0, 0, 255].repeat(34 * 37))
         .plan();
     assert_eq!(terminal.bridge.deferred_source_orders(&plan), BTreeSet::new());
-    assert!(terminal.send_ahead(&plan).is_none(), "what is not the photograph is shown");
     terminal.write(&plan, b"next");
+    assert!(!terminal.bridge.keeps_earlier_frame(), "what is not the photograph is shown");
     let parts = plan.placements.iter().filter(|placement| placement.engine_source_order() == 1);
     let missing = plan.placements.len() - parts.count();
     assert_eq!(terminal.bridge.placement_tokens.len(), missing);
@@ -239,65 +227,20 @@ fn a_photograph_does_not_keep_the_rest_of_the_page_waiting() {
 }
 
 #[test]
-fn a_window_that_is_new_with_every_frame_is_sent_in_small_writes() {
+fn a_window_that_changes_with_every_frame_is_shown_all_the_same() {
     let mut terminal = Terminal::showing(&bare_page());
     terminal.graphics.frame_edit.state = CapabilityEvidence::Unsupported;
-    for frame in 0_u32..3 {
+    let mut kept = 0;
+    for frame in 0_u32..12 {
         let plan = Scene::new()
             .with(u64::from(frame) + 10, (0, 0), WINDOW.0, page(50, frame * 1000 + 100))
             .plan();
-        let writes = terminal.show(&plan).len();
-        assert!((2..10).contains(&writes), "{writes} writes");
+        terminal.write(&plan, b"frame");
+        kept += 1;
+        if !terminal.bridge.keeps_earlier_frame() {
+            break;
+        }
     }
-}
-
-/// A list of lines over the page, scrolled down by `offset` of them, and a spinner beside it.
-fn list(offset: u32, turn: u32) -> Scene {
-    (0..50).fold(
-        Scene::new().with(1, (0, 0), WINDOW.0, page(40, 1)).with(
-            u64::from(900 + turn),
-            (190, 0),
-            17,
-            [u8::try_from(turn).expect("small"), 0, 0, 255].repeat(17 * 37),
-        ),
-        |scene, row| {
-            let line = offset + row;
-            scene.with(u64::from(100 + line), (2, row + 2), 680, noise_from(line + 7, 680 * 2))
-        },
-    )
-}
-
-#[test]
-fn a_list_that_scrolls_moves_with_every_frame_and_is_whole_soon_after() {
-    let mut terminal = Terminal::showing(&list(0, 0).plan());
-    let mut plan = list(0, 0).plan();
-    for step in 1..6 {
-        plan = list(step * 20, 0).plan();
-        let waits = terminal.bridge.prepare_images_ahead(&plan, &terminal.graphics, usize::MAX);
-        assert!(matches!(waits, Ok(KittyImagesAhead::NotAwaited)), "step {step} is shown at once");
-        let shown = terminal.bridge.placement_tokens.clone();
-        terminal.write(&plan, b"step");
-        assert_ne!(terminal.bridge.placement_tokens, shown);
-    }
-    let mut writes = 0;
-    while terminal.bridge.deferred_placement_count(&plan) > 0 {
-        terminal.write(&plan, b"");
-        writes += 1;
-    }
-    assert!(writes < 6, "cells stayed for {writes} writes");
-}
-
-#[test]
-fn a_dialog_waits_for_its_pictures_while_a_spinner_turns_under_it() {
-    let dialog = |turn| {
-        list(0, turn)
-            .with(4000, (0, 0), WINDOW.0, page(20, 5000))
-            .with(4001, (80, 20), 340, [90, 90, 90, 255].repeat(340 * 370))
-            .plan()
-    };
-    let mut terminal = Terminal::showing(&list(0, 0).plan());
-    for turn in 1..=2 {
-        assert!(terminal.send_ahead(&dialog(turn)).is_some(), "turn {turn}");
-    }
-    terminal.show(&dialog(2));
+    assert!(kept > 1, "one write does not hold such a page");
+    assert!(kept < 10, "the screen stood still for {kept} frames");
 }

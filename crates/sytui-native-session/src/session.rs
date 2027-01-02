@@ -32,10 +32,9 @@ pub(super) use types::{
     text_sizing_enabled, worker_shutdown_timeout,
 };
 pub use types::{
-    CommitContext, HandOver, InputDeadlineMetadata, InputDrain, InputFeedAck,
-    NativeHostRouteWitness, NativeMouseModeLeaseCommand, NativeOutputChunkData,
-    NativePresentationCompletion, NativeTerminalControlCompletion, NativeVectorGraphicsEvidence,
-    SplitFooterOp,
+    CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
+    NativeMouseModeLeaseCommand, NativeOutputChunkData, NativePresentationCompletion,
+    NativeTerminalControlCompletion, NativeVectorGraphicsEvidence, SplitFooterOp,
 };
 #[cfg(all(feature = "napi", test))]
 pub(super) use types::{DEFAULT_PENDING_WORK_BYTES, DEFAULT_RESIDENT_WORK_BYTES, PendingWork};
@@ -112,7 +111,7 @@ use semantic_observables::{
 use coordinator::committed_focus;
 use coordinator::{
     PreviousReceipt, apply_pending_commit, assemble_input, commit_frame_for, ensure_hit_witness,
-    native_geometry_handle, native_rounded_mask, same_geometry_target, solve_layout, take_route,
+    native_geometry_handle, native_rounded_mask, same_geometry_target, solve_layout,
 };
 #[cfg(any(feature = "napi", test))]
 use coordinator::{WakeHandlerReleaseError, release_wake_handler};

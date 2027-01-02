@@ -7,7 +7,6 @@ mod admission;
 mod context_facts;
 mod lowering;
 mod model;
-mod nearby;
 mod planning;
 mod validation;
 
@@ -23,7 +22,6 @@ pub use model::{
     RasterPromotionProfile, RasterPromotionSearchMatch, RasterPromotionSelection,
     RasterPromotionText,
 };
-pub use nearby::NearbyEntries;
 pub use planning::{
     RasterPromotionPlanner, plan_raster_promotions, plan_raster_promotions_with_modal_marker,
     plan_raster_promotions_with_profile,

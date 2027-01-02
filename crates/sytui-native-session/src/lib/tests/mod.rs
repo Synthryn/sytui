@@ -15,8 +15,6 @@ mod input_caret;
 mod input_stream_corpus;
 mod media_payload;
 mod oversized_text;
-mod picture_limit;
-mod pictures_ahead;
 mod presentation_baseline;
 mod queue;
 mod recovery_output;

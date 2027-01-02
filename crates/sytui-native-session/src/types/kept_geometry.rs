@@ -347,6 +347,7 @@ impl KeptGeometry {
         let own = self.placements.local_at(index)?;
         let Ends { target: target_index, owner: owner_index } = self.ends(index, &own)?;
         let shown = self.placements.at(self.shown_at(index)?)?;
+        let clip_of = |index| self.placements.at(self.shown_at(index)?)?.clipped_rect;
         let target = self.target_at(target_index)?;
         let clip_rect = shown.clipped_rect.map(native_rect);
         let rect = hit_rect(&shown);
@@ -355,6 +356,11 @@ impl KeptGeometry {
             owner: if self.is_bound(owner_index) { self.target_at(owner_index)? } else { target },
             rect,
             clip_rect,
+            owner_span: if owner_index == index {
+                clip_rect
+            } else {
+                clip_of(owner_index).map(native_rect)
+            },
             // The place of a box has every scroll around it in it already.
             scroll_offset: NativeGeometryScroll { columns: 0, rows: 0 },
             parts: self.region_parts(target_index, rect, clip_rect),

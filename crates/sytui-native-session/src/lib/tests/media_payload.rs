@@ -22,7 +22,7 @@ fn chunk(png: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
 
 /// An opaque RGBA PNG of deterministic noise stored without compression, so its size
 /// is `width * height * 4` plus a small constant regardless of any encoder.
-pub(super) fn noise_png(width: u32, height: u32) -> Vec<u8> {
+fn noise_png(width: u32, height: u32) -> Vec<u8> {
     let mut raw = Vec::with_capacity((width as usize * 4 + 1) * height as usize);
     let mut state = 0x2545_f491_u32;
     for _ in 0..height {

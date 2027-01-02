@@ -98,13 +98,10 @@ impl NativeTerminal {
         Some(evidence)
     }
 
-    /// Whether frames are drawn with pictures: graphics are proven, the screen admits them, the row
-    /// they start at is known, and the page does not ask for too many.
-    pub(crate) fn draws_pictures(&self) -> bool {
-        self.places_pictures()
-            && self.top_row().is_some()
-            && !self.is_over_picture_limit()
-            && self.renders_kitty_graphics()
+    /// Whether frames are drawn with pictures: graphics are proven, the screen admits them, and the row they
+    /// start at is known.
+    fn draws_pictures(&self) -> bool {
+        self.places_pictures() && self.top_row().is_some() && self.renders_kitty_graphics()
     }
 
     /// Whether right-to-left text has to be sent in the order it is to be seen: the terminal draws
@@ -132,7 +129,7 @@ impl NativeTerminal {
         }
     }
 
-    /// Whether the terminal has proven that it shows Kitty graphics.
+    /// Whether committed frames can currently lower rich paint to Kitty graphics.
     ///
     /// Mirrors the frame bridge's minimum static proof so the reported backend
     /// never claims graphics the bridge would lower to cells.

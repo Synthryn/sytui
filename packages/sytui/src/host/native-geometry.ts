@@ -229,6 +229,7 @@ function nativeGeometryHitRegion(
     );
   }
   const clipValue = value.clipRect;
+  const ownerSpanValue = value.ownerSpan;
   const partsValue = value.parts;
   const scrollValue = value.scrollOffset;
   if (partsValue !== undefined && !Array.isArray(partsValue)) {
@@ -279,6 +280,15 @@ function nativeGeometryHitRegion(
       clipValue === null || clipValue === undefined
         ? null
         : nativeGeometryRect(clipValue, `native hit region ${index} clip rect`, artifactPath, fail),
+    ownerSpan:
+      ownerSpanValue === null || ownerSpanValue === undefined
+        ? null
+        : nativeGeometryRect(
+            ownerSpanValue,
+            `native hit region ${index} owner span`,
+            artifactPath,
+            fail,
+          ),
     ...(partsValue === undefined
       ? {}
       : {

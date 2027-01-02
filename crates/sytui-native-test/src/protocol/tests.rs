@@ -338,7 +338,6 @@ fn applied_identity(geometry_hash: &str) -> NativeAppliedCommit {
         ansi_spans: Vec::new(),
         motion_wake_delay_micros: None,
         settled_exits: Vec::new(),
-        revealed: Vec::new(),
     }
 }
 
@@ -438,6 +437,7 @@ fn witness_hit_region() -> NativeGeometryHitRegion {
         owner: target,
         rect: NativeGeometryRect { column: 0, row: 0, width: 1, height: 1 },
         clip_rect: None,
+        owner_span: None,
         parts: None,
         scroll_offset: NativeGeometryScroll { columns: 0, rows: 0 },
         visible: true,

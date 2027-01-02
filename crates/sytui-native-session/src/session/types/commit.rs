@@ -330,7 +330,6 @@ impl CommitContext {
                 .collect::<BindingResult<Vec<_>>>()?,
             motion_wake_delay_micros: None,
             settled_exits: Vec::new(),
-            revealed: Vec::new(),
         })
     }
 }

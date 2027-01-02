@@ -7,6 +7,7 @@ import {
 } from "../../src/host/index.ts";
 import {
   fakeSession,
+  failingDisposalSession,
   recoveryFailureSession,
   type WakeHandlerRef,
   wrapWakeHandler,
@@ -292,7 +293,7 @@ describe("native slice scheduler", () => {
     scheduler.dispose();
   });
 
-  it("ends the wait for a turn and reports it when delayed worker completion fails", async () => {
+  it("rejects an idle barrier when delayed worker completion fails", async () => {
     const failure = new Error("native worker completion failed");
     let ready = 0;
     let pending = 1;
@@ -313,15 +314,24 @@ describe("native slice scheduler", () => {
     const scheduler = new NativeSliceScheduler({ session });
 
     await scheduler.wake();
-    expect(scheduler.owesCommits).toBe(true);
-    const turn = scheduler.turnEnd();
+    const idle = scheduler.waitForIdle();
+    const concurrent = Array.from({ length: 128 }, () => scheduler.waitForIdle());
+    expect(concurrent.every((waiter) => waiter === idle)).toBe(true);
     ready = 1;
     invokeWakeHandler(wakeHandler);
-    await turn;
 
-    expect(scheduler.owesCommits).toBe(false);
-    expect(() => scheduler.assertSound()).toThrow(failure);
+    await Promise.all(
+      [idle, ...concurrent].map(async (waiter) => {
+        await expect(waiter).rejects.toBe(failure);
+      }),
+    );
     expect(scheduler.lastError).toBe(failure);
+    const future = Array.from({ length: 128 }, () => scheduler.waitForIdle());
+    await Promise.all(
+      future.map(async (waiter) => {
+        await expect(waiter).rejects.toBe(failure);
+      }),
+    );
     await expect(scheduler.disposeAsync()).rejects.toBe(failure);
   });
 
@@ -334,6 +344,7 @@ describe("native slice scheduler", () => {
     });
 
     await expect(scheduler.wake()).rejects.toBe(failure);
+    await expect(scheduler.waitForIdle()).rejects.toBe(failure);
     await expect(scheduler.disposeAsync()).rejects.toBe(failure);
     expect(fixture.disposed()).toBe(true);
   });
@@ -408,7 +419,7 @@ describe("native slice scheduler", () => {
     expect(fixture.disposed()).toBe(true);
   });
 
-  it("owes nothing more and reports the failure when follow-up scheduling fails", async () => {
+  it("rejects current and future idle barriers when follow-up scheduling fails", async () => {
     const failure = new Error("native follow-up scheduling failed");
     const fixture = fakeSession([
       { kind: "commit", transaction: "1", nodeCount: 1 },
@@ -424,10 +435,63 @@ describe("native slice scheduler", () => {
 
     const first = await scheduler.wake();
     expect(first.more).toBe(true);
-    expect(() => scheduler.assertSound()).toThrow(failure);
-    expect(scheduler.owesCommits).toBe(false);
+    const idle = scheduler.waitForIdle();
+    await expect(idle).rejects.toBe(failure);
+    await expect(scheduler.waitForIdle()).rejects.toBe(failure);
     expect(fixture.session.pendingEvents()).toBe(1);
     await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+  });
+
+  it("shares one idle barrier promise across concurrent callers", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    const scheduler = new NativeSliceScheduler({ session: fixture.session });
+
+    const first = scheduler.waitForIdle();
+    const concurrent = Array.from({ length: 1024 }, () => scheduler.waitForIdle());
+    expect(concurrent.every((waiter) => waiter === first)).toBe(true);
+
+    await scheduler.wake();
+    await Promise.all([first, ...concurrent]);
+    scheduler.dispose();
+  });
+
+  it("settles shared waiters across 300 native generations", async () => {
+    const fixture = fakeSession([]);
+    const routed: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
+      },
+    });
+
+    for (let generation = 1; generation <= 300; generation += 1) {
+      fixture.enqueue({ kind: "commit", transaction: String(generation), nodeCount: generation });
+      const first = scheduler.waitForIdle();
+      const concurrent = Array.from({ length: 128 }, () => scheduler.waitForIdle());
+      expect(concurrent.every((waiter) => waiter === first)).toBe(true);
+      await Promise.all([first, ...concurrent]);
+    }
+
+    expect(routed).toHaveLength(300);
+    expect(fixture.session.pendingEvents()).toBe(0);
+    scheduler.dispose();
+  });
+
+  it("rejects an idle barrier when disposal fails", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    const clearFailure = new Error("wake clear failed while cancelling");
+    const disposeFailure = new Error("session dispose failed while cancelling");
+    const failing = failingDisposalSession(fixture, clearFailure, disposeFailure);
+    const scheduler = new NativeSliceScheduler({ session: failing.session });
+    const idle = scheduler.waitForIdle();
+
+    expect(() => scheduler.dispose()).toThrow(AggregateError);
+    await expect(idle).rejects.toMatchObject({
+      errors: [clearFailure, disposeFailure],
+    });
   });
 
   it("schedules another bounded slice when one wake finds more events", async () => {
@@ -511,6 +575,7 @@ describe("native slice scheduler", () => {
     await expect(scheduler.wake()).resolves.toMatchObject({ more: true });
     expect(scheduled).toHaveLength(1);
     await expect(scheduler.wake()).resolves.toMatchObject({ more: false });
+    await scheduler.waitForIdle();
     expect(routed).toEqual(["1", "2"]);
 
     scheduled.shift()?.();
@@ -551,9 +616,17 @@ describe("native slice scheduler", () => {
     expect(scheduled).toHaveLength(1);
     expect(routed).toEqual(["1"]);
 
-    const turn = scheduler.turnEnd();
+    const idle = scheduler.waitForIdle();
+    let idleSettled = false;
+    void idle.then(() => {
+      idleSettled = true;
+      return undefined;
+    });
+    await Promise.resolve();
+    expect(idleSettled).toBe(false);
+
     scheduled.shift()?.();
-    await turn;
+    await idle;
     expect(routed).toEqual(["1", "2"]);
     expect(scheduled).toHaveLength(0);
     scheduler.dispose();

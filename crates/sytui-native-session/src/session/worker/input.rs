@@ -255,14 +255,6 @@ pub(crate) fn publish_terminal_observation(
     runtime: &WorkerRuntime,
 ) {
     let observation = runtime.terminal.observation();
-    // Only after pictures are up does a letter no bundled font has cost a frame; reading the
-    // installed fonts then leaves the first picture as quick as before.
-    if !observation.headless
-        && !observation.pictures_pending
-        && observation.painted_backend.as_deref() == Some("kitty")
-    {
-        sytui_engine::prepare_installed_fonts(crate::config::locale);
-    }
     let mut guard = crate::lock::lock(state);
     if !guard.disposed {
         guard.terminal_observation = Some(observation);

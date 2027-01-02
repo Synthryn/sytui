@@ -44,7 +44,6 @@ import { GRID_LIST_ITEM_CLASS_NAME, type GridListItemProps } from "./grid-list-i
 import { itemPosition } from "../shared/collections/positions.ts";
 import { VirtualFocusContext } from "../shared/collections/virtual-focus.ts";
 import { useRowClassName } from "../shared/lost-fills.ts";
-import { createParent } from "../shared/create-parent.ts";
 
 export interface GridListRenderProps extends RenderValues {
   /** The list has no items. */
@@ -109,7 +108,7 @@ function GridListRow(props: {
     onFocusedLayout: props.onFocusedLayout,
     // Focus already inside the row (a button or the checkbox) stays where it is.
     focus: () => {
-      if (!isWithin(getFocused(row.current), row.current)) row.current?.focus();
+      if (!isWithin(getFocused(), row.current)) row.current?.focus();
     },
     defaultClassName: useRowClassName(GRID_LIST_ITEM_CLASS_NAME),
     dnd: dnd.enabled
@@ -222,7 +221,7 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
       event.modifiers.length === 0 &&
       event.target.kind !== "input" &&
       focusedRow !== undefined &&
-      isWithin(getFocused(focusedRow), focusedRow)
+      isWithin(getFocused(), focusedRow)
     ) {
       event.preventDefault();
       event.stopPropagation();
@@ -270,7 +269,7 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
       ),
     );
   }
-  return createParent(
+  return createElement(
     "div",
     toIntrinsicProps({
       id: merged.id,
@@ -286,7 +285,8 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
       role: "grid",
       ref: behavior.rootRef,
     }),
-    [...rows, ...dragNodes(dnd)],
+    ...rows,
+    ...dragNodes(dnd),
   );
 }
 
