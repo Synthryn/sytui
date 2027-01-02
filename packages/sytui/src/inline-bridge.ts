@@ -173,12 +173,7 @@ export class InlineBridge implements InlineScrollback {
     if (link === null) return Promise.reject(new Error("the inline host is not linked"));
     let bytes = 0;
     for (const row of rows) bytes += Buffer.byteLength(row) + 2;
-    const entry = {
-      rows,
-      bytes,
-      underway,
-      done: Promise.withResolvers<void>(),
-    };
+    const entry = { rows, bytes, underway, done: Promise.withResolvers<void>() };
     const open = this.#open;
     const batch = open ?? { entries: [], dropped: 0 };
     batch.entries.push(entry);
