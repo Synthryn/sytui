@@ -318,7 +318,7 @@ fn a_density_scope_tightens_spacing_on_commit_and_a_subtree_scope_overrides_it()
         let viewport = crate::LayoutViewport { columns: 20, rows: 10 };
         let layout = engine.layout(viewport).expect("layout");
         [2, 3].map(|id| {
-            let rect = layout.placements.iter().find(|p| p.id == id).expect("placement").rect;
+            let rect = layout.placements.all().iter().find(|p| p.id == id).expect("placement").rect;
             (rect.y, rect.width)
         })
     };

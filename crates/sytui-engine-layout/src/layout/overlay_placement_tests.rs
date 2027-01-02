@@ -41,7 +41,7 @@ fn page(anchor: (u32, u32), size: (u32, u32), rule: Rule) -> LayoutRequest {
 
 fn placed(request: &LayoutRequest, id: u64) -> LayoutPlacement {
     let result = LayoutAdapter::new().solve(request).expect("placed overlays");
-    let found = result.placements.iter().find(|placement| placement.id == id).copied();
+    let found = result.placements.all().iter().find(|placement| placement.id == id).copied();
     found.expect("projected overlay")
 }
 
@@ -200,7 +200,7 @@ fn an_overlay_without_a_laid_out_owner_is_dropped() {
 fn an_overlay_follows_its_anchor_in_the_solve_that_moves_it() {
     let solve = |request: &LayoutRequest, cache: &mut LayoutCache, dirty: &[u64]| {
         let result = LayoutAdapter::new().solve_incremental(request, cache, dirty).expect("solve");
-        let menu = result.placements.iter().find(|placement| placement.id == PROJECTED);
+        let menu = result.placements.all().iter().find(|placement| placement.id == PROJECTED);
         menu.map(|placement| (placement.rect.x, placement.rect.y))
     };
     let rule = beside(Side::Bottom, Align::Start);

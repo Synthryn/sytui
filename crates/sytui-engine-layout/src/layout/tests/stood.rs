@@ -26,7 +26,7 @@ fn reversed(units: LayoutUnits, scroll: u32, heights: [u32; 6]) -> LayoutRequest
 
 fn offset(cache: &mut LayoutCache, request: &LayoutRequest) -> u32 {
     let result = LayoutAdapter::new().solve_incremental(request, cache, &[]).expect("solve");
-    result.placements[0].scroll_offset.rows
+    result.placements.all()[0].scroll_offset.rows
 }
 
 const EVEN: [u32; 6] = [2; 6];

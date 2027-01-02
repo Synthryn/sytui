@@ -51,7 +51,7 @@ fn place(
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
     let layout = engine.layout(LayoutViewport { columns: 20, rows: 8 }).expect("layout");
-    let rect = layout.placements.iter().find(|p| p.id == id).expect("child").rect;
+    let rect = layout.placements.all().iter().find(|p| p.id == id).expect("child").rect;
     (rect.x, rect.y, rect.width, rect.height)
 }
 

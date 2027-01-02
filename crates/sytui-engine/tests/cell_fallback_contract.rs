@@ -68,6 +68,7 @@ fn rect(engine: &mut Engine, id: u64) -> LayoutRect {
         .layout(viewport())
         .expect("layout")
         .placements
+        .all()
         .iter()
         .find(|p| p.id == id)
         .expect("placement")
@@ -98,8 +99,8 @@ fn fallback_fills_parent_content_without_affecting_siblings_or_scroll_extent() {
     let normal = baseline.layout(viewport()).expect("normal layout");
     let with_fallback = fallback.layout(viewport()).expect("fallback layout");
     for id in 1..=4 {
-        let a = normal.placements.iter().find(|p| p.id == id).expect("normal");
-        let b = with_fallback.placements.iter().find(|p| p.id == id).expect("fallback");
+        let a = normal.placements.all().iter().find(|p| p.id == id).expect("normal");
+        let b = with_fallback.placements.all().iter().find(|p| p.id == id).expect("fallback");
         assert_eq!(
             (a.rect, a.content_rect, a.scroll_extent),
             (b.rect, b.content_rect, b.scroll_extent)
@@ -177,7 +178,8 @@ fn kitty_ownership_selects_fallback_only_after_actual_raster_admission() {
         assert_eq!(plain(&frame).contains("FALLBACK"), !owns);
         // No anchor from the fallback subtree may enter the pixel paint list.
         let fallback_order =
-            layout.placements.iter().find(|p| p.id == 6).expect("fallback").source_order as u64;
+            layout.placements.all().iter().find(|p| p.id == 6).expect("fallback").source_order
+                as u64;
         assert!(
             !frame
                 .graphics()
@@ -250,10 +252,11 @@ fn fallback_containers_and_descendants_are_inert_to_native_focus_geometry() {
     let mut engine = scene(true);
     let layout = engine.layout(viewport()).expect("layout");
     let targets: Vec<_> = [3, 4, 5, 6].into_iter().map(FocusTarget::new).collect();
-    let query = FocusQuery::new(&layout.placements, &targets, 4, FocusDirection::Up);
+    let query = FocusQuery::new(layout.placements.all(), &targets, 4, FocusDirection::Up);
     let candidates = FocusGeometry::candidates(&query).expect("focus candidates");
     assert!(candidates.iter().any(|candidate| candidate.id == 3));
     assert!(candidates.iter().all(|candidate| ![5, 6].contains(&candidate.id)));
-    let fallback_source = FocusQuery::new(&layout.placements, &targets, 6, FocusDirection::Down);
+    let fallback_source =
+        FocusQuery::new(layout.placements.all(), &targets, 6, FocusDirection::Down);
     FocusGeometry::candidates(&fallback_source).unwrap_err();
 }

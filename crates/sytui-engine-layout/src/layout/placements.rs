@@ -63,7 +63,6 @@ struct Facts {
     /// Where each node is, for a layout that came without its places.
     positions: OnceLock<IdMap<u64, usize>>,
     told: OnceLock<Vec<LayoutPlacement>>,
-    told_parts: OnceLock<IdMap<u64, Arc<[InlineFragment]>>>,
     exact: OnceLock<LayoutPlacements>,
     /// How the boxes that are drawn elsewhere are, when that is known.
     drawn: drawn::ByFrame,
@@ -288,6 +287,23 @@ impl LayoutPlacements {
         Some(if self.units.is_cell() { solved } else { self.units.placement(&solved) })
     }
 
+    /// Every box where it is in the viewport. That places the whole page, so nothing that runs on
+    /// each commit may ask for it; an inspection or a test does.
+    #[must_use]
+    pub fn all(&self) -> &[LayoutPlacement] {
+        self.facts.told.get_or_init(|| {
+            let mut last = (VIEWPORT, standing(&self.frames, VIEWPORT));
+            let told = |(index, item): (usize, &Item)| {
+                if last.0 != item.frame {
+                    last = (item.frame, standing(&self.frames, item.frame));
+                }
+                let solved = item.told(index, &last.1, item.offset(&self.frames));
+                if self.units.is_cell() { solved } else { self.units.placement(&solved) }
+            };
+            self.items.iter().enumerate().map(told).collect()
+        })
+    }
+
     /// Where the node `id` shows: in an overlay when that has a copy of it.
     #[must_use]
     pub fn presented(&self, id: u64) -> Option<usize> {
@@ -335,20 +351,8 @@ impl LayoutPlacements {
     /// or a text of its own. A node that no line shows, such as one past the last line of
     /// `line-clamp`, has an empty list.
     #[must_use]
-    pub fn fragments(&self, id: u64) -> Option<&Arc<[InlineFragment]>> {
-        if self.fragments.is_empty() {
-            return None;
-        }
-        if self.units.is_cell()
-            && let Some(parts) = self.fragments.get(id)
-        {
-            return Some(parts);
-        }
-        let told = self.facts.told_parts.get_or_init(|| {
-            let parts = |index: usize| Some((self.items.get(index)?.id, self.parts_at(index)?));
-            (0..self.len()).filter_map(parts).collect()
-        });
-        told.get(&id)
+    pub fn fragments(&self, id: u64) -> Option<Arc<[InlineFragment]>> {
+        self.parts_at(self.index_of(id)?)
     }
 
     /// The same placements in the units they were solved in, one for each of these, when those
@@ -496,33 +500,6 @@ fn from_elsewhere(placement: &LayoutPlacement, port: u32) -> Item {
 impl FromIterator<LayoutPlacement> for LayoutPlacements {
     fn from_iter<T: IntoIterator<Item = LayoutPlacement>>(iter: T) -> Self {
         iter.into_iter().collect::<Vec<_>>().into()
-    }
-}
-
-impl std::ops::Deref for LayoutPlacements {
-    type Target = [LayoutPlacement];
-
-    fn deref(&self) -> &[LayoutPlacement] {
-        self.facts.told.get_or_init(|| {
-            let mut last = (VIEWPORT, standing(&self.frames, VIEWPORT));
-            let told = |(index, item): (usize, &Item)| {
-                if last.0 != item.frame {
-                    last = (item.frame, standing(&self.frames, item.frame));
-                }
-                let solved = item.told(index, &last.1, item.offset(&self.frames));
-                if self.units.is_cell() { solved } else { self.units.placement(&solved) }
-            };
-            self.items.iter().enumerate().map(told).collect()
-        })
-    }
-}
-
-impl<'placements> IntoIterator for &'placements LayoutPlacements {
-    type Item = &'placements LayoutPlacement;
-    type IntoIter = std::slice::Iter<'placements, LayoutPlacement>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.iter()
     }
 }
 

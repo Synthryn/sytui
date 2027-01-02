@@ -232,7 +232,8 @@ fn the_pointer_and_the_arrow_keys_reach_the_box_that_is_drawn_there() {
     let squares = boxes(&kitty_frame_of(&mut engine, &layout, TALL, &NoGraphicsDeferral));
     let regions: Vec<_> = (2..8)
         .map(|node| {
-            let square = layout.placements.iter().find(|item| item.id == node).expect("placement");
+            let square =
+                layout.placements.all().iter().find(|item| item.id == node).expect("placement");
             let LayoutRect { x, y, width, height } = square.rect;
             let rect = InteractionRect::new(x.into(), y.into(), width, height);
             HitRegion::new(handle(node), handle(node), rect)
@@ -245,7 +246,7 @@ fn the_pointer_and_the_arrow_keys_reach_the_box_that_is_drawn_there() {
     }
 
     let targets: Vec<_> = (2..8).map(FocusTarget::new).collect();
-    let query = FocusQuery::new(&layout.placements, &targets, 2, FocusDirection::Right);
+    let query = FocusQuery::new(layout.placements.all(), &targets, 2, FocusDirection::Right);
     let next = FocusGeometry::candidates(&query).expect("candidates");
     assert_eq!(next.iter().map(|item| item.id).collect::<Vec<_>>(), [3, 4, 5, 6, 7]);
 }
@@ -359,7 +360,7 @@ fn an_updated_layout_is_the_one_a_fresh_tree_gets() {
             let (one, other) = (one.expect("updated"), other.expect("fresh"));
             let rects = |layout: &LayoutResult| {
                 let (_, exact) = layout.placements.exact().expect("solved in pixels");
-                exact.iter().map(|p| (p.id, p.rect, p.content_rect)).collect::<Vec<_>>()
+                exact.all().iter().map(|p| (p.id, p.rect, p.content_rect)).collect::<Vec<_>>()
             };
             assert_eq!(rects(&one), rects(&other), "seed {seed}, step {step}: {styles:?}");
             let same = shown(&mut updated, &one) == shown(&mut fresh, &other);
@@ -388,7 +389,12 @@ fn content_growing_above_a_scrolled_view_leaves_what_it_shows_on_its_pixels() {
     let mut engine = engine(mutations, true);
     let tops = |layout: &LayoutResult| {
         let (_, exact) = layout.placements.exact().expect("solved in pixels");
-        exact.iter().filter(|box_| (4..12).contains(&box_.id)).map(|box_| box_.rect.y).collect()
+        exact
+            .all()
+            .iter()
+            .filter(|box_| (4..12).contains(&box_.id))
+            .map(|box_| box_.rect.y)
+            .collect()
     };
     let before: Vec<i32> = tops(&engine.layout(viewport()).expect("layout"));
     // 110 pixels are scrolled away and a row is 55 high, so the third row is the first to show.

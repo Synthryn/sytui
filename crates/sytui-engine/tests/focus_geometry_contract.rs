@@ -480,7 +480,7 @@ fn clipped_focus_geometry_must_remain_inside_the_border_box() {
 }
 
 fn placement_for(result: &sytui_engine::LayoutResult, id: u64) -> LayoutPlacement {
-    let matching = result.placements.iter().find(|placement| placement.id == id).copied();
+    let matching = result.placements.all().iter().find(|placement| placement.id == id).copied();
     assert!(matching.is_some(), "layout fixture must contain placement");
     matching.unwrap_or_default()
 }

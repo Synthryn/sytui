@@ -38,7 +38,7 @@ fn the_fill_of_a_run_begins_and_ends_with_its_text() {
             .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, change).expect("batch"))
             .expect("batch applies");
         let all = placements(&mut engine);
-        let (label, after) = (text_of(&all, &runs, 1), text_of(&all, &runs, 2));
+        let (label, after) = (text_of(all.all(), &runs, 1), text_of(all.all(), &runs, 2));
         let begins: Vec<f64> = all
             .fragments(label.id)
             .expect("lines")

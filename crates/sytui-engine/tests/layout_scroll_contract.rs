@@ -155,7 +155,7 @@ impl Page {
     }
 
     fn placement(&self, id: u64) -> &LayoutPlacement {
-        self.layout.placements.iter().find(|entry| entry.id == id).expect("box")
+        self.layout.placements.all().iter().find(|entry| entry.id == id).expect("box")
     }
 
     fn rect(&self, id: u64) -> Cells {
