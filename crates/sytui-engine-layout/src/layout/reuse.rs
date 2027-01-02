@@ -34,6 +34,13 @@ fn same_box(old: &Item, geometry: &NodeGeometry, shift: (i64, i64)) -> bool {
         && moved_rect(old.content_rect, shift).is_ok_and(|moved| moved == geometry.content_rect)
 }
 
+/// Whether the edges of a box leave no room in it along an axis. It is then larger than the room it
+/// was given, and a share of its size refers to that room, which the box does not tell.
+fn is_squeezed(geometry: &NodeGeometry) -> bool {
+    let (rect, content) = (geometry.rect, geometry.content_rect);
+    content.width == 0 && rect.width > 0 || content.height == 0 && rect.height > 0
+}
+
 /// The frame and the clip that the box at `index` was placed in.
 fn placed_in(placements: &LayoutPlacements, index: usize) -> Option<(u32, Clip)> {
     let item = placements.items().get(index)?;
@@ -236,18 +243,21 @@ impl SolveContext<'_, '_> {
         shift: (i64, i64),
         placement: &NodePlacement,
     ) -> Option<Copied> {
-        if Self::rounds_anew(previous, &from, shift) {
-            return None;
-        }
         let old_frames = &**previous.result.placements.frames();
         let outer = (placed_in(&previous.result.placements, place(from.start))?.0, placement.frame);
+        let stood = (unscrolled(old_frames, outer.0), unscrolled(&self.frames, outer.1));
+        // A box rounds where the page has it, and the scroll box around it can have moved too.
+        let moved = (stood.1.0 - stood.0.0 + shift.0, stood.1.1 - stood.0.1 + shift.1);
+        if Self::rounds_anew(previous, &from, moved) {
+            return None;
+        }
         // Whether what stands in the frame `to` is drawn elsewhere with what is around these boxes.
         let drawn = |was: u32, now: u32| {
             drawn_between(old_frames, outer.0, was) == drawn_between(&self.frames, outer.1, now)
         };
         // What the first box itself refers to is settled by the caller.
         let inside = from.start + 1..from.end;
-        let same_start = || unscrolled(old_frames, outer.0) == unscrolled(&self.frames, outer.1);
+        let same_start = stood.0 == stood.1;
         let mut block = None;
         let mut reaching = previous
             .apart
@@ -263,7 +273,7 @@ impl SolveContext<'_, '_> {
                 || (was.frame == outer.0) != (now.frame == outer.1)
                 || (was.frame == VIEWPORT) != (now.frame == VIEWPORT)
                 || unscrolled(old_frames, was.frame) != unscrolled(&self.frames, now.frame)
-                || !same_start()
+                || !same_start
                 || !drawn(was.frame, now.frame)
             {
                 return None;
@@ -274,7 +284,7 @@ impl SolveContext<'_, '_> {
         if !rooted.is_empty() {
             let in_place = rooted.iter().any(|held| held.stands == Stands::InFlow);
             if rooted.iter().any(|held| held.follows_scroll)
-                || in_place && (shift != (0, 0) || !same_start())
+                || in_place && (shift != (0, 0) || !same_start)
                 || (outer.0 == VIEWPORT) != (outer.1 == VIEWPORT)
                 || outer.0 == VIEWPORT && shift != (0, 0)
                 || !drawn(VIEWPORT, VIEWPORT)
@@ -439,6 +449,7 @@ impl SolveContext<'_, '_> {
             || old.scrolls_columns != self.scrolls_columns
             || old.owner_id != placement.owner_id
             || !same_box(old, &geometry, shift)
+            || end > start + 1 && is_squeezed(&geometry)
             || placed_in(&previous.result.placements, start)
                 .is_none_or(|(_, clip)| clip.moved(shift) != placement.clip)
             || previous.fractions.get(&node.id).copied() != self.fraction_of(node)
