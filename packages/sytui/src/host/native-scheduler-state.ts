@@ -44,13 +44,8 @@ export class NativeSliceSchedulerState {
   disposeOperation: Promise<void> | null = null;
   disposeRetainedFailures: readonly unknown[] | null = null;
   readonly lateFailures: unknown[] = [];
-  // A native worker failure must reject both the current barrier and later
-  // barriers; otherwise a consumed error can make an idle wait look healthy.
-  idle: Promise<void> | null = null;
-  resolveIdle: (() => void) | null = null;
-  rejectIdle: ((reason?: unknown) => void) | null = null;
-  idleFailure: unknown = null;
-  idleFailed = false;
+  /** What ended the handling of native work: every wait reports it, also once it was consumed. */
+  failure: Error | null = null;
   followupScheduled: object | null = null;
   /** Input events handed over so far. */
   inputTaken = 0;
