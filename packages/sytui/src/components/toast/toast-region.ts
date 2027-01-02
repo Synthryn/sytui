@@ -20,6 +20,7 @@ import {
   type DirectHandle,
   type DirectInstance,
 } from "../../react/index.ts";
+import type { DirectFocusOptions } from "../../react/direct/public-instance.ts";
 import { focusFirst } from "../../direct-focus.ts";
 import type { StateEvent } from "../shared/events.ts";
 import { useLocale } from "../shared/i18n.ts";
@@ -139,9 +140,9 @@ function toastsIn(region: DirectHandle): DirectInstance[] {
 }
 
 /** Focuses `handle` if it is still mounted. */
-function giveBack(handle: DirectHandle | null): boolean {
+function giveBack(handle: DirectHandle | null, options?: DirectFocusOptions): boolean {
   if (handle === null || instanceOfHandle(handle) === undefined) return false;
-  handle.focus();
+  handle.focus(options);
   return true;
 }
 
@@ -165,7 +166,7 @@ function useToastFocus<Content>(
     if (own === null || visibleToasts.length === 0) {
       // The last toast took the region with it.
       focused.current = null;
-      giveBack(origin.current);
+      giveBack(origin.current, { preventScroll: true });
       return;
     }
     // A new toast leaves the focus where it is.

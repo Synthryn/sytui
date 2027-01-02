@@ -175,7 +175,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
     if (event.modifiers.some((name) => name !== "shift")) return;
     event.preventDefault();
     const forward = event.modifiers.length === 0;
-    tabDismiss?.trigger.current?.focus();
+    tabDismiss?.trigger.current?.focus({ preventScroll: true });
     tabDismiss?.close();
     // Step on once the popup is gone: while it is mounted, Tab stays inside it.
     queueMicrotask(() => {

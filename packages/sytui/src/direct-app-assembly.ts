@@ -187,9 +187,9 @@ function createHostLink(onHandlerError: HandlerErrorReporter | undefined) {
   const graph = createDirectInteractionGraph({
     focusedNode,
     onFocusRequest: () => wake(),
-    requestFocus: (node) => {
+    requestFocus: (node, atMount) => {
       if (host === null) throw new TypeError("this host does not accept focus requests");
-      host.focus(node);
+      host.focus(node, atMount);
     },
     releaseFocus: () => host?.blur(),
     ...(onHandlerError === undefined ? {} : { onHandlerError }),

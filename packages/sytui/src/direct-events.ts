@@ -164,7 +164,7 @@ class Events implements DirectInputHooks {
     });
     this.#scroll = createDirectScroll({
       graph: options.graph,
-      onRequest: (moves) => options.graph.observeScrollRequest(moves),
+      onRequest: (moves) => options.graph.observeScrollRequest(moves, "scroll"),
       ...(options.requestFrame === undefined ? {} : { requestFrame: options.requestFrame }),
       ...(options.scrollFeel === undefined ? {} : { feel: options.scrollFeel }),
     });
@@ -251,7 +251,7 @@ class Events implements DirectInputHooks {
     this.#scroll.accept(commit);
     const revealed = commit?.revealed;
     if (revealed !== undefined) {
-      this.#graph.observeScrollRequest((node) => revealed.includes(String(node)), true);
+      this.#graph.observeScrollRequest((node) => revealed.includes(String(node)), "reveal");
     }
     // One retry: the commit after the call is the one that places a freshly mounted element.
     const waiting = [...this.#unplaced];

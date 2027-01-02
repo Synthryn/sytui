@@ -15,7 +15,7 @@ import type { FeedWindow } from "./window.ts";
  *   and the jump is over.
  * - Without `followTail` a jump to the end is one to the item that was newest in the tick it was
  *   asked in. That item's end is asked for again each time a layout moves it, until it has stood
- *   still for `SETTLED_MS`, or `HELD_MS` after it was first shown.
+ *   still for `SETTLED_MS`, or `HELD_MS` after it was first shown, a new width in between or not.
  * - Only layouts run a jump on: without them there is no request, no frame and no timer.
  */
 
@@ -41,8 +41,8 @@ export interface Jump {
   readonly focused: object | undefined;
   /** Passes left to aim at an item while the window grows around it. */
   passes: number;
-  /** When a held end was first shown, and when it last moved. */
-  shownAt: number;
+  /** When a held end was first shown, null before; and when it last moved. */
+  shownAt: number | null;
   movedAt: number;
 }
 
@@ -59,8 +59,14 @@ export const newJump = (target: Target, holds: boolean, focused: object | undefi
   holds,
   focused,
   passes: AIMED_PASSES,
-  shownAt: 0,
+  shownAt: null,
   movedAt: 0,
+});
+
+/** `jump` from its start, after a new width moved what it was at. Its time to hold an end runs on. */
+export const resumed = (jump: Jump): Jump => ({
+  ...newJump(jump.target, jump.holds, jump.focused),
+  shownAt: jump.shownAt,
 });
 
 export interface Placed {
@@ -175,12 +181,12 @@ function approachEnd(jump: Jump, index: number, scene: Scene): Step {
     if (!jump.holds) return "done";
     if (jump.phase === "held") return at - jump.movedAt > SETTLED_MS ? "done" : "settled";
     jump.phase = "held";
-    jump.shownAt = at;
+    jump.shownAt ??= at;
     jump.movedAt = at;
     return "settled";
   }
-  const over = at - jump.movedAt > SETTLED_MS || at - jump.shownAt > HELD_MS;
-  if (jump.phase === "held" && over) return "done";
+  const settled = jump.phase === "held" && at - jump.movedAt > SETTLED_MS;
+  if (settled || (jump.shownAt !== null && at - jump.shownAt > HELD_MS)) return "done";
   jump.movedAt = at;
   ask(scene, row);
   return "moving";

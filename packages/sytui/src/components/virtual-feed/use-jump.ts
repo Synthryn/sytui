@@ -12,6 +12,7 @@ import {
   focusHostOf,
   instanceOfHandle,
   isPointerOver,
+  type ScrollRequestSource,
 } from "../../react/direct/public-instance.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import { useEvent } from "../shared/utils.ts";
@@ -20,6 +21,7 @@ import {
   locate,
   isMounted,
   newJump,
+  resumed,
   type Jump,
   type Scene,
   type Step,
@@ -36,8 +38,11 @@ function hostOf(handle: DirectHandle | null) {
   return instance === undefined || host === undefined ? undefined : { instance, host };
 }
 
-/** Who else takes the feed: a scroll, the focus an element in it gets, or a press. */
-export type Other = "scroll" | "focus" | "press";
+/**
+ * Who else takes the feed: a scroll, a `focus()` on an element in it, the engine showing the element
+ * with the focus, or a press.
+ */
+export type Other = ScrollRequestSource | "press";
 
 /**
  * Scrolls the feed on its own behalf, and tells `onOther` of every scroll anyone else makes of it
@@ -54,8 +59,8 @@ export function useOwnScroll(
     if (found === undefined) return undefined;
     const { instance, host } = found;
     const stops = [
-      host.subscribeScrollRequest((moves, focus) => {
-        if (!own.current && moves(instance.handle.node)) onOther(focus ? "focus" : "scroll");
+      host.subscribeScrollRequest((moves, source) => {
+        if (!own.current && moves(instance.handle.node)) onOther(source);
       }),
       host.subscribePointer((event) => {
         if (event.phase === "press" && isPointerOver(root.current, event)) onOther("press");
@@ -123,13 +128,12 @@ export function useJump<T>(
   const release = useCallback(
     (by: Other): void => {
       const under = jumpRef.current;
-      // Showing what had the focus before the jump is no later move.
-      if (
-        by === "focus" &&
-        under !== null &&
-        hostOf(root.current)?.host.focused() === under.focused
-      )
-        return;
+      if (under !== null && (by === "focus" || by === "reveal")) {
+        // Showing what had the focus before the jump is no later move.
+        if (hostOf(root.current)?.host.focused() === under.focused) return;
+        // The end that is held is on screen, and so may the element be: if not, the engine tells.
+        if (by === "focus" && under.phase === "held") return;
+      }
       jumpRef.current = null;
       // A press moves nothing yet. A feed still at its end after the scroll follows it again.
       if (by !== "press" || under !== null) following(false);
@@ -139,7 +143,7 @@ export function useJump<T>(
   const rewrap = useEvent((first: number, into: number, end: number | null): void => {
     const under = jumpRef.current;
     // One under way still wants to go where it was going.
-    if (under !== null) jumpRef.current = newJump(under.target, under.holds, under.focused);
+    if (under !== null) jumpRef.current = resumed(under);
     else if (end !== null) begin(followTail ? TAIL : itemAt(end, "end"), false);
     else begin(itemAt(first, "start", into), false);
   });

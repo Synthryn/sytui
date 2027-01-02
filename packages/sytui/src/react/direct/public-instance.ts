@@ -102,7 +102,8 @@ export interface DirectFocusOptions {
 export interface DirectHandle extends ReactPrimitiveHandle {
   /**
    * Asks the host to move native focus to this element. As in HTML, the containers it is in scroll
-   * it into view unless `preventScroll` is set.
+   * it into view unless `preventScroll` is set. `autoFocus` in an item a feed mounts out of view and
+   * the focus given back by a closing dialog, popover or menu scroll nothing.
    */
   focus(options?: DirectFocusOptions): void;
   /** Releases native focus when this element holds it. */
@@ -166,8 +167,17 @@ export interface DirectKeyObservation {
   consume(): void;
 }
 
-/** Hears which containers a scroll may move; `focus` when the engine made it to show the focused element. */
-export type ScrollRequestListener = (moves: (container: bigint) => boolean, focus: boolean) => void;
+/**
+ * What a scroll comes from: a gesture or an offset the app asks for, a `focus()` whose element may
+ * have to be scrolled to, or the engine, which has just scrolled to the focused element.
+ */
+export type ScrollRequestSource = "scroll" | "focus" | "reveal";
+
+/** Hears which containers a scroll may move, and what it comes from. */
+export type ScrollRequestListener = (
+  moves: (container: bigint) => boolean,
+  source: ScrollRequestSource,
+) => void;
 
 /** The application an instance belongs to, as the focus tree-walkers see it. */
 export interface DirectFocusHost {
@@ -185,10 +195,10 @@ export interface DirectFocusHost {
   /** Observes every commit that reached the terminal; returns the unsubscribe. */
   subscribeCommit(listener: () => void): () => void;
   /**
-   * Observes every scroll anyone asks for (a wheel, a key, the app), as it is asked and before a
-   * frame shows it, and those the engine makes to show the focused element, with the commit that
-   * made them and `focus` set. `moves` says whether the container with that native node may move.
-   * Returns the unsubscribe.
+   * Observes every scroll anyone asks for (a wheel, a key, the app, `focus()`), as it is asked and
+   * before a frame shows it, and with `"reveal"` those the engine made to show the focused element,
+   * with the commit that made them. `moves` says whether the container with that native node may
+   * move. Returns the unsubscribe.
    */
   subscribeScrollRequest(listener: ScrollRequestListener): () => void;
   /** Observes every container that scrolled, after the commit that moved it; returns the unsubscribe. */
@@ -199,9 +209,12 @@ export interface DirectFocusHost {
 
 /** The focus and geometry paths of one instance; the interaction graph binds them when the instance mounts. */
 export interface DirectFocusTarget {
-  focus(options?: DirectFocusOptions): void;
+  /** `atMount`: the element takes it with `autoFocus` as it mounts, which takes no reader of a feed along. */
+  focus(options?: DirectFocusOptions, atMount?: boolean): void;
+  handOnMountFocus(): void;
   blur(): void;
   focusStaysPut(): boolean;
+  focusedAtMount(): boolean;
   rect(): DirectRect | null;
   place(point: PointerPoint): PointerPlace | null;
   scroll(): DirectScrollInfo | null;
@@ -260,10 +273,42 @@ export function pointerPlace(
   return instance === undefined ? null : (focusTargets.get(instance)?.place(point) ?? null);
 }
 
+/**
+ * Focuses an element with `autoFocus` as it mounts: unlike `focus()`, that scrolls nothing. A handle
+ * from another copy of the library knows `focus()` alone.
+ */
+export function focusAtMount(handle: DirectHandle | null): void {
+  const instance = handle === null ? undefined : instances.get(handle);
+  if (instance === undefined) handle?.focus();
+  else focusTargets.get(instance)?.focus(undefined, true);
+}
+
+/**
+ * `root` mounts with `autoFocus` and gives it to an element inside: the next `focus()` there is that
+ * focus, as if the element itself had `autoFocus`.
+ */
+export function handOnMountFocus(root: DirectHandle | null): void {
+  const instance = root === null ? undefined : instances.get(root);
+  if (instance !== undefined) focusTargets.get(instance)?.handOnMountFocus();
+}
+
 /** Whether the focus the element of a handle has came by a press or with `preventScroll`: nothing scrolls to it. */
 export function focusStaysPut(handle: DirectHandle | null): boolean {
   const instance = handle === null ? undefined : instances.get(handle);
   return instance !== undefined && focusTargets.get(instance)?.focusStaysPut() === true;
+}
+
+/**
+ * Whether the element of a handle has the focus it took with `autoFocus` as it mounted in a feed.
+ * Messages mount ahead of view, where nobody went: a control that shows itself on focus leaves them.
+ */
+export function focusedAheadOfView(handle: DirectHandle | null): boolean {
+  const instance = handle === null ? undefined : instances.get(handle);
+  if (instance === undefined || focusTargets.get(instance)?.focusedAtMount() !== true) return false;
+  let at = instance.parent;
+  // What a message opens over the screen is in view.
+  while (at !== null && at.kind !== "overlay" && at.props.role !== "feed") at = at.parent;
+  return at !== null && at.kind !== "overlay";
 }
 
 /** Whether the pointer is on the element of a handle, to the pixel where both are known to it. */

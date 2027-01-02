@@ -29,8 +29,8 @@ export interface DirectHostBindings {
   readonly caretAt: InputCaretQuery;
   /** The node under a window cell, from the applied native frame. */
   readonly nodeAt: (column: number, row: number) => bigint | null;
-  /** Moves host focus to a native node (`ref.focus()`); throws when refused. */
-  readonly focus: (node: bigint) => void;
+  /** Moves host focus to a native node (`ref.focus()`, or `autoFocus` with `atMount`); throws when refused. */
+  readonly focus: (node: bigint, atMount: boolean) => void;
   /** Leaves nothing focused (`ref.blur()`). */
   readonly blur: () => void;
   /** The presentation inputs the host styles with. */

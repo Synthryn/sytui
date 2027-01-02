@@ -16,6 +16,7 @@ import { instanceOfHandle, type DirectHandle, type DirectInstance } from "../../
 import {
   DirectFocusContext,
   focusFirst,
+  focusFirstAtMount,
   focusLast,
   focusNext,
   focusPrevious,
@@ -36,7 +37,7 @@ export interface FocusManager {
   focusPrevious(options?: FocusManagerOptions): DirectHandle | null;
   focusFirst(options?: FocusManagerOptions): DirectHandle | null;
   focusLast(options?: FocusManagerOptions): DirectHandle | null;
-  /** Read it before a sheet opens to give focus back on close: `getFocused()?.focus()`. */
+  /** Read it before a sheet opens to give focus back on close: `getFocused()?.focus({ preventScroll: true })`. */
   getFocused(): DirectHandle | null;
 }
 
@@ -117,7 +118,7 @@ export function useFocusScope(
   const [restoreTo] = useState(() => (restoreFocus ? getFocused() : null));
   const manager = useFocusManagerRef(root);
   const focusOnMount = React.useEffectEvent(() => {
-    if (autoFocus) manager.focusFirst();
+    if (autoFocus) focusFirstAtMount(root);
   });
   // Mount only: a later change of the prop does not steal focus.
   useLayoutEffect(() => focusOnMount(), []);
@@ -127,7 +128,8 @@ export function useFocusScope(
       // A non-modal scope lets focus leave: a press that took it elsewhere keeps it.
       const focused = getFocused();
       if (!contain && focused !== null && !isWithin(focused, root.current)) return;
-      restoreTo.focus();
+      // Whoever scrolled or followed a feed meanwhile stays there, as when a browser closes a `<dialog>`.
+      restoreTo.focus({ preventScroll: true });
     },
     [restoreTo, contain, root],
   );
