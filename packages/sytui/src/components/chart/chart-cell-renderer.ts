@@ -294,8 +294,27 @@ function barColumns(
 }
 
 /**
- * The bars of `series` from the zero row. `length` is in `parts` of a row, of the rows between zero
- * and the end of its side of it, and no value other than zero loses its bar.
+ * Where bars of one sign start and how long they are. With both signs in range they meet at one row
+ * edge, the one nearest zero, and share a scale; otherwise they stand on an edge of the plot. Block
+ * characters reach from a cell's edge only, so a short bar could not start inside one.
+ */
+function barBaseline(
+  zero: number,
+  up: boolean,
+  plot: ChartGeometry["plot"],
+): { base: number; rowsPerRatio: number } {
+  const { top, height } = plot;
+  if (zero > 0 && zero < 1 && height > 1) {
+    const above = Math.max(1, Math.min(height - 1, Math.round((1 - zero) * height)));
+    return { base: top + above, rowsPerRatio: Math.min(above / (1 - zero), (height - above) / zero) };
+  }
+  const side = up ? 1 - zero : zero;
+  return { base: up ? top + height : top, rowsPerRatio: side > 0 ? height / side : 0 };
+}
+
+/**
+ * The bars of `series`: each starts at the row edge `base` (rows from the top of the grid) and is
+ * `length` parts of a row long, upwards or down. No value other than zero loses its bar.
  */
 function cellBars(
   cells: readonly (Point | null)[],
@@ -303,19 +322,18 @@ function cellBars(
   model: ChartModel,
   geometry: ChartGeometry,
   parts: number,
-): { columns: number[]; up: boolean; zero: number; length: number }[] {
+): { columns: number[]; up: boolean; base: number; length: number }[] {
   const { plot } = geometry;
   const columnsAt = barColumns(series, model, plot);
-  const zeroRatio = scaleChartValue(0, model.scales.y) ?? 0;
-  const zero = zeroRow(model, geometry);
+  const zero = scaleChartValue(0, model.scales.y) ?? 0;
   return cells.flatMap((point) => {
     if (point === null || point.value === 0) return [];
-    const up = point.value > 0;
-    const reach = (scaleChartValue(point.value, model.scales.y) ?? zeroRatio) - zeroRatio;
-    const side = up ? 1 - zeroRatio : -zeroRatio;
-    const rows = up ? zero - plot.top + 1 : plot.bottom - zero + 1;
-    const length = Math.max(1, Math.round((side === 0 ? 0 : reach / side) * rows * parts));
-    return [{ columns: columnsAt(point.x), up, zero, length }];
+    // A value outside a domain that leaves zero out still shows, on the side the plot has.
+    const up = zero <= 0 || (zero < 1 && point.value > 0);
+    const reach = Math.abs((scaleChartValue(point.value, model.scales.y) ?? zero) - zero);
+    const { base, rowsPerRatio } = barBaseline(zero, up, plot);
+    const length = Math.max(1, Math.round(reach * rowsPerRatio * parts));
+    return [{ columns: columnsAt(point.x), up, base, length }];
   });
 }
 
@@ -329,12 +347,12 @@ function blockBarCells(
   model: ChartModel,
   geometry: ChartGeometry,
 ): { x: number; y: number; glyph: string; inverse: boolean }[] {
-  return cellBars(cells, series, model, geometry, 8).flatMap(({ columns, up, zero, length }) =>
+  return cellBars(cells, series, model, geometry, 8).flatMap(({ columns, up, base, length }) =>
     Array.from({ length: Math.ceil(length / 8) }, (_, row) => {
       const filled = Math.min(8, length - row * 8);
       const inverse = !up && filled < 8;
       const glyph = LOWER_BLOCKS[(inverse ? 8 - filled : filled) - 1] ?? "█";
-      return columns.map((x) => ({ x, y: up ? zero - row : zero + row, glyph, inverse }));
+      return columns.map((x) => ({ x, y: up ? base - 1 - row : base + row, glyph, inverse }));
     }).flat(),
   );
 }
@@ -473,8 +491,8 @@ function renderBraille(
     const layer = blankDots(width * 2, height * 4);
     if (series.kind === "bar") {
       // A braille row is four dots high: bars end at a quarter of a row.
-      for (const { columns, up, zero, length } of cellBars(cells, series, model, geometry, 4)) {
-        const top = up ? zero * 4 + 4 - length : zero * 4;
+      for (const { columns, up, base, length } of cellBars(cells, series, model, geometry, 4)) {
+        const top = up ? base * 4 - length : base * 4;
         for (const column of columns) {
           for (let y = top; y < top + length; y += 1) {
             paintCell(layer, y, column * 2, true);
