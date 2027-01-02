@@ -185,7 +185,7 @@ impl SolveContext<'_, '_> {
             Arc::make_mut(&mut self.fragments).insert(node.id, parts);
         }
         let (inside, clip) = self.open_drawn(node, (frame.frame, clip))?;
-        self.items.push(Item {
+        self.push_item(Item {
             owner_id: Some(owner_id),
             frame: inside,
             clip,
