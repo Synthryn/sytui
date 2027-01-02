@@ -4,6 +4,7 @@ import type { InputCaretQuery } from "./direct-input.ts";
 import type { AppConsole } from "./console/port.ts";
 import type { NativeStyleProblem, StyleEvidenceMap } from "./react/index.ts";
 import type { DirectInstance } from "./react/direct/contract.ts";
+import type { PointerHit, PointerPoint } from "./react/direct/pointer-place.ts";
 import type { RefusedClass } from "./react/direct/classes.ts";
 import type { ProgramRecord } from "./tailwind/contract.ts";
 import type { InlineBridge } from "./inline-bridge.ts";
@@ -28,8 +29,8 @@ export interface DirectHostBindings {
   readonly isInputBound: (node: bigint) => boolean;
   /** The character an input shows at a window cell, from the applied native frame. */
   readonly caretAt: InputCaretQuery;
-  /** The node under a window cell, from the applied native frame. */
-  readonly nodeAt: (column: number, row: number) => bigint | null;
+  /** What is shown at a place that takes the pointer, from the applied native frame. */
+  readonly hitAt: (point: PointerPoint) => PointerHit | null;
   /** Moves host focus to a native node (`ref.focus()`, or `autoFocus` with `atMount`); throws when refused. */
   readonly focus: (node: bigint, atMount: boolean) => void;
   /** Leaves nothing focused (`ref.blur()`). */

@@ -142,7 +142,7 @@ pub use sytui_engine_tree::StyleClassProducer;
 pub use sytui_engine_tree::{
     CacheCounters, ComputedLength, ComputedValue, DrawnHit, Engine, HalfRows, NodeKind,
     NodeSnapshotRef, PaintLevels, PictureDemand, PixelCacheStats, ScrollThumbEdit,
-    StyleClassCapture, StyleStates,
+    StyleClassCapture, StyleStates, prepare_installed_fonts,
 };
 
 pub use sytui_engine_css::style_css;

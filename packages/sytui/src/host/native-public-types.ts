@@ -688,10 +688,13 @@ export interface NativeSessionHandle {
   pendingOutput(): number;
   lastFrameRevision(): string | null;
   readonly lastAppliedCommit?: () => NativeAppliedCommit | null;
+  /** What takes the pointer at a cell; the offsets say where in the cell it is, in 256ths. */
   readonly hitTest?: (
     column: number,
     row: number,
     pointerId?: string | null,
+    offsetColumn?: number,
+    offsetRow?: number,
   ) => NativeHitTestReceipt | null;
   /** Query a structural source-map caret candidate for the exact applied hit receipt. */
   readonly inputCaretAt?: (query: NativeInputCaretQuery) => NativeInputCaretCandidate | null;

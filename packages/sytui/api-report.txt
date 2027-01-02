@@ -5940,7 +5940,7 @@ export interface NativeSessionHandle {
     pendingOutput(): number;
     lastFrameRevision(): string | null;
     readonly lastAppliedCommit?: () => NativeAppliedCommit | null;
-    readonly hitTest?: (column: number, row: number, pointerId?: string | null) => NativeHitTestReceipt | null;
+    readonly hitTest?: (column: number, row: number, pointerId?: string | null, offsetColumn?: number, offsetRow?: number) => NativeHitTestReceipt | null;
     readonly inputCaretAt?: (query: NativeInputCaretQuery) => NativeInputCaretCandidate | null;
     readonly snapshot?: () => NativeAuthoritySnapshot | null;
     readonly paintDetached?: (node: NativeInputTarget, columns: number) => readonly string[];

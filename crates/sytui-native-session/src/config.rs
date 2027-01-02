@@ -67,6 +67,13 @@ pub(crate) fn is_present(name: &str) -> bool {
     std::env::var_os(name).is_some_and(|value| !value.is_empty())
 }
 
+/// The locale of the user's text, by the first of `LC_ALL`, `LC_CTYPE` and `LANG` that is set.
+pub(crate) fn locale() -> Option<String> {
+    ["LC_ALL", "LC_CTYPE", "LANG"]
+        .into_iter()
+        .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
+}
+
 /// `SYTUI_GRAPHICS=kitty`: the user declares that the terminal behind tmux shows Kitty graphics.
 pub(crate) fn graphics_kitty_opt_in() -> bool {
     std::env::var_os("SYTUI_GRAPHICS").is_some_and(|value| value == "kitty")
