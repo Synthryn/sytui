@@ -51,6 +51,9 @@ export function serve(
 }
 ```
 
+Pass **both** streams. With only `output` the app reads the server's own terminal, and counts as an app
+on it even with `remote: true`.
+
 What the channel must provide:
 
 - `setRawMode`: a function that does nothing is right, because SSH already sends raw bytes. Without it
