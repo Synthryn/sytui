@@ -13,5 +13,5 @@ mod tests;
 
 pub use atlas::{CacheCounters, GlyphAtlas, InkBounds, RasterText, ink_bounds, rasterize};
 pub use fonts::{FontError, FontFamily, FontRequest, FontSystem, LoadedFace, bundled_covers};
-pub use installed::pixels_draw;
+pub use installed::{pixels_draw, prepare_installed_fonts};
 pub use shaping::{FontFeature, SearchMatch, ShapeError, ShapedGlyph, ShapedText};

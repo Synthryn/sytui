@@ -337,11 +337,11 @@ function nativeOptionalHitTestMethod(
   if (!isFunction(hitTest)) return {};
   return {
     hitTest: guardedNativeMethod<
-      [number, number, string | null | undefined],
+      [number, number, string | null | undefined, number | undefined, number | undefined],
       NativeHitTestReceipt | null
-    >(receiverGuard, (column, row, pointerId) =>
+    >(receiverGuard, (column, row, pointerId, offsetColumn, offsetRow) =>
       nativeHitTestReceipt(
-        hitTest.call(value, column, row, pointerId),
+        hitTest.call(value, column, row, pointerId, offsetColumn, offsetRow),
         artifactPath,
         invalidArtifact,
       ),

@@ -13,7 +13,7 @@ import {
   type FollowedRows,
 } from "./text-selection-follow.ts";
 import { LAST_PATIENCE, noProgress, PATIENCE, type HeldFrame } from "./text-selection-progress.ts";
-import { isScrolled } from "./text-selection-scrolled-text.ts";
+import { isScrolled, textOfRows, wholeSelection } from "./text-selection-scrolled-text.ts";
 import { layersInside, readSources, rowsInside, type KeptRow } from "./text-selection-rows.ts";
 import { readySelectionFrame, type TextSelectionRuntime } from "./text-selection-state.ts";
 
@@ -124,7 +124,8 @@ function awaitsScroll({ scrolled, progress }: TextSelectionRuntime): boolean {
 
 /**
  * Moves a finished selection with its rows on a frame that came before or with the last scroll of
- * its drag. Its text stays what it was when the drag ended. False when the frame is any other.
+ * its drag. Its text stays what it was when the drag ended. False when the frame is any other, or
+ * shows something else in its rows.
  */
 function moveFinished(
   state: TextSelectionRuntime,
@@ -140,34 +141,62 @@ function moveFinished(
   if (next === null) return false;
   const { rows, moved } = next;
   if (moved !== 0 && moved > 0 === progress.asked > 0) progress.asked = 0;
-  const { row: last, column } = scrolled.focus;
-  const known = last.id === null ? -1 : rows.view.findIndex(({ id }) => id === last.id);
-  const before = scrolled.pinned.length + scrolled.view.indexOf(last) - moved;
-  const at = known < 0 ? before - rows.pinned.length : known;
-  const bottom = rows.view.length - 1;
-  // The row it ends on can have left the area: what is shown of it ends at that edge.
-  const end =
-    at < 0
-      ? { column: area.column, row: 0 }
-      : at > bottom
-        ? { column: area.column + area.width - 1, row: bottom }
-        : { column, row: at };
-  const { start } = startOfDrag(
-    rows.anchor,
-    rows.view.indexOf(rows.anchor.row),
-    end,
-    rows.view.length,
-  );
-  const screen = Object.freeze({
-    anchor: anchorOnScreen(rows, area, start),
-    extent: Object.freeze({ ...end, row: area.row + rows.pinned.length + end.row }),
-  });
+  const screen = shownRange(scrolled, rows, moved, area);
+  if (screen === null) return false;
   state.scrolled = { ...scrolled, screen };
   state.selection = screen;
   state.frameSlot = readySelectionFrame(frame);
   commitTextSelection(state);
   return true;
 }
+
+/**
+ * Where a finished selection is on screen once the area shows `next`, whose content went up by
+ * `moved` rows. An end that has left the view is at that edge. `null` when other text is there.
+ */
+function shownRange(
+  scrolled: ScrolledSelection,
+  next: FollowedRows,
+  moved: number,
+  area: TextSelectionScrollArea,
+): TextSelectionRange | null {
+  const { rows, range } = wholeSelection(scrolled);
+  const first = Math.min(range.anchor.row, range.extent.row);
+  const last = Math.max(range.anchor.row, range.extent.row);
+  const own = new Map(rows.slice(first, last + 1).map(({ id }, at) => [id, first + at]));
+  const shown = [...next.pinned, ...next.view, ...next.footer];
+  const places = shown.flatMap(({ id }, at) => {
+    const was = id === null ? undefined : own.get(id);
+    return was === undefined ? [] : [{ was, at }];
+  });
+  // Rows can come and go outside the selection too: one of its own tells how far it moved.
+  const [known] = places;
+  const above = scrolled.side === "below" ? 0 : scrolled.away.length;
+  const gone = known === undefined ? above - scrolled.pinned.length + moved : known.was - known.at;
+  // A row that stood still while others came or went is no heading or footer when it is selected.
+  const top = Math.min(next.pinned.length, ...places.map(({ at }) => at));
+  const bottom = Math.max(next.pinned.length + next.view.length - 1, ...places.map(({ at }) => at));
+  const inView = (point: TextSelectionPoint): TextSelectionPoint => {
+    const row = point.row - gone;
+    if (row < top) return { column: area.column, row: top };
+    return row > bottom ? { column: area.column + area.width - 1, row: bottom } : { ...point, row };
+  };
+  const ends = { anchor: inView(range.anchor), extent: inView(range.extent) };
+  const from = Math.max(top, first - gone);
+  const to = Math.min(bottom, last - gone);
+  if (from <= to) {
+    const part = movedRange(ends, -from);
+    const before = textOfRows(rows.slice(from + gone, to + gone + 1), part, scrolled);
+    if (textOfRows(shown.slice(from, to + 1), part, scrolled) !== before) return null;
+  }
+  return movedRange(ends, area.row);
+}
+
+const movedRange = ({ anchor, extent }: TextSelectionRange, rows: number): TextSelectionRange =>
+  Object.freeze({
+    anchor: Object.freeze({ ...anchor, row: anchor.row + rows }),
+    extent: Object.freeze({ ...extent, row: extent.row + rows }),
+  });
 
 /** Where the start of a drag is on screen: `start` in the view, or the edge it is beyond. */
 function anchorOnScreen(

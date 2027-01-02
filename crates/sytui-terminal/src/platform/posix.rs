@@ -22,6 +22,7 @@ mod closing_answer;
 
 use closing_answer::{read_until_answered, read_waiting};
 
+use super::refused::note_dropped_controls;
 use super::{
     TerminalAdapterError, TerminalHandleCount, TerminalObservation, TerminalOwnershipLease,
     TerminalRoute, capabilities_from_environment,
@@ -450,6 +451,9 @@ fn write_control(output: &mut Stdout, bytes: &[u8], window: Duration) -> Result<
     nonblocking.insert(OFlags::NONBLOCK);
     fcntl_setfl(&*output, nonblocking).map_err(|_| PlatformError::Failed)?;
     let result = write_all_within(&*output, bytes, window);
+    if result.is_err() {
+        note_dropped_controls();
+    }
     let restored = fcntl_setfl(&*output, original);
     result.and(restored.map_err(|_| PlatformError::Failed))
 }

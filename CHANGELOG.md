@@ -326,6 +326,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `console.log`, warnings and crash reports no longer paint over the page or vanish with it; after a crash, stderr that goes to the terminal is printed (held `console.log` output is lost then).
 - A dialog that opens or closes while the window changes size, or Ctrl+Z followed by `bg`, no longer ends the app.
 - Ctrl+C, `exit()`, SIGTERM and SIGHUP end an app at once, also while it animates, on a terminal that stopped reading, or while its terminal is lent. A pending style snapshot is kept when a signal ends the app.
+- An app that ends on a terminal that stopped reading no longer hangs on the `console.log` and error text it still has to print. Once the terminal has taken nothing for half a second, the rest is dropped, and the app says how many bytes on stderr and in the log. A slow terminal still gets all of it. The terminal itself is put back as it was once it reads again, also after the app has ended, unless another program has the terminal by then.
 - Ctrl+C behind much unread input ends the app sooner, and it no longer hangs on a terminal that stops reading before the first page or while mouse modes switch.
 - An app gets keys, pastes, mouse events and resizes while its terminal has stopped reading, so one that turned the interrupt key off and handles Ctrl+C itself can end with `exit()`. Before, they waited until the terminal read again. Not on Windows.
 - A Ctrl+C that a busy app has not read for 5 s goes before the keys and text typed ahead of it, which are dropped. What the app does with the key stays the same. Ctrl+C also ends an app that stands still with more than 500 unread keys before it. Behind megabytes of keys and mouse reports, a busy app now sees the key within seconds; before, it could stay in the terminal for a minute. An app under keys or mouse reports without end goes on drawing, and handles those that wait behind a frame faster.
@@ -404,6 +405,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Replies meant for an earlier program are not taken as answers, keys typed ahead are kept, forged terminal replies typed into input are ignored, and an SSH link no longer leaves answers at the prompt on quit.
 - A key typed while the app is starting no longer leaves it on cells in a terminal that draws pictures. The first frame waited for an answer that could not be read while the key waited for that frame.
 - With several apps in one process, each app has its own drag and drop.
+- A dragged item goes to the list shown under the pointer where lists lie over each other, and no longer to a list on the page behind an open dialog, by pointer or by keyboard.
 - With several apps in one process, menus, rows with buttons, `FocusScope` and `useFocusManager` use the focus of the app they are in.
 - With several apps in one process, each app follows the focus of its own window for animations and notifications.
 - With several apps in one process, each app has its own clipboard route. An app on a stream of its own runs no clipboard program of the machine; a copy its terminal cannot take settles with `ok: false`.
@@ -437,6 +439,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - Copying rendered Markdown keeps the address of a link it refuses to open.
 - A selection drag that starts on the border or bar of a scroll area scrolls it and copies what it passed.
 - A selection stays when the mouse button is let go while the drag still scrolls, and holds the text shown at that moment. When the terminal reports no release, as it can outside the window, the drag ends at the next move without a button.
+- When a selected row changes, comes or goes together with the last scroll of a drag, the selection is dropped, as without a scroll. Before, other text was marked than was copied.
+- Tab passes over a control that is `hidden`, or in a `hidden` box, on a page taller than the screen too. Before, it got the focus there and Enter pressed it.
 - A run of bytes that are not UTF-8 in typed or unbracketed input is one input error, not one for every byte.
 - When a terminal loses the release of a click that closed a popover, or changes its size while a button is held, the next click counts again. Before, it did nothing.
 
@@ -486,6 +490,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A box you scrolled no longer jumps back to an older place when something else on the page changes after a resize or an edit moved its content.
 - The focus scrolls to its element also when text elsewhere on the page hangs over its box, when the element stands far below the box that holds it, and in two scroll boxes at once. An element longer than its scroll box shows from its start, and nothing moves while it fills the box, as in a browser. An element that `translate` or `scale` moves comes into view where it is drawn.
 - `scrollToIndex` puts the item where you asked, also near the first and last items a feed has mounted, and fast Page Downs no longer skip to its end.
+- `VirtualFeed`: `scrollIntoView()` on an item that a running `scrollToIndex` has just mounted brings it into view; the feed no longer takes the item away again.
 - `followEnd` takes effect from the frame after it is set.
 - The type error for `onClick` on list, menu and tab items, and on a `Breadcrumb`, names what to use instead.
 - `DiffView` keeps its lines inside the block with `layout: "pixels"`, and the grip of a horizontal resize handle is drawn flat.
@@ -522,7 +527,9 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Drawing with pictures
 
-- Over SSH, a large window no longer turns to cells for up to a second when a dialog or palette opens, or with each letter typed or arrow key pressed in it. The page stays until the pictures of what is new are there, and a letter in such a palette sends about 20 kB, not 190.
+- Over SSH, a large window no longer turns to cells for up to a second when a dialog or palette opens, or with each letter typed or arrow key pressed in it. The page stays until the pictures of what is new are sent, for a second at most, and a letter in such a palette sends about 20 kB, not 190. Clicks and keys go to the page you see until then. A page that scrolls keeps moving and does not wait for its pictures.
+- Pictures that were still on their way when an update of the page failed now arrive. Before, they stayed away until the next change.
+- A dialog or palette opens faster over a page with a chart or with fixed-width text on a picture: the pictures of the page stay, and only the dialog is sent. In a window of 200 by 55 cells that is about 28 kB, not 160.
 - A page that asks for more pictures than a limit allows no longer flickers between pictures and cells. It stays in cells, and the change that makes it clearly smaller brings the pictures back at once.
 - A large terminal full of coloured code, and pages with thousands of small texts in a proportional font, keep their pictures. Before, they were over a limit and drawn in cells.
 - Text no longer disappears where a box moved by `translate` was laid out, such as code beside a sheet while it slides in or out.
@@ -540,6 +547,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Speed
 
+- On a terminal that shows pictures, the installed fonts are read in the background after the first picture, so the first letter no bundled font has (some kanji, traditional Chinese, Korean and other scripts) no longer holds up frames and keys while they are read.
 - Moving the mouse over buttons and fields stays fast on long pages: on 5,000 lines of Markdown the first frame took 196 ms and takes 40.
 - Typing, hovering and focus moves in large apps do work only for what changed, keys are handled before the next frame, long code and diffs are highlighted once, large pictures are not decoded every frame, scrolling sends far fewer bytes, and program output without line breaks no longer grows memory.
 - A long text typed or pasted without bracketed paste onto a list, tab list or select no longer blocks the app for seconds.

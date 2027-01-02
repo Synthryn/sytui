@@ -15,7 +15,7 @@ import {
 import type { SliceHandle } from "../src/jsx/index.ts";
 import { createDirectRoot, type DirectRoot } from "../src/react/index.ts";
 import { createDirectEvents } from "../src/direct-events.ts";
-import type { DirectInputHooks } from "../src/direct-event-types.ts";
+import type { DirectEventsOptions, DirectInputHooks } from "../src/direct-event-types.ts";
 import {
   createDirectInteractionGraph,
   type DirectInteractionGraph,
@@ -63,6 +63,7 @@ export function createFixture(
     readonly bindings?: readonly CommandDefinition[];
     readonly onCommand?: (invocation: CommandInvocation) => undefined;
     readonly notify?: (message: string) => void;
+    readonly hitAt?: DirectEventsOptions["hitAt"];
   } = {},
 ): DirectFixture {
   let host!: InputInteractionHost;
@@ -105,6 +106,7 @@ export function createFixture(
     setInputCaret: (instance, caret) => root.setInputCaret(instance, caret),
     subscribeCommits: (listener) => root.subscribe(listener),
     ...(options.notify === undefined ? {} : { notify: options.notify }),
+    ...(options.hitAt === undefined ? {} : { hitAt: options.hitAt }),
   });
   const bridge = createNativeInteractionRouteBridge({
     interaction: host,

@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { shiftClickSetting } from "../env/env.ts";
-import { writeSync } from "node:fs";
 import { logEvent } from "../core/logging.ts";
 import { loadNativeBinding } from "./native-loader.ts";
 import { consoleOutput } from "../core/console-output.ts";
 import type { HeldStderr } from "./native-session-types.ts";
 import { isSizeReadFailure } from "./resize-source.ts";
+import { writeAll, writeWithoutHanging } from "../runtime/write-all.ts";
 
 /**
  * Off: synchronized output, every mouse mode, focus and colour-scheme reports, alternate scroll,
@@ -82,6 +82,8 @@ let moved = false;
 let alternate = false;
 /** What standard error held or was sent while the terminal was lent. */
 const keptStderr = new HeldBytes();
+/** Held output a terminal that stopped reading did not take, not yet said. */
+let lost = 0;
 
 const loanScope = new AsyncLocalStorage<object>();
 /** By output stream, the loan that has its terminal: apps on other terminals in this process go on. */
@@ -235,7 +237,7 @@ function writeHeld(
   callback?: () => void,
 ): boolean {
   consoleOutput.current?.written("stderr", [chunk, encoding]);
-  writeAll(
+  lost += writeAll(
     2,
     typeof chunk === "string"
       ? Buffer.from(chunk, typeof encoding === "string" ? encoding : undefined)
@@ -246,14 +248,29 @@ function writeHeld(
   return true;
 }
 
+/** The terminal did not take all of the restore bytes. */
+let unrestored = false;
+
+/**
+ * Write restore bytes to the terminal. What one that stopped reading does not take, the watcher
+ * writes once it reads again. With no watcher this waits for the terminal, as other terminal
+ * programs do: giving up would leave the shell in the app's modes.
+ */
+export function writeRestore(bytes: string): void {
+  const buffer = Buffer.from(bytes);
+  if (stderr === null) writeAll(1, buffer);
+  else if (writeWithoutHanging(1, buffer) > 0) unrestored = true;
+}
+
 /** Give descriptor 2 back and keep what was written to it. */
-function takeStderr(): void {
+function takeStderr(lent = false): void {
   const held = stderr;
   if (held === null) return;
   stderr = null;
   if (moved) restoreStreamWrites();
   try {
-    const text = held.release();
+    const text = held.release(lent ? null : unrestored);
+    unrestored = false;
     if (text !== null && text !== "") keptStderr.add(Buffer.from(text));
   } catch (cause: unknown) {
     logEvent("error", "terminal.stderr_release_failed", { cause: String(cause) });
@@ -263,7 +280,7 @@ function takeStderr(): void {
 /** Give descriptor 2 to a loan: its work writes there, and what was held stays held. */
 export function lendStderr(): void {
   if (stderr === null) return;
-  takeStderr();
+  takeStderr(true);
   // A standard error that was never moved, such as a file, goes on as it was.
   if (moved) keepStreamWrites();
 }
@@ -274,23 +291,31 @@ export function releaseStderr(): void {
   restoreStreamWrites();
   process.stderr.off("error", ignoreSizeFailure);
   const bytes = keptStderr.take();
-  if (bytes === null) return;
-  const text = Buffer.from(bytes).toString();
-  // A password field that held a part of this may be empty by now, so nothing could take it out.
-  logEvent("warn", "terminal.held_stderr", { text }, { bytes: bytes.byteLength });
-  writeAll(2, bytes);
+  if (bytes !== null) {
+    const text = Buffer.from(bytes).toString();
+    // A password field that held a part of this may be empty by now, so nothing could take it out.
+    logEvent("warn", "terminal.held_stderr", { text }, { bytes: bytes.byteLength });
+    printHeld(2, bytes);
+  }
+  reportLostOutput();
 }
 
-/** A terminal descriptor may be non-blocking; what a closed one refuses has nowhere else to go. */
-export function writeAll(descriptor: number, bytes: Uint8Array): void {
-  for (let offset = 0; offset < bytes.byteLength;) {
-    try {
-      offset += writeSync(descriptor, bytes, offset);
-    } catch (cause: unknown) {
-      if (!(cause instanceof Error && "code" in cause && cause.code === "EAGAIN")) return;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
-    }
-  }
+/** Print held output on a restored terminal, without waiting for one that takes nothing. */
+export function printHeld(descriptor: 1 | 2, bytes: Uint8Array): void {
+  lost += writeWithoutHanging(descriptor, bytes);
+}
+
+function reportLostOutput(): void {
+  if (lost === 0) return;
+  const bytes = lost;
+  lost = 0;
+  logEvent("warn", "terminal.held_output_lost", { bytes });
+  writeWithoutHanging(
+    2,
+    Buffer.from(
+      `sytui: ${bytes} bytes of held output were not printed: the terminal stopped reading\n`,
+    ),
+  );
 }
 
 // Escape sequences other than colors, and control characters.

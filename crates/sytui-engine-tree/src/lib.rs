@@ -138,7 +138,7 @@ pub use retained_render::{
 };
 pub use rich_media_diagnostics::RichMediaDiagnostic;
 pub use scroll_thumb::ScrollThumbEdit;
-pub use sytui_engine_text::CacheCounters;
+pub use sytui_engine_text::{CacheCounters, prepare_installed_fonts};
 #[cfg(feature = "unsent-mutations")]
 pub use tree::StyleClassProducer;
 pub use tree::{

@@ -475,9 +475,16 @@ function installNativeLoadedHitTestMethod(
 ): void {
   if (handle.hitTest === undefined) return;
   defineProperty(target, "hitTest", {
-    value: function (this: unknown, column: number, row: number, pointerId?: string | null) {
+    value: function (
+      this: unknown,
+      column: number,
+      row: number,
+      pointerId?: string | null,
+      offsetColumn?: number,
+      offsetRow?: number,
+    ) {
       receiverGuard(this);
-      return handle.hitTest?.(column, row, pointerId) ?? null;
+      return handle.hitTest?.(column, row, pointerId, offsetColumn, offsetRow) ?? null;
     },
   });
 }

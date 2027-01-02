@@ -2,7 +2,17 @@ import type { TerminalFocus } from "../../runtime/terminal-focus.ts";
 import type { ReactPrimitiveHandle, ReactPrimitiveType } from "../host-types.ts";
 import type { DirectInstance } from "./contract.ts";
 import { idKey } from "./props.ts";
-import { pointerInside, type PointerPlace, type PointerPoint } from "./pointer-place.ts";
+import {
+  pointerInside,
+  type PointerHit,
+  type PointerPlace,
+  type PointerPoint,
+} from "./pointer-place.ts";
+
+/** An element as it is shown at a place. */
+export interface ShownElement extends PointerHit {
+  readonly element: DirectInstance;
+}
 
 /** A rectangle in terminal cells: the top-left corner and the size. */
 export interface DirectRect {
@@ -188,6 +198,8 @@ export interface DirectFocusHost {
   focused(): DirectInstance | undefined;
   /** The focus of the terminal window the app runs in. */
   readonly terminalFocus: TerminalFocus;
+  /** The element shown at a place that takes the pointer, and what it is painted over. */
+  elementAt(point: PointerPoint): ShownElement | null;
   /** Observes every pointer report, in subscription order, ahead of the elements; returns the unsubscribe. */
   subscribePointer(listener: (event: DirectPointerObservation) => void): () => void;
   /**
@@ -220,7 +232,7 @@ export interface DirectFocusTarget {
   focusedAtMount(): boolean;
   rect(): DirectRect | null;
   place(point: PointerPoint): PointerPlace | null;
-  under(point: PointerPoint): boolean;
+  reachable(): boolean;
   scroll(): DirectScrollInfo | null;
   scrollTo(to: DirectScrollPosition, smooth: boolean): void;
   scrollIntoView(options: DirectScrollIntoViewOptions): void;
@@ -277,11 +289,10 @@ export function pointerPlace(
   return instance === undefined ? null : (focusTargets.get(instance)?.place(point) ?? null);
 }
 
-/** Whether the pointer is on the placed element of a handle, or on something in it that reaches out of its box. */
-export function isUnderPointer(handle: DirectHandle | null, point: PointerPoint): boolean {
+/** Whether the element of a handle is mounted, not hidden and not behind an open modal. */
+export function isReachable(handle: DirectHandle | null): boolean {
   const instance = handle === null ? undefined : instances.get(handle);
-  const target = instance === undefined ? undefined : focusTargets.get(instance);
-  return target !== undefined && target.place(point) !== null && target.under(point);
+  return instance !== undefined && focusTargets.get(instance)?.reachable() === true;
 }
 
 /**

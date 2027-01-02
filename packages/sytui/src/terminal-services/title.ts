@@ -1,4 +1,3 @@
-import { writeSync } from "node:fs";
 import type {
   SytuiEnvironment,
   SytuiTerminalTitle,
@@ -12,6 +11,7 @@ import {
   PUSH_TERMINAL_TITLE,
   sanitizeTerminalTitle,
 } from "./sequences.ts";
+import { writeWithoutHanging } from "../runtime/write-all.ts";
 import { writeSequence, type SequenceSessionSource } from "./send.ts";
 
 type Refusal = Extract<SytuiTerminalTitleReceipt, { readonly set: false }>;
@@ -41,11 +41,7 @@ export function nativeTerminalTitle(
   const restoreBytes = (): Uint8Array => encodeTitleRestore(environment?.().terminal.value);
   // `process.exit()` closes nothing, so the person's title is put back here.
   const atExit = (): void => {
-    try {
-      writeSync(1, restoreBytes());
-    } catch {
-      // The terminal is gone, and the process is ending.
-    }
+    writeWithoutHanging(1, restoreBytes());
   };
   const setPushed = (value: boolean): void => {
     pushed = value;
