@@ -194,3 +194,22 @@ fn a_box_offset_by_a_share_of_a_height_moves_when_its_part_gets_another_parent()
     };
     assert_fresh(vec![page(false), page(true), page(false)]);
 }
+
+#[test]
+fn a_fixed_box_without_insets_follows_the_scrolling_around_the_part_it_is_in() {
+    let page = |rows| {
+        let mut fixed = element(6, LayoutDisplay::Block, vec![text(7, "fixed")]);
+        fixed.position = LayoutPosition::Fixed;
+        let mut kept = element(5, LayoutDisplay::Block, vec![fixed]);
+        kept.position = LayoutPosition::Relative;
+        let mut apart = element(4, LayoutDisplay::Block, vec![kept]);
+        apart.position = LayoutPosition::Absolute;
+        let mut long = element(3, LayoutDisplay::Block, vec![]);
+        long.height = LayoutLength::Fixed(9);
+        let mut port = element(2, LayoutDisplay::Block, vec![long, apart]);
+        (port.overflow, port.height) = (LayoutOverflow::Scroll, LayoutLength::Fixed(4));
+        port.scroll.rows = rows;
+        element(1, LayoutDisplay::Block, vec![port])
+    };
+    assert_fresh(vec![page(0), page(3), page(1)]);
+}
