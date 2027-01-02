@@ -190,6 +190,9 @@ or 11 columns. Without a reported size a column is 8.
   window changed its size, show in cells first and their pictures follow over some frames, so that
   the words can be read at once and keys do not wait. After that a change that needs many pictures
   appears once they are there: see [Slow links](guides/slow-links.md#what-sytui-does-on-its-own).
+  A terminal that answers the questions at the start more than about ten seconds late keeps the page
+  in cells: the app works, but shows no pictures until the window changes its size, which asks the
+  terminal again, or until the next start.
 - **Tailwind.** Official Tailwind v4 compiles the classes; the engine accepts what the table
   marks `works` or `partial`. Utilities the table marks `no effect` or `rejected`
   are not guaranteed.
