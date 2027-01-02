@@ -57,4 +57,5 @@ pub(crate) use stacking::box_levels;
 pub(crate) use text::{
     LineStyle, ProportionalText, TextFonts, TextRaster, approximates_colors, font_request,
 };
+pub(crate) use transform::{Affine, UNCLIPPED};
 pub(crate) use validation::is_hidden;
