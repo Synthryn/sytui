@@ -415,6 +415,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Page Up, Page Down, Home and End scroll the page before any focus shows, and an `onKeyDownCapture` handler counts every press of a held arrow key.
 - Copying rendered Markdown keeps the address of a link it refuses to open.
 - A selection drag that starts on the border or bar of a scroll area scrolls it and copies what it passed.
+- A selection stays when the mouse button is let go while the drag still scrolls, and holds the text shown at that moment. When the terminal reports no release, as it can outside the window, the drag ends at the next move without a button.
 - A run of bytes that are not UTF-8 in typed or unbracketed input is one input error, not one for every byte.
 
 #### Terminal panes
