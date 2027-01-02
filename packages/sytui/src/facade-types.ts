@@ -425,7 +425,8 @@ export interface SytuiAdvancedAppOptions {
   /**
    * Treat custom streams as remote unless explicitly disabled. An app with neither the input nor the
    * output of the process uses no clipboard program, tmux, browser, signal or variable of this
-   * machine. `false` says that its streams lead to the terminal the process was started on.
+   * machine. Streams opened on the terminal the process was started on are recognised;
+   * `false` says that wrapped ones lead there.
    */
   readonly remote?: boolean;
   /**
