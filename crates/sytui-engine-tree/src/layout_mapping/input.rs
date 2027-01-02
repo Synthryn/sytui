@@ -12,7 +12,7 @@ use crate::tree::EngineState;
 use crate::{
     LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutInlineFlow, LayoutInset,
     LayoutLength, LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutPosition,
-    LayoutPositionInsets, LayoutScroll, LayoutSize, LayoutText, LayoutTextAlign, LayoutTextPolicy,
+    LayoutPositionInsets, LayoutSize, LayoutText, LayoutTextAlign, LayoutTextPolicy,
     LayoutTextTransform, LayoutTextWrap, LayoutViewport, LayoutWhiteSpace, LayoutWordBreak,
     PERCENT_BASIS_POINTS_PER_HUNDRED, TextAlign,
 };
@@ -463,24 +463,21 @@ impl LayoutMapper {
         })
     }
 
-    /// The offset `retained` asks for as a scroll container.
-    pub(crate) fn scroll_offset(
-        &self,
-        retained: &RetainedNode,
-    ) -> Result<LayoutScroll, LayoutMappingError> {
-        let along = |name, axis| self.property_dimension(&retained.properties, (name, axis), 0);
-        Ok(LayoutScroll {
-            columns: along(PROPERTY_OFFSET_COLUMN, StyleUnitAxis::Width)?,
-            rows: along(PROPERTY_OFFSET_ROW, StyleUnitAxis::Height)?,
-        })
-    }
-
     fn map_scroll_offsets(
         &self,
         retained: &RetainedNode,
         node: &mut LayoutNode,
     ) -> Result<(), LayoutMappingError> {
-        node.scroll = self.scroll_offset(retained)?;
+        node.scroll.columns = self.property_dimension(
+            &retained.properties,
+            (PROPERTY_OFFSET_COLUMN, StyleUnitAxis::Width),
+            node.scroll.columns,
+        )?;
+        node.scroll.rows = self.property_dimension(
+            &retained.properties,
+            (PROPERTY_OFFSET_ROW, StyleUnitAxis::Height),
+            node.scroll.rows,
+        )?;
         node.follow_end = retained
             .properties
             .get(PROPERTY_FOLLOW_END)

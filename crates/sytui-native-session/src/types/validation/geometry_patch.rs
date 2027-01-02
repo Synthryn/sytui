@@ -37,7 +37,7 @@ impl NativeInteractionGeometry {
     /// this geometry was assembled under, and no hit region carries a rounded mask.
     pub(crate) fn patched(
         &self,
-        drawn: (&LayoutResult, Option<&HalfRows<'_>>),
+        drawn: (&LayoutResult, Option<&HalfRows>),
         scroll_anchors: &[LayoutVisibleChildAnchor],
         witness: NativeGeometryWitness,
     ) -> Option<GeometryPatch> {
@@ -95,7 +95,7 @@ impl NativeInteractionGeometry {
         reported: &[LayoutPlacement],
         witness: NativeGeometryWitness,
         (moved, changed_anchors): (&[usize], ChangedAnchors),
-        drawn: (&LayoutResult, Option<&HalfRows<'_>>),
+        drawn: (&LayoutResult, Option<&HalfRows>),
     ) -> Option<GeometryPatch> {
         let layout = drawn.0;
         let mut placements = self.placements.clone();

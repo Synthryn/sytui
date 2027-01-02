@@ -10,7 +10,7 @@ mod shared_pixels;
 
 #[cfg(test)]
 use sytui_engine_core::*;
-use sytui_engine_core::{EngineError, EngineResult, VisitStage, count_visits};
+use sytui_engine_core::{EngineError, EngineResult};
 #[cfg(test)]
 use sytui_engine_layout::*;
 use sytui_engine_layout::{

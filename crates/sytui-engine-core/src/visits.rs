@@ -18,8 +18,6 @@ pub enum VisitStage {
     Observables,
     /// The callback routes of a commit.
     Routes,
-    /// Choosing what a frame paints and laying out its text.
-    Paint,
 }
 
 /// Nodes visited per [`VisitStage`].
@@ -37,8 +35,6 @@ pub struct StageVisits {
     pub observables: usize,
     /// Of [`VisitStage::Routes`].
     pub routes: usize,
-    /// Of [`VisitStage::Paint`].
-    pub paint: usize,
 }
 
 std::thread_local! {
@@ -49,7 +45,6 @@ std::thread_local! {
         hit_regions: 0,
         observables: 0,
         routes: 0,
-        paint: 0,
     }) };
 }
 
@@ -64,7 +59,6 @@ pub fn count_visits(stage: VisitStage, nodes: usize) {
             VisitStage::HitRegions => &mut next.hit_regions,
             VisitStage::Observables => &mut next.observables,
             VisitStage::Routes => &mut next.routes,
-            VisitStage::Paint => &mut next.paint,
         };
         *count = count.saturating_add(nodes);
         visits.set(next);

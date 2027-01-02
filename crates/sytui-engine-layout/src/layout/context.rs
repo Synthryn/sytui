@@ -15,17 +15,16 @@ use super::limits::LayoutError;
 use super::limits::LayoutLimits;
 use super::measurement::IntrinsicMeasurementCache;
 use super::model::{
-    LayoutCondition, LayoutInset, LayoutInsets, LayoutLength, LayoutNode, LayoutPositionInsets,
-    LayoutScrollAxes, LayoutViewport, MAX_FLEX_WEIGHT, MAX_PERCENT_BASIS_POINTS,
+    LayoutCondition, LayoutInset, LayoutInsets, LayoutLength, LayoutNode, LayoutPlacement,
+    LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutScrollAxes, LayoutViewport,
+    MAX_FLEX_WEIGHT, MAX_PERCENT_BASIS_POINTS,
 };
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
 use super::paths::ChildPairs;
 use super::placements::Fragments;
-use super::placements::frames::Frames;
-use super::placements::items::Items;
 use super::solver::LayoutTree;
 use super::style::{LayoutGridBound, LayoutGridLine, MAX_LAYOUT_GRID_TRACKS};
-use super::types::{Apart, Fractions, SolveWork};
+use super::types::{ContainingBlock, Fractions, NodeBox, SolveWork};
 use super::units::LayoutUnits;
 use super::work::LayoutSnapshot;
 
@@ -47,13 +46,18 @@ fn fingerprint_style_fields(hash: &mut u64, node: &LayoutNode) {
     fingerprint_hashed(hash, &node.inline_flow);
 }
 
-/// Per-node maps a solve fills; retained so a steady-state solve reuses their buckets instead of
-/// allocating them again.
+/// Per-node maps a solve fills for every node; retained so a steady-state solve reuses their
+/// buckets instead of allocating them again.
 #[derive(Debug, Default)]
 pub(crate) struct SolveScratch {
+    pub(crate) fingerprints: IdMap<(u64, u64), u64>,
+    pub(crate) counts: IdMap<(u64, u64), usize>,
+    pub(crate) sticky: IdSet<(u64, u64)>,
     pub(crate) dirty: IdMap<(u64, u64), bool>,
     pub(crate) seen: IdSet<u64>,
     pub(crate) admitted: IdSet<u64>,
+    /// The allocation of a placement array no result holds any longer.
+    pub(crate) placements: Vec<LayoutPlacement>,
 }
 
 /// Holds the retained [`SolveScratch`] of a cache.
@@ -127,24 +131,34 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) scroll_intents: &'previous BTreeMap<(u64, u64), LayoutScrollAxes>,
     pub(crate) allow_reuse: bool,
     pub(crate) measurement_visits: usize,
-    /// Whether the innermost scroll container around the node being placed scrolls sideways, by
-    /// hand or from a script.
+    /// Content boxes of the scroll containers enclosing the node being placed, innermost last.
+    pub(crate) scrollports: Vec<NodeBox>,
+    /// Whether the innermost of them scrolls sideways, by hand or from a script.
     pub(crate) scrolls_columns: bool,
+    /// Columns and rows the scroll containers around the node being placed have moved it by.
+    pub(crate) scrolled: (i64, i64),
+    /// How far the scroll containers inside the absolute containing block of the node's children
+    /// move them; `None` without such a container. Absolute children stay where they are.
+    pub(crate) past_block: Option<(i64, i64)>,
     pub(crate) around: Around,
-    /// Of every node, or in a skipping solve of those that changed.
+    /// Absolute boxes with a scroll container between them and their containing block.
+    pub(crate) unscrolled: IdSet<u64>,
     pub(crate) subtree_fingerprints: IdMap<(u64, u64), u64>,
     pub(crate) subtree_counts: IdMap<(u64, u64), usize>,
     pub(crate) subtree_dirty: IdMap<(u64, u64), bool>,
-    /// Whether subtrees the previous solve already admitted, validated and mirrored are skipped.
-    /// A node missing from the maps above then sits in such a subtree and is unchanged.
+    /// Nodes with a sticky box at or below them, as the retained maps carry them.
+    pub(crate) subtree_sticky: IdSet<(u64, u64)>,
+    /// Whether subtrees the previous solve already admitted, validated and mirrored are skipped:
+    /// the maps above start as copies of the previous solve's without the nodes that went, only
+    /// changed nodes update them, and a node missing from `subtree_dirty` sits in such a subtree and is unchanged.
     pub(crate) skipping: bool,
     /// The nodes of the previous solve that are gone from a skipping one, by id and generation.
     pub(crate) departed: &'previous [(u64, u64)],
+    pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
+    pub(crate) containing_blocks: IdMap<u64, Option<ContainingBlock>>,
     pub(crate) seen: IdSet<u64>,
     pub(crate) node_count: usize,
-    pub(crate) items: Items,
-    pub(crate) frames: Frames,
-    pub(crate) apart: Apart,
+    pub(crate) placements: Vec<LayoutPlacement>,
     /// The parts of the inline nodes: those placed so far, and in a skipping solve those of the
     /// previous result until their node is placed anew.
     pub(crate) fragments: Fragments,
@@ -189,9 +203,29 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 usize::try_from(limits.max_dimension).unwrap_or(usize::MAX),
             ));
         }
+        let mut reserved = std::mem::take(&mut scratch.placements);
+        reserved.clear();
+        reserved.reserve(reuse.previous.map_or(0, |previous| previous.result.placements.len()));
+        let mut fingerprints = std::mem::take(&mut scratch.fingerprints);
+        let mut counts = std::mem::take(&mut scratch.counts);
+        let mut sticky = std::mem::take(&mut scratch.sticky);
         let mut dirty = std::mem::take(&mut scratch.dirty);
         let mut seen = std::mem::take(&mut scratch.seen);
         let skipping = reuse.skipping && reuse.allow_reuse;
+        if let Some(previous) = reuse.previous.filter(|_| skipping) {
+            fingerprints.clone_from(&previous.fingerprints);
+            counts.clone_from(&previous.counts);
+            sticky.clone_from(&previous.sticky);
+            for key in reuse.departed {
+                fingerprints.remove(key);
+                counts.remove(key);
+                sticky.remove(key);
+            }
+        } else {
+            fingerprints.clear();
+            counts.clear();
+            sticky.clear();
+        }
         dirty.clear();
         seen.clear();
         Ok(Self {
@@ -212,16 +246,24 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             scroll_intents: reuse.scroll_intents,
             allow_reuse: reuse.allow_reuse,
             measurement_visits: 0,
-            subtree_fingerprints: IdMap::default(),
-            subtree_counts: IdMap::default(),
+            subtree_fingerprints: fingerprints,
+            subtree_counts: counts,
             subtree_dirty: dirty,
+            subtree_sticky: sticky,
             skipping,
             departed: reuse.departed,
+            inherited_clips: IdMap::default(),
+            // A skipping solve only records the nodes it places anew; any other fills the map.
+            containing_blocks: IdMap::with_capacity_and_hasher(
+                reuse
+                    .previous
+                    .filter(|_| !skipping)
+                    .map_or(0, |previous| previous.result.placements.len()),
+                std::hash::BuildHasherDefault::default(),
+            ),
             seen,
             node_count: 0,
-            items: Items::default(),
-            frames: Frames::default(),
-            apart: Apart::default(),
+            placements: reserved,
             fragments: reuse
                 .previous
                 .filter(|_| skipping)
@@ -236,18 +278,23 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 }),
             work: SolveWork::default(),
             prior_node: None,
+            scrollports: Vec::new(),
             scrolls_columns: false,
+            scrolled: (0, 0),
+            past_block: None,
             around: Around::default(),
+            unscrolled: IdSet::default(),
         })
     }
 
-    /// Admit `node` and its subtree, recording each node's fingerprint, count and dirtiness.
+    /// Admit `node` and its subtree, recording each node's fingerprint, count and dirtiness;
+    /// reports whether a sticky box sits at or below `node`.
     pub(crate) fn validate_node(
         &mut self,
         node: &LayoutNode,
         previous: Option<&LayoutNode>,
         depth: usize,
-    ) -> Result<(), LayoutError> {
+    ) -> Result<bool, LayoutError> {
         if let Some(admitted) = self.admitted_subtree(node, previous) {
             return admitted;
         }
@@ -280,10 +327,11 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         if retained_fingerprint.is_none() {
             self.validate_fields(node)?;
         }
+        let mut sticky_below = false;
         let pairs = previous.map(|previous| ChildPairs::of(previous, node));
         for (index, child) in node.children.iter().enumerate() {
             let previous_child = pairs.as_ref().and_then(|pairs| pairs.previous(index));
-            self.validate_node(child, previous_child, depth + 1)?;
+            sticky_below |= self.validate_node(child, previous_child, depth + 1)?;
         }
         let fingerprint = match retained_fingerprint {
             Some(fingerprint) => fingerprint,
@@ -293,31 +341,28 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         let child_count = node.children.iter().try_fold(0_usize, |count, child| {
             let child_key = (child.id, child.generation);
             let child_count = self
-                .count(child_key)
+                .subtree_counts
+                .get(&child_key)
+                .copied()
                 .ok_or_else(|| LayoutError::invalid("layout subtree count is missing"))?;
             count.checked_add(child_count).ok_or_else(LayoutError::overflow)
         })?;
         let subtree_count = child_count.checked_add(1).ok_or_else(LayoutError::overflow)?;
+        // A sticky box and its ancestors depend on their scrollports, not only on their own
+        // fingerprints, so they are never copied from the previous solve.
+        sticky_below |= node.position == LayoutPosition::Sticky;
         let subtree_dirty = self.dirty_ids.contains(&node.id)
+            || sticky_below
             || node.children.iter().any(|child| self.child_dirty(child));
         self.subtree_fingerprints.insert(key, fingerprint);
         self.subtree_counts.insert(key, subtree_count);
         self.subtree_dirty.insert(key, subtree_dirty);
-        Ok(())
-    }
-
-    /// What the previous solve keeps of each node, where this one skips what did not change.
-    fn skipped(&self) -> Option<&'previous LayoutSnapshot> {
-        self.previous.filter(|_| self.skipping)
-    }
-
-    pub(crate) fn fingerprint(&self, key: (u64, u64)) -> Option<u64> {
-        let own = self.subtree_fingerprints.get(&key);
-        own.or_else(|| self.skipped()?.fingerprints.get(&key)).copied()
-    }
-
-    pub(crate) fn count(&self, key: (u64, u64)) -> Option<usize> {
-        self.subtree_counts.get(&key).or_else(|| self.skipped()?.counts.get(&key)).copied()
+        if sticky_below {
+            self.subtree_sticky.insert(key);
+        } else {
+            self.subtree_sticky.remove(&key);
+        }
+        Ok(sticky_below)
     }
 
     /// Whether a node's subtree must be placed anew: it changed, or it was not admitted this
@@ -332,15 +377,16 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         &mut self,
         node: &LayoutNode,
         previous: Option<&LayoutNode>,
-    ) -> Option<Result<(), LayoutError>> {
+    ) -> Option<Result<bool, LayoutError>> {
         let key = (node.id, node.generation);
         if !self.skipping
             || !previous.is_some_and(|previous| std::ptr::eq(previous, node))
-            || self.fingerprint(key).is_none()
+            || self.subtree_sticky.contains(&key)
+            || !self.subtree_fingerprints.contains_key(&key)
         {
             return None;
         }
-        let count = self.count(key)?;
+        let count = self.subtree_counts.get(&key).copied()?;
         self.work.validated_nodes = self.work.validated_nodes.saturating_add(1);
         self.node_count = match self.node_count.checked_add(count) {
             Some(total) if total <= self.limits.max_nodes => total,
@@ -354,7 +400,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             None => return Some(Err(LayoutError::overflow())),
         };
         self.subtree_dirty.insert(key, false);
-        Some(Ok(()))
+        Some(Ok(false))
     }
 
     fn validate_fields(&self, node: &LayoutNode) -> Result<(), LayoutError> {
@@ -442,13 +488,14 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_layout_align(&mut hash, node.align_content);
         fingerprint_option_layout_align(&mut hash, node.align_self);
         fingerprint_bool(&mut hash, node.shrink_to_fit);
-        fingerprint_bool(&mut hash, node.translated);
         fingerprint_bool(&mut hash, node.overlay);
         fingerprint_bool(&mut hash, node.cell_fallback);
         fingerprint_layout_overflow(&mut hash, node.overflow);
         fingerprint_option_layout_overflow(&mut hash, node.overflow_x);
         fingerprint_option_layout_overflow(&mut hash, node.overflow_y);
         fingerprint_u64(&mut hash, u64::from(node.scrollbar_width));
+        fingerprint_u64(&mut hash, u64::from(node.scroll.columns));
+        fingerprint_u64(&mut hash, u64::from(node.scroll.rows));
         fingerprint_hashed(&mut hash, &node.scroll_style);
         match node.intrinsic {
             Some(size) => {
@@ -465,7 +512,9 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         );
         for child in &node.children {
             let child_fingerprint = self
-                .fingerprint((child.id, child.generation))
+                .subtree_fingerprints
+                .get(&(child.id, child.generation))
+                .copied()
                 .ok_or_else(|| LayoutError::invalid("layout subtree fingerprint is missing"))?;
             fingerprint_u64(&mut hash, child_fingerprint);
         }

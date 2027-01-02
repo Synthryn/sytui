@@ -21,7 +21,7 @@ use super::super::{
 
 impl NativeInteractionGeometry {
     pub(crate) fn from_layout(
-        drawn: (&LayoutResult, Option<&HalfRows<'_>>),
+        drawn: (&LayoutResult, Option<&HalfRows>),
         scroll_anchors: &[LayoutVisibleChildAnchor],
         transaction: u64,
         session_generation: u64,
@@ -484,7 +484,7 @@ pub(super) fn native_geometry_placement(
 /// Where the placement at `index` of `layout` is drawn, told from its box in cells, `cells`; `None`
 /// where it is drawn on them.
 pub(super) fn native_pixel_box(
-    (layout, half_rows): (&LayoutResult, Option<&HalfRows<'_>>),
+    (layout, half_rows): (&LayoutResult, Option<&HalfRows>),
     index: usize,
     cells: LayoutRect,
 ) -> Option<NativeGeometryPixelBox> {

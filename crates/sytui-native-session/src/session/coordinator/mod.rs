@@ -13,8 +13,6 @@ mod reveal;
 #[cfg(test)]
 mod scale_tests;
 mod scroll;
-#[cfg(test)]
-mod scrolled_pixels_tests;
 mod state;
 mod validation;
 

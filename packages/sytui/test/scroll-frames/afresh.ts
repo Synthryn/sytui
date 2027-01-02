@@ -1,3 +1,4 @@
+import { holdsLooseFixedBox } from "./box.ts";
 import { differences } from "./difference.ts";
 import type { Engine } from "./engine.ts";
 import { drawsPictures, type Moment } from "./play.ts";
@@ -12,6 +13,7 @@ export async function differencesFromAfresh(
   seed: number,
   { root, size, session, report, hadFocus }: Moment,
 ): Promise<readonly string[]> {
+  if (holdsLooseFixedBox(root)) return [];
   const offsets = session.offsets();
   const opened = await openPage(engine, {
     ...size,

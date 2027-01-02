@@ -128,7 +128,7 @@ impl NativeInteractionGeometry {
     /// `index_of` finds the placement of a node.
     pub(crate) fn following(
         &self,
-        drawn: (&LayoutResult, Option<&HalfRows<'_>>),
+        drawn: (&LayoutResult, Option<&HalfRows>),
         scroll_anchors: &[LayoutVisibleChildAnchor],
         witness: NativeGeometryWitness,
         bindings: &BindingEdit<'_>,

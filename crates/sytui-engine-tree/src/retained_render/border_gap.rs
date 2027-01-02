@@ -166,9 +166,10 @@ fn extend(
     around: Option<Inner>,
 ) -> (Option<MetBorder>, Option<Inner>) {
     let widths = border_widths(record);
-    let (Some(placement), Some(node)) =
-        (geometry.placement(record.placement.source_order), state.nodes.get(&record.node_id))
-    else {
+    let (Some(placement), Some(node)) = (
+        geometry.placements().get(record.placement.source_order),
+        state.nodes.get(&record.node_id),
+    ) else {
         return (None, None);
     };
     let mut met = None;

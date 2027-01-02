@@ -1,7 +1,6 @@
 //! Reads the lengths one box was laid out with from the retained solve, without solving again.
 
-use super::model::{LayoutInset, LayoutLength, LayoutNode, LayoutPosition};
-use super::placements::items::Item;
+use super::model::{LayoutInset, LayoutLength, LayoutNode, LayoutPlacement, LayoutPosition};
 use super::solver::share;
 use super::style::{LayoutCalcProperty, LayoutContentSize, LayoutDisplay};
 use super::units::LayoutUnits;
@@ -22,7 +21,7 @@ pub struct LayoutUsedBox<'a> {
     cache: &'a LayoutCache,
     snapshot: &'a LayoutSnapshot,
     node: &'a LayoutNode,
-    item: &'a Item,
+    placement: &'a LayoutPlacement,
     /// Whether the box or one around it is `display: none`, so that it has no size.
     hidden: bool,
 }
@@ -41,33 +40,31 @@ impl LayoutCache {
     pub fn used_box(&self, id: u64, generation: u64) -> Option<LayoutUsedBox<'_>> {
         let snapshot = self.snapshot.as_ref()?;
         let node = self.node(id, generation)?;
-        let placements = &snapshot.result.placements;
-        let item = placements.items().get(placements.presented(id)?)?;
+        let overlay =
+            snapshot.result.placements.iter().find(|at| at.is_overlay && at.owner_id == Some(id));
+        let placement = match overlay {
+            Some(placement) => placement,
+            None => self.placement(id)?,
+        };
         let mut hidden = node.display == LayoutDisplay::None;
-        let mut at = item.owner_id.filter(|_| !node.is_viewport_rooted());
+        let mut at = placement.owner_id.filter(|_| !node.is_viewport_rooted());
         while let Some(owner) = at.filter(|_| !hidden) {
-            let owner = self.item(owner)?;
+            let owner = self.placement(owner)?;
             let around = self.node(owner.id, owner.generation)?;
             hidden = around.display == LayoutDisplay::None;
             at = owner.owner_id.filter(|_| !around.is_viewport_rooted());
         }
-        Some(LayoutUsedBox { cache: self, snapshot, node, item, hidden })
+        Some(LayoutUsedBox { cache: self, snapshot, node, placement, hidden })
     }
 
-    fn item(&self, id: u64) -> Option<&Item> {
-        self.snapshot.as_ref()?.result.placements.items().get(self.placement_index(id)?)
+    fn placement(&self, id: u64) -> Option<&LayoutPlacement> {
+        self.snapshot.as_ref()?.result.placements.get(self.placement_index(id)?)
     }
 
     /// Where the placement of the node `id` stands among those of the retained layout.
     #[must_use]
     pub fn placement_index(&self, id: u64) -> Option<usize> {
         Some(self.snapshot.as_ref()?.places.range(id)?.start)
-    }
-
-    /// Where the placements of the node `id` and of everything in it stand, one after another.
-    #[must_use]
-    pub fn placement_range(&self, id: u64) -> Option<std::ops::Range<usize>> {
-        self.snapshot.as_ref()?.places.range(id)
     }
 }
 
@@ -87,7 +84,7 @@ impl LayoutUsedBox<'_> {
     /// The width inside padding and border; `None` without a box.
     #[must_use]
     pub fn content_width(&self) -> Option<u32> {
-        (!self.hidden).then_some(self.item.content_rect.width)
+        (!self.hidden).then_some(self.placement.content_rect.width)
     }
 
     /// What `property` came to, percentages and `calc()` included; `None` where only a box that
@@ -157,7 +154,7 @@ impl LayoutUsedBox<'_> {
         if self.hidden {
             return None;
         }
-        let (rect, node) = (self.item.rect, self.node);
+        let (rect, node) = (self.placement.rect, self.node);
         let (size, edges) = if property == LayoutCalcProperty::Width {
             let edges =
                 [node.padding.left, node.padding.right, node.border.left, node.border.right];
@@ -197,7 +194,7 @@ impl LayoutUsedBox<'_> {
             return None;
         }
         let tree = || self.cache.tree.as_ref();
-        let own = self.item.content_rect;
+        let own = self.placement.content_rect;
         if property == P::ColumnGap {
             return Some(Basis::Length(own.width));
         }
@@ -208,17 +205,18 @@ impl LayoutUsedBox<'_> {
         let vertical =
             matches!(property, P::Height | P::MinHeight | P::MaxHeight | P::Top | P::Bottom)
                 || property == P::FlexBasis && !self.in_row();
-        let Some(owner) = self.item.owner_id.filter(|_| !self.node.is_viewport_rooted()) else {
+        let Some(owner) = self.placement.owner_id.filter(|_| !self.node.is_viewport_rooted())
+        else {
             let viewport = self.units().viewport(self.snapshot.request.viewport);
             return Some(Basis::Length(if vertical { viewport.rows } else { viewport.columns }));
         };
-        let mut around = self.cache.item(owner)?;
+        let mut around = self.cache.placement(owner)?;
         if self.node.position == LayoutPosition::Absolute {
             // The padding box of the nearest positioned box, or of the outermost one.
             while let Some(next) = around.owner_id
                 && self.cache.node(around.id, around.generation)?.position == LayoutPosition::Static
             {
-                around = self.cache.item(next)?;
+                around = self.cache.placement(next)?;
             }
             let (content, padding) = (around.content_rect, around.padding);
             return Some(Basis::Length(if vertical {
@@ -237,9 +235,9 @@ impl LayoutUsedBox<'_> {
     /// Whether the box is an item of a row.
     #[must_use]
     pub fn in_row(&self) -> bool {
-        self.item
+        self.placement
             .owner_id
-            .and_then(|owner| self.cache.item(owner))
+            .and_then(|owner| self.cache.placement(owner))
             .and_then(|owner| self.cache.node(owner.id, owner.generation))
             .is_some_and(|owner| owner.direction == super::model::LayoutAxis::Row)
     }

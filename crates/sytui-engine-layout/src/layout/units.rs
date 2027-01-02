@@ -7,12 +7,14 @@
 
 use std::sync::Arc;
 
-use super::helpers::{intersect, shown_rect};
+use super::helpers::{IdMap, intersect, is_visible, shown_rect};
 use super::inline::InlineFragment;
 use super::model::{
-    LayoutInsets, LayoutPlacement, LayoutRect, LayoutScroll, LayoutSize, LayoutViewport,
+    LayoutInsets, LayoutPlacement, LayoutRect, LayoutResult, LayoutScroll, LayoutSize,
+    LayoutViewport,
 };
 use super::pixel_dimensions::PixelDimensions;
+use super::placements::{Fragments, LayoutPlacements};
 
 /// How many layout units one cell is wide and tall.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -108,7 +110,13 @@ impl LayoutUnits {
     }
 
     /// The scroll offset as the host is told it: the last cell is reached with the last unit.
-    pub(super) const fn scroll_cells(self, units: LayoutScroll) -> LayoutScroll {
+    pub(super) fn scroll_cells(self, units: LayoutScroll) -> LayoutScroll {
+        if sytui_engine_core::has_fault(11) {
+            return LayoutScroll {
+                columns: units.columns / self.columns,
+                rows: units.rows / self.rows,
+            };
+        }
         LayoutScroll {
             columns: units.columns.div_ceil(self.columns),
             rows: units.rows.div_ceil(self.rows),
@@ -149,15 +157,14 @@ impl LayoutUnits {
         LayoutRect { x, y, width, height }
     }
 
-    /// The box at `exact` in cells.
-    pub(super) fn placement(self, exact: &LayoutPlacement) -> LayoutPlacement {
+    fn placement(self, exact: &LayoutPlacement) -> LayoutPlacement {
         let rect = self.box_cells(exact.rect);
         let content_rect = self.box_cells(exact.content_rect);
         let inherited_clip = exact.inherited_clip.map(|clip| self.clip_cells(clip));
         // A sliver at the edge of its clip can round out of it, and still shows.
         let clipped_rect = exact.clipped_rect.map(|clipped| {
-            inherited_clip
-                .and_then(|clip| intersect(clip, shown_rect(rect, content_rect)))
+            intersect(inherited_clip, shown_rect(rect, content_rect))
+                .filter(|shown| !exact.visible || is_visible(Some(*shown)))
                 .unwrap_or_else(|| self.clip_cells(clipped))
         });
         let hidden = |extent: u32, port: u32, unit: u32| extent.saturating_sub(port).div_ceil(unit);
@@ -187,7 +194,7 @@ impl LayoutUnits {
     }
 
     /// The parts of a node at `exact`, relative to its box in cells at `cells`.
-    pub(super) fn parts(
+    fn parts(
         self,
         parts: &[InlineFragment],
         exact: LayoutRect,
@@ -228,6 +235,28 @@ impl LayoutUnits {
             })
             .collect()
     }
+
+    /// `solved`, in units, as cells that keep the boxes they came from.
+    pub(super) fn cell_view(self, solved: &LayoutResult) -> LayoutResult {
+        let items: Vec<LayoutPlacement> =
+            solved.placements.iter().map(|placement| self.placement(placement)).collect();
+        let mut fragments = IdMap::default();
+        for (exact, cells) in solved.placements.iter().zip(&items) {
+            if let Some(parts) = solved.placements.fragments(exact.id) {
+                fragments.insert(exact.id, self.parts(parts, exact.rect, cells.rect));
+            }
+        }
+        LayoutResult {
+            viewport: LayoutViewport {
+                columns: solved.viewport.columns / self.columns,
+                rows: solved.viewport.rows / self.rows,
+            },
+            placements: LayoutPlacements::from(items)
+                .with_fragments(Fragments::new(fragments))
+                .with_exact(self, solved.placements.clone()),
+            active_conditions: solved.active_conditions.clone(),
+        }
+    }
 }
 
 /// `value` of `from` units a cell at `to` units a cell, to the nearest one.
@@ -247,8 +276,8 @@ fn extent(value: i64) -> u32 {
 }
 
 /// The cell edge nearest to `value` units; halves go up.
-const fn nearest(value: i64, unit: i64) -> i64 {
-    (2 * value + unit).div_euclid(2 * unit)
+fn nearest(value: i64, unit: i64) -> i64 {
+    (2 * value + unit - if sytui_engine_core::has_fault(5) { 1 } else { 0 }).div_euclid(2 * unit)
 }
 
 fn nearest_span(start: i32, size: u32, unit: u32) -> (i32, u32) {
