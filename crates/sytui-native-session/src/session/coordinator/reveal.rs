@@ -32,16 +32,17 @@ pub(in crate::session) fn solve_layout(
 }
 
 /// Every scroll owner above the target moves just far enough to contain it, nearest first. An
-/// outer owner can hide an inner one, so the solve repeats until nothing needs to move.
+/// outer owner can hide an inner one, so the solve repeats until nothing needs to move. Also
+/// returns the owners that moved.
 pub(super) fn reveal_focused_node(
     candidate: &mut Engine,
     pending: &PendingCommit,
     transaction: u64,
     mut layout: LayoutResult,
     rich_budget: &mut dyn RichStyleBudget,
-) -> BindingResult<LayoutResult> {
+) -> BindingResult<(LayoutResult, Vec<u64>)> {
     let Some(target) = focused_node(&pending.context) else {
-        return Ok(layout);
+        return Ok((layout, Vec::new()));
     };
     let mut moved: Vec<ScrollRevealMove> = Vec::new();
     let mut ports = Vec::new();
@@ -102,7 +103,7 @@ pub(super) fn reveal_focused_node(
     {
         layout = super::scroll::step_glides(candidate, pending, transaction, layout, rich_budget)?;
     }
-    Ok(layout)
+    Ok((layout, moved.iter().map(|movement| movement.container).collect()))
 }
 
 /// Keeps the row a container first stood on and the last one the reveal sent it to.

@@ -265,8 +265,10 @@ pub(in crate::session) fn apply_pending_commit(
     let pending = &*pending;
     layout = scroll::run_gestures(candidate, pending, transaction, layout, rich_budget)?;
     layout = scroll::step_glides(candidate, pending, transaction, layout, rich_budget)?;
+    let mut revealed = Vec::new();
     if pending.context.reveal_focus {
-        layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
+        (layout, revealed) =
+            reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
     }
     layout = scroll::link_thumbs(candidate, pending, transaction, layout, rich_budget)?;
     candidate.note_scroll_standing(&layout);
@@ -318,6 +320,7 @@ pub(in crate::session) fn apply_pending_commit(
         .map(|micros| micros.to_string());
     applied.settled_exits =
         candidate.settled_exits().into_iter().map(|node| node.get().to_string()).collect();
+    applied.revealed = revealed.iter().map(u64::to_string).collect();
     event.applied = Some(applied);
     let focused_node =
         committed_focus(candidate, &pending.context.style_states, previous_focused_node)?;

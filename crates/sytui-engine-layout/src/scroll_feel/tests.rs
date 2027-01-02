@@ -237,6 +237,15 @@ fn a_plain_scroll_to_ends_a_glide_and_a_smooth_one_glides() {
 }
 
 #[test]
+fn a_plain_scroll_to_where_a_container_stands_ends_the_glide_asked_before_it() {
+    let mut feel = ScrollFeel::default();
+    let stay = command(ScrollIntent::To { offset: 40, smooth: false });
+    let asked = feel.run(&[command(ScrollIntent::Page(-1)), stay], &list(40), false, 0);
+    assert_eq!(asked, []);
+    assert!(!feel.is_active());
+}
+
+#[test]
 fn a_container_the_author_moved_ends_its_glide() {
     let mut feel = ScrollFeel::default();
     feel.run(&[command(ScrollIntent::Page(1))], &list(0), false, 0);

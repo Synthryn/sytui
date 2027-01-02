@@ -200,8 +200,10 @@ fn revealed_focus_scrolls_its_owner_just_enough_and_the_offset_persists() {
     assert_eq!(offset_rows(&revealed, 2), 7);
     assert!(on_screen(&revealed, 12));
     assert!(!on_screen(&revealed, 3));
+    assert_eq!(revealed.revealed, ["2"]);
     let later = commit(&session, &touch(3), context(Some(12), None));
     assert_eq!(offset_rows(&later, 2), 7);
+    assert!(later.revealed.is_empty());
     session.dispose_handle().assert_value("dispose");
 }
 
@@ -215,6 +217,7 @@ fn revealed_focus_moves_every_nested_owner() {
     assert_eq!(offset_rows(&revealed, 6), 4);
     assert_eq!(offset_rows(&revealed, 2), 2);
     assert!(on_screen(&revealed, 12));
+    assert_eq!(revealed.revealed, ["6", "2"]);
     session.dispose_handle().assert_value("dispose");
 }
 
