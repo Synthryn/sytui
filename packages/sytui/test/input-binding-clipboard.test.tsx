@@ -1,8 +1,7 @@
 /** @jsxImportSource @sytui-test/native-jsx */
-import type { AbsoluteArtifactSnapshot } from "../src/host/absolute-artifacts.ts";
 import { describe, expect, it } from "vitest";
 import { TextInputController, type ClipboardOperationOptions } from "../src/controllers/index.ts";
-import { type InputKeyEvent } from "../src/host/index.ts";
+import { type InputInteractionArtifactSnapshot, type InputKeyEvent } from "../src/host/index.ts";
 import { artifactsFor } from "./support/artifacts-for.ts";
 
 import {
@@ -25,7 +24,7 @@ function key(
 
 function bridge(
   binding: SytuiInputBinding,
-  artifacts: AbsoluteArtifactSnapshot,
+  artifacts: InputInteractionArtifactSnapshot,
 ): ReturnType<typeof createActionInteractionOptions> {
   return createActionInteractionOptions(
     undefined,
@@ -37,7 +36,7 @@ function bridge(
   );
 }
 
-function inputArtifacts(nodeId: bigint): AbsoluteArtifactSnapshot {
+function inputArtifacts(nodeId: bigint): InputInteractionArtifactSnapshot {
   return artifactsFor(
     <input
       id={nodeId}

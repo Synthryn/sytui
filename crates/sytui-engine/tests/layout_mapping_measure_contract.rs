@@ -224,7 +224,6 @@ fn empty_input_measures_one_row_before_padding() {
     let layout = engine.layout(viewport).expect("empty input lays out");
     let placement = layout
         .placements
-        .all()
         .iter()
         .find(|placement| placement.id == input.node().get())
         .copied()
@@ -260,7 +259,6 @@ fn empty_editor_without_styles_keeps_one_intrinsic_row() {
         engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("empty editor lays out");
     let placement = layout
         .placements
-        .all()
         .iter()
         .find(|placement| placement.id == editor.node().get())
         .copied()
@@ -293,7 +291,7 @@ fn layout_accepts_the_retained_record_limit_with_a_synthetic_root() {
         let layout = engine
             .layout(LayoutViewport { columns: 4, rows: 1 })
             .expect("retained roots lay out with the synthetic root");
-        assert_eq!(layout.placements.all()[0].id, request.root.id);
+        assert_eq!(layout.placements[0].id, request.root.id);
         assert_eq!(layout.placements.len(), roots.len() + 1);
     }
 }
@@ -325,7 +323,7 @@ fn engine_layout_accepts_the_full_retained_record_limit() {
         .expect("full retained limit lays out");
     let expected_placements = usize::try_from(max_records).expect("record limit") + 1;
     assert_eq!(layout.placements.len(), expected_placements);
-    assert_eq!(layout.placements.all()[0].id, request.root.id);
+    assert_eq!(layout.placements[0].id, request.root.id);
 }
 
 #[test]
@@ -384,7 +382,6 @@ fn measured_cell_geometry_resolves_pixel_classes_and_invalidates_layout() {
             .layout(viewport)
             .expect("layout")
             .placements
-            .all()
             .iter()
             .find(|placement| placement.id == child.node().get())
             .expect("child placement")
@@ -428,7 +425,6 @@ fn a_content_sized_width_does_not_stretch_across_a_column() {
     let width = |id| {
         result
             .placements
-            .all()
             .iter()
             .find(|placement| placement.id == id)
             .map(|placement| placement.rect.width)
@@ -464,13 +460,7 @@ fn an_input_on_a_line_of_text_is_twenty_columns_whatever_its_value() {
         let layout = engine.layout(LayoutViewport { columns: 40, rows: 4 }).expect("layout");
         let rect = |handle: sytui_protocol::HostHandle| {
             let id = handle.node().get();
-            layout
-                .placements
-                .all()
-                .iter()
-                .find(|placement| placement.id == id)
-                .expect("placement")
-                .rect
+            layout.placements.iter().find(|placement| placement.id == id).expect("placement").rect
         };
         assert_eq!(rect(label).height, 1);
         (rect(input).x, rect(input).width, rect(input).height)
@@ -504,7 +494,7 @@ fn a_low_input_keeps_a_whole_line_of_its_text_size() {
         ];
         engine.apply_batch(&batch(operations)).expect("styles apply");
         let result = engine.layout(LayoutViewport { columns: 20, rows: 8 }).expect("layout");
-        let placement = result.placements.all().iter().find(|placement| placement.id == 2);
+        let placement = result.placements.iter().find(|placement| placement.id == 2);
         placement.expect("field").rect.height
     };
     assert_eq!(height(1), 3, "the border and one row fit");

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createDirectScroll } from "../src/direct-scroll.ts";
+import { PlacementList } from "../src/host/placement-list.ts";
+import { recordArrayPatch } from "../src/runtime/array-patch.ts";
 
 const graph = { topModal: () => undefined };
 
@@ -32,7 +34,14 @@ describe("where the last commit placed a node", () => {
     const first = [placed(1, 0), placed(2, 1), placed(3, 2)];
     expect(show(first)).toEqual([0, 1, 2, undefined]);
 
+    // The container scrolls and moves the rows after it whole.
     const scrolled = [placed(1, 0, 1), placed(2, 0), placed(3, 1)];
+    recordArrayPatch(
+      PlacementList.of(scrolled),
+      PlacementList.of(first),
+      [0],
+      [{ start: 1, count: 2, columns: 0, rows: -1 }],
+    );
     expect(show(scrolled)).toEqual([0, 0, 1, undefined]);
     expect(scroll.scrolled()).toEqual(["1"]);
 

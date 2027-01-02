@@ -1,8 +1,10 @@
 //! The layout of a commit, and the scrolling that brings the focused box into view.
 
+use std::borrow::Cow;
+
 use sytui_engine::{
-    Engine, FocusGeometry, FocusScrollAdjustment, LayoutResult, LayoutScroll, MAX_FOCUS_DEPTH,
-    RichStyleBudget, ScrollAxis, ScrollRevealMove,
+    Engine, FocusGeometry, FocusScrollAdjustment, LayoutNode, LayoutPlacement, LayoutResult,
+    MAX_FOCUS_DEPTH, RichStyleBudget, ScrollAxis, ScrollRevealMove,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -41,33 +43,24 @@ pub(super) fn reveal_focused_node(
     let Some(target) = focused_node(&pending.context) else {
         return Ok(layout);
     };
-    let overlay = candidate.overlay_around(target);
     let mut moved: Vec<ScrollRevealMove> = Vec::new();
     let mut ports = Vec::new();
-    let mut asked: Vec<(u64, LayoutScroll)> = Vec::new();
-    let mut only_shown = false;
     for _ in 0..MAX_FOCUS_DEPTH {
-        let solved = candidate.reveal_layout(&layout);
+        let solved = candidate.untranslated_layout(&layout);
         let placements = &solved.as_ref().unwrap_or(&layout).placements;
-        let reveal = |only| FocusGeometry::scroll_into_view(placements, target, overlay, only);
-        let Ok(mut adjustments) = reveal(only_shown) else { break };
-        let is_back = |adjustment: &FocusScrollAdjustment| {
-            asked.contains(&(adjustment.container_id, adjustment.requested_offset))
+        let inside = overlay_scope(candidate, pending.viewport, target);
+        let placements = inside.as_deref().map_or(Cow::Borrowed(&**placements), |inside| {
+            Cow::Owned(unclipped(placements, inside))
+        });
+        let Ok(mut adjustments) = FocusGeometry::scroll_into_view(&placements, target) else {
+            break;
         };
-        if !adjustments.is_empty() && adjustments.iter().all(is_back) {
-            if only_shown {
-                break;
-            }
-            // Two containers, or a box around the target and the target itself, take turns.
-            only_shown = true;
-            asked.clear();
-            let Ok(shown) = reveal(true) else { break };
-            adjustments = shown;
+        if let Some(inside) = inside {
+            adjustments.retain(|adjustment| inside.contains(&adjustment.container_id));
         }
         if adjustments.is_empty() {
             break;
         }
-        asked.extend(adjustments.iter().map(|to| (to.container_id, to.requested_offset)));
         for adjustment in &adjustments {
             record_move(&mut moved, adjustment);
             for (axis, delta) in [
@@ -125,6 +118,39 @@ fn record_move(moved: &mut Vec<ScrollRevealMove>, adjustment: &FocusScrollAdjust
     }
 }
 
+/// `placements` with the boxes of `inside` whole. An overlay is drawn from where it is placed, not
+/// from where layout put it in the page, so the page neither hides nor clips what it holds.
+fn unclipped(placements: &[LayoutPlacement], inside: &[u64]) -> Vec<LayoutPlacement> {
+    let mut placements = placements.to_vec();
+    for placement in &mut placements {
+        if !placement.is_overlay && inside.contains(&placement.id) {
+            placement.visible = placement.rect.width > 0 && placement.rect.height > 0;
+            placement.clipped_rect = placement.visible.then_some(placement.rect);
+        }
+    }
+    placements
+}
+
+/// The path from the overlay root holding `target` down to it, or `None` in the page. A popup is
+/// drawn against the viewport, so scrolling above its root reveals nothing.
+fn overlay_scope(engine: &Engine, viewport: ViewportSnapshot, target: u64) -> Option<Vec<u64>> {
+    fn descend(node: &LayoutNode, target: u64, path: &mut Vec<(u64, bool)>) -> bool {
+        path.push((node.id, node.overlay));
+        if node.id == target || node.children.iter().any(|child| descend(child, target, path)) {
+            return true;
+        }
+        path.pop();
+        false
+    }
+    let request = engine.layout_request(viewport.layout()).ok()?;
+    let mut path = Vec::new();
+    if !descend(&request.root, target, &mut path) {
+        return None;
+    }
+    let root = path.iter().rposition(|(_, overlay)| *overlay)?;
+    Some(path[root..].iter().map(|(id, _)| *id).collect())
+}
+
 fn focused_node(context: &CommitContext) -> Option<u64> {
     context.style_states.focused().next().map(|(node, _)| node.get())
 }
@@ -171,10 +197,12 @@ fn owner_handle(
     layout: &LayoutResult,
     container_id: u64,
 ) -> BindingResult<HostHandle> {
-    let generation =
-        layout.placements.of_node(container_id).map(|placement| placement.generation).ok_or_else(
-            || BindingError::internal("focus scroll owner has no retained placement"),
-        )?;
+    let generation = layout
+        .placements
+        .iter()
+        .find(|placement| placement.id == container_id && !placement.is_overlay)
+        .map(|placement| placement.generation)
+        .ok_or_else(|| BindingError::internal("focus scroll owner has no retained placement"))?;
     engine
         .scene_handle(container_id, generation)
         .ok_or_else(|| BindingError::internal("focus scroll owner is not a live retained node"))

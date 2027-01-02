@@ -15,7 +15,6 @@ import type {
 } from "./host/index.ts";
 import type { DirectInputHooks } from "./direct-event-types.ts";
 import { isCtrlCInterruptKey } from "./host/interrupt-key.ts";
-import { lastAppliedWitness } from "./host/native-applied-witness-reader.ts";
 import { withArrival } from "./host/native-input-private.ts";
 import { pointerSign } from "./runtime/sign.ts";
 import {
@@ -449,14 +448,14 @@ export function admitNativeInput(
     validateNativeAdmissionCount(eventCount, state.maxAdmissions);
     return;
   }
-  const applied = lastAppliedWitness(state.session) ?? state.lastNativeCommit;
+  const nativeCommit = state.session.lastAppliedCommit?.() ?? state.lastNativeCommit;
   const admissionContext =
-    applied === null
+    nativeCommit === null
       ? null
       : Object.freeze({
-          transaction: applied.transaction,
-          sceneRevision: String(applied.sceneRevision),
-          rootEpoch: String(applied.rootEpoch),
+          transaction: nativeCommit.transaction,
+          sceneRevision: String(nativeCommit.sceneRevision),
+          rootEpoch: String(nativeCommit.rootEpoch),
         });
   const {
     promise: result,

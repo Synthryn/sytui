@@ -15,7 +15,7 @@ fn solve(root: LayoutNode, columns: u32, rows: u32) -> Vec<(u64, LayoutRect)> {
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns, rows }, root))
         .expect("layout solves");
-    result.placements.all().iter().map(|p| (p.id, p.rect)).collect()
+    result.placements.iter().map(|p| (p.id, p.rect)).collect()
 }
 
 fn rect(x: i32, y: i32, width: u32, height: u32) -> LayoutRect {

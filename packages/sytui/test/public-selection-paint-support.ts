@@ -1,4 +1,3 @@
-import { absoluteArtifacts } from "../src/host/absolute-artifacts.ts";
 import { NativeSelectionPaintTicket } from "../src/selection-paint.ts";
 import { NativeFacadeRuntime } from "../src/native-facade-construction.ts";
 import { NativeFacadeCapabilities } from "../src/native-facade-capabilities.ts";
@@ -346,7 +345,7 @@ export async function paintFailureModel(
   const roots = trackNativeRoot(() => ({
     nativeOnly: true as const,
     nativeFrameId: "1",
-    artifacts: absoluteArtifacts(initialArtifacts),
+    artifacts: initialArtifacts,
     reuseArtifacts: true as const,
     onPrepare: () => host.host.stageNativeOutputCorrelation({ frame: "1", rootEpoch: "1" }),
   }));

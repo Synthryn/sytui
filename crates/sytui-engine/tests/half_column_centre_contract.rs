@@ -57,7 +57,7 @@ fn viewport() -> LayoutViewport {
 /// Column of a placement from the left of the card, and its `column_shift`.
 fn seat(engine: &mut Engine, id: u64) -> (i32, i32) {
     let layout = engine.layout(viewport()).expect("layout");
-    let placement = |id| layout.placements.all().iter().find(|p| p.id == id).expect("placement");
+    let placement = |id| layout.placements.iter().find(|p| p.id == id).expect("placement");
     (placement(id).rect.x - placement(CARD).rect.x, placement(id).column_shift)
 }
 

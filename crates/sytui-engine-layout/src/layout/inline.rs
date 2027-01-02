@@ -18,6 +18,8 @@ mod placing;
 mod share_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod update_tests;
 mod visual;
 #[cfg(test)]
 mod visual_tests;

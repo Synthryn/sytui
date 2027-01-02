@@ -119,13 +119,6 @@ impl StyleStates {
         self.len().saturating_mul(size_of::<(NodeId, StyleState)>()).saturating_add(self.data_bytes)
     }
 
-    /// Bytes the states hold that `base` does not share, about: states of a kind are as large.
-    #[must_use]
-    pub fn bytes_beyond(&self, base: &Self) -> usize {
-        let entry = self.resident_bytes().div_ceil(self.len().max(1));
-        self.entries.unshared_with(&base.entries).saturating_mul(entry)
-    }
-
     pub(super) const fn entries(&self) -> &ChunkedMap<StyleState> {
         &self.entries
     }

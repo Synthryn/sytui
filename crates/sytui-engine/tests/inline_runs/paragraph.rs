@@ -88,7 +88,6 @@ fn boxes(words: &[Word], columns: u16) -> Vec<LayoutPlacement> {
         .layout(LayoutViewport { columns: u32::from(columns), rows: u32::from(TALL) })
         .expect("layout")
         .placements
-        .all()
         .to_vec();
     ids.iter()
         .map(|id| *all.iter().find(|placement| placement.id == *id).expect("word placement"))
@@ -125,7 +124,7 @@ fn a_code_chip_is_its_characters_and_its_padding_with_the_punctuation_flush_agai
     let after = [Run::Sans("add")];
     let mut engine = rich(&[&chip, &after], 60, "pre");
     let all = placements(&mut engine);
-    let at = |id: u64| *all.all().iter().find(|placement| placement.id == id).expect("node");
+    let at = |id: u64| *all.iter().find(|placement| placement.id == id).expect("node");
     // Word `n` is a box, then its parts: the chip word 10 with the chip 11 and the colon 12.
     let (code, colon) = (at(11), at(12));
     assert_eq!(code.rect.width, 8 + 2, "its characters and a cell of padding each side");
@@ -158,7 +157,6 @@ fn path_chip(columns: u16) -> Vec<LayoutPlacement> {
         .layout(LayoutViewport { columns: u32::from(columns), rows: 40 })
         .expect("layout")
         .placements
-        .all()
         .to_vec()
 }
 
@@ -197,7 +195,7 @@ fn a_word_wider_than_the_line_breaks_between_words_of_one_line_each() {
             .layout(LayoutViewport { columns: u32::from(columns), rows: u32::from(TALL) })
             .expect("layout")
             .placements;
-        let at = |id: u64| *all.all().iter().find(|placement| placement.id == id).expect("text");
+        let at = |id: u64| *all.iter().find(|placement| placement.id == id).expect("text");
         let (see, path, now) = (at(11), at(13), at(15));
         assert!(path.rect.height > 1, "at {columns}: the path takes {} row", path.rect.height);
         assert!(right(&path) <= i64::from(columns), "at {columns}: ends at {}", right(&path));

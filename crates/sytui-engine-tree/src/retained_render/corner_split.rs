@@ -216,7 +216,7 @@ fn corner_blocks(
     let bounds = rect.bounds;
     let layout_box = usize::try_from(rect.stacking.order)
         .ok()
-        .and_then(|placement| geometry.placement(placement))
+        .and_then(|placement| geometry.placements().get(placement))
         .map(|placement| paint_rect(placement.rect().device()));
     let (cell_width, cell_height) = (cell.width(), cell.height());
     let (step_x, step_y) = (i32::try_from(cell_width).ok()?, i32::try_from(cell_height).ok()?);

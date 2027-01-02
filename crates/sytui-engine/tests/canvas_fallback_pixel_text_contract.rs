@@ -147,7 +147,7 @@ fn a_raster_owned_canvas_leaves_its_fallback_glyph_undrawn_on_every_layer() {
     );
     let layout = engine.layout(sytui_engine::LayoutViewport { columns: 20, rows: 5 }).expect("l");
     let fallback_order =
-        layout.placements.all().iter().find(|p| p.id == 5).expect("glyph").source_order as u64;
+        layout.placements.iter().find(|p| p.id == 5).expect("glyph").source_order as u64;
     assert!(
         !frame
             .graphics()

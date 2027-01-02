@@ -688,11 +688,7 @@ impl ProgramMotion {
     pub fn wake_delay(&self, visible: impl Fn(NodeId) -> bool) -> Option<u64> {
         self.nodes
             .iter()
-            .filter(|(node, motion)| {
-                let moves =
-                    ["translate", "scale"].iter().any(|key| motion.tracks.contains_key(*key));
-                moves || visible(**node)
-            })
+            .filter(|(node, motion)| motion.tracks.contains_key("translate") || visible(**node))
             .filter_map(|(_, motion)| {
                 if !motion.tracks.is_empty() {
                     return Some(self.pace(CELL_TRANSITION_MICROS));

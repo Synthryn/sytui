@@ -218,22 +218,27 @@ fn dimensions_are_rejected_before_allocation() {
 }
 
 #[test]
-fn a_screen_holds_text_of_any_length() {
-    // Scripts whose letters stack marks take many bytes for each cell.
-    let marks = "\u{301}".repeat(32_000);
-    let large = format!("a{marks}");
-    let mut screen = ScreenBuffer::from_frame(&frame(&large, 2, 5)).expect("large glyph screen");
-    let surfaces = [
-        PaintSurface::new(frame(&large, 2, 5), VisualLayer::Content, 0),
-        PaintSurface::new(frame(&large, 2, 6), VisualLayer::Content, 1).with_origin(1, 0),
-    ];
+fn glyph_text_budget_rejects_a_new_glyph_before_mutating_the_screen() {
+    let mut large = String::with_capacity(sytui_engine::MAX_SCREEN_GLYPH_BYTES);
+    large.push('a');
+    large.extend(std::iter::repeat_n(
+        '\u{301}',
+        sytui_engine::MAX_SCREEN_GLYPH_BYTES.saturating_sub(1) / 2,
+    ));
+    let large_frame = frame(&large, 2, 5);
+    let mut screen = ScreenBuffer::from_frame(&large_frame).expect("large glyph screen");
+    let before = screen.cell(0, 0).expect("large glyph");
+    let small_frame = frame("xy", 2, 6);
 
-    let composed = compose(2, 1, &surfaces).expect("composed");
-    assert_eq!(composed.screen().text_at(0, 0), Some(large.as_str()));
-    assert_eq!(composed.screen().text_at(0, 1), Some(large.as_str()));
-
-    screen.write_frame(&frame("xy", 2, 6)).expect("more text");
-    assert_eq!(screen.text_at(0, 0), Some("x"));
+    assert_eq!(
+        screen.write_frame(&small_frame),
+        Err(ScreenBufferError::GlyphBytesExceeded {
+            actual: sytui_engine::MAX_SCREEN_GLYPH_BYTES + 1,
+            maximum: sytui_engine::MAX_SCREEN_GLYPH_BYTES,
+        })
+    );
+    assert_eq!(screen.cell(0, 0).expect("large glyph"), before);
+    assert_eq!(screen.glyph_count(), 1);
 }
 
 #[test]

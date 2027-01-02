@@ -4,22 +4,11 @@ use std::sync::{Arc, atomic::AtomicBool};
 
 use sytui_terminal::{
     KittyFrameBridge, KittyFrameEnvelope, KittyFrameGeometry, KittyFramePlacement, KittyFramePlan,
-    KittyFrameResource, KittyPreparedUploads, WriteReceipt,
+    KittyFrameResource, WriteReceipt,
 };
 
 use super::{CommittedFrameError, KittyGraphicsCleanup, NativeTerminal};
 use crate::{BindingError, BindingResult};
-
-mod waiting;
-
-pub(super) use waiting::WaitingFrame;
-
-#[derive(Clone, Copy)]
-struct FrameLimits {
-    output_bytes: usize,
-    writes: usize,
-    encoded_bytes: usize,
-}
 
 /// The Kitty bridge defers uploads past its per-frame budget; the engine then
 /// paints those surfaces as cells so no region stays blank until they land.
@@ -40,14 +29,14 @@ impl sytui_engine::GraphicsDeferral for NativeTerminal {
     }
 }
 impl NativeTerminal {
+    /// Visible placements of `graphics` the per-frame upload budget defers if the plan is
+    /// composed now: the surfaces a frame would paint with cells. The bands of one surface
+    /// count apiece, so the count falls as they land.
     /// Whether the last graphics frame left a picture for a later one.
     pub(crate) const fn pictures_pending(&self) -> bool {
         self.pictures_pending
     }
 
-    /// Visible placements of `graphics` the per-frame upload budget defers if the plan is
-    /// composed now: the surfaces a frame would paint with cells. The bands of one surface
-    /// count apiece, so the count falls as they land.
     pub(crate) fn deferred_upload_count(
         &self,
         graphics: &sytui_engine::GraphicsFramePlan,
@@ -89,13 +78,10 @@ impl NativeTerminal {
         }
         let file_uploads =
             evidence.graphics.transfer.supports(sytui_terminal::TransferMedia::TemporaryFile);
-        let may_wait = !file_uploads && self.may_keep_earlier_frame();
         // The checks above pin the other inputs of the lowering to the identity of `graphics`.
         if let Some((_, _, plan)) =
             crate::lock::lock(&self.lowered_graphics).as_ref().filter(|(source, row, plan)| {
-                source == graphics
-                    && *row == row_offset
-                    && (plan.file_uploads, plan.may_wait) == (file_uploads, may_wait)
+                source == graphics && *row == row_offset && plan.file_uploads == file_uploads
             })
         {
             return Some(Arc::clone(plan));
@@ -115,7 +101,6 @@ impl NativeTerminal {
             resources: Vec::new(),
             placements: Vec::with_capacity(graphics.placements().len()),
             file_uploads,
-            may_wait,
         };
         // A footer's placements are laid out from its own top; the terminal places them below
         // the rows it scrolls into history.
@@ -349,13 +334,12 @@ impl NativeTerminal {
         cursor_requires_physical_proof: bool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
         let uploads = self.prepared_uploads.take();
-        let owed_cells = self.with_waiting_cells(cell_bytes);
         let maximum_output =
             self.begin_graphics_frame(maximum_writes, cancel, cursor_requires_physical_proof)?;
         // The footer's cells go out confined to its region; its images are placed absolutely. They
         // are laid out once nothing else goes ahead of them.
-        let rewritten_cells = self.frame_cells(&owed_cells);
-        let cell_bytes = rewritten_cells.as_deref().unwrap_or(&owed_cells);
+        let rewritten_cells = self.frame_cells(cell_bytes);
+        let cell_bytes = rewritten_cells.as_deref().unwrap_or(cell_bytes);
         let maximum_encoded_bytes = graphics
             .map_or(sytui_terminal::MAX_KITTY_ENCODED_BYTES, |graphics| {
                 graphics.budget().max_encoded_bytes
@@ -374,31 +358,8 @@ impl NativeTerminal {
                 cancel,
             );
         };
-        self.select_placement_route(screen);
         // Uploads prepared for another plan belong to a frame that was not written.
         let uploads = uploads.filter(|uploads| Arc::ptr_eq(uploads.plan(), &plan));
-        let limits = FrameLimits {
-            output_bytes: maximum_output,
-            writes: maximum_writes,
-            encoded_bytes: maximum_encoded_bytes,
-        };
-        self.write_planned_frame(cell_bytes, &plan, uploads.as_ref(), limits, cancel)
-    }
-
-    /// Write `cell_bytes` with the pictures of `plan`, or ahead of both some of its pictures.
-    fn write_planned_frame(
-        &mut self,
-        cell_bytes: &[u8],
-        plan: &Arc<KittyFramePlan>,
-        uploads: Option<&KittyPreparedUploads>,
-        limits: FrameLimits,
-        cancel: &AtomicBool,
-    ) -> Result<WriteReceipt, CommittedFrameError> {
-        let FrameLimits {
-            output_bytes: maximum_output,
-            writes: maximum_writes,
-            encoded_bytes: maximum_encoded_bytes,
-        } = limits;
         let Some(trusted) = self.trusted_graphics_evidence() else {
             return Err(CommittedFrameError::Preparation(BindingError::invalid_state(
                 "native terminal graphics evidence is unavailable",
@@ -406,10 +367,11 @@ impl NativeTerminal {
         };
         let trusted_geometry = trusted.geometry.clone();
         let trusted_graphics = trusted.graphics.clone();
+        self.select_placement_route(screen);
         let source = self.graphics.clone();
-        let deferred = source.deferred_placement_count(plan) > 0;
+        let deferred = source.deferred_placement_count(&plan) > 0;
         self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;
-        let prepared = match uploads {
+        let prepared = match uploads.as_ref() {
             Some(uploads) => self.graphics.prepare_with_uploads(
                 cell_bytes,
                 uploads,
@@ -420,7 +382,7 @@ impl NativeTerminal {
             ),
             None => self.graphics.prepare_with_graphics_budget(
                 cell_bytes,
-                plan,
+                &plan,
                 Some(&trusted_geometry),
                 Some(&trusted_graphics),
                 maximum_output,
@@ -471,14 +433,8 @@ impl NativeTerminal {
                     }
                 };
             self.graphics = candidate;
-            self.waiting_frame = self
-                .graphics
-                .keeps_earlier_frame()
-                .then(|| WaitingFrame::new(plan, cell_bytes, maximum_encoded_bytes));
-            if self.waiting_frame.is_none() {
-                self.note_placed_pictures();
-            }
-            self.pictures_pending = deferred || self.graphics.owed_images() > 0;
+            self.note_placed_pictures();
+            self.pictures_pending = deferred;
             self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
                 .map_err(CommittedFrameError::Output)?;
             Ok(receipt)
@@ -563,7 +519,6 @@ impl NativeTerminal {
             }
         };
         self.graphics = candidate;
-        self.waiting_frame = None;
         self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
             .map_err(CommittedFrameError::Output)?;
         Ok(receipt)

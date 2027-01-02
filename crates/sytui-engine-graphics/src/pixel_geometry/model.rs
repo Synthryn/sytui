@@ -109,7 +109,7 @@ pub struct PixelPlacement {
     pub(super) source_order: usize,
 }
 
-/// The pixel projection of what is in view of an admitted cell layout.
+/// One complete pixel projection for an admitted cell layout.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PixelGeometry {
     pub(super) viewport: LayoutViewport,
@@ -311,17 +311,9 @@ impl PixelGeometry {
         }
     }
 
-    /// Return the projected placements, those in view, in source order.
+    /// Return projected placements in source order.
     #[must_use]
     pub fn placements(&self) -> &[PixelPlacement] {
         &self.placements
-    }
-
-    /// Return the projection of the placement at `source_order`; `None` when it is out of view.
-    #[must_use]
-    pub fn placement(&self, source_order: usize) -> Option<&PixelPlacement> {
-        let found =
-            self.placements.binary_search_by_key(&source_order, PixelPlacement::source_order);
-        found.ok().map(|index| &self.placements[index])
     }
 }

@@ -26,7 +26,7 @@ pub const MAX_STYLE_UNIT_FLEX_WEIGHT: u32 = crate::style_ir::MAX_STYLE_FLEX_WEIG
 /// Maximum logical-pixel value accepted by one style length.
 pub const MAX_STYLE_UNIT_PIXEL_LOGICAL: u32 = MAX_LAYOUT_DIMENSION;
 /// Maximum nesting depth for a typed min/max expression.
-pub const MAX_STYLE_UNIT_DEPTH: usize = 64;
+pub const MAX_STYLE_UNIT_DEPTH: usize = crate::MAX_LAYOUT_DEPTH;
 
 /// Axis used by viewport and container-relative values.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]

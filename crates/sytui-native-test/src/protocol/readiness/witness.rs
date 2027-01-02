@@ -134,7 +134,7 @@ pub(crate) fn fingerprint_geometry(
         fingerprint_u32(hasher, region.scroll_offset.columns);
         fingerprint_u32(hasher, region.scroll_offset.rows);
         fingerprint_bool(hasher, region.visible);
-        hasher.update(region.paint_order.to_be_bytes());
+        fingerprint_u32(hasher, region.paint_order);
         fingerprint_bool(hasher, region.backdrop);
         fingerprint_option(hasher, region.modal_scope.as_ref(), fingerprint_target);
         fingerprint_string(hasher, region.pointer_events.as_str());

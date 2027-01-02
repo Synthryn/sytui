@@ -13,7 +13,6 @@ use sytui_engine_core::SaturatingFrom;
 use super::TextAlign;
 use super::model::{CellGrid, CellSpan, TextFrame, TextStyle};
 use super::validation::{TextRunError, validate_dimensions};
-use super::{MAX_TEXT_CELLS, MAX_TEXT_ROWS};
 
 /// Where the graphemes of one row are drawn, in cells from the left end of its line.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -49,13 +48,6 @@ pub struct RowSeat {
 /// The same for the row at an index of its seats.
 type SeatPositions<'a> = &'a mut dyn FnMut(usize, &str, &[usize]) -> Option<RowShape>;
 
-/// What a grid can hold of `columns` by `rows` cells. Text past it is cut off: an oversized text
-/// must not fail the frame.
-fn within_grid(columns: usize, rows: usize) -> (usize, usize) {
-    let columns = columns.min(crate::MAX_LINE_COLUMNS);
-    (columns, rows.min((MAX_TEXT_CELLS / columns.max(1)).clamp(1, MAX_TEXT_ROWS)))
-}
-
 impl TextFrame {
     /// Re-seat every row's graphemes by their shaped positions.
     ///
@@ -72,12 +64,11 @@ impl TextFrame {
     /// that are several cells tall.
     ///
     /// `clip` is for a field's value: its rows are never scaled down. Graphemes past `columns`
-    /// are dropped, and the cursor's row starts late enough to show the cursor. A frame wider than
-    /// a grid can be drops them, too, and one too tall for a grid its last rows.
+    /// are dropped, and the cursor's row starts late enough to show the cursor.
     ///
     /// # Errors
     ///
-    /// Returns [`TextRunError`] when `columns` is zero.
+    /// Returns [`TextRunError`] when the new frame exceeds the cell bounds.
     pub fn proportional(
         &self,
         columns: usize,
@@ -87,17 +78,14 @@ impl TextFrame {
         positions: Positions<'_>,
     ) -> Result<Self, TextRunError> {
         let row_scale = row_scale.max(1);
-        let clip = clip || columns > crate::MAX_LINE_COLUMNS;
-        let (columns, most) = within_grid(columns, self.rows.saturating_mul(row_scale));
-        let kept = (most / row_scale).max(1);
-        let rows = kept.saturating_mul(row_scale);
+        let rows = self.rows.saturating_mul(row_scale);
         validate_dimensions(columns, rows)?;
-        let mut by_row: Vec<Vec<&CellSpan>> = vec![Vec::new(); kept];
-        for span in self.spans.iter().filter(|span| span.row < kept) {
+        let mut by_row: Vec<Vec<&CellSpan>> = vec![Vec::new(); self.rows];
+        for span in self.spans.iter() {
             by_row[span.row].push(span);
         }
         let mut spans = Vec::with_capacity(self.spans.len());
-        let mut cursor = self.cursor.filter(|cursor| cursor.row < kept);
+        let mut cursor = self.cursor;
         for (row, row_spans) in by_row.iter_mut().enumerate() {
             row_spans.sort_by_key(|span| span.column);
             if clip {
@@ -144,11 +132,11 @@ impl TextFrame {
     ///
     /// `positions` shapes a row as for [`Self::proportional`], given the index of its seat. Such a
     /// row may run past the right edge by what rounding its line left over, instead of being scaled
-    /// down to fit. Text past the largest grid is cut off.
+    /// down to fit.
     ///
     /// # Errors
     ///
-    /// Returns [`TextRunError`] when a dimension is zero.
+    /// Returns [`TextRunError`] when the new frame exceeds the cell bounds.
     pub fn seated(
         &self,
         (columns, rows): (usize, usize),
@@ -156,7 +144,6 @@ impl TextFrame {
         seats: &[RowSeat],
         mut positions: Option<SeatPositions<'_>>,
     ) -> Result<Self, TextRunError> {
-        let (columns, rows) = within_grid(columns, rows);
         validate_dimensions(columns, rows)?;
         let row_scale = row_scale.max(1);
         let mut by_row: Vec<Vec<&CellSpan>> = vec![Vec::new(); self.rows];

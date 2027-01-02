@@ -3,16 +3,9 @@ import type {
   NativeScrollCommand,
   NativeScrollInput,
 } from "./host/index.ts";
-import { framesChanged, keepsWidths } from "./host/commit-places.ts";
-import {
-  overflowingPlacements,
-  portsByFrame,
-  type PlacementIdentity,
-  type PlacementItems,
-} from "./host/placement-items.ts";
-import { PlacementList, placementsOf } from "./host/placement-list.ts";
+import { PlacementList, type PlacementIdentity, placementsOf } from "./host/placement-list.ts";
 import { positionIndex, type PositionIndex } from "./runtime/incremental-index.ts";
-import { carried, listEdit, merged } from "./runtime/list-edit.ts";
+import { listEdit } from "./runtime/list-edit.ts";
 import type {
   DirectInstance,
   DirectRect,
@@ -69,8 +62,6 @@ export interface DirectScroll {
   accept(commit: ScrollGeometry | null): void;
   /** The containers whose scroll offset the last accepted commit moved: what was planned from their rows is stale. */
   scrolled(): readonly string[];
-  /** Whether the last accepted commit left every node as wide as it was. */
-  keptWidths(): boolean;
   /** Queues a wheel report of `delta` rows (columns on `axis: "x"`) over `node`; Rust picks the container, the notch and the glide. */
   wheel(node: bigint, delta: number, at?: number, axis?: "x"): void;
   /** Queues the scroll a plain navigation key performs from `node`; false when the key is no scroll key or no container at or above `node` can move that way, so it stays free. */
@@ -147,14 +138,11 @@ class Scroll implements DirectScroll {
   readonly #gestureClock: (() => number) | undefined;
   #placements = PlacementList.of([]);
   readonly #byNode = positionIndex(
-    (items: PlacementItems, position) => items.identityAt(position),
+    (placements: PlacementList, position) => placements.identityAt(position),
     (placement) => placement.nativeNode,
     false,
   );
-  /**
-   * Where each node stands in `#placements`: built on the first read, then led from commit to
-   * commit. A scroll leaves it, for the list of records stays the same.
-   */
+  /** Where each node stands in `#placements`: built on the first read, then led from commit to commit. */
   #positions: PositionIndex<PlacementIdentity, string> | null = null;
   #commands: NativeScrollCommand[] = [];
   /** When wheel reports were last handed to a commit, and how long the event loop had idled then. */
@@ -164,16 +152,17 @@ class Scroll implements DirectScroll {
   /** The fewest reports seen arriving alone, which is what one notch of this terminal sends. */
   #notchReports = NOTCH_REPORTS;
   #scrolled: readonly string[] = [];
-  #keptWidths = false;
 
   readonly selectionScroller: TextSelectionScroller = {
     // The smallest scrollable box under the cell is the innermost one; its border and bar are of it.
     at: ({ column, row }) =>
-      this.#overflowing()
+      this.#placements
+        .toArray()
         .filter((placement) => {
           const box = placement.clippedRect;
           return (
             box !== null &&
+            maxRow(placement) > 0 &&
             column >= box.column &&
             column < box.column + box.width &&
             row >= box.row &&
@@ -208,17 +197,12 @@ class Scroll implements DirectScroll {
   accept(commit: ScrollGeometry | null): void {
     const placements = placementsOf(commit?.geometry) ?? PlacementList.of([]);
     this.#scrolled = scrolledNodes(this.#placements, placements);
-    this.#keptWidths = keepsWidths(this.#placements.places, placements.places);
     this.#placements = placements;
-    if (this.#positions !== null) this.#positions = this.#byNode(placements.items);
+    if (this.#positions !== null) this.#positions = this.#byNode(placements);
   }
 
   scrolled(): readonly string[] {
     return this.#scrolled;
-  }
-
-  keptWidths(): boolean {
-    return this.#keptWidths;
   }
 
   cancel(node: bigint, axis?: "x"): void {
@@ -364,9 +348,9 @@ class Scroll implements DirectScroll {
     const modal = this.#graph.topModal()?.handle.node;
     let page: NativeGeometryPlacement | undefined;
     let largest = 0;
-    for (const placement of this.#overflowing()) {
+    for (const placement of this.#placements.toArray()) {
       const area = placement.contentRect.width * placement.contentRect.height;
-      if (area <= largest) continue;
+      if (area <= largest || maxRow(placement) === 0) continue;
       if (modal !== undefined && !this.#isWithin(placement.nativeNode, String(modal))) continue;
       page = placement;
       largest = area;
@@ -486,52 +470,29 @@ class Scroll implements DirectScroll {
     return this.#readAt;
   }
 
-  /** The placements with rows to scroll to, in order. */
-  #overflowing(): readonly NativeGeometryPlacement[] {
-    return [...overflowingPlacements(this.#placements.items).positions()]
-      .toSorted((a, b) => a - b)
-      .flatMap((at) => this.#placements.at(at) ?? []);
-  }
-
   #placed(node: string): NativeGeometryPlacement | undefined {
-    this.#positions ??= this.#byNode(this.#placements.items);
+    this.#positions ??= this.#byNode(this.#placements);
     const position = this.#positions.positionOf(node);
     return position === undefined ? undefined : this.#placements.at(position);
   }
 }
 
 /**
- * The nodes of placements present in both commits whose scroll offset changed. One whose record is
- * that of the last commit has another offset only where the frame it opened is another.
+ * The nodes of placements present in both commits whose scroll offset changed. Of a commit that
+ * differs from the last one in a few placements, only those are compared; one that moved whole
+ * keeps its offset.
  */
 function scrolledNodes(before: PlacementList, after: PlacementList): readonly string[] {
-  const edit = listEdit(after.items, before.items, true) ?? {
-    gone: [...before.items.toArray().keys()],
-    fresh: [...after.items.toArray().keys()],
-  };
-  const fresh = new Set(edit.fresh);
-  const ports = portsByFrame(after.items);
-  const reframed = framesChanged(before.places.frames, after.places.frames)
-    .flatMap((frame) => ports.get(frame) ?? [])
-    .filter((position) => !fresh.has(position))
-    .toSorted((a, b) => a - b);
-  const replaced = new Map(
-    edit.gone.map((position) => [before.identityAt(position)?.nativeNode, position] as const),
-  );
-  const stood = new Map(
-    carried(reframed, edit.fresh, edit.gone).map((old, at) => [reframed[at], old] as const),
-  );
-  return merged(edit.fresh, reframed).flatMap((position) => {
-    const node = after.identityAt(position)?.nativeNode;
-    const earlier = fresh.has(position) ? replaced.get(node) : stood.get(position);
-    const known = earlier === undefined ? undefined : before.at(earlier)?.scrollOffset;
-    const offset = known === undefined ? undefined : after.at(position)?.scrollOffset;
-    return node === undefined ||
-      known === undefined ||
-      offset === undefined ||
-      (known.rows === offset.rows && known.columns === offset.columns)
+  const edit = listEdit(after, before, true);
+  const gone = edit?.gone.flatMap((at) => before.at(at) ?? []) ?? before.toArray();
+  const fresh = edit?.fresh.flatMap((at) => after.at(at) ?? []) ?? after.toArray();
+  const earlier = new Map(gone.map((placement) => [placement.nativeNode, placement]));
+  return fresh.flatMap(({ nativeNode, scrollOffset }) => {
+    const known = earlier.get(nativeNode)?.scrollOffset;
+    return known === undefined ||
+      (known.rows === scrollOffset.rows && known.columns === scrollOffset.columns)
       ? []
-      : node;
+      : nativeNode;
   });
 }
 

@@ -13,9 +13,10 @@ use super::{
     geometry::{PaintClip, PaintClipShape, PaintPoint, PaintRect, PaintTransform},
     text::{NativeTextSource, PaintTextRange},
     types::{
-        MAX_PAINT_CLIPS, MAX_PAINT_TEXT_BYTES, MAX_PAINT_TEXT_METADATA_BYTES,
-        MAX_PAINT_TEXT_RANGES, MAX_PAINT_TRANSFORM_COMPONENT, PaintError, PaintErrorKind,
-        PaintLimits, PaintResourceKind, PaintResourceRef, ResourceIdentity, validate_resource,
+        MAX_PAINT_CLIPS, MAX_PAINT_TEXT_BYTES, MAX_PAINT_TEXT_LIST_BYTES,
+        MAX_PAINT_TEXT_LIST_RANGES, MAX_PAINT_TEXT_METADATA_BYTES, MAX_PAINT_TEXT_RANGES,
+        MAX_PAINT_TRANSFORM_COMPONENT, PaintError, PaintErrorKind, PaintLimits, PaintResourceKind,
+        PaintResourceRef, ResourceIdentity, validate_resource,
     },
 };
 
@@ -83,10 +84,26 @@ impl PaintTextBudget {
             };
         }
         let bytes = source.metadata_bytes()?;
-        // Each text is bounded, and the list only shares what the retained tree holds: how much of
-        // it a page shows at once must not fail the frame.
-        self.bytes = self.bytes.saturating_add(bytes);
-        self.ranges = self.ranges.saturating_add(source.source_ranges.len());
+        let total_bytes = self
+            .bytes
+            .checked_add(bytes)
+            .ok_or_else(|| PaintError::overflow("paint text metadata byte count overflowed"))?;
+        if total_bytes > MAX_PAINT_TEXT_LIST_BYTES {
+            return Err(PaintError::limit(format!(
+                "paint text metadata exceeds maximum {MAX_PAINT_TEXT_LIST_BYTES} bytes"
+            )));
+        }
+        let total_ranges = self
+            .ranges
+            .checked_add(source.source_ranges.len())
+            .ok_or_else(|| PaintError::overflow("paint text source range count overflowed"))?;
+        if total_ranges > MAX_PAINT_TEXT_LIST_RANGES {
+            return Err(PaintError::limit(format!(
+                "paint text source ranges exceed maximum {MAX_PAINT_TEXT_LIST_RANGES}"
+            )));
+        }
+        self.bytes = total_bytes;
+        self.ranges = total_ranges;
         self.sources.insert(resource, source.clone());
         Ok(())
     }

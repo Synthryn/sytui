@@ -9,9 +9,7 @@
 //!   its own text box above it, and returns to cell glyphs the frame the transform ends. The
 //!   terminal's default colours are unknown to pixels: default-colour and reverse-video text
 //!   moves with its box in the colours `text::assumed_defaults` picks for the colour scheme;
-//! - layout keeps the untransformed box, as `transform` does in CSS. The cells under the pictures and
-//!   what a pointer hits follow the same transforms (`tree::snapshot::cells_under`); the host is told
-//!   of `translate` only (`tree::snapshot::cell_translate`);
+//! - hit testing and layout keep the untransformed box, as `transform` does in CSS for layout;
 //! - a box whose children the cell grid left a part of a row off their CSS place (`paint_lift`,
 //!   a centred line on an odd number of free rows) moves its own decorations that part of a row
 //!   while its text stays on cells; hit testing keeps the layout box. Where text is drawn as
@@ -34,8 +32,7 @@ use sytui_protocol::PropertyValue;
 
 use super::half_rows;
 use super::model::{LengthScale, Moved, PlacementPaint, contains_rect};
-use super::moved_clip::{Going, Movers, Passed, Way};
-use crate::{FramePipelineError, PaintRect};
+use crate::PaintRect;
 
 const TRANSLATE_NUMBERS: usize = 6;
 const SCALE_NUMBERS: usize = 2;
@@ -44,7 +41,7 @@ const COORDINATE_LIMIT: f64 = 1.0e9;
 
 /// `x' = sx * x + tx`, `y' = sy * y + ty`.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Affine {
+struct Affine {
     sx: f64,
     sy: f64,
     tx: f64,
@@ -52,7 +49,7 @@ pub(super) struct Affine {
 }
 
 impl Affine {
-    pub(super) const IDENTITY: Self = Self { sx: 1.0, sy: 1.0, tx: 0.0, ty: 0.0 };
+    const IDENTITY: Self = Self { sx: 1.0, sy: 1.0, tx: 0.0, ty: 0.0 };
 
     /// `self` applied after `inner`.
     fn after(self, inner: Self) -> Self {
@@ -64,12 +61,7 @@ impl Affine {
         }
     }
 
-    /// The same without `grid` of its move.
-    pub(super) fn without(self, grid: (f64, f64)) -> Self {
-        Self { tx: self.tx - grid.0, ty: self.ty - grid.1, ..self }
-    }
-
-    pub(super) fn rect(self, rect: PaintRect) -> PaintRect {
+    fn rect(self, rect: PaintRect) -> PaintRect {
         let (left, right) =
             span(self.sx, self.tx, i64::from(rect.x), i64::from(rect.x) + i64::from(rect.width));
         let (top, bottom) =
@@ -83,21 +75,9 @@ pub(super) fn device(value: f64) -> i32 {
     value.clamp(-COORDINATE_LIMIT, COORDINATE_LIMIT).round() as i32
 }
 
-/// More than sums of device coordinates are ever off by, and far less than anyone sees.
-const SUM_ERROR: f64 = 1e-6;
-
-/// The device pixel nearest to an edge on the screen. Half a pixel always goes right and down, so that
-/// a box keeps its size, and its picture, as it slides past the edge of the screen.
-///
-/// The picture, the cells under it and what is hit come to the same edge by other sums, so half a
-/// pixel is half a pixel however the last bits of them fell.
-pub(crate) fn device_edge(value: f64) -> i32 {
-    device((value + 0.5 + SUM_ERROR).floor())
-}
-
 #[expect(clippy::cast_precision_loss, reason = "device coordinates are far below 2^52")]
 fn span(scale: f64, shift: f64, start: i64, end: i64) -> (i32, i32) {
-    (device_edge(scale * start as f64 + shift), device_edge(scale * end as f64 + shift))
+    (device(scale * start as f64 + shift), device(scale * end as f64 + shift))
 }
 
 fn extent(end: i32, start: i32) -> u32 {
@@ -110,94 +90,21 @@ fn numbers<const N: usize>(node: &crate::node::RetainedNode, key: &str) -> Optio
     parsed.try_into().ok()
 }
 
-/// How far the node's `translate` moves a box that is `size` large, right and down. `pixel` is an
-/// authored pixel and `column` the width of a column, each across and down in what the box is
-/// measured in.
-fn translation(
-    node: &crate::node::RetainedNode,
-    size: (f64, f64),
-    pixel: (f64, f64),
-    column: (f64, f64),
-) -> (f64, f64) {
-    let [x_px, x_percent, x_ch, y_px, y_percent, y_ch] =
-        numbers::<TRANSLATE_NUMBERS>(node, "translate").unwrap_or([0.0; TRANSLATE_NUMBERS]);
-    (
-        x_px * pixel.0 + x_percent / 100.0 * size.0 + x_ch * column.0,
-        y_px * pixel.1 + y_percent / 100.0 * size.1 + y_ch * column.1,
-    )
-}
-
-/// How far right and down of its layout box, in device pixels of a `cell`, the node is drawn by its
-/// own `translate`, for a box that is `size` pixels large.
-pub(crate) fn translated_pixels(
-    node: &crate::node::RetainedNode,
-    size: (f64, f64),
-    cell: crate::PixelDimensions,
-) -> (f64, f64) {
-    let pixel = LengthScale::new(cell.height()).device(1.0);
-    let column = f64::from(cell.width());
-    translation(node, size, (pixel, pixel), (column, column))
-}
-
-/// The node's own transform about the centre of a box at `start` that is `size` large; `pixel`
-/// and `column` are those of [`translation`].
+/// The node's own transform about the centre of `bounds`, in device pixels.
 fn own(
     node: &crate::node::RetainedNode,
-    (start, size): ((f64, f64), (f64, f64)),
-    pixel: (f64, f64),
-    column: (f64, f64),
+    bounds: PaintRect,
+    scale: LengthScale,
+    cell: (u32, u32),
 ) -> Affine {
+    let [x_px, x_percent, x_ch, y_px, y_percent, y_ch] =
+        numbers::<TRANSLATE_NUMBERS>(node, "translate").unwrap_or([0.0; TRANSLATE_NUMBERS]);
     let [sx, sy] = numbers::<SCALE_NUMBERS>(node, "scale").unwrap_or([1.0; SCALE_NUMBERS]);
-    let (tx, ty) = translation(node, size, pixel, column);
-    let (cx, cy) = (start.0 + size.0 / 2.0, start.1 + size.1 / 2.0);
+    let (width, height) = (f64::from(bounds.width), f64::from(bounds.height));
+    let tx = scale.device(x_px) + x_percent / 100.0 * width + x_ch * f64::from(cell.0);
+    let ty = scale.device(y_px) + y_percent / 100.0 * height + y_ch * f64::from(cell.0);
+    let (cx, cy) = (f64::from(bounds.x) + width / 2.0, f64::from(bounds.y) + height / 2.0);
     Affine { sx, sy, tx: cx - sx * cx + tx, ty: cy - sy * cy + ty }
-}
-
-pub(super) fn is_transformed(node: &crate::node::RetainedNode) -> bool {
-    node.styles.contains_key("translate") || node.styles.contains_key("scale")
-}
-
-/// The pixels across and down a cell that pictures are drawn by, also before the terminal has told.
-pub(super) fn cell_for_drawing(state: &crate::EngineState) -> (u32, u32) {
-    state.cell_pixel_metrics.map_or((8, 16), |cell| (cell.width(), cell.height()))
-}
-
-/// [`as_drawn`] for the cell that pictures are drawn by.
-pub(crate) fn drawn_boxes(
-    state: &crate::EngineState,
-    placements: &crate::LayoutPlacements,
-) -> Option<crate::LayoutPlacements> {
-    let (width, height) = cell_for_drawing(state);
-    as_drawn(state, placements, crate::PixelDimensions::try_new(width, height).ok()?)
-}
-
-/// `placements` with what is in view told by where the transforms of `state` draw the boxes, where
-/// a cell is `cell` pixels; `None` when the same boxes are.
-pub(crate) fn as_drawn(
-    state: &crate::EngineState,
-    placements: &crate::LayoutPlacements,
-    cell: crate::PixelDimensions,
-) -> Option<crate::LayoutPlacements> {
-    let units = placements.units();
-    let (width, height) = (f64::from(cell.width()), f64::from(cell.height()));
-    let (across, down) = (f64::from(units.columns) / width, f64::from(units.rows) / height);
-    let pixel = LengthScale::new(cell.height()).device(1.0);
-    placements.transformed(|id, rect| {
-        let node = state.nodes.get(&sytui_protocol::NodeId::new(id).ok()?)?;
-        if !is_transformed(node) {
-            return None;
-        }
-        let bounds = (
-            (f64::from(rect.x), f64::from(rect.y)),
-            (f64::from(rect.width), f64::from(rect.height)),
-        );
-        let drawn =
-            own(node, bounds, (pixel * across, pixel * down), (width * across, width * down));
-        (drawn != Affine::IDENTITY).then_some(crate::LayoutTransform {
-            scale: (drawn.sx, drawn.sy),
-            shift: (drawn.tx, drawn.ty),
-        })
-    })
 }
 
 /// The product of the `scale` of `node` and its ancestors: how much its text grows on the
@@ -229,16 +136,12 @@ fn narrow(value: f64) -> f32 {
 /// transformed ancestor, whose overflow clip moves with it.
 #[derive(Clone, Copy)]
 pub(super) struct Inherited {
-    way: Way,
+    affine: Affine,
     owner: PaintRect,
     /// An ancestor is a surface: a box inside it is one too, or that surface covers its cells.
     moved: bool,
     /// Only half rows moved the ancestors, so a half row of the box's own adds to theirs.
     half_rows: bool,
-    /// The clip around the box that goes with the same frame.
-    clip: Option<Passed>,
-    /// The number of the frame the innermost ancestor with a transform moves.
-    mover: Option<usize>,
 }
 
 /// The placement's `paint_lift` in device rows of pixels; zero on the cell route.
@@ -273,17 +176,15 @@ fn half_row_of(
 
 /// `bounds` of the box at `index` moved by `lift`. A box that rises stops at what something above
 /// it in the page already takes, and keeps its height: it does not paint over the text of a label.
-/// One drawn twice as high or more is not below what was above it any more: its half row is a row,
-/// and it rises by all of that.
 fn lifted(
     state: &crate::EngineState,
     records: &[PlacementPaint],
     index: usize,
     bounds: PaintRect,
-    (lift, scale): (i32, f64),
+    lift: i32,
 ) -> PaintRect {
     let risen = shifted(bounds, lift);
-    let Some(record) = records.get(index).filter(|_| lift < 0 && scale < 2.0) else { return risen };
+    let Some(record) = records.get(index).filter(|_| lift < 0) else { return risen };
     let own = record.placement.rect;
     let right = |rect: PaintRect| i64::from(rect.x) + i64::from(rect.width);
     let bottom = |rect: PaintRect| rect.y.saturating_add_unsigned(rect.height);
@@ -338,61 +239,30 @@ fn shifted(rect: PaintRect, rows: i32) -> PaintRect {
     PaintRect::new(rect.x, rect.y.saturating_add(rows), rect.width, rect.height)
 }
 
-/// The boxes a transform can be applied to, and the window they are in.
-#[derive(Clone, Copy)]
-pub(super) struct Forest<'a> {
-    pub(super) state: &'a crate::EngineState,
-    pub(super) children: &'a BTreeMap<u64, Vec<usize>>,
-    pub(super) window: PaintRect,
-}
-
-/// How the transform of `node` moves the box of `record`, in a cell so many pixels wide.
-fn own_of(node: &crate::node::RetainedNode, record: &PlacementPaint, cell: u32) -> Affine {
-    let PaintRect { x, y, width, height } = record.bounds;
-    let bounds = ((f64::from(x), f64::from(y)), (f64::from(width), f64::from(height)));
-    let (pixel, column) = (record.scale.device(1.0), f64::from(cell));
-    own(node, bounds, (pixel, pixel), (column, column))
-}
-
-/// A zero scale collapses a box, and some have no size but hold others: keep one pixel for admission
-/// and paint nothing.
-fn hide_when_empty(record: &mut PlacementPaint) {
-    if record.bounds.width == 0 || record.bounds.height == 0 {
-        record.hidden = true;
-        record.bounds.width = record.bounds.width.max(1);
-        record.bounds.height = record.bounds.height.max(1);
-    }
-}
-
 /// Apply every transform in the subtree at `index` to the placement records.
 pub(super) fn apply(
-    forest: Forest<'_>,
+    state: &crate::EngineState,
     records: &mut [PlacementPaint],
-    movers: &mut Movers,
+    children: &BTreeMap<u64, Vec<usize>>,
     index: usize,
     inherited: Option<Inherited>,
-) -> Result<(), FramePipelineError> {
-    let Forest { state, children, window } = forest;
-    let Some(record) = records.get(index) else { return Ok(()) };
-    let Some(node) = state.nodes.get(&record.node_id) else { return Ok(()) };
-    let cell = cell_for_drawing(state);
-    let (original, at_rest_content) = (record.bounds, record.content_bounds);
-    let transformed = is_transformed(node);
-    let local = if transformed { own_of(node, record, cell.0) } else { Affine::IDENTITY };
+) {
+    let Some(record) = records.get(index) else { return };
+    let Some(node) = state.nodes.get(&record.node_id) else { return };
+    let cell = state.cell_pixel_metrics.map_or((8, 16), |cell| (cell.width(), cell.height()));
+    let original = record.bounds;
+    let transformed = node.styles.contains_key("translate") || node.styles.contains_key("scale");
+    let local =
+        if transformed { own(node, original, record.scale, cell) } else { Affine::IDENTITY };
     // What is placed on the viewport ignores the half rows of the page around it.
     let inherited =
         inherited.filter(|inherited| !(inherited.half_rows && half_rows::is_on_the_viewport(node)));
-    let around = inherited.map_or(Way::STAYS, |inherited| inherited.way);
-    let mut outer = around.affine;
-    let rows = outer.sy * f64::from(row_pixels(state, record));
-    let columns = outer.sx * column_pixels(state, record, cell.0);
-    let grid = (around.grid.0 + columns, around.grid.1 + rows);
-    outer.ty += rows;
+    let mut outer = inherited.map_or(Affine::IDENTITY, |inherited| inherited.affine);
+    outer.ty += outer.sy * f64::from(row_pixels(state, record));
     let mut total = outer.after(local);
-    total.tx += columns;
+    total.tx += outer.sx * column_pixels(state, record, cell.0);
     let bounds = total.rect(original);
-    let own = Way { affine: total, grid };
-    let content_bounds = total.rect(at_rest_content);
+    let content_bounds = total.rect(record.content_bounds);
     // What counts is the device grid: a transform that leaves every pixel of the box where
     // layout put it (a 0.3 px translate) keeps a flat box cells.
     let moved = inherited.is_some_and(|inherited| inherited.moved)
@@ -404,35 +274,23 @@ pub(super) fn apply(
         && outer.rect(record.content_bounds) == content_bounds;
     let child_indices = children.get(&record.placement.id).cloned().unwrap_or_default();
     let (lift, drop) = half_row_of(state, records, children, index);
-    let risen = (device(total.sy * f64::from(lift)), total.sy);
-    let bounds = lifted(state, records, index, bounds, risen);
-    let moved_by = record
-        .moved_clips
-        .as_ref()
-        .and_then(|clips| clips.moves)
-        .or_else(|| inherited.and_then(|inherited| inherited.mover));
-    let around = |clip: PaintRect, goes_with: Option<usize>| {
-        // A clip between the box and the innermost transform around it goes as the box it is of
-        // would; one outside all transforms only follows the half rows of its own box.
-        let inherited = inherited.filter(|inherited| inherited.mover == goes_with)?;
-        (goes_with.is_some() || contains_rect(inherited.owner, clip))
-            .then(|| Passed::way_of(inherited.clip, clip, inherited.way))
-    };
-    let clips = record.moved_clips.as_ref();
-    let clip = clips.and_then(|clips| clips.with(moved_by)).and_then(|clip| {
-        let itself = clips.is_some_and(|clips| clips.moves.is_some());
-        let way = if itself { own } else { around(clip, moved_by)? };
-        Some(Passed::new(clip, way))
+    let bounds = lifted(state, records, index, bounds, device(total.sy * f64::from(lift)));
+    let at_rest = (total != Affine::IDENTITY).then(|| Inherited {
+        affine: total,
+        owner: if transformed {
+            original
+        } else {
+            inherited.map_or(original, |inherited| inherited.owner)
+        },
+        moved,
+        half_rows,
     });
-    let owner = inherited.filter(|_| !transformed).map_or(original, |inherited| inherited.owner);
-    let held = Inherited { way: own, owner, moved, half_rows, mover: moved_by, clip };
-    let at_rest = (total != Affine::IDENTITY).then_some(held);
     let dropped = (drop != 0).then(|| Inherited {
-        way: own.dropped(total.sy * f64::from(drop)),
+        affine: Affine { ty: total.ty + total.sy * f64::from(drop), ..total },
         // The overflow clip of a box a transform moves goes with everything inside it.
         owner: at_rest.filter(|_| !half_rows).map_or(original, |moving| moving.owner),
         moved: true,
-        ..held
+        half_rows,
     });
     if (moved || lift != 0)
         && let Some(record) = records.get_mut(index)
@@ -445,14 +303,14 @@ pub(super) fn apply(
         if let (Some(clip), Some(inherited)) = (record.clip, inherited)
             && contains_rect(inherited.owner, clip)
         {
-            record.clip = Some(inherited.way.affine.rect(clip));
+            record.clip = Some(inherited.affine.rect(clip));
         }
-    }
-    if let Some(record) = records.get_mut(index) {
-        let content = dropped.or(at_rest).map_or(own, |content| content.way);
-        let at_rest = (original, at_rest_content);
-        movers.settle(record, node, window, &Going { at_rest, own, content, around: &around })?;
-        hide_when_empty(record);
+        // A zero scale collapses the box: keep one pixel for admission and paint nothing.
+        if record.bounds.width == 0 || record.bounds.height == 0 {
+            record.hidden = true;
+            record.bounds.width = record.bounds.width.max(1);
+            record.bounds.height = record.bounds.height.max(1);
+        }
     }
     for child in child_indices {
         let out_of_flow = records
@@ -460,7 +318,6 @@ pub(super) fn apply(
             .and_then(|record| state.nodes.get(&record.node_id))
             .is_some_and(|node| half_rows::is_out_of_flow(node));
         let next = if out_of_flow { at_rest } else { dropped.or(at_rest) };
-        apply(forest, records, movers, child, next)?;
+        apply(state, records, children, child, next);
     }
-    Ok(())
 }

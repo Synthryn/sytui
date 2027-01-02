@@ -29,8 +29,7 @@ fn with_overlay(mut request: LayoutRequest, x: i32) -> LayoutRequest {
 }
 
 fn assert_scroll_bounds(result: &LayoutResult, owner_id: u64) {
-    let owner =
-        result.placements.all().iter().find(|item| item.id == owner_id).expect("scroll owner");
+    let owner = result.placements.iter().find(|item| item.id == owner_id).expect("scroll owner");
     let maximum = owner.scroll_extent.height.saturating_sub(owner.content_rect.height);
     assert!(owner.scroll_offset.rows <= maximum);
 }
@@ -146,35 +145,6 @@ fn committed_visible_child_anchor_tracks_reflow_and_rejects_stale_geometry() {
 }
 
 #[test]
-fn a_container_stays_where_its_anchor_put_it_however_often_it_is_solved() {
-    // The host asks for row 10, two rows into child 4.
-    for (heights, held_at) in [([2, 1, 5, 2, 4, 3], 5), ([0, 0, 1, 9, 9, 9], 0)] {
-        let (mut engine, root, children) = measured_scroll_engine();
-        let anchored = reflow_scroll_engine(&mut engine, root, &children, 2, 20, &heights);
-        assert_eq!(scroll_rows(&anchored, 1), held_at);
-        let again = reflow_scroll_engine(&mut engine, root, &children, 3, 30, &heights);
-        assert_eq!(scroll_rows(&again, 1), held_at, "solved again");
-        let gone = Mutation::Delete { handle: children[2] };
-        engine.apply_batch(&batch(4, vec![gone])).expect("the anchor leaves");
-        let without = engine.layout(LayoutViewport { columns: 30, rows: 4 }).expect("layout");
-        assert_eq!(scroll_rows(&without, 1), held_at, "without its anchor");
-    }
-}
-
-#[test]
-fn a_container_with_too_few_rows_reaches_the_asked_one_once_it_has_them() {
-    let (mut engine, root, children) = measured_scroll_engine();
-    let short = reflow_scroll_engine(&mut engine, root, &children, 2, 20, &[1, 1, 1, 1, 1, 1]);
-    assert_eq!(scroll_rows(&short, 1), 2);
-    let long = reflow_scroll_engine(&mut engine, root, &children, 3, 20, &[1, 1, 9, 9, 9, 9]);
-    assert_eq!(scroll_rows(&long, 1), 2, "the child it showed still shows");
-    let (mut engine, root, children) = measured_scroll_engine();
-    reflow_scroll_engine(&mut engine, root, &children, 2, 20, &[1, 0, 0, 0, 0, 0]);
-    let long = reflow_scroll_engine(&mut engine, root, &children, 3, 20, &[9, 9, 9, 9, 9, 9]);
-    assert_eq!(scroll_rows(&long, 1), 10);
-}
-
-#[test]
 fn a_sticky_child_is_no_scroll_anchor() {
     let (mut engine, _, children) = measured_scroll_engine();
     let header = children[0];
@@ -222,7 +192,7 @@ fn a_child_showing_only_in_the_padding_is_no_scroll_anchor() {
         .expect("padded scroll owner");
     let layout = engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("padded layout");
 
-    let shows = |id: u64| layout.placements.all().iter().any(|item| item.id == id && item.visible);
+    let shows = |id: u64| layout.placements.iter().any(|item| item.id == id && item.visible);
     assert!(children.iter().any(|child| shows(child.node().get())), "a child shows in the padding");
     assert_eq!(engine.visible_scroll_anchors(&layout), Some(&[][..]));
 }
@@ -238,8 +208,7 @@ fn committed_visible_child_anchor_uses_surviving_child_after_clamp() {
     engine.apply_batch(&batch(2, removals)).expect("remove content below anchor");
     let layout = engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("clamped layout");
 
-    let owner =
-        layout.placements.all().iter().find(|placement| placement.id == 1).expect("scroll owner");
+    let owner = layout.placements.iter().find(|placement| placement.id == 1).expect("scroll owner");
     assert_eq!(owner.scroll_offset.rows, 4);
     let anchor = engine
         .visible_scroll_anchors(&layout)
@@ -260,13 +229,13 @@ fn explicit_scroll_intent_reapplies_authored_offset_after_measured_anchor() {
     let initial = adapter
         .solve_incremental(&initial, &mut cache, &[1, 2, 3, 4, 5, 6, 7])
         .expect("initial measured layout");
-    assert_eq!(initial.placements.all()[0].scroll_offset.rows, 10);
+    assert_eq!(initial.placements[0].scroll_offset.rows, 10);
 
     let reflow = measured_scroll_request(80, 10, &[2, 1, 5, 2, 4, 3]);
     let anchored = adapter
         .solve_incremental(&reflow, &mut cache, &[])
         .expect("measured reflow preserves the visible child");
-    assert_eq!(anchored.placements.all()[0].scroll_offset.rows, 5);
+    assert_eq!(anchored.placements[0].scroll_offset.rows, 5);
     assert_scroll_bounds(&anchored, 1);
     let no_op_solves = cache.stats().no_op_solves;
 
@@ -278,7 +247,7 @@ fn explicit_scroll_intent_reapplies_authored_offset_after_measured_anchor() {
             &[LayoutScrollIntent::new(1, 1, sytui_engine::ScrollAxis::Rows)],
         )
         .expect("explicit scroll intent reapplies authored offset");
-    assert_eq!(explicit.placements.all()[0].scroll_offset.rows, 10);
+    assert_eq!(explicit.placements[0].scroll_offset.rows, 10);
     assert_scroll_bounds(&explicit, 1);
     assert_eq!(cache.stats().no_op_solves, no_op_solves);
 }
@@ -296,7 +265,7 @@ fn stale_scroll_intent_generation_does_not_override_the_retained_anchor() {
     let anchored = adapter
         .solve_incremental(&reflow, &mut cache, &[])
         .expect("measured reflow preserves the visible child");
-    assert_eq!(anchored.placements.all()[0].scroll_offset.rows, 5);
+    assert_eq!(anchored.placements[0].scroll_offset.rows, 5);
     let no_op_solves = cache.stats().no_op_solves;
 
     let stale = adapter
@@ -307,7 +276,7 @@ fn stale_scroll_intent_generation_does_not_override_the_retained_anchor() {
             &[LayoutScrollIntent::new(1, 2, sytui_engine::ScrollAxis::Rows)],
         )
         .expect("stale generation is ignored");
-    assert_eq!(stale.placements.all()[0].scroll_offset.rows, 5);
+    assert_eq!(stale.placements[0].scroll_offset.rows, 5);
     assert_eq!(cache.stats().no_op_solves, no_op_solves + 1);
 }
 
@@ -322,17 +291,17 @@ fn measured_scroll_follows_appends_only_from_the_previous_end() {
             .solve_incremental(&initial, &mut cache, &[1, 2, 3, 4, 5])
             .expect("initial measured layout");
         let old_child_y =
-            initial.placements.all().iter().find(|item| item.id == 2).expect("child").rect.y;
+            initial.placements.iter().find(|item| item.id == 2).expect("child").rect.y;
 
         let mut appended = measured_scroll_request(20, new_scroll, &[2, 2, 2, 2, 3]);
         appended.root.follow_end = true;
         let appended = adapter
             .solve_incremental(&appended, &mut cache, &[1, 6])
             .expect("appended measured layout");
-        assert_eq!(appended.placements.all()[0].scroll_offset.rows, expected);
+        assert_eq!(appended.placements[0].scroll_offset.rows, expected);
         if old_scroll == new_scroll && old_scroll != 4 {
             assert_eq!(
-                appended.placements.all().iter().find(|item| item.id == 2).expect("child").rect.y,
+                appended.placements.iter().find(|item| item.id == 2).expect("child").rect.y,
                 old_child_y
             );
         }
@@ -351,15 +320,14 @@ fn measured_scroll_clamps_when_its_anchor_is_removed() {
     let removed = measured_scroll_request(20, 5, &[2, 2]);
     let removed =
         adapter.solve_incremental(&removed, &mut cache, &[1]).expect("removed measured anchor");
-    assert_eq!(removed.placements.all()[0].scroll_offset.rows, 0);
+    assert_eq!(removed.placements[0].scroll_offset.rows, 0);
 }
 
 #[test]
 fn engine_keeps_authored_scroll_across_measured_reflow() {
     let (mut engine, root, children) = measured_scroll_engine();
     let resized = reflow_scroll_engine(&mut engine, root, &children, 2, 80, &[2, 1, 5, 2, 4, 3]);
-    let scroll_owner =
-        resized.placements.all().iter().find(|item| item.id == 1).expect("scroll owner");
+    let scroll_owner = resized.placements.iter().find(|item| item.id == 1).expect("scroll owner");
     assert_eq!(scroll_owner.scroll_offset.rows, 5);
     assert_scroll_bounds(&resized, 1);
     assert_eq!(
@@ -368,8 +336,7 @@ fn engine_keeps_authored_scroll_across_measured_reflow() {
     );
 
     let wide = reflow_scroll_engine(&mut engine, root, &children, 3, 120, &[2, 1, 1, 2, 4, 4]);
-    let scroll_owner =
-        wide.placements.all().iter().find(|item| item.id == 1).expect("scroll owner");
+    let scroll_owner = wide.placements.iter().find(|item| item.id == 1).expect("scroll owner");
     assert_eq!(scroll_owner.scroll_offset.rows, 3);
     assert_scroll_bounds(&wide, 1);
     assert_eq!(
@@ -383,19 +350,12 @@ fn engine_reapplies_same_value_scroll_intent_after_failed_layout() {
     let (mut engine, root, children) = measured_scroll_engine();
     let resized = reflow_scroll_engine(&mut engine, root, &children, 2, 80, &[2, 1, 5, 2, 4, 3]);
     assert_eq!(
-        resized
-            .placements
-            .all()
-            .iter()
-            .find(|item| item.id == 1)
-            .expect("owner")
-            .scroll_offset
-            .rows,
+        resized.placements.iter().find(|item| item.id == 1).expect("owner").scroll_offset.rows,
         5
     );
 
     let wide = reflow_scroll_engine(&mut engine, root, &children, 3, 120, &[2, 1, 1, 2, 4, 4]);
-    let focus = FocusGeometry::scroll_into_view(&wide.placements, 7, None, false)
+    let focus = FocusGeometry::scroll_into_view(&wide.placements, 7)
         .expect("focus scroll geometry")
         .into_iter()
         .find(|adjustment| adjustment.container_id == 1)
@@ -422,14 +382,7 @@ fn engine_reapplies_same_value_scroll_intent_after_failed_layout() {
         .layout(LayoutViewport { columns: 80, rows: 4 })
         .expect("explicit focus scroll layout");
     assert_eq!(
-        focused
-            .placements
-            .all()
-            .iter()
-            .find(|item| item.id == 1)
-            .expect("owner")
-            .scroll_offset
-            .rows,
+        focused.placements.iter().find(|item| item.id == 1).expect("owner").scroll_offset.rows,
         10
     );
     assert_scroll_bounds(&focused, 1);
@@ -465,7 +418,6 @@ fn scroll_owner_holds_its_offset_when_followed_content_appends_without_follow_en
 fn scroll_rows(result: &LayoutResult, owner_id: u64) -> u32 {
     result
         .placements
-        .all()
         .iter()
         .find(|item| item.id == owner_id)
         .expect("scroll owner")
@@ -564,7 +516,7 @@ fn scroll_owner_at_its_origin_stays_there_when_content_grows_above_the_first_chi
     let mut grown = measured_scroll_request(20, 0, &[2, 2, 2]);
     grown.root.children.rotate_right(1);
     let grown = adapter.solve_incremental(&grown, &mut cache, &[]).expect("grown layout");
-    assert_eq!(grown.placements.all()[0].scroll_offset.rows, 0);
+    assert_eq!(grown.placements[0].scroll_offset.rows, 0);
 }
 
 #[test]
@@ -580,7 +532,7 @@ fn overlay_change_reuses_tree_but_matches_full_overlay_geometry() {
     let full = adapter.solve(&changed).expect("full overlay solve");
 
     assert_eq!(partial, full);
-    assert_eq!(partial.placements.all().last().expect("overlay placement").rect.x, 2);
+    assert_eq!(partial.placements.last().expect("overlay placement").rect.x, 2);
     assert!(cache.stats().reused_nodes >= 3);
 }
 
@@ -630,11 +582,7 @@ fn scroll_owner_without_follow_end_holds_its_offset_when_fitting_content_grows()
         let mut grown = measured_scroll_request(20, 0, &[2, 2, 2]);
         grown.root.follow_end = follow_end;
         let grown = adapter.solve_incremental(&grown, &mut cache, &[]).expect("grown layout");
-        assert_eq!(
-            grown.placements.all()[0].scroll_offset.rows,
-            expected,
-            "follow_end={follow_end}"
-        );
+        assert_eq!(grown.placements[0].scroll_offset.rows, expected, "follow_end={follow_end}");
     }
 }
 

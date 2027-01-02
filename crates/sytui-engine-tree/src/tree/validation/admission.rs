@@ -5,7 +5,7 @@ use sytui_protocol::{PropertyValue, ProtocolError};
 
 use super::{EngineError, EngineResult, EngineState, NodeId, NodeKind};
 use crate::layout_mapping::SYNTHETIC_LAYOUT_ROOT_ID;
-use crate::{LayoutError, LayoutOverlay};
+use crate::{LayoutError, LayoutOverlay, VisitStage, count_visits};
 
 impl EngineState {
     pub(in super::super) fn validate_overlay_owners(
@@ -79,15 +79,10 @@ impl EngineState {
         Ok(())
     }
 
-    /// What only all operations of a batch together can break.
-    pub(in super::super) fn validate_batch(&self) -> EngineResult<()> {
+    pub(in super::super) fn validate_invariants(&self) -> EngineResult<()> {
+        count_visits(VisitStage::Invariants, self.nodes.len());
         self.validate_cell_fallbacks()?;
-        self.validate_media_residency()
-    }
-
-    /// The links of the tree, all of them. Every operation leaves them whole, so only debug builds
-    /// look.
-    pub(in super::super) fn validate_links(&self) -> EngineResult<()> {
+        self.validate_media_residency()?;
         let mut reachable = IdSet::with_capacity_and_hasher(self.nodes.len(), <_>::default());
         for root in &self.roots {
             let root_node = self

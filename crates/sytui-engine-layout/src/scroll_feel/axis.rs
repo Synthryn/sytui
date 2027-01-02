@@ -1,6 +1,6 @@
 //! One axis of a scroll container, read from its placement.
 
-use crate::{LayoutPlacement, LayoutSize};
+use crate::LayoutPlacement;
 
 /// The axis a gesture moves.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -33,14 +33,6 @@ impl ScrollAxis {
         match self {
             Self::Rows => placement.content_rect.height,
             Self::Columns => placement.content_rect.width,
-        }
-    }
-
-    /// The side of `size` along this axis.
-    pub(super) const fn along(self, size: LayoutSize) -> u32 {
-        match self {
-            Self::Rows => size.height,
-            Self::Columns => size.width,
         }
     }
 

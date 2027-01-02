@@ -38,6 +38,8 @@ fn stable_topology_reuses_the_places_of_the_nodes() {
     assert_eq!(actual, expected);
     let snapshot = cache.snapshot.as_ref().expect("updated snapshot");
     assert!(Arc::ptr_eq(&old_places, &snapshot.places));
+    assert_eq!(snapshot.inherited_clips.len(), 2);
+    assert_eq!(snapshot.containing_blocks.len(), 2);
 }
 
 #[test]
@@ -59,7 +61,10 @@ fn structural_change_moves_the_places_of_the_nodes() {
     let snapshot = cache.snapshot.as_ref().expect("updated snapshot");
     assert!(old_places.contains(2) && !old_places.contains(3));
     assert!(!snapshot.places.contains(2) && snapshot.places.contains(3));
-    assert!(!snapshot.counts.contains_key(&(2, 1)) && snapshot.counts.contains_key(&(3, 1)));
+    assert_eq!(snapshot.inherited_clips.len(), 2);
+    assert_eq!(snapshot.containing_blocks.len(), 2);
+    assert!(!snapshot.inherited_clips.contains_key(&2));
+    assert!(snapshot.inherited_clips.contains_key(&3));
 }
 
 #[test]
@@ -95,7 +100,7 @@ fn equal_fingerprint_does_not_authorize_structurally_stale_reuse() {
 
     let result =
         adapter.solve_incremental(&changed, &mut cache, &[]).expect("collision-safe changed solve");
-    assert_eq!(result.placements.all()[1].rect.width, 2);
+    assert_eq!(result.placements[1].rect.width, 2);
     assert_eq!(cache.stats().reused_nodes, 0);
 }
 
@@ -120,8 +125,8 @@ fn absolute_children_leave_flow_and_intrinsic_geometry_untouched() {
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 12, rows: 6 }, root))
         .expect("absolute layout should solve");
-    assert_eq!(result.placements.all()[1].rect, LayoutRect { x: 0, y: 0, width: 3, height: 1 });
-    assert_eq!(result.placements.all()[2].rect, LayoutRect { x: 5, y: 2, width: 4, height: 2 });
+    assert_eq!(result.placements[1].rect, LayoutRect { x: 0, y: 0, width: 3, height: 1 });
+    assert_eq!(result.placements[2].rect, LayoutRect { x: 5, y: 2, width: 4, height: 2 });
 }
 
 #[test]
@@ -145,7 +150,7 @@ fn absolute_insets_use_percentage_basis_and_deterministic_size_precedence() {
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 10 }, root))
         .expect("absolute inset layout should solve");
-    assert_eq!(result.placements.all()[1].rect, LayoutRect { x: 5, y: 5, width: 4, height: 4 });
+    assert_eq!(result.placements[1].rect, LayoutRect { x: 5, y: 5, width: 4, height: 4 });
 }
 
 #[test]
@@ -175,10 +180,10 @@ fn absolute_descendants_use_the_nearest_positioned_padding_box() {
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 10 }, root))
         .expect("nested absolute layout should solve");
-    assert_eq!(result.placements.all()[1].rect, LayoutRect { x: 3, y: 2, width: 8, height: 5 });
+    assert_eq!(result.placements[1].rect, LayoutRect { x: 3, y: 2, width: 8, height: 5 });
     // CSS 2.1 10.1: insets resolve against the containing block's padding box, so the
     // positioned ancestor's own padding (2, 1) no longer shifts the child (was 6, 4).
-    assert_eq!(result.placements.all()[2].rect, LayoutRect { x: 4, y: 3, width: 2, height: 1 });
+    assert_eq!(result.placements[2].rect, LayoutRect { x: 4, y: 3, width: 2, height: 1 });
 }
 
 #[test]
@@ -206,9 +211,9 @@ fn absolute_child_without_insets_sits_at_its_static_parent_origin() {
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 10 }, root))
         .expect("static parent layout should solve");
-    assert_eq!(result.placements.all()[1].rect, LayoutRect { x: 3, y: 4, width: 17, height: 2 });
-    assert_eq!(result.placements.all()[2].rect, LayoutRect { x: 3, y: 4, width: 6, height: 2 });
-    assert_eq!(result.placements.all()[3].rect, LayoutRect { x: 3, y: 4, width: 0, height: 0 });
+    assert_eq!(result.placements[1].rect, LayoutRect { x: 3, y: 4, width: 17, height: 2 });
+    assert_eq!(result.placements[2].rect, LayoutRect { x: 3, y: 4, width: 6, height: 2 });
+    assert_eq!(result.placements[3].rect, LayoutRect { x: 3, y: 4, width: 0, height: 0 });
 }
 
 #[test]
@@ -416,13 +421,20 @@ fn overlay_owner_in_a_skipped_subtree_is_admitted() {
 }
 
 #[test]
-fn equal_placements_have_one_digest() {
+fn shared_placements_share_one_digest_and_detach_on_edit() {
     let adapter = LayoutAdapter::new();
     let solved = adapter.solve(&collision_request(2)).expect("layout should solve");
     let shared = solved.clone();
     assert!(shared.placements.shares_array_with(&solved.placements));
-    let wider = adapter.solve(&collision_request(3)).expect("layout should solve");
-    assert_ne!(wider.geometry_hash(), solved.geometry_hash());
+    assert_eq!(shared.geometry_hash(), solved.geometry_hash());
+
+    let mut edited = solved.clone();
+    edited.placements[1].rect.width += 1;
+    assert!(!edited.placements.shares_array_with(&solved.placements));
+    assert_ne!(edited.geometry_hash(), solved.geometry_hash());
+    // The original keeps its array and its hash.
+    assert_eq!(solved.placements[1].rect.width, 2);
+    assert_eq!(solved.geometry_hash(), shared.geometry_hash());
     // Equal geometry in another array hashes alike.
     let rebuilt = adapter.solve(&collision_request(2)).expect("layout should solve");
     assert!(!rebuilt.placements.shares_array_with(&solved.placements));
@@ -464,7 +476,7 @@ fn wrapped_text_box_holds_every_row_its_width_wraps_to() {
             let result = LayoutAdapter::new()
                 .solve(&LayoutRequest::new(LayoutViewport { columns, rows: 40 }, root))
                 .expect("layout");
-            let placed = result.placements.all().iter().find(|p| p.id == 4).expect("text");
+            let placed = result.placements.iter().find(|p| p.id == 4).expect("text");
             let rows = text_flow::flow_lines(
                 SETTING_HELP,
                 &LayoutTextPolicy::default(),
@@ -515,7 +527,7 @@ fn centred_items(spacer: LayoutLength) -> LayoutResult {
 }
 
 fn rect_of(result: &LayoutResult, id: u64) -> LayoutRect {
-    result.placements.all().iter().find(|placement| placement.id == id).expect("node").rect
+    result.placements.iter().find(|placement| placement.id == id).expect("node").rect
 }
 
 #[test]
@@ -622,9 +634,7 @@ fn text_in_a_fractional_column_is_measured_at_the_width_it_is_painted_in() {
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 77, rows: 8 }, page))
         .expect("layout");
-    for placement in
-        result.placements.all().iter().filter(|placement| [2, 3].contains(&placement.id))
-    {
+    for placement in result.placements.iter().filter(|placement| [2, 3].contains(&placement.id)) {
         let rows = if placement.rect.width >= 38 { 1 } else { 2 };
         assert!(placement.rect.height >= rows, "a line lost its end: {:?}", placement.rect);
     }
@@ -648,7 +658,7 @@ fn a_decoration_above_a_hidden_card_does_not_push_its_content_down() {
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 10, rows: 3 }, card))
         .expect("layout");
-    let title = result.placements.all().iter().find(|placement| placement.id == 3).expect("title");
+    let title = result.placements.iter().find(|placement| placement.id == 3).expect("title");
     assert_eq!(title.rect.y, 0);
 }
 
@@ -669,7 +679,7 @@ fn an_absolute_child_is_clipped_by_its_containing_block_and_not_by_a_parent_in_b
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 10, rows: 8 }, root))
         .expect("layout");
-    let menu = result.placements.all().iter().find(|placement| placement.id == 3).expect("menu");
+    let menu = result.placements.iter().find(|placement| placement.id == 3).expect("menu");
     assert!(menu.visible);
 }
 
@@ -688,6 +698,6 @@ fn a_shrink_to_fit_child_of_a_block_is_only_as_wide_as_its_content() {
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 4 }, root))
         .expect("layout");
-    let boxed = result.placements.all().iter().find(|placement| placement.id == 2).expect("box");
+    let boxed = result.placements.iter().find(|placement| placement.id == 2).expect("box");
     assert_eq!(boxed.rect.width, 4);
 }

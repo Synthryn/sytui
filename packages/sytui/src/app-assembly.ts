@@ -1,4 +1,3 @@
-import { absoluteArtifacts, type AbsoluteArtifactSnapshot } from "./host/absolute-artifacts.ts";
 import { logEvent } from "./core/logging.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import { suspendWithRows } from "./host/captured-output.ts";
@@ -284,16 +283,12 @@ export function createSytuiAppInteraction<State>(
   readonly admitHostInputEvents: ReturnType<typeof createPublicInteraction>[4];
 }> {
   const selectionPaint = createSelectionInputRelay();
-  const currentArtifacts = (): AbsoluteArtifactSnapshot | null => {
-    const artifacts = options.currentArtifacts();
-    return artifacts === null ? null : absoluteArtifacts(artifacts);
-  };
   const interactionOptions = createActionInteractionOptions(
     options.existingInteractionOptions,
     options.actions,
     options.actionPolicy,
     options.bindings,
-    currentArtifacts,
+    options.currentArtifacts,
     options.currentFocusedNodeId,
     () => ({ signal: options.interactionLifecycle.signal }),
     options.onHandlerError,
@@ -322,7 +317,7 @@ export function createSytuiAppInteraction<State>(
   mirrorBoundInputFocusAfterInput(
     publicInteraction,
     typeof bindingsSource === "function" ? bindingsSource : () => bindingsSource,
-    currentArtifacts,
+    options.currentArtifacts,
   );
   SELECTION_RELAYS.set(publicInteraction, selectionPaint);
   return {

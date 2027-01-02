@@ -26,7 +26,7 @@ use crate::layout_mapping::{LayoutMapper, PaintLengths};
 use crate::{
     EngineError, EngineState, FramePipelineError, GraphicsBudget, GraphicsFramePlan, LayoutResult,
     PaintNode, PaintOrder, PaintRect, PixelGeometry, RasterPromotionContext,
-    RasterPromotionProfile, VisitStage, count_visits,
+    RasterPromotionProfile,
 };
 
 mod direct_groups;
@@ -203,6 +203,7 @@ struct RecordContext<'a> {
     layout: &'a LayoutResult,
     geometry: Option<&'a PixelGeometry>,
     fallbacks: crate::rich_media::CellFallbackIndex,
+    content_sizes: BTreeMap<u64, crate::LayoutSize>,
 }
 
 /// The length resolver of one placement. Containing boxes resolve percentages as layout does: the
@@ -211,17 +212,14 @@ fn placement_lengths(
     context: &RecordContext<'_>,
     placement: &crate::LayoutPlacement,
 ) -> PaintLengths {
-    let RecordContext { state, layout, geometry, .. } = context;
-    let viewport =
-        crate::LayoutSize { width: layout.viewport.columns, height: layout.viewport.rows };
+    let RecordContext { state, layout, geometry, content_sizes, .. } = context;
     let containing = placement
         .owner_id
         .filter(|_| !placement.is_overlay)
-        .and_then(|owner| state.layout_cache.placement_index(owner))
-        .and_then(|owner| layout.placements.at(owner))
-        .map_or(viewport, |owner| crate::LayoutSize {
-            width: owner.content_rect.width,
-            height: owner.content_rect.height,
+        .and_then(|owner| content_sizes.get(&owner).copied())
+        .unwrap_or(crate::LayoutSize {
+            width: layout.viewport.columns,
+            height: layout.viewport.rows,
         });
     PaintLengths::new(
         LayoutMapper::new(state.layout_limits()).with_pixel_metrics(state.layout_cell()),
@@ -245,14 +243,11 @@ fn undeclared_foreground(state: &EngineState, pixels: bool) -> crate::PaintColor
 }
 
 /// The box, content box and clip a placement paints in, in pixels where it has a `pixel` placement
-/// and in cells elsewhere; `None` when it paints nothing. One that a transform `moves` is told
-/// whole and without its clip: what shows of it is known where it is drawn. It can be without a
-/// size, for what it holds goes with it.
+/// and in cells elsewhere; `None` when it paints nothing.
 fn placement_boxes(
     placement: &crate::LayoutPlacement,
     pixel: Option<&crate::PixelPlacement>,
-    moves: bool,
-) -> Option<(PaintRect, PaintRect, Option<PaintRect>)> {
+) -> Option<[PaintRect; 3]> {
     let cells = |rect: crate::LayoutRect| PaintRect::new(rect.x, rect.y, rect.width, rect.height);
     // Shadows extend past the node and are clipped only by the viewport
     // and ancestor overflow, as in CSS.
@@ -268,30 +263,11 @@ fn placement_boxes(
             placement.inherited_clip.map(cells),
         ),
     };
-    if moves {
-        return Some((bounds, content, None));
-    }
     if bounds.width == 0 || bounds.height == 0 {
         return None;
     }
     let clip = clip?;
-    Some((fit_paint_rect(bounds, clip)?, fit_paint_rect(content, clip)?, Some(clip)))
-}
-
-/// Outlines and extra shadow layers reach past the box without a bound the style knows.
-fn has_extra_shadow(node: &crate::node::RetainedNode) -> bool {
-    node.styles.contains_key(SHADOW_KEYS[1].0)
-}
-
-/// The `clip` of a node with these boxes, unless it paints nothing past it.
-pub(super) fn clip_of(
-    node: &crate::node::RetainedNode,
-    style: &crate::StyleIR,
-    (bounds, content, clip): (PaintRect, PaintRect, PaintRect),
-    scale: LengthScale,
-) -> Result<Option<PaintRect>, FramePipelineError> {
-    let reaches_out = node.styles.contains_key("outline-width") || has_extra_shadow(node);
-    style_clip(style, bounds, content, clip, scale, reaches_out)
+    Some([fit_paint_rect(bounds, clip)?, fit_paint_rect(content, clip)?, clip])
 }
 
 /// The paint records of a frame and what they are charged for.
@@ -313,12 +289,18 @@ fn push_record(
 ) -> Result<(), FramePipelineError> {
     let RecordContext { state, layout, geometry, fallbacks, .. } = context;
     let geometry = *geometry;
+    // A placement clipped away paints nothing; deciding that first spares its node lookups.
+    if placement.clipped_rect.is_none() {
+        return Ok(());
+    }
     let pixel_placement = match geometry {
-        Some(geometry) => Some(geometry.placement(placement.source_order).ok_or_else(|| {
-            FramePipelineError::Engine(EngineError::internal(
-                "graphics geometry placement disappeared during retained frame build",
-            ))
-        })?),
+        Some(geometry) => {
+            Some(geometry.placements().get(placement.source_order).ok_or_else(|| {
+                FramePipelineError::Engine(EngineError::internal(
+                    "graphics geometry placement disappeared during retained frame build",
+                ))
+            })?)
+        }
         None => None,
     };
     let Some(source_id) = placement.paint_source_id() else { return Ok(()) };
@@ -339,15 +321,7 @@ fn push_record(
     let moved = solved.map_or(super::model::Moved::No, |solved| {
         solved.moved(|| super::text::mono_leaves_cells(state, node))
     });
-    let moved_clips = match geometry {
-        Some(geometry) => {
-            super::moved_clip::DeviceClips::of(layout, placement.source_order, geometry)?
-        }
-        None => None,
-    };
-    let Some((bounds, content_bounds, clip)) =
-        placement_boxes(placement, pixel_placement, moved_clips.is_some())
-    else {
+    let Some([bounds, content_bounds, clip]) = placement_boxes(placement, pixel_placement) else {
         return Ok(());
     };
     // Without a pixel witness one authored length unit is one cell, and a
@@ -373,11 +347,16 @@ fn push_record(
             geometry.identity().cell_dimensions().height()
         }),
     );
-    let clip = match clip {
-        Some(clip) => clip_of(node, &style, (bounds, content_bounds, clip), scale)?,
-        None => None,
-    };
-    let extra_shadow = has_extra_shadow(node);
+    // Outlines and extra shadow layers reach past the box without a bound the style knows.
+    let extra_shadow = node.styles.contains_key(SHADOW_KEYS[1].0);
+    let clip = style_clip(
+        &style,
+        bounds,
+        content_bounds,
+        clip,
+        scale,
+        node.styles.contains_key("outline-width") || extra_shadow,
+    )?;
     records.rich |=
         style.paint().gradient().is_some() || style.paint().shadow().is_some() || extra_shadow;
     if records.rich
@@ -391,14 +370,13 @@ fn push_record(
         hidden: is_hidden(&state.nodes, node),
         moved,
         placement: *placement,
-        parts: layout.placements.parts_at(placement.source_order),
+        parts: layout.placements.fragments(placement.id).cloned(),
         cut_corners: [false; 4],
         node_id,
         style,
         bounds,
         content_bounds,
         clip,
-        moved_clips,
         scale,
         levels: super::stacking::StackLevels::default(),
     });
@@ -406,6 +384,34 @@ fn push_record(
         record.fit_to_text();
     }
     Ok(())
+}
+
+/// The content size of each owner of a placement that can paint: the containing boxes percentage
+/// lengths resolve against. Placements clipped away paint nothing, so their owners are not asked.
+fn paintable_owner_sizes(layout: &LayoutResult) -> BTreeMap<u64, crate::LayoutSize> {
+    // A sorted list: most placements are clipped away, so it stays short while every placement asks it.
+    let mut owners: Vec<u64> = layout
+        .placements
+        .iter()
+        .filter(|placement| placement.clipped_rect.is_some() && !placement.is_overlay)
+        .filter_map(|placement| placement.owner_id)
+        .collect();
+    owners.sort_unstable();
+    owners.dedup();
+    layout
+        .placements
+        .iter()
+        .filter(|placement| owners.binary_search(&placement.id).is_ok())
+        .map(|placement| {
+            (
+                placement.id,
+                crate::LayoutSize {
+                    width: placement.content_rect.width,
+                    height: placement.content_rect.height,
+                },
+            )
+        })
+        .collect()
 }
 
 /// The boxes a transform starts at, and the boxes that follow each box. An overlay placement
@@ -499,10 +505,10 @@ pub(crate) fn build_retained_paint(
     let _span = crate::Span::start(crate::Stage::PaintBuild);
     let mut records = Records::default();
     let fallbacks = state.cell_fallback_index();
-    let context = RecordContext { state, layout, geometry, fallbacks };
-    count_visits(VisitStage::Paint, layout.placements.in_view().len());
-    for (_, placement) in layout.placements.shown() {
-        push_record(&context, &placement, rich_budget, &mut records)?;
+    let content_sizes = paintable_owner_sizes(layout);
+    let context = RecordContext { state, layout, geometry, fallbacks, content_sizes };
+    for placement in &layout.placements {
+        push_record(&context, placement, rich_budget, &mut records)?;
     }
     let mut records = records.list;
     super::stacking::assign_levels(state, &mut records);
@@ -526,14 +532,11 @@ pub(crate) fn build_retained_paint(
     // Cells keep the layout box: only the pixel route moves and scales.
     if let Some(geometry) = geometry {
         let (roots, linked) = transform_forest(state, &records, &children, &normal_ids);
-        let window = paint_rect(geometry.device_bounds());
-        let forest = super::transform::Forest { state, children: &linked, window };
-        let mut movers = super::moved_clip::Movers::default();
         for index in roots {
-            super::transform::apply(forest, &mut records, &mut movers, index, None)?;
+            super::transform::apply(state, &mut records, &linked, index, None);
         }
         // Layout in pixels gives a border its own width, so it leaves no gap.
-        if layout.placements.units() == crate::LayoutUnits::CELL {
+        if layout.placements.exact().is_none() {
             met = super::border_gap::close(state, geometry, &mut records, &linked);
         }
     }
@@ -608,9 +611,13 @@ fn page_background(
             && state.nodes.get(&record.node_id).is_some_and(|node| node.parent.is_none())
     })?;
     let page = if root.style.paint().background().alpha == 0 {
-        let only = only_element(state, layout, root.placement.id)?;
+        // Elements beside it count when they are out of sight too.
+        let mut elements = layout.placements.iter().filter(|placement| {
+            !placement.is_overlay && placement.owner_id == Some(root.placement.id)
+        });
+        let only = elements.next().filter(|_| elements.next().is_none())?;
         records.iter().find(|record| {
-            record.placement.id == only
+            record.placement.id == only.id
                 && record.bounds.x <= viewport.x
                 && record.bounds.width >= viewport.width
         })?
@@ -626,15 +633,6 @@ fn page_background(
         Some(crate::PaletteColor::Ansi256(index)) => crate::AnsiColor::Ansi256(index),
         _ => crate::AnsiColor::TrueColor { red: color.red, green: color.green, blue: color.blue },
     })
-}
-
-/// The one element in the box of the node `root`; `None` beside others, in sight or not.
-fn only_element(state: &EngineState, layout: &LayoutResult, root: u64) -> Option<u64> {
-    let all = state.layout_cache.placement_range(root)?;
-    let first = layout.placements.at(all.start + 1)?;
-    let inside = first.owner_id == Some(root) && !first.is_overlay;
-    let own = state.layout_cache.placement_range(first.id).filter(|_| inside)?;
-    (own.end == all.end).then_some(first.id)
 }
 
 /// The pixels of a frame, and where its surfaces may begin and end.

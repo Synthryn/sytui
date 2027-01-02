@@ -58,8 +58,7 @@ fn solve_with(
         .expect("solves");
     ids.iter()
         .map(|&id| {
-            let rect =
-                result.placements.all().iter().find(|entry| entry.id == id).expect("rect").rect;
+            let rect = result.placements.iter().find(|entry| entry.id == id).expect("rect").rect;
             (id, (rect.x, rect.y, rect.width, rect.height))
         })
         .collect()

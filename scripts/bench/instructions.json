@@ -1,15 +1,15 @@
 {
   "arch": "linux-x64",
   "instructions": {
-    "leaf-same-width": 13524233,
-    "leaf-width-change": 21100231,
-    "stream": 72372927,
-    "append-5000": 239884436,
-    "typing-while-streaming": 36202478,
-    "dashboard-idle": 23947706,
-    "dashboard-hover": 96318957,
-    "dashboard-metrics": 96958260,
-    "dashboard-scroll": 145881127,
-    "resize-storm": 552848107
+    "leaf-same-width": 13466385,
+    "leaf-width-change": 21051648,
+    "stream": 71169223,
+    "append-5000": 233575120,
+    "typing-while-streaming": 35864871,
+    "dashboard-idle": 23861306,
+    "dashboard-hover": 94018991,
+    "dashboard-metrics": 94185243,
+    "dashboard-scroll": 147046505,
+    "resize-storm": 558878753
   }
 }

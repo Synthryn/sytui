@@ -6,7 +6,8 @@ use std::sync::{Mutex, MutexGuard};
 use super::super::{
     Arc, BTreeMap, BindingError, BindingResult, DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES,
     DEFAULT_ROWS, InputParser, NativeEventObservation, NativeFrameWarning, NativeInputObservation,
-    NativeTerminalObservation, SessionId, TerminalEventAssembler, VecDeque,
+    NativeInteractionGeometry, NativeTerminalObservation, SessionId, TerminalEventAssembler,
+    VecDeque,
 };
 use super::{
     AppliedCommit, CommitContext, CompletedCommit, CompletedInput, DEFAULT_COMPLETED_EVENT_BYTES,
@@ -15,10 +16,9 @@ use super::{
     MAX_PENDING_OUTPUT_RECORDS, NativeHostRouteWitness, NativeTerminalControl,
     NativeVectorGraphicsEvidence, OutputRecord, PendingWork, PreparedPresentation,
     WorkerCompletionReceiptState, commit_context_allocated_bytes, output_recovery_error,
-    oversized_commit_bytes, queued_rich_bytes,
+    queued_rich_bytes,
 };
 use crate::messages::{QUEUE_FULL_REFUSAL, RESIDENT_LIMIT_REFUSAL};
-use crate::types::KeptGeometry;
 use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
 
 #[cfg(test)]
@@ -96,7 +96,7 @@ pub(crate) struct SessionState {
     pub(crate) last_failed_commit_transaction: Option<u64>,
     pub(crate) last_failed_commit_requires_recovery: bool,
     /// Geometry the host last received through the delta drain; later drains send only changes.
-    pub(crate) host_geometry: Option<Arc<KeptGeometry>>,
+    pub(crate) host_geometry: Option<Arc<NativeInteractionGeometry>>,
     /// The newest frames the host drain delivered as headers; the host reads their tables on
     /// demand. Their bytes count toward `maximum_completed_event_bytes` beside the events.
     pub(crate) host_frames: VecDeque<crate::session::commit::HostFrame>,
@@ -345,9 +345,7 @@ impl SessionState {
     }
 
     /// Like [`Self::checked_pending_work_total`] for new input that binds to `context`: the
-    /// context is charged to the limits unless a queued input already shares it. Input has the
-    /// queue bound to itself beside a commit that exceeds it alone: that commit may be the first
-    /// one, which waits for the terminal's answers to know what it is laid out for.
+    /// context is charged to the limits unless a queued input already shares it.
     pub(crate) fn checked_pending_input_total(
         &self,
         additional: usize,
@@ -357,13 +355,12 @@ impl SessionState {
         if self.output_stopped {
             return self.checked_control_input_total(additional, context, context_bytes);
         }
-        let beside = oversized_commit_bytes(
-            &self.work,
-            self.in_flight_work.as_ref(),
-            self.maximum_pending_work_bytes,
-        );
-        let context_extra = self.unshared_context_bytes(context, context_bytes);
-        self.checked_work_beside(additional, 0, context_extra, beside).map(|(pending, _)| pending)
+        self.checked_pending_work_with_rich(
+            additional,
+            0,
+            self.unshared_context_bytes(context, context_bytes),
+        )
+        .map(|(pending, _)| pending)
     }
 
     /// Control-plane admission (terminate, interrupt, hangup, quit): exempt from the queue
@@ -400,17 +397,6 @@ impl SessionState {
         rich: usize,
         context_extra: usize,
     ) -> BindingResult<(usize, usize)> {
-        self.checked_work_beside(additional, rich, context_extra, 0)
-    }
-
-    /// [`Self::checked_pending_work_with_rich`] with `beside` bytes left out of the queue bound.
-    fn checked_work_beside(
-        &self,
-        additional: usize,
-        rich: usize,
-        context_extra: usize,
-        beside: usize,
-    ) -> BindingResult<(usize, usize)> {
         let pending = self.pending_work_bytes.checked_add(additional).ok_or_else(|| {
             BindingError::internal("native pending work resident-byte accounting overflowed")
         })?;
@@ -420,7 +406,7 @@ impl SessionState {
         let queued = self.rich_queued_bytes.checked_add(rich).ok_or_else(|| {
             BindingError::internal("native rich queued-byte accounting overflowed")
         })?;
-        self.ensure_queue_residency(charged, queued, beside)?;
+        self.ensure_queue_residency(charged, queued)?;
         // Queued and executing work drains and releases its bytes, so only an otherwise
         // idle session reports the limit as permanent.
         let drainable = self
@@ -477,26 +463,17 @@ impl SessionState {
         }
     }
 
-    /// Each context is charged once however many inputs share it, without the bindings and states
-    /// of the applied one: those are there without the input.
+    /// Each context is charged once however many inputs share it.
     pub(crate) fn shared_context_bytes(&self) -> usize {
         let mut total = 0_usize;
-        self.for_each_input_context(|context, bytes| {
-            total = total.saturating_add(self.bytes_beside_applied(context, bytes));
-        });
+        self.for_each_input_context(|_, bytes| total = total.saturating_add(bytes));
         total
-    }
-
-    fn bytes_beside_applied(&self, context: &CommitContext, bytes: usize) -> usize {
-        self.last_applied_commit.as_ref().map_or(bytes, |applied| {
-            bytes.saturating_sub(context.evidence_bytes_shared_with(&applied.context))
-        })
     }
 
     fn unshared_context_bytes(&self, context: &Arc<CommitContext>, bytes: usize) -> usize {
         let mut shared = false;
         self.for_each_input_context(|known, _| shared |= Arc::ptr_eq(known, context));
-        if shared { 0 } else { self.bytes_beside_applied(context, bytes) }
+        if shared { 0 } else { bytes }
     }
 
     /// The queue stays within `maximum_pending_work_bytes`; the engines the
@@ -529,19 +506,13 @@ impl SessionState {
 
     /// A lone item above the bound is admitted into an empty queue, since no drain could make
     /// room for it; the resident limit still caps it.
-    fn ensure_queue_residency(
-        &self,
-        pending: usize,
-        queued: usize,
-        beside: usize,
-    ) -> BindingResult<()> {
+    fn ensure_queue_residency(&self, pending: usize, queued: usize) -> BindingResult<()> {
         let queue = pending
             .checked_add(self.shared_context_bytes())
             .and_then(|bytes| bytes.checked_add(queued))
             .ok_or_else(|| {
                 BindingError::internal("native shared resident-byte accounting overflowed")
-            })?
-            .saturating_sub(beside);
+            })?;
         let admitted = self.pending_work_bytes.saturating_add(self.rich_queued_bytes);
         if queue > self.maximum_pending_work_bytes && admitted > 0 {
             return Err(BindingError::invalid_state(format!(
@@ -623,12 +594,7 @@ impl SessionState {
         Ok((0, Arc::new(context), bytes))
     }
 
-    /// Keeps `next` as the witness and gives back the one it replaces. That holds lists as long as
-    /// the page: the caller frees them once it has released the session.
-    pub(crate) fn replace_last_applied_commit(
-        &mut self,
-        next: AppliedCommit,
-    ) -> BindingResult<Option<AppliedCommit>> {
+    pub(crate) fn replace_last_applied_commit(&mut self, next: AppliedCommit) -> BindingResult<()> {
         let previous_observable_bytes =
             self.last_applied_commit.as_ref().map_or(0, |previous| previous.observable_text_bytes);
         let retained_without_previous = self
@@ -660,8 +626,9 @@ impl SessionState {
             self.release_completed_event(previous_bytes)?;
         }
         self.retained_observable_text_bytes = next.observable_text_bytes;
+        self.last_applied_commit = Some(next);
         self.last_applied_commit_epoch = self.last_applied_commit_epoch.wrapping_add(1);
-        Ok(self.last_applied_commit.replace(next))
+        Ok(())
     }
 
     /// Refuses `additional` inputs that the queue has no place for. While a write waits for a

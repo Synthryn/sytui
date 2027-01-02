@@ -4,7 +4,9 @@ import type {
   NativeGeometryWitness,
 } from "./native-geometry-model.ts";
 
-export type PlacementsByNode = Iterable<readonly [string, NativeGeometryPlacement]> & {
+const UNMOVED = Object.freeze({ columns: 0, rows: 0 });
+
+type PlacementsByNode = Iterable<readonly [string, NativeGeometryPlacement]> & {
   get(node: string): NativeGeometryPlacement | undefined;
 };
 
@@ -31,16 +33,22 @@ export type ScreenSize = Pick<NativeGeometryWitness, "columns" | "rows">;
 
 /**
  * Whether a box with area is drawn wholly beside the screen, as a panel about to slide in is. As
- * in a browser it can take focus there.
+ * in a browser it can take focus there. `move` is what has yet to be added to `rect`.
  */
-export function isOffScreen(rect: NativeGeometryRect, screen: ScreenSize): boolean {
+export function isOffScreen(
+  rect: NativeGeometryRect,
+  screen: ScreenSize,
+  move: ScreenSize = UNMOVED,
+): boolean {
+  const column = rect.column + move.columns;
+  const row = rect.row + move.rows;
   return (
     rect.width > 0 &&
     rect.height > 0 &&
-    (rect.column >= screen.columns ||
-      rect.row >= screen.rows ||
-      rect.column + rect.width <= 0 ||
-      rect.row + rect.height <= 0)
+    (column >= screen.columns ||
+      row >= screen.rows ||
+      column + rect.width <= 0 ||
+      row + rect.height <= 0)
   );
 }
 

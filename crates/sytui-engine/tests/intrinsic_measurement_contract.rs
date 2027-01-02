@@ -303,10 +303,9 @@ fn auto_parent_reserves_authored_child_sizes_before_following_sibling() {
         let solved = LayoutAdapter::new()
             .solve(&LayoutRequest::new(LayoutViewport { columns: 80, rows: 24 }, root))
             .expect("nested authored dimensions solve");
-        let group = solved.placements.all().iter().find(|p| p.id == 2).expect("group");
-        let stop = solved.placements.all().iter().find(|p| p.id == 4).expect("second control");
-        let following =
-            solved.placements.all().iter().find(|p| p.id == 5).expect("following sibling");
+        let group = solved.placements.iter().find(|p| p.id == 2).expect("group");
+        let stop = solved.placements.iter().find(|p| p.id == 4).expect("second control");
+        let following = solved.placements.iter().find(|p| p.id == 5).expect("following sibling");
         match direction {
             sytui_engine::LayoutAxis::Column => {
                 assert_eq!(group.rect.height, 4);
@@ -343,9 +342,9 @@ fn auto_parent_reserves_clamped_fixed_flex_basis() {
     let solved = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 20 }, root))
         .expect("bounded basis solve");
-    let group = solved.placements.all().iter().find(|p| p.id == 2).expect("group");
-    let child = solved.placements.all().iter().find(|p| p.id == 3).expect("basis child");
-    let minimum = solved.placements.all().iter().find(|p| p.id == 4).expect("minimum child");
+    let group = solved.placements.iter().find(|p| p.id == 2).expect("group");
+    let child = solved.placements.iter().find(|p| p.id == 3).expect("basis child");
+    let minimum = solved.placements.iter().find(|p| p.id == 4).expect("minimum child");
     assert_eq!(group.rect.height, 7);
     assert_eq!(child.rect.height, 4);
     assert_eq!(minimum.rect.y, 4);

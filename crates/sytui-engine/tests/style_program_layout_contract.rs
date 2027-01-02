@@ -35,7 +35,6 @@ fn rect_of(engine: &mut Engine, id: u64) -> LayoutRect {
         .layout(VIEWPORT)
         .expect("layout")
         .placements
-        .all()
         .iter()
         .find(|placement| placement.id == id)
         .expect("placement")
@@ -147,8 +146,7 @@ fn a_container_just_short_of_a_breakpoint_in_pixels_has_not_reached_it() {
         engine.set_cell_pixel_metrics(Some(cell));
         engine.set_pixel_layout(true);
         let layout = engine.layout(LayoutViewport { columns: 80, ..VIEWPORT }).expect("layout");
-        let row =
-            |id| layout.placements.all().iter().find(|item| item.id == id).expect("item").rect.y;
+        let row = |id| layout.placements.iter().find(|item| item.id == id).expect("item").rect.y;
         row(4) == row(5)
     };
     // 556.9 pixels round to 56 columns.

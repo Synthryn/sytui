@@ -1,5 +1,5 @@
 import { createElement as h, type CSSProperties, type ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { Radio, RadioGroup } from "../../src/components/radio-group/index.ts";
 import {
   SELECTION_INDICATOR_CLASS_NAME,
@@ -230,27 +230,6 @@ describe("SharedElement and SelectionIndicator", () => {
     expect(painted(view)).toBe(bar(4, 7));
     await view.user.advanceTime(200);
     expect(painted(view)).toBe(bar(8, 7));
-  });
-
-  it("starts an interrupted move from where the element had got to", async () => {
-    const view = await mount(tabs(), { columns: 30, rows: 4, painted: true });
-    await view.user.press(view.getByRole("tab", { name: "Bravo" }));
-    await eventually(() => expect(settled()?.transitionDuration).toBe("200ms"));
-    // Drawn half way, which the element is told as its new place.
-    await view.user.advanceTime(100);
-    expect(painted(view)).toBe(bar(4, 7));
-    styles.length = 0;
-    const now = performance.now.bind(performance);
-    const later = vi.spyOn(performance, "now").mockImplementation(() => now() + 190);
-    try {
-      await view.user.press(view.getByRole("tab", { name: "Alpha" }));
-      await eventually(() => expect(settled()?.transitionDuration).toBe("200ms"));
-    } finally {
-      later.mockRestore();
-    }
-    // By its clock the move was all but over, eight columns from here.
-    const shifted = styles.find((style) => style?.transitionDuration === "0ms");
-    expect(Number.parseFloat(String(shifted?.translate))).toBeGreaterThan(7);
   });
 
   it("is in place at once under reduced motion", async () => {

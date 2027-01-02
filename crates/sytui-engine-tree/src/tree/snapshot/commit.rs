@@ -5,14 +5,13 @@ use std::borrow::Cow;
 use super::{
     BTreeSet, CommittedFrame, Engine, EngineError, FramePipelineError, FramePipelineOptions,
     GraphicsBudget, GraphicsFramePlan, PixelGeometry, RasterPromotionProfile, RenderCacheKey,
-    reserve_paint_cache, retained_paint_bytes,
+    cell_translate, reserve_paint_cache, retained_paint_bytes,
 };
 use sytui_engine_css::style_css::{Rgba, css_color};
 use sytui_protocol::NodeId;
 
 use crate::{
-    LayoutRect, LayoutResult, PictureCaret, ROOT_THEME_SCOPE, SelectionColors, ThemeScopeId,
-    ansi_text_color,
+    LayoutRect, PictureCaret, ROOT_THEME_SCOPE, SelectionColors, ThemeScopeId, ansi_text_color,
 };
 
 const SELECTION: &str = "--color-selection";
@@ -67,15 +66,14 @@ impl Engine {
                 let start = selection.start();
                 let cell = (start.row(), start.column());
                 state.current_layout_for_columns(options.columns).and_then(|layout| {
-                    let under = layout.placements.shown().map(|(_, placement)| placement);
+                    let under = layout.placements.iter().filter(|placement| {
+                        placement.clipped_rect.is_some_and(|rect| holds(rect, cell))
+                    });
                     under
-                        .filter(|placement| {
-                            placement.clipped_rect.is_some_and(|rect| holds(rect, cell))
-                        })
                         .max_by_key(|placement| {
                             (placement.is_overlay, placement.z_index, placement.source_order)
                         })
-                        .and_then(crate::LayoutPlacement::paint_source_id)
+                        .and_then(|placement| placement.paint_source_id())
                         .and_then(|id| NodeId::new(id).ok())
                 })
             }
@@ -128,7 +126,6 @@ impl Engine {
         self.observe_frame(&frame, options.columns);
         self.state.last_composite = Some(frame.composite().clone());
         self.state.last_graphics = None;
-        self.state.brought_in.clear();
         Ok(frame)
     }
 
@@ -159,7 +156,6 @@ impl Engine {
                 &self.state,
                 options,
                 crate::frame_pipeline::CellLayer::Complete,
-                (&layout, &layout),
                 paint.paint(),
                 None,
                 (None, &self.text_frames),
@@ -388,17 +384,20 @@ impl Engine {
         // differ from device pixels, and pixel-to-cell inference cannot recover them. The
         // device-pixel paint only says which placements graphics owns.
         self.diagnostics.enter(crate::FramePhase::Style);
-        // A picture takes the letters under it, so the cells hold a box where its picture is, in the
-        // size it is drawn in.
-        let cell = geometry.identity().cell_dimensions();
-        let moved = under_graphics
-            .then(|| super::cells_under::under_pictures(&self.state, layout, cell))
-            .flatten();
-        let painted = moved.map_or(Cow::Borrowed(layout), |placements| {
-            Cow::Owned(LayoutResult { placements, ..layout.clone() })
-        });
+        // A picture takes the letters under it, so the cells hold a translated box where that
+        // is drawn, as the cell route does.
+        let offsets = if under_graphics {
+            cell_translate::cell_offsets(&self.state, layout)
+        } else {
+            Vec::new()
+        };
+        let layout = if offsets.is_empty() {
+            Cow::Borrowed(layout)
+        } else {
+            Cow::Owned(cell_translate::moved(layout.clone(), &offsets))
+        };
         let cell_paint =
-            crate::retained_render::build_retained_paint(&self.state, &painted, None, &mut None)?;
+            crate::retained_render::build_retained_paint(&self.state, &layout, None, &mut None)?;
         let proportional = crate::retained_render::ProportionalText::new(
             std::rc::Rc::clone(&self.text_fonts),
             geometry.identity().cell_dimensions(),
@@ -419,7 +418,6 @@ impl Engine {
             &self.state,
             options,
             layer,
-            (layout, &painted),
             cell_paint.paint(),
             sidecar,
             ((under_graphics && self.state.pixel_text).then_some(&proportional), &self.text_frames),
@@ -437,34 +435,6 @@ impl Engine {
         Ok(composite)
     }
 
-    /// Let "in view" of `layout` be where transforms draw the boxes, for paint, text and covers alike.
-    /// Returns the geometry of what is in view then, when that is more than `geometry` has.
-    fn show_where_drawn(
-        &mut self,
-        layout: &mut crate::LayoutResult,
-        geometry: &PixelGeometry,
-    ) -> Result<Option<PixelGeometry>, FramePipelineError> {
-        self.state.brought_in.clear();
-        let cell = geometry.identity().cell_dimensions();
-        let Some(drawn) = crate::retained_render::as_drawn(&self.state, &layout.placements, cell)
-        else {
-            return Ok(None);
-        };
-        let brought = drawn.shown().filter(|(_, placement)| !placement.visible);
-        self.state.brought_in = brought
-            .filter_map(|(_, placement)| NodeId::new(placement.paint_source_id()?).ok())
-            .collect();
-        // A transform only ever adds to what layout has in view.
-        let is_more = drawn.in_view().len() > layout.placements.in_view().len();
-        layout.placements = drawn;
-        if !is_more {
-            return Ok(None);
-        }
-        geometry.of_view(layout).map(Some).map_err(|error| {
-            FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-        })
-    }
-
     fn build_graphics_frame(
         &mut self,
         options: &FramePipelineOptions,
@@ -473,19 +443,16 @@ impl Engine {
         rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
         deferral: &dyn crate::GraphicsDeferral,
     ) -> Result<(CommittedFrame, GraphicsFramePlan), FramePipelineError> {
-        let mut layout =
-            self.state.current_layout_for_columns(options.columns).ok_or_else(|| {
-                FramePipelineError::Engine(EngineError::invalid_state(
-                    "graphics frame requires a current retained layout",
-                ))
-            })?;
+        let layout = self.state.current_layout_for_columns(options.columns).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_state(
+                "graphics frame requires a current retained layout",
+            ))
+        })?;
         geometry.require_layout(&layout).map_err(|error| {
             FramePipelineError::Engine(EngineError::invalid_input(format!(
                 "graphics frame geometry is stale: {error}"
             )))
         })?;
-        let widened = self.show_where_drawn(&mut layout, geometry)?;
-        let geometry = widened.as_ref().unwrap_or(geometry);
         crate::validate_unicode_profile(options.profile)
             .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         self.diagnostics.enter(crate::FramePhase::Style);

@@ -258,21 +258,21 @@ impl EngineState {
         }
         let reported = self.style_evidence.containers();
         let styled = &self.program_eval.css_containers;
-        let placements = &result.placements;
-        let measured: BTreeMap<_, _> = reported
-            .iter()
-            .chain(styled.keys())
-            .filter_map(|node| {
-                let index = placements.index_of(node.get())?;
-                // Whole columns that fit: a width rounded up to a breakpoint has not reached it.
-                let (units, placement) = match placements.exact_at(index) {
-                    Some(exact) => (placements.units(), exact),
-                    None => (crate::LayoutUnits::CELL, placements.at(index)?),
-                };
-                Some((*node, units.whole_columns(placement.content_rect.width)))
-            })
-            .collect();
-        count_visits(VisitStage::Containers, measured.len());
+        let mut measured = BTreeMap::new();
+        if !(reported.is_empty() && styled.is_empty()) {
+            count_visits(VisitStage::Containers, result.placements.len());
+            // Whole columns that fit: a width rounded up to a breakpoint has not reached it.
+            let (units, placements) =
+                result.placements.exact().unwrap_or((crate::LayoutUnits::CELL, &result.placements));
+            for placement in placements {
+                if !placement.is_overlay
+                    && let Ok(node) = NodeId::new(placement.id)
+                    && (reported.contains(&node) || styled.contains_key(&node))
+                {
+                    measured.insert(node, units.whole_columns(placement.content_rect.width));
+                }
+            }
+        }
         // A frame drawn again on another route has no batch that would have fed it.
         let grid = self.frame_route == crate::tree::FrameRoute::Cells;
         if measured == self.program_eval.container_fed && self.program_eval.grid_fed == Some(grid) {

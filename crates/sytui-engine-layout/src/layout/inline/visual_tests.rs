@@ -161,11 +161,8 @@ fn with_letters(mut node: LayoutNode, wide: f32) -> LayoutNode {
 /// The shaped texts of a line from left to right, each with whether it runs against its element.
 fn shown(block: LayoutNode, ids: std::ops::RangeInclusive<u64>) -> Vec<(String, bool)> {
     let result = solve(block, 40);
-    let held: Vec<_> = ids
+    let mut parts: Vec<_> = ids
         .filter_map(|id| Some((rect(&result, id).x, result.placements.fragments(id)?)))
-        .collect();
-    let mut parts: Vec<_> = held
-        .iter()
         .flat_map(|(left, parts)| parts.iter().map(move |part| (left, part)))
         .filter(|(_, part)| !part.text.is_empty())
         .map(|(left, part)| {

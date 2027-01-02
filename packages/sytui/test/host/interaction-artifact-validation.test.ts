@@ -20,7 +20,6 @@ import {
 } from "../../src/host/interaction-publication.ts";
 import { replacementValidations } from "../../src/core/interaction-prepared-private.ts";
 import { artifacts, target } from "./native-interaction-fixtures.ts";
-import { hitRegionsOf } from "../support/hit-regions.ts";
 
 const limits: InputInteractionArtifactLimits = {
   maxBindings: 16,
@@ -164,7 +163,7 @@ describe("incremental artifact validation", () => {
 
   it("never trusts a mutable array just because it was validated once", () => {
     const memo = new ArtifactValidationMemo();
-    const hitRegions: HitRegion[] = [...hitRegionsOf(artifacts())];
+    const hitRegions: HitRegion[] = [...artifacts().hitRegions];
     const mutable = { ...artifacts(), hitRegions };
     expect(validateArtifactSnapshot(mutable, limits, memo).ok).toBe(true);
     hitRegions.push(region(9n));
@@ -183,7 +182,7 @@ function projected(
 ): InputInteractionArtifactSnapshot {
   return {
     ...producer,
-    hitRegions: hitRegionsOf(producer).map((entry) => ({ ...entry, clipRect: entry.rect })),
+    hitRegions: producer.hitRegions.map((entry) => ({ ...entry, clipRect: entry.rect })),
     ...changes,
   };
 }
@@ -248,7 +247,7 @@ describe("the producer and projected publications of one frame", () => {
     expect(scopes).not.toHaveBeenCalled();
     expect(regions).toHaveBeenCalledTimes(1);
     expect(regions.mock.calls[0]?.[0]).toEqual(second.hitRegions);
-    expect(hitRegionsOf(second)[0]?.clipRect).toEqual(region(3n).rect);
+    expect(second.hitRegions[0]?.clipRect).toEqual(region(3n).rect);
   });
 
   it("publishes the projected snapshot, not the producer's, when it commits", () => {
