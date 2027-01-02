@@ -44,7 +44,8 @@ export class LayoutWatch {
     const settled = this.#settled;
     if (settled === null) return;
     this.#settled = null;
-    for (const node of settled) this.#finishExit(BigInt(node));
+    const calls: (() => unknown)[] = [];
+    for (const node of settled) this.#finishExit(BigInt(node), calls);
     const watchers = this.#graph.layoutWatchers();
     for (const seen of [this.#seenLayouts, this.#seenOffsets]) {
       for (const node of seen.keys()) {
@@ -74,17 +75,22 @@ export class LayoutWatch {
             scrollExtent: extent,
             target: publicInstanceOf(instance),
           });
-          this.#batch(() => handler(event));
+          calls.push(() => handler(event));
         }
       }
-      this.#fireScroll(node, instance, scroll, contentRect);
+      this.#fireScroll(node, instance, scroll, contentRect, calls);
     }
+    // One commit for all of them. Each still keeps an error of its handler to itself.
+    if (calls.length > 0)
+      this.#batch(() => {
+        for (const call of calls) this.#batch(call);
+      });
   }
 
-  #finishExit(node: bigint): void {
+  #finishExit(node: bigint, calls: (() => unknown)[]): void {
     const instance = this.#graph.resolve(node);
     const handler = instance === undefined ? null : propFunction(instance, "onExitSettled");
-    if (handler !== null) this.#batch(() => handler(undefined));
+    if (handler !== null) calls.push(() => handler(undefined));
   }
 
   /** `onScroll` when Rust moved the element since the last accepted commit; the first sight only records the offset. */
@@ -93,6 +99,7 @@ export class LayoutWatch {
     instance: DirectInstance,
     { offset, extent }: DirectScrollInfo,
     contentRect: DirectRect,
+    calls: (() => unknown)[],
   ): void {
     const moved = `${offset.row},${offset.column}`;
     const before = this.#seenOffsets.get(node);
@@ -107,6 +114,6 @@ export class LayoutWatch {
       contentRect,
       target: publicInstanceOf(instance),
     });
-    this.#batch(() => handler(event));
+    calls.push(() => handler(event));
   }
 }
