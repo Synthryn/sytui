@@ -1,3 +1,4 @@
+import type { AbsoluteArtifactSnapshot } from "../src/host/absolute-artifacts.ts";
 import { EventEmitter } from "node:events";
 import { createElement } from "react";
 import { expect } from "vitest";
@@ -15,7 +16,6 @@ import {
   type SytuiWriteReceipt,
 } from "../src/index.ts";
 import type {
-  InputInteractionArtifactSnapshot,
   InputMouseEvent,
   NodeTerminalApp,
   NodeTerminalAppFactoryOptions,
@@ -204,8 +204,8 @@ function requireHitRegion(regions: readonly HitRegion[], targetId: bigint): HitR
 }
 
 function requireInteractionArtifacts(
-  artifacts: InputInteractionArtifactSnapshot | null,
-): InputInteractionArtifactSnapshot {
+  artifacts: AbsoluteArtifactSnapshot | null,
+): AbsoluteArtifactSnapshot {
   if (artifacts === null) throw new Error("interaction artifacts missing");
   return artifacts;
 }
@@ -228,7 +228,7 @@ function assertNoInternalFacadeFields<Fields extends never>(fields: Fields | nul
 }
 
 function namedNodeId(
-  app: { readonly interaction: { readonly artifacts: InputInteractionArtifactSnapshot | null } },
+  app: { readonly interaction: { readonly artifacts: AbsoluteArtifactSnapshot | null } },
   name: string,
 ): bigint {
   const node = app.interaction.artifacts?.accessibility.nodes.find((entry) => entry.name === name);
@@ -237,7 +237,7 @@ function namedNodeId(
 }
 
 function nodeIdOnRow(
-  app: { readonly interaction: { readonly artifacts: InputInteractionArtifactSnapshot | null } },
+  app: { readonly interaction: { readonly artifacts: AbsoluteArtifactSnapshot | null } },
   row: number,
 ): bigint {
   const regions = requireInteractionArtifacts(app.interaction.artifacts).hitRegions.filter(

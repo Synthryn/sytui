@@ -16,6 +16,15 @@ pub(super) fn cells(value: f32) -> i64 {
     value.round() as i64
 }
 
+/// How many parts of a cell exact places are added up in. Thirds and the like come out as whole
+/// numbers again where they add up to one.
+pub(crate) const PARTS: i64 = 1024;
+
+/// `value` cells in [`PARTS`] of a cell.
+pub(super) fn parts(value: f32) -> i64 {
+    cells(value * 1024.0)
+}
+
 #[expect(
     clippy::cast_precision_loss,
     reason = "Admitted cell counts are far below the exact f32 integer range."

@@ -18,7 +18,8 @@ import type {
   NativeInteractionRouteBridge,
   NativeCommitEvidence,
 } from "./host/index.ts";
-import { normalizeNativeOverlayGeometry, type NativeOverlayPlan } from "./jsx/index.ts";
+import { normalizeNativeOverlayGeometry } from "./host/native-overlay-geometry.ts";
+import type { NativeOverlayPlan } from "./jsx/index.ts";
 import { DEFAULT_UNICODE_PROFILE } from "./core/unicode-profile.ts";
 import { nativeEvidence } from "./native-input-boundary.ts";
 import {

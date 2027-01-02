@@ -19,7 +19,7 @@ use crate::retained_render::{LineStyle, OffGrid, ProportionalText};
 use crate::{
     EngineError, EngineState, InlineFragment, LayoutRect, LayoutResult, NodeKind, RowSeat,
     TextAlign, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile,
-    VisualLayer,
+    VisitStage, VisualLayer, count_visits,
 };
 
 mod input;
@@ -100,7 +100,7 @@ pub(crate) fn build_cell_sidecar(
 ) -> Result<CellSidecar, FramePipelineError> {
     let clip_chain = crate::CrossPlaneClipChain::new();
     let visibilities = clip_chain
-        .resolve_placements(layout)
+        .resolve_in_view(layout)
         .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
     let overlay_plans = plan_overlay_paint(state, layout, options.profile, &visibilities)?;
     let mut overlay_frames: BTreeMap<OverlayPaintKey, TextFrame> = BTreeMap::new();
@@ -108,52 +108,34 @@ pub(crate) fn build_cell_sidecar(
     let metadata_bytes = overlay_metadata_bytes(layout, overlay_plans.len())?;
     let mut sidecar = CellSidecar::default();
     let mut memo = text_frames.borrow_mut().begin();
-    for (index, (placement, visibility)) in layout.placements.iter().zip(&visibilities).enumerate()
-    {
-        if !placement.visible || placement.rect.width == 0 || placement.rect.height == 0 {
+    count_visits(VisitStage::Paint, visibilities.len());
+    for ((index, placement), visibility) in layout.placements.shown().zip(&visibilities) {
+        let placement = &placement;
+        if placement.rect.width == 0 || placement.rect.height == 0 {
             continue;
         }
+        // One that layout has out of view is here because a transform brings it in.
+        let is_seen = visibility.is_some() || !placement.visible;
         let Some(node) = retained_paint_source(state, placement)? else {
             continue;
         };
         let order = u64::try_from(placement.source_order).unwrap_or(u64::MAX);
         if node.properties.contains_key(crate::rich_media::ICON_NAME) {
             let bounds = placement.content_rect;
-            // The application's own glyph wins over the bundled one; either must fit its box.
-            let own = match node.properties.get(crate::rich_media::ICON_GLYPH) {
-                Some(PropertyValue::Text(glyph)) => Some(glyph.as_str()),
-                _ => None,
-            };
-            let bundled = match node.properties.get(crate::rich_media::ICON_NAME) {
-                Some(PropertyValue::Text(name)) => crate::glyph(name.as_str(), node.resolved_ascii),
-                _ => None,
-            };
-            let glyph = own
-                .filter(|glyph| {
-                    let width = options.profile.cell_width(glyph);
-                    crate::segment_utf8(glyph.as_bytes(), options.profile).clusters().len() == 1
-                        && (1..=2).contains(&width)
-                        && width <= bounds.width as usize
-                })
-                .or(bundled)
-                .map(str::to_owned);
-            sidecar.icon_cells.insert(
-                order,
-                (
-                    crate::PaintRect::new(bounds.x, bounds.y, bounds.width, bounds.height),
-                    glyph,
-                    crate::node_compact::compact_style_for_node(node),
-                ),
-            );
+            let glyph = icon_glyph(node, bounds.width, options.profile);
+            let bounds = crate::PaintRect::new(bounds.x, bounds.y, bounds.width, bounds.height);
+            let style = crate::node_compact::compact_style_for_node(node);
+            sidecar.icon_cells.insert(order, (bounds, glyph, style));
         }
         if placement.is_overlay {
             sidecar.overlay_layers.insert(order, overlay_visual_layer(placement.z_index));
         }
-        let parts = layout.placements.fragments(placement.id);
-        let room = TextRoom::of(placement, OffGrid::of(layout, index));
+        let parts = layout.placements.parts_at(index);
+        let room = TextRoom::of(placement, OffGrid::of(layout, index).as_ref());
         // An edited input needs its caret, selection and scroll offset, and text on shared lines
         // its parts, which the shared overlay frames leave out.
         let is_shared = placement.is_overlay
+            && placement.visible
             && parts.is_none()
             && !node.properties.contains_key("inputFocused");
         let frame = if is_shared {
@@ -180,13 +162,13 @@ pub(crate) fn build_cell_sidecar(
         } else {
             memo.frame(
                 node,
-                (room, parts),
-                (visibility.is_some(), options.profile, proportional),
+                (room, parts.as_ref()),
+                (is_seen, options.profile, proportional),
                 || {
                     text_frame_for_node(
                         node,
-                        (placement, room, parts.map(|parts| &**parts)),
-                        visibility.is_some(),
+                        (placement, room, parts.as_deref()),
+                        is_seen,
                         options.profile,
                         proportional,
                     )
@@ -199,6 +181,31 @@ pub(crate) fn build_cell_sidecar(
     }
     text_frames.borrow_mut().finish(memo);
     Ok(sidecar)
+}
+
+/// The character that stands for an icon `columns` wide on cells.
+fn icon_glyph(
+    node: &crate::node::RetainedNode,
+    columns: u32,
+    profile: UnicodeProfile,
+) -> Option<String> {
+    // The application's own glyph wins over the bundled one; either must fit its box.
+    let own = match node.properties.get(crate::rich_media::ICON_GLYPH) {
+        Some(PropertyValue::Text(glyph)) => Some(glyph.as_str()),
+        _ => None,
+    };
+    let bundled = match node.properties.get(crate::rich_media::ICON_NAME) {
+        Some(PropertyValue::Text(name)) => crate::glyph(name.as_str(), node.resolved_ascii),
+        _ => None,
+    };
+    own.filter(|glyph| {
+        let width = profile.cell_width(glyph);
+        crate::segment_utf8(glyph.as_bytes(), profile).clusters().len() == 1
+            && (1..=2).contains(&width)
+            && width <= columns as usize
+    })
+    .or(bundled)
+    .map(str::to_owned)
 }
 
 pub(crate) fn text_frame_for_node(
@@ -560,13 +567,12 @@ fn plan_overlay_paint(
     visibilities: &[Option<crate::CrossPlaneLogicalVisibility>],
 ) -> Result<BTreeMap<OverlayPaintKey, OverlayPaintPlan>, FramePipelineError> {
     let mut plans = BTreeMap::new();
-    for (index, placement) in layout.placements.iter().enumerate() {
+    for ((index, placement), visibility) in layout.placements.shown().zip(visibilities) {
+        let placement = &placement;
         if !placement.is_overlay {
             continue;
         }
-        let Some(visibility) = visibilities.get(index).copied().flatten() else {
-            continue;
-        };
+        let Some(visibility) = visibility else { continue };
         let Some(content_clip) = visibility.visible_bounds() else { continue };
         if content_clip.width == 0
             || content_clip.height == 0
@@ -584,7 +590,7 @@ fn plan_overlay_paint(
         if text.is_empty() {
             continue;
         }
-        let room = TextRoom::of(placement, OffGrid::of(layout, index));
+        let room = TextRoom::of(placement, OffGrid::of(layout, index).as_ref());
         let width = room.width;
         let max_rows = materialization_rows(placement, content_clip)?;
         let key = overlay_paint_key(node, room, profile);

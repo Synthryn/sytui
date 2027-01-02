@@ -1,25 +1,26 @@
-//! Overlay projection: retained overlay roots, translation and presentation of solved results.
+//! Boxes laid out in the viewport, and the overlays that show some of them elsewhere.
 
-use super::helpers::IdMap;
-use super::work::LayoutShift;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 use super::context::SolveContext;
-use super::helpers::{
-    clip_for_axes, intersect, is_visible, overflow_axes, padding_clip_rect, scrollbar_gutters,
-};
+use super::helpers::IdMap;
 use super::limits::LayoutError;
 use super::model::{
-    LayoutAlign, LayoutAxis, LayoutInset, LayoutInsets, LayoutJustify, LayoutNode, LayoutPlacement,
-    LayoutPosition, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes,
-    LayoutSize,
+    LayoutAlign, LayoutAxis, LayoutInset, LayoutJustify, LayoutNode, LayoutRect, LayoutRequest,
 };
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
-use super::overlay_placement::placed_origins;
-use super::scroll_style::LayoutScrollStyle;
+use super::overlay_placement::{Natural, placed_origins};
+use super::paths::NodePlaces;
+use super::placements::Copies;
+use super::placements::clip::Clip;
+use super::placements::frames::{
+    Frame, FrameKind, Frames, VIEWPORT, follow_sources, follows_stick, narrow, number, of_tree,
+    place, standing, unscrolled,
+};
+use super::placements::items::{Item, Items};
 use super::style::LayoutDisplay;
-use super::types::{NodeBox, NodePlacement};
+use super::types::{NodeBox, NodePlacement, Rooted, Stands};
+use super::work::LayoutShift;
 
 /// Where a box out of flow would sit in its parent if it had no insets (CSS Positioned Layout,
 /// static position): alone in a flex container or its grid area, below what precedes it in a block.
@@ -140,169 +141,270 @@ impl Place {
     }
 }
 
-struct RetainedOwner<'node> {
-    node: &'node LayoutNode,
-    placement: usize,
-}
-
 impl SolveContext<'_, '_> {
-    /// Place a box laid out in the viewport. `flow` says where its parent would put it.
+    /// Place a box laid out in the viewport. `flow` says where its parent, whose children are in
+    /// `frame`, would put it there.
     pub(crate) fn place_overlay_root(
         &mut self,
         node: &LayoutNode,
         owner_id: u64,
         flow: StaticPosition<'_>,
+        frame: u32,
     ) -> Result<(), LayoutError> {
         let solved = self.tree.solved(node.id)?;
         let mut node_box =
             NodeBox { x: solved.x, y: solved.y, width: solved.width, height: solved.height };
+        let free = |inset| matches!(inset, LayoutInset::Unset | LayoutInset::Auto);
         // An overlay root is placed by its host; a fixed box without insets on an axis stays
-        // where it would have been in flow.
-        if !node.overlay {
-            let free = |inset| matches!(inset, LayoutInset::Unset | LayoutInset::Auto);
-            if free(node.inset.left) && free(node.inset.right) {
+        // where it would have been in flow, and the scrolling around it does not move it.
+        let in_column = !node.overlay && free(node.inset.left) && free(node.inset.right);
+        let in_row = !node.overlay && free(node.inset.top) && free(node.inset.bottom);
+        if in_column || in_row {
+            let flow = flow.moved(unscrolled(&self.frames, frame));
+            if in_column {
                 node_box.x = flow.x(node, node_box.width);
             }
-            if free(node.inset.top) && free(node.inset.bottom) {
+            if in_row {
                 node_box.y = flow.y(node, node_box.height);
             }
         }
-        // The scrolling around it does not move it.
-        let scrolled = std::mem::take(&mut self.scrolled);
-        self.place_or_reuse(
-            node,
-            node_box,
-            NodePlacement {
-                owner_id: Some(owner_id),
-                inherited_clip: Some(LayoutRect {
-                    x: 0,
-                    y: 0,
-                    width: self.viewport.columns,
-                    height: self.viewport.rows,
-                }),
-                containing_block: None,
-            },
-        )?;
-        self.scrolled = scrolled;
+        let rooted = Rooted {
+            index: number(self.items.len())?,
+            stands: if in_column || in_row { Stands::InFlow } else { Stands::Solved },
+            follows_scroll: (in_column || in_row) && follows_stick(&self.frames, frame),
+        };
+        let (frame, clip) = self.escape(frame, (VIEWPORT, Clip::EVERYWHERE))?;
+        let spot = NodePlacement { owner_id: Some(owner_id), frame, clip, block: None };
+        self.place_or_reuse(node, node_box, spot)?;
+        self.apart.note_rooted(rooted);
         Ok(())
     }
+}
 
-    /// The copy `to` of the node `from` shows the lines `from` shares, under its own id.
-    fn share_fragments(&mut self, from: u64, to: u64) {
-        match self.fragments.get(&from).map(Arc::clone) {
-            Some(parts) => {
-                Arc::make_mut(&mut self.fragments).insert(to, parts);
-            }
-            None if self.fragments.contains_key(&to) => {
-                Arc::make_mut(&mut self.fragments).remove(&to);
-            }
-            None => {}
-        }
+/// A solved tree and the overlays over it.
+#[derive(Clone, Copy)]
+pub(crate) struct Overlays<'a> {
+    pub(crate) request: &'a LayoutRequest,
+    pub(crate) places: &'a NodePlaces,
+    pub(crate) shifts: &'a IdMap<u64, LayoutShift>,
+}
+
+impl Overlays<'_> {
+    /// Where the root of each placed overlay goes.
+    fn origins(
+        &self,
+        items: &Items,
+        frames: &Frames,
+    ) -> Result<BTreeMap<u64, (i32, i32)>, LayoutError> {
+        let viewport = frames.get(place(VIEWPORT)).and_then(|frame| frame.clip.rect());
+        placed_origins(
+            &self.request.overlays,
+            |id| {
+                let item = items.get(self.places.range(id)?.start)?;
+                Some(Natural::of(item, &standing(frames, item.frame)))
+            },
+            (viewport.unwrap_or_default(), self.request.units),
+            self.shifts,
+        )
     }
 
-    pub(crate) fn place_overlays(
-        &mut self,
-        overlays: &[LayoutOverlay],
-        viewport_clip: Option<LayoutRect>,
-        root: &LayoutNode,
-        shifts: &IdMap<u64, LayoutShift>,
-    ) -> Result<(), LayoutError> {
-        let mut owners = BTreeMap::new();
-        let mut origins = BTreeMap::new();
-        if overlays.iter().any(|overlay| overlay.retained_root_id().is_some()) {
-            index_nodes(root, &mut owners);
-            for (index, placement) in self.placements.iter().enumerate() {
-                if let Some(owner) = owners.get_mut(&placement.id) {
-                    owner.placement = index;
-                }
-            }
+    /// Append the boxes of the overlays to `items` and the frames these stand in to `frames`.
+    pub(crate) fn project(
+        &self,
+        items: &mut Items,
+        frames: &mut Frames,
+    ) -> Result<Copies, LayoutError> {
+        let mut copies = IdMap::default();
+        if self.request.overlays.is_empty() {
+            return Ok(Copies::new(copies));
         }
-        let placed = placed_origins(
-            overlays,
-            |id| owners.get(&id).and_then(|owner| self.placements.get(owner.placement)),
-            (viewport_clip.unwrap_or_default(), self.units),
-            shifts,
-        )?;
-        for overlay in overlays {
-            let owner = owners
-                .get(&overlay.owner_id)
-                .and_then(|owner| self.placements.get(owner.placement))
-                .or_else(|| {
-                    self.placements
-                        .iter()
-                        .find(|placement| placement.id == overlay.owner_id && !placement.is_overlay)
-                })
-                .ok_or_else(|| {
+        let placed = self.origins(items, frames)?;
+        let units = self.request.units;
+        let mut roots = BTreeMap::new();
+        let mut copied_frames = IdMap::default();
+        for overlay in &self.request.overlays {
+            let owner = self.places.range(overlay.owner_id).map(|range| range.start);
+            let (index, owner) =
+                owner.and_then(|index| Some((index, *items.get(index)?))).ok_or_else(|| {
                     LayoutError::invalid(format!(
                         "overlay owner {} does not exist",
                         overlay.owner_id
                     ))
                 })?;
-            let placement = match overlay.geometry {
-                LayoutOverlayGeometry::Retained { root_id, .. }
-                | LayoutOverlayGeometry::Placed { root_id, .. } => {
-                    let (x, y) = match overlay.geometry {
-                        LayoutOverlayGeometry::Retained { x, y, .. } => self.units.point((x, y)),
-                        _ => placed.get(&root_id).copied().ok_or_else(|| {
-                            LayoutError::invalid("placed overlay root has no origin")
-                        })?,
-                    };
-                    if origins.insert(root_id, (x, y)).is_some_and(|origin| origin != (x, y)) {
-                        return Err(LayoutError::invalid(
-                            "retained overlay root has conflicting projection origins",
-                        ));
-                    }
-                    let root = owners.get(&root_id).filter(|entry| entry.node.overlay).ok_or_else(
-                        || LayoutError::invalid("retained overlay root must be an overlay node"),
-                    )?;
-                    let copy = project_retained(
-                        overlay,
-                        owner,
-                        root,
-                        (x, y),
-                        &owners,
-                        &self.placements,
-                        viewport_clip,
-                    )?;
-                    self.share_fragments(overlay.owner_id, overlay.id);
-                    copy
-                }
+            let (root_id, origin) = match overlay.geometry {
                 LayoutOverlayGeometry::Rectangle { rect, clip_to_owner } => {
-                    let rect = self.units.rect(rect);
-                    let owner_clip = if clip_to_owner {
-                        owner.clipped_rect.and_then(|rect| intersect(viewport_clip, rect))
+                    let clip = if clip_to_owner {
+                        natural_box(&owner).clipped(&standing(frames, owner.frame))
                     } else {
-                        viewport_clip
+                        Clip::EVERYWHERE
                     };
-                    let clipped_rect = intersect(owner_clip, rect);
-                    LayoutPlacement {
-                        id: overlay.id,
-                        generation: 1,
-                        owner_id: Some(overlay.owner_id),
-                        rect,
-                        content_rect: rect,
-                        clipped_rect,
-                        inherited_clip: owner_clip,
-                        scroll_extent: LayoutSize { width: rect.width, height: rect.height },
-                        scroll_offset: LayoutScroll::default(),
-                        scroll_axes: LayoutScrollAxes::default(),
-                        user_scroll_axes: LayoutScrollAxes::default(),
-                        scroll_style: LayoutScrollStyle::default(),
-                        padding: LayoutInsets::default(),
-                        visible: is_visible(clipped_rect),
-                        is_overlay: true,
-                        cell_fallback: false,
-                        paint_lift: 0,
-                        column_shift: 0,
-                        row_shift: 0,
-                        z_index: overlay.z_index,
-                        source_order: self.placements.len(),
-                    }
+                    items.push(rectangle(overlay, units.rect(rect), clip));
+                    continue;
+                }
+                LayoutOverlayGeometry::Retained { root_id, x, y } => (root_id, units.point((x, y))),
+                LayoutOverlayGeometry::Placed { root_id, .. } => {
+                    let origin = placed.get(&root_id).copied();
+                    let missing = || LayoutError::invalid("placed overlay root has no origin");
+                    (root_id, origin.ok_or_else(missing)?)
                 }
             };
-            self.placements.push(placement);
+            if roots.insert(root_id, origin).is_some_and(|known| known != origin) {
+                return Err(LayoutError::invalid(
+                    "retained overlay root has conflicting projection origins",
+                ));
+            }
+            let root = self
+                .places
+                .range(root_id)
+                .filter(|_| {
+                    self.places.find(&self.request.root, root_id).is_some_and(|node| node.overlay)
+                })
+                .ok_or_else(|| {
+                    LayoutError::invalid("retained overlay root must be an overlay node")
+                })?;
+            if !root.contains(&index) {
+                return Err(LayoutError::invalid(
+                    "retained overlay owner is not a descendant of its root",
+                ));
+            }
+            let mut copying =
+                Copying { items, frames, root: root.start, origin, known: &mut copied_frames };
+            let frame = copying.frame(owner.frame)?;
+            let port = if owner.port == VIEWPORT { VIEWPORT } else { copying.frame(owner.port)? };
+            copies.insert(overlay.owner_id, items.len());
+            items.push(Item {
+                id: overlay.id,
+                owner_id: Some(overlay.owner_id),
+                is_overlay: true,
+                hidden: false,
+                z_index: overlay.z_index,
+                frame,
+                port,
+                ..owner
+            });
+        }
+        Ok(Copies::new(copies))
+    }
+
+    /// Hide the nodes that `copies` show, and show those only `before` had a copy of.
+    pub(crate) fn hide_sources(&self, items: &mut Items, before: Option<&Copies>, copies: &Copies) {
+        let known = before.into_iter().flat_map(|before| before.keys());
+        for id in known.chain(copies.keys()) {
+            let Some(index) = self.places.range(*id).map(|range| range.start) else { continue };
+            let hidden = copies.contains_key(id);
+            if items.get(index).is_some_and(|item| item.hidden != hidden)
+                && let Some(item) = items.get_mut(index)
+            {
+                item.hidden = hidden;
+            }
+        }
+    }
+
+    /// Move the placed overlays to where the boxes they are placed by now stand.
+    pub(crate) fn follow(&self, items: &Items, frames: &mut Frames) -> Result<(), LayoutError> {
+        follow_sources(frames)?;
+        let placed = self
+            .request
+            .overlays
+            .iter()
+            .any(|overlay| matches!(overlay.geometry, LayoutOverlayGeometry::Placed { .. }));
+        if !placed {
+            return Ok(());
+        }
+        let origins = self.origins(items, frames)?;
+        for index in of_tree(frames)..frames.len() {
+            let Some(frame) = frames.get(index) else { continue };
+            let Some(root) = items.get(place(frame.opener)) else { continue };
+            let Some(origin) = origins.get(&root.id) else { continue };
+            let shift = from_root(root, *origin)?;
+            if frame.kind == FrameKind::Moved
+                && frame.shift != shift
+                && let Some(frame) = frames.get_mut(index)
+            {
+                frame.shift = shift;
+            }
         }
         Ok(())
+    }
+}
+
+/// How far an overlay at `origin` is from where its root was laid out.
+fn from_root(root: &Item, origin: (i32, i32)) -> Result<(i32, i32), LayoutError> {
+    narrow((
+        i64::from(origin.0) - i64::from(root.rect.x),
+        i64::from(origin.1) - i64::from(root.rect.y),
+    ))
+}
+
+/// The box of a node as it is without the copies of it in overlays.
+pub(super) const fn natural_box(item: &Item) -> Item {
+    Item { hidden: false, ..*item }
+}
+
+/// An overlay with a box of its own.
+fn rectangle(overlay: &LayoutOverlay, rect: LayoutRect, clip: Clip) -> Item {
+    Item {
+        owner_id: Some(overlay.owner_id),
+        clip,
+        z_index: overlay.z_index,
+        is_overlay: true,
+        can_anchor: false,
+        ..Item::of(&LayoutNode::new(overlay.id), rect, rect)
+    }
+}
+
+/// The frames the copies of one overlay stand in, made as its boxes ask for them.
+struct Copying<'a> {
+    items: &'a Items,
+    frames: &'a mut Frames,
+    /// Position of the root of the overlay, and where the copy of it goes.
+    root: usize,
+    origin: (i32, i32),
+    /// By root and copied frame.
+    known: &'a mut IdMap<(usize, u32), u32>,
+}
+
+impl Copying<'_> {
+    fn frame(&mut self, frame: u32) -> Result<u32, LayoutError> {
+        if let Some(known) = self.known.get(&(self.root, frame)) {
+            return Ok(*known);
+        }
+        // What the root itself escapes from is outside of the overlay.
+        let outside = frame == VIEWPORT
+            || self.frames.get(place(frame)).is_some_and(|held| {
+                matches!(held.kind, FrameKind::Escaped { .. }) && place(held.opener) == self.root
+            });
+        if outside && frame != VIEWPORT {
+            return self.frame(VIEWPORT);
+        }
+        let copy = if outside {
+            let root = self
+                .items
+                .get(self.root)
+                .ok_or_else(|| LayoutError::invalid("retained overlay root is missing"))?;
+            Frame {
+                parent: VIEWPORT,
+                opener: number(self.root)?,
+                shift: from_root(root, self.origin)?,
+                clip: Clip::EVERYWHERE,
+                kind: FrameKind::Moved,
+            }
+        } else {
+            let source = *self
+                .frames
+                .get(place(frame))
+                .ok_or_else(|| LayoutError::invalid("layout frame is missing"))?;
+            let parent = self.frame(source.parent)?;
+            let from = match source.kind {
+                FrameKind::Escaped { from } => self.frame(from)?,
+                _ => VIEWPORT,
+            };
+            Frame { parent, kind: FrameKind::Copy { source: frame, from }, ..source }
+        };
+        let made = number(self.frames.len())?;
+        self.frames.push(copy);
+        self.known.insert((self.root, frame), made);
+        Ok(made)
     }
 }
 
@@ -325,142 +427,5 @@ impl LayoutRequest {
             stack.extend(node.children.iter().map(|child| &**child));
         }
         self.overlays.retain(|overlay| !missing.contains(&overlay.owner_id));
-    }
-}
-
-fn index_nodes<'node>(node: &'node LayoutNode, owners: &mut BTreeMap<u64, RetainedOwner<'node>>) {
-    owners.insert(node.id, RetainedOwner { node, placement: usize::MAX });
-    for child in &node.children {
-        index_nodes(child, owners);
-    }
-}
-
-fn project_retained(
-    overlay: &LayoutOverlay,
-    owner: &LayoutPlacement,
-    root: &RetainedOwner<'_>,
-    origin: (i32, i32),
-    owners: &BTreeMap<u64, RetainedOwner<'_>>,
-    placements: &[LayoutPlacement],
-    viewport_clip: Option<LayoutRect>,
-) -> Result<LayoutPlacement, LayoutError> {
-    let root_placement = placements
-        .get(root.placement)
-        .ok_or_else(|| LayoutError::invalid("retained overlay root placement is missing"))?;
-    let dx = i64::from(origin.0) - i64::from(root_placement.rect.x);
-    let dy = i64::from(origin.1) - i64::from(root_placement.rect.y);
-    let rect = translated(owner.rect, dx, dy)?;
-    let mut clip = viewport_clip;
-    let mut ancestor = owner;
-    // The box whose clip is being looked for.
-    let mut inside = owners
-        .get(&overlay.owner_id)
-        .ok_or_else(|| LayoutError::invalid("retained overlay owner is missing"))?
-        .node;
-    // Rebuild clipping inside the overlay root, not from the naturally viewport-clipped result.
-    while ancestor.id != root.node.id {
-        let parent_id = ancestor.owner_id.ok_or_else(|| {
-            LayoutError::invalid("retained overlay owner is not a descendant of its root")
-        })?;
-        let parent = owners
-            .get(&parent_id)
-            .ok_or_else(|| LayoutError::invalid("retained overlay ancestor is missing"))?;
-        ancestor = placements.get(parent.placement).ok_or_else(|| {
-            LayoutError::invalid("retained overlay ancestor placement is missing")
-        })?;
-        // A box clips what it is the containing block of.
-        let holds = match inside.position {
-            _ if inside.is_viewport_rooted() => false,
-            LayoutPosition::Absolute => {
-                parent.node.position != LayoutPosition::Static
-                    || parent.node.is_viewport_rooted()
-                    || parent.node.display == LayoutDisplay::None
-            }
-            _ => true,
-        };
-        if !holds {
-            continue;
-        }
-        inside = parent.node;
-        clip = clip_for_axes(
-            clip,
-            padding_clip_rect(translated(ancestor.content_rect, dx, dy)?, parent.node),
-            overflow_axes(parent.node),
-            scrollbar_gutters(parent.node) != (0, 0),
-        );
-    }
-    let clipped_rect = intersect(clip, rect);
-    Ok(LayoutPlacement {
-        id: overlay.id,
-        owner_id: Some(overlay.owner_id),
-        rect,
-        content_rect: translated(owner.content_rect, dx, dy)?,
-        clipped_rect,
-        inherited_clip: clip,
-        visible: is_visible(clipped_rect),
-        is_overlay: true,
-        z_index: overlay.z_index,
-        source_order: placements.len(),
-        ..*owner
-    })
-}
-
-fn translated(rect: LayoutRect, dx: i64, dy: i64) -> Result<LayoutRect, LayoutError> {
-    Ok(LayoutRect {
-        x: i32::try_from(i64::from(rect.x) + dx).map_err(|_| LayoutError::overflow())?,
-        y: i32::try_from(i64::from(rect.y) + dy).map_err(|_| LayoutError::overflow())?,
-        ..rect
-    })
-}
-
-// Overlay sources are hidden only in published results, so the cached placements stay intact.
-pub(super) fn presentation_result(
-    mut result: LayoutResult,
-    overlays: &[LayoutOverlay],
-) -> LayoutResult {
-    let owners = projected_owners(overlays);
-    if !owners.is_empty() {
-        for placement in result.placements.iter_mut() {
-            suppress_source(placement, &owners);
-        }
-    }
-    result
-}
-
-pub(super) fn matches_presentation(
-    natural: &LayoutResult,
-    presented: &LayoutResult,
-    overlays: &[LayoutOverlay],
-) -> bool {
-    if natural.viewport != presented.viewport
-        || natural.active_conditions != presented.active_conditions
-        || natural.placements.len() != presented.placements.len()
-    {
-        return false;
-    }
-    let owners = projected_owners(overlays);
-    if owners.is_empty() {
-        // Nothing is suppressed, so the placements are compared as they are.
-        return natural.placements == presented.placements;
-    }
-    natural.placements.iter().zip(&presented.placements).all(|(source, actual)| {
-        let mut expected = *source;
-        suppress_source(&mut expected, &owners);
-        expected == *actual
-    })
-}
-
-fn projected_owners(overlays: &[LayoutOverlay]) -> BTreeSet<u64> {
-    overlays
-        .iter()
-        .filter(|overlay| overlay.retained_root_id().is_some())
-        .map(|overlay| overlay.owner_id)
-        .collect()
-}
-
-fn suppress_source(placement: &mut LayoutPlacement, owners: &BTreeSet<u64>) {
-    if !placement.is_overlay && owners.contains(&placement.id) {
-        placement.visible = false;
-        placement.clipped_rect = None;
     }
 }

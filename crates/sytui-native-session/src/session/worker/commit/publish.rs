@@ -160,7 +160,7 @@ impl CommitExecution<'_> {
         reporter
             .notifier
             .panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::BeforePublication);
-        let _dispatch = crate::lock::lock(&reporter.notifier.dispatch);
+        let dispatch = crate::lock::lock(&reporter.notifier.dispatch);
         let mut guard = crate::lock::lock(reporter.state);
         if guard.disposed {
             finish_in_flight(&mut guard, true, reporter.resident_bytes, false);
@@ -179,6 +179,7 @@ impl CommitExecution<'_> {
             costs,
         }
         .record(&mut guard, self.completion.as_ref());
+        let mut replaced_commit = None;
         if let Some(applied) = self.applied_witness {
             let next = AppliedCommit {
                 transaction,
@@ -191,15 +192,12 @@ impl CommitExecution<'_> {
                 observable_text_bytes: self.observable_text_bytes,
                 observables: self.observables,
             };
-            if let Err(error) = install_applied_commit(
-                &mut guard,
-                next,
-                &self.candidate,
-                &plan.applied_context,
-                &self.frame,
-            ) {
-                return fail_publication(&mut guard, reporter, error);
-            }
+            let (context, frame) = (&plan.applied_context, &self.frame);
+            replaced_commit =
+                match install_applied_commit(&mut guard, next, &self.candidate, context, frame) {
+                    Ok(replaced) => replaced,
+                    Err(error) => return fail_publication(&mut guard, reporter, error),
+                };
         }
         guard.motion_hold = runtime.terminal.motion_hold();
         refresh_input_witnesses(
@@ -211,7 +209,7 @@ impl CommitExecution<'_> {
             self.focused_node,
             plan.recovering,
         );
-        self.rich_budget.retain_candidate(
+        let replaced_engines = self.rich_budget.retain_candidate(
             &mut guard,
             runtime,
             self.candidate,
@@ -225,6 +223,9 @@ impl CommitExecution<'_> {
         settle_presentation(presentation, Ok(()));
         drop(guard);
         notify_commit_published(reporter, runtime, self.completion.as_mut(), ready_edge);
+        drop(dispatch);
+        // The host reads and submits under both locks; it does not wait for what this frees.
+        drop((replaced_commit, replaced_engines));
         #[cfg(test)]
         reporter
             .notifier
@@ -366,14 +367,14 @@ fn install_applied_commit(
     candidate: &Engine,
     applied_context: &CommitContext,
     frame: &CommittedFrame,
-) -> Result<(), BindingError> {
+) -> Result<Option<AppliedCommit>, BindingError> {
     let witness = InspectionWitness {
         transaction: next.transaction,
         session_generation: applied_context.session_generation,
         scene_revision: applied_context.scene_revision,
         root_epoch: applied_context.root_epoch,
     };
-    guard.replace_last_applied_commit(next)?;
+    let replaced = guard.replace_last_applied_commit(next)?;
     guard.install_style_inspection(candidate, witness);
     guard.install_frame_inspection(candidate, witness);
     guard.last_input_observation = None;
@@ -384,7 +385,7 @@ fn install_applied_commit(
     }
     #[cfg(not(test))]
     let _ = frame;
-    Ok(())
+    Ok(replaced)
 }
 fn refresh_input_witnesses(
     guard: &mut SessionState,
