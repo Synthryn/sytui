@@ -105,13 +105,34 @@ jobs:
           node scripts/build/native-packages.mjs notices
           node scripts/release/release-check.mjs
       - run: bash scripts/ci/hermetic.sh pnpm run build
-      - run: node scripts/check/native-size.mjs
-      - run: node scripts/check/installed-size.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-linux-x64-gnu
           path: packages/sytui/dist/native
           if-no-files-found: error
+
+  # Its own job, so that a package that grew too large fails the gate without skipping the tests.
+  package-size:
+    name: Package size (linux-x64-gnu)
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-linux-x64-gnu
+          path: packages/sytui/dist/native
+      # The licence notices are part of the package, and only a fresh checkout lacks them.
+      - run: node scripts/build/native-packages.mjs notices
+      - run: bash scripts/ci/hermetic.sh pnpm run build
+        env:
+          SYTUI_NATIVE_PREBUILT: "1"
+      - run: node scripts/check/native-size.mjs
+      - run: node scripts/check/installed-size.mjs
 
   # Cross-built with a pinned linker that no other job here extracts, so a stale pin or a build that
   # Alpine cannot load would otherwise show only in a release.
@@ -512,6 +533,7 @@ jobs:
         dev-pr-tests,
         dev-targets,
         native,
+        package-size,
         native-musl,
         windows,
         node-compat,
