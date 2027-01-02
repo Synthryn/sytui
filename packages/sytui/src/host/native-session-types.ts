@@ -180,7 +180,11 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
 export interface HeldStderr {
   /** Without `draws` it only watches for the process being killed. */
   hold(restore: string, draws: boolean): boolean;
-  release(): string | null;
+  /**
+   * With `unrestored` true, the restore bytes are written once the terminal takes bytes again. With
+   * `null` the terminal is lent, and nothing is written to it later.
+   */
+  release(unrestored: boolean | null): string | null;
   /** What takes the shown progress away should the process be killed; empty for none shown. */
   noteProgress(remove: string): void;
   /** What undoes the changes the session has made and not put back. */

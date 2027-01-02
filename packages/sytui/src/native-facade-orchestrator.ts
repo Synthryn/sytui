@@ -26,7 +26,6 @@ interface NativeFacadeOrchestratorOptions {
   readonly onInput: NativeOrchestratorOptions["onInput"];
   readonly onInputRecords: NativeSliceInputRecordHandler | undefined;
   readonly onMotionSettled?: (settlement: NativeMotionSettlement) => void;
-  readonly onResizeAcknowledged: NativeOrchestratorOptions["onResizeAcknowledged"];
   readonly reconciler: NativeOrchestratorOptions["reconciler"];
   readonly routeBridge: NativeInteractionRouteBridge | null;
   readonly rows: number;
@@ -42,8 +41,6 @@ export function createNativeFacadeOrchestrator(
 ): NativeOrchestrator {
   const onInput = options.routeBridge === null ? undefined : options.onInput;
   const onInputRecords = options.routeBridge === null ? undefined : options.onInputRecords;
-  const onResizeAcknowledged =
-    options.routeBridge === null ? undefined : options.onResizeAcknowledged;
   const orchestrator = createNativeOrchestrator({
     session: options.session,
     sessionOwnership: options.sessionOwnership,
@@ -53,7 +50,6 @@ export function createNativeFacadeOrchestrator(
     ...(onInput === undefined ? {} : { onInput }),
     ...(onInputRecords === undefined ? {} : { onInputRecords }),
     ...(options.onMotionSettled === undefined ? {} : { onMotionSettled: options.onMotionSettled }),
-    ...(onResizeAcknowledged === undefined ? {} : { onResizeAcknowledged }),
     onCommitAdmitted: options.onCommitAdmitted,
     onCommitFailure: options.onCommitFailure,
     onTerminalFailure: options.onTerminalFailure,
