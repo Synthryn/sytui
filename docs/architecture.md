@@ -122,8 +122,9 @@ The engine builds one layout and one `PaintList` and derives output from it.
   reopening it uploads nothing. Only a frame where nothing fits falls back to cells as a whole,
   and the page then stays in cells until a commit makes it clearly smaller: that commit draws
   pictures again. Where images travel in the output stream and the screen already stands in
-  pictures, it keeps its frame until the images of the next one are there
-  (`frame_plan/bridge/ahead.rs`). Copy,
+  pictures, the worker sends the images of a large change before it commits the frame
+  (`session/worker/commit/ahead.rs`). Until then input is answered from the frame on the screen; after
+  a second the frame is committed with cells for what is missing. Copy,
   search and the accessibility text always read source text, never pixels.
 
 ## Motion clock
