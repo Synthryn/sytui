@@ -3,6 +3,7 @@ import {
   GeometryFrames,
   type GeometryFrame,
   type GeometryFrameStep,
+  type GeometryUnits,
   type StoredPlacement,
 } from "../../src/host/geometry-frames.ts";
 import type { NativeGeometryRect } from "../../src/host/native-geometry-model.ts";
@@ -82,12 +83,13 @@ export function commitOf(
   items: PlacementItems,
   frames: readonly GeometryFrame[],
   before?: CommitPlaces,
+  units: GeometryUnits = { columns: 1, rows: 1 },
 ): PlacementList {
   const known = before?.frames ?? GeometryFrames.NONE;
   const changed = new Map(
     [...frames.entries()].filter(([number, frame]) => !sameFrame(known.frame(number), frame)),
   );
-  const step = { changed, frameCount: frames.length, units: { columns: 1, rows: 1 }, cell: null };
+  const step = { changed, frameCount: frames.length, units, cell: null };
   const unseen = framesWith(known, { ...step, view: EMPTY });
   const inView = items
     .toArray()
