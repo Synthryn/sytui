@@ -408,8 +408,9 @@ sooner.
   report or navigation key, runs glides on its motion clock (which also wakes
   the frame loop), and glides a focus reveal (Tab to a control below the fold)
   instead of jumping. The TypeScript host only forwards gestures.
-- A lone mouse-wheel notch moves three rows; a dense stream of wheel reports (a
-  trackpad) moves one row each. PageUp, PageDown, Home and End glide to their
+- A lone mouse-wheel notch moves three rows, but no more than the box it scrolls
+  shows, so a box of one or two rows skips nothing; a dense stream of wheel reports
+  (a trackpad) moves one row each. PageUp, PageDown, Home and End glide to their
   row in about a tenth of a second, and any other scroll ends the glide where
   it stands.
 - `ref.select()` and `ref.setSelectionRange(start, end)` select text in an `input` as on the web, without

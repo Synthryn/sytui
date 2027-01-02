@@ -401,6 +401,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A key sequence in progress survives a change of commands. Keymap errors name the faulty field.
 - Clicks work without any-motion mouse reporting; a second button, Back and Forward no longer disturb a click; drags on buttons no longer select text; clicks pass through `invisible` and `pointer-events-none` content; a restyle is honoured by the next click; a lost button release or stray size report no longer leaves hover stuck or repaints without end.
 - Wheel: one notch scrolls three rows, the wheel stays with popovers, menus and toasts, a long table with a sticky header settles, and the wheel scrolls with mouse capture off.
+- One step of the wheel scrolls a box no further than it is high or wide. Before, a box of one or two rows skipped rows that were never seen.
 - Selections copy the source text (tabs, soft-wrapped lines, list markers, table cells, no drawn lines), a single-cell click neither replaces the clipboard nor takes Ctrl+C, a drag past a scroll edge scrolls, Markdown paragraphs and tall text can be selected, a double click selects a word with pictures, and new selection colours apply at once.
 - Dragging a selection past the edge of a `VirtualFeed` copies everything it went over, also while items grow, arrive or are dropped. A drag keeps up to 10,000 rows beyond the screen and scrolls no further then. Headings and footers that stay in place no longer mix into the copied text.
 - Moving the mouse quickly while selecting no longer ends an app that is served over SSH or runs on its own streams.
