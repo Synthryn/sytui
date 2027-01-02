@@ -317,6 +317,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Starting, ending and errors
 
+- An app with more than 4,096 elements that have `hover:`, `focus:` or `group-*` styles no longer ends with "style state evidence exceeds the retained node limit".
 - Errors in commands, `useAction` handlers, `onKey` and terminal pane handlers no longer end the app (they go to `onError`), and `ErrorBoundary` reports a failure once.
 - Odd values no longer end the app: control characters or odd ARIA values, many thousands of list items, oversized or very tall boxes and texts (a text over 65,536 bytes is replaced by a notice), a cut emoji, and a `<span>` whose content changes between text and elements.
 - A failed run releases the terminal and its log. After exit, `rerender` does nothing and `whenIdle` resolves; an async `app.interaction` dispatch that finishes after a close was asked rejects.
