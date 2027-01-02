@@ -1,8 +1,8 @@
-//! Frames whose pictures take more than one write, while the one before stays on the screen.
+//! Pictures that go ahead of their frame, while the one before it stays on the screen.
 
 use std::sync::atomic::AtomicBool;
 
-use super::super::NativeTerminal;
+use super::super::{NativeTerminal, PicturesAhead};
 use super::support::*;
 
 const WINDOW: sytui_engine::PaintRect = sytui_engine::PaintRect::new(0, 0, 80, 80);
@@ -49,11 +49,11 @@ fn pictures(seeds: &[u32]) -> sytui_engine::GraphicsFramePlan {
     plan
 }
 
-fn write(terminal: &mut NativeTerminal, cells: &str, pictures: &[u32]) -> String {
+fn write(terminal: &mut NativeTerminal, cells: &str, seeds: &[u32]) -> String {
     terminal
         .write_committed_graphics_frame(
             cells.as_bytes(),
-            Some(&self::pictures(pictures)),
+            Some(&pictures(seeds)),
             8,
             &AtomicBool::new(false),
         )
@@ -61,53 +61,39 @@ fn write(terminal: &mut NativeTerminal, cells: &str, pictures: &[u32]) -> String
     output(terminal)
 }
 
+fn send_ahead(terminal: &mut NativeTerminal, seeds: &[u32]) -> PicturesAhead {
+    terminal
+        .send_pictures_ahead(&pictures(seeds), 8, &AtomicBool::new(false))
+        .expect("pictures ahead")
+}
+
 fn output(terminal: &mut NativeTerminal) -> String {
     String::from_utf8(terminal.take_output(usize::MAX).expect("output")).expect("ascii frame")
 }
 
-fn follow_up(terminal: &mut NativeTerminal) -> String {
-    terminal
-        .continue_waiting_frame(8, &AtomicBool::new(false), false)
-        .expect("a frame waits")
-        .expect("follow-up");
-    output(terminal)
-}
-
-fn shown(terminal: &mut NativeTerminal) {
-    assert!(write(terminal, "first", &[1]).contains("a=p,"));
-    assert!(!terminal.has_waiting_frame());
-}
-
 #[test]
-fn cells_of_frames_that_wait_go_out_once_and_in_order_with_the_last_picture() {
+fn pictures_go_ahead_in_writes_of_their_own_and_the_frame_places_them() {
     let mut terminal = terminal();
-    shown(&mut terminal);
-    for cells in ["<one>", "<two>"] {
-        let output = write(&mut terminal, cells, &[1, 2, 3, 4]);
-        assert!(output.contains("a=t,") && !output.contains("a=p,"), "only a picture");
-        assert!(!output.contains('<'), "no cells");
-        assert!(terminal.pictures_pending());
+    assert!(write(&mut terminal, "first", &[1]).contains("a=p,"));
+    let seeds = [1, 2, 3, 4];
+    assert_eq!(send_ahead(&mut terminal, &seeds), PicturesAhead::NotAwaited, "no one lets it");
+
+    terminal.let_frames_wait(true);
+    while send_ahead(&mut terminal, &seeds) == PicturesAhead::Sent {
+        let ahead = output(&mut terminal);
+        assert!(ahead.contains("a=t,") && !ahead.contains("a=p,"), "only a picture");
     }
-    let output = follow_up(&mut terminal);
-    assert!(output.contains("a=p,") && output.contains("<one><two>"));
-    assert!(!terminal.has_waiting_frame() && !terminal.pictures_pending());
-    assert!(!write(&mut terminal, "<three>", &[1, 2, 3, 4]).contains("<two>"));
+    let frame = write(&mut terminal, "<next>", &seeds);
+    assert_eq!(frame.matches("<next>").count(), 1);
+    assert_eq!(frame.matches("a=p,").count(), 3);
+    assert!(!terminal.pictures_pending());
 }
 
 #[test]
-fn a_repaint_that_clears_the_screen_does_not_repeat_the_cells_that_waited() {
+fn a_frame_that_clears_the_screen_waits_for_nothing() {
     let mut terminal = terminal();
-    shown(&mut terminal);
-    write(&mut terminal, "<one>", &[1, 2, 3]);
-    let output = write(&mut terminal, "\x1b[2J<all>", &[1, 2, 3]);
-    assert!(output.contains("<all>") && !output.contains("<one>"));
-    assert!(!terminal.has_waiting_frame());
-}
-
-#[test]
-fn cells_that_waited_are_written_when_the_pictures_are_gone() {
-    let mut terminal = terminal();
-    shown(&mut terminal);
-    write(&mut terminal, "<one>", &[1, 2, 3]);
-    assert!(write(&mut terminal, "<two>", &[]).contains("<one><two>"));
+    write(&mut terminal, "first", &[1]);
+    terminal.let_frames_wait(true);
+    terminal.note_frame_clears(true);
+    assert_eq!(send_ahead(&mut terminal, &[1, 2, 3, 4]), PicturesAhead::NotAwaited);
 }

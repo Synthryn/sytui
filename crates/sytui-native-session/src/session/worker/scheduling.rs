@@ -183,7 +183,7 @@ fn prints_lines(work: &VecDeque<PendingWork>) -> bool {
     })
 }
 
-pub(super) fn serve_engine_read(runtime: &WorkerRuntime, request: &EngineRead) {
+pub(in crate::session::worker) fn serve_engine_read(runtime: &WorkerRuntime, request: &EngineRead) {
     let engine = runtime.pending_engine.as_ref().unwrap_or(&runtime.engine);
     // The requester may have timed out; the reply has nowhere to go then.
     match request {
@@ -266,7 +266,7 @@ fn pick_work(
     Ok(work)
 }
 
-pub(super) fn register_in_flight(guard: &mut SessionState, work: &PendingWork) {
+pub(in crate::session::worker) fn register_in_flight(guard: &mut SessionState, work: &PendingWork) {
     guard.in_flight_work = Some(match work {
         PendingWork::Commit(pending) => InFlightWork::Commit {
             transaction: pending.transaction,
