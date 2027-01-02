@@ -50,7 +50,10 @@ fn submit_frame(
             ))),
             None,
         )
-    } else if frame.graphics().is_empty() && !runtime.terminal.has_graphics_state() {
+    } else if frame.graphics().is_empty()
+        && !runtime.terminal.has_graphics_state()
+        && !runtime.terminal.has_waiting_frame()
+    {
         let mut length = 0;
         let written = runtime.terminal.write_footer_frame(|terminal| {
             let mut bytes = terminal

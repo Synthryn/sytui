@@ -67,8 +67,14 @@ impl KittyFrameEnvelope {
     /// Append one complete, already framed Kitty transfer.
     #[must_use]
     pub fn with_transfer(mut self, transfer: &KittyTransferFrame) -> Self {
+        self.push_transfer(transfer);
+        self
+    }
+
+    /// [`Self::with_transfer`] in place.
+    pub(crate) fn push_transfer(&mut self, transfer: &KittyTransferFrame) {
         if transfer.is_empty() {
-            return self;
+            return;
         }
         for (index, chunk) in transfer.chunks().enumerate() {
             if self.tmux_passthrough {
@@ -81,7 +87,6 @@ impl KittyFrameEnvelope {
             }
         }
         self.has_graphics = true;
-        self
     }
 
     /// Append one checked Kitty placement or graphics command.

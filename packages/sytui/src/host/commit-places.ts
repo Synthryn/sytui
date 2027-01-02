@@ -112,10 +112,16 @@ export function keepsWidths(before: CommitPlaces, after: CommitPlaces): boolean 
   );
 }
 
-/** The box of a placement and its text past the right edge, which is clicked as the box is. */
+/** The box of a placement and its text past the right and the bottom edge, clicked as the box is. */
 function withText({ rect, contentRect }: NativeGeometryPlacement): NativeGeometryRect {
-  const past = contentRect.column + contentRect.width - rect.column - rect.width;
-  return contentRect.width === 0 || past <= 0
+  if (contentRect.width === 0 || contentRect.height === 0) return rect;
+  const right = contentRect.column + contentRect.width - rect.column - rect.width;
+  const below = contentRect.row + contentRect.height - rect.row - rect.height;
+  return right <= 0 && below <= 0
     ? rect
-    : Object.freeze({ ...rect, width: rect.width + past });
+    : Object.freeze({
+        ...rect,
+        width: rect.width + Math.max(0, right),
+        height: rect.height + Math.max(0, below),
+      });
 }

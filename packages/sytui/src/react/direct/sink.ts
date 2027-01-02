@@ -3,7 +3,9 @@ import { lastWrites } from "../../jsx/last-writes.ts";
 
 import { StyleEvidenceMap, styleEvidenceOf } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, shownText, validateText } from "../host-props.ts";
+import { tooDeep, writtenIn } from "./element-room.ts";
 import { graphemeCount } from "../../runtime/graphemes.ts";
+import { ElementLimitError, excess, Load, type Arrival } from "./load.ts";
 import { PROGRAM_LIMITS } from "../../jsx/program-slice.ts";
 import { PAGE_CLASS_NAME } from "../../jsx/class-names.ts";
 import { contextOf } from "./class-origin.ts";
@@ -20,7 +22,7 @@ import type {
   NodeAllocator,
   TransactionAllocator,
 } from "./contract.ts";
-import { createInstance, kindOfType } from "./instance.ts";
+import { createInstance, depthOf, kindOfType, nextShown, ownerOf, scopeOf } from "./instance.ts";
 import {
   checkPropCount,
   classNameOf,
@@ -46,6 +48,7 @@ import type { WebRewrite } from "./web-preset.ts";
 type Props = Readonly<Record<string, unknown>>;
 /** Gathered operations between two takes are merged from this count on, and at each doubling. */
 const MERGE_FROM = 1_024;
+const NOTHING = new Load();
 const NO_PROGRAMS: readonly number[] = Object.freeze([]);
 
 function integer(value: number): SlicePropertyValue {
@@ -90,10 +93,6 @@ function namesAccessibility(instance: DirectInstance): boolean {
 
 const SHOW_LESS = "show fewer elements at once: page the list or use a virtual list";
 
-function writtenIn(instance: DirectInstance): string {
-  return `<${instance.tag}>${instance.owner === "" ? "" : ` (in ${instance.owner})`}`;
-}
-
 /** Names both elements and, in development, the components that wrote them. */
 function nestedInText(parent: DirectInstance, child: DirectInstance): ReactHostError {
   return new ReactHostError(
@@ -120,6 +119,8 @@ export class DirectSink {
   readonly styleEvidence = new StyleEvidenceMap();
   /** The emitted elements the native evaluator may raise diagnostics about, by native node id. */
   readonly classNodes = new Map<bigint, DirectInstance>();
+  /** What the emitted nodes, the root among them, and the next commit take of the limits. */
+  readonly load = new Load();
   readonly #options: DirectSinkOptions;
 
   #operations: SliceMutation[] = [];
@@ -153,6 +154,7 @@ export class DirectSink {
     this.#options = options;
     const page = options.preflight ? { className: PAGE_CLASS_NAME } : {};
     this.root = createInstance(options.nodeAllocator, "#root", "view", page, null);
+    this.load.add(this.root, "new");
   }
 
   /** Something to send: native operations, or an interaction change that needs publishing. */
@@ -260,12 +262,11 @@ export class DirectSink {
       this.#moved += 1;
       this.#touch(parent);
       // Moved into another theme scope: the node and its subtree attach their programs again.
-      if (child.kind !== "scope" && this.#scopeOf(child) !== child.scopeId)
-        this.#resync(child, null);
+      if (child.kind !== "scope" && scopeOf(child) !== child.scopeId) this.#resync(child, null);
       return;
     }
     this.#touch(parent);
-    this.#emit(child, parent, this.#depth(parent) + 1);
+    this.#emit(child, parent, depthOf(parent) + 1);
   }
 
   /** Links a child into a parent React is still building; no native work. */
@@ -286,7 +287,7 @@ export class DirectSink {
     child.parent = null;
     this.#touch(parent);
     if (child.emitted) {
-      const owner = this.#owner(parent);
+      const owner = ownerOf(parent);
       if (owner !== null) this.#detach(owner, child);
     }
     this.#release(child);
@@ -305,6 +306,26 @@ export class DirectSink {
   }
 
   update(instance: DirectInstance, previous: Props, next: Props): void {
+    this.#reweigh(instance, () => this.#update(instance, previous, next));
+  }
+
+  /** Counts an element anew around what changes its text or props. */
+  #reweigh(instance: DirectInstance, change: () => void): void {
+    if (!instance.emitted) {
+      change();
+      return;
+    }
+    this.load.add(instance, "mounted", -1);
+    try {
+      change();
+    } finally {
+      this.load.add(instance, "mounted");
+    }
+    const limit = excess(this.load, NOTHING, 0);
+    if (limit !== null) throw new ElementLimitError(limit);
+  }
+
+  #update(instance: DirectInstance, previous: Props, next: Props): void {
     this.#noteWrite(instance);
     instance.props = next;
     if (instance.kind === "scope") {
@@ -369,7 +390,7 @@ export class DirectSink {
       return;
     }
     const parent = instance.parent;
-    const owner = parent === null || !instance.emitted ? null : this.#owner(parent);
+    const owner = parent === null || !instance.emitted ? null : ownerOf(parent);
     const focused =
       owner !== null && this.#options.interactionGraph?.focusedNode?.() === instance.handle.node;
     if (owner !== null) {
@@ -382,7 +403,7 @@ export class DirectSink {
     instance.text = null;
     if (owner === null || parent === null) return;
     this.#touch(parent);
-    this.#emit(instance, parent, this.#depth(parent) + 1);
+    this.#emit(instance, parent, depthOf(parent) + 1);
     if (instance.hidden)
       this.#operations.push({ kind: "remove", parent: owner.handle, child: instance.handle });
     // The graph takes the wish and grants it once the new node is published.
@@ -392,7 +413,7 @@ export class DirectSink {
   #setOwnText(instance: DirectInstance, text: string): void {
     const own = this.#ownText.get(instance);
     if (own !== undefined) {
-      if (text !== "") own.text = this.#syncText(own, text);
+      if (text !== "") this.updateText(own, text);
       else {
         this.#ownText.delete(instance);
         this.remove(instance, own);
@@ -412,7 +433,9 @@ export class DirectSink {
     const before = this.#typed.get(instance);
     this.#typed.set(instance, value);
     const shown = this.#shown(instance, instance.props, value);
-    instance.text = this.#syncText(instance, inputText(shown, value));
+    this.#reweigh(instance, () => {
+      instance.text = this.#syncText(instance, inputText(shown, value));
+    });
     this.#emitCaret(instance);
     if (!instance.emitted) return;
     this.#noteEvidence(instance);
@@ -514,7 +537,9 @@ export class DirectSink {
 
   updateText(instance: DirectInstance, text: string): void {
     this.#noteWrite(instance);
-    instance.text = this.#syncText(instance, shownText(text, this.#options.onTextCut));
+    this.#reweigh(instance, () => {
+      instance.text = this.#syncText(instance, shownText(text, this.#options.onTextCut));
+    });
   }
 
   hide(instance: DirectInstance): void {
@@ -526,7 +551,7 @@ export class DirectSink {
     }
     this.#touch(instance);
     instance.placed = this.#stamp;
-    const owner = instance.parent === null ? null : this.#owner(instance.parent);
+    const owner = instance.parent === null ? null : ownerOf(instance.parent);
     if (!instance.emitted || owner === null) return;
     this.#operations.push({
       kind: "remove",
@@ -545,8 +570,7 @@ export class DirectSink {
     }
     this.#touch(instance);
     instance.placed = this.#stamp;
-    if (!instance.emitted || instance.parent === null || this.#owner(instance.parent) === null)
-      return;
+    if (!instance.emitted || instance.parent === null || ownerOf(instance.parent) === null) return;
     this.#place(instance);
     this.#moved += 1;
   }
@@ -605,6 +629,7 @@ export class DirectSink {
       ...this.#scopeTail,
     ];
     this.#operations = [];
+    this.load.sentFrame();
     this.#written.clear();
     this.#rewritten = false;
     this.#mergeAt = MERGE_FROM;
@@ -631,53 +656,6 @@ export class DirectSink {
     this.#syncClasses(this.root);
   }
 
-  #depth(instance: DirectInstance): number {
-    let depth = 0;
-    for (let at = instance.parent; at !== null; at = at.parent) depth += 1;
-    return depth;
-  }
-
-  /** The first native node at or inside `instance` that is shown. */
-  #firstNative(instance: DirectInstance): SliceHandle | null {
-    if (instance.kind !== "scope") {
-      return instance.native === null || instance.hidden ? null : instance.native;
-    }
-    for (const member of instance.children) {
-      const native = this.#firstNative(member);
-      if (native !== null) return native;
-    }
-    return null;
-  }
-
-  /** The native node that follows `child` in its native parent, looking through theme scopes. */
-  #nextShown(child: DirectInstance): SliceHandle | null {
-    for (let at = child; at.parent !== null; at = at.parent) {
-      const siblings = at.parent.children;
-      for (let index = siblings.indexOf(at) + 1; index < siblings.length; index += 1) {
-        const sibling = siblings[index];
-        const native = sibling === undefined ? null : this.#firstNative(sibling);
-        if (native !== null) return native;
-      }
-      if (at.parent.kind !== "scope") return null;
-    }
-    return null;
-  }
-
-  /** The instance that owns `instance`'s native children: itself, or the nearest ancestor that is not a theme scope. */
-  #owner(instance: DirectInstance): DirectInstance | null {
-    let at: DirectInstance | null = instance;
-    while (at !== null && at.kind === "scope") at = at.parent;
-    return at;
-  }
-
-  /** The theme scope the nearest enclosing `ThemeProvider` names (0 = session root). */
-  #scopeOf(instance: DirectInstance): number {
-    for (let at = instance.parent; at !== null; at = at.parent) {
-      if (at.kind === "scope" && at.props.scopeId !== undefined) return at.props.scopeId as number;
-    }
-    return 0;
-  }
-
   /** Puts an existing native `child` (or a scope's members) at its linked position. */
   #place(child: DirectInstance): void {
     if (child.kind === "scope") {
@@ -689,9 +667,9 @@ export class DirectSink {
       return;
     }
     const handle = child.native;
-    const owner = child.parent === null ? null : this.#owner(child.parent);
+    const owner = child.parent === null ? null : ownerOf(child.parent);
     if (handle === null || owner === null) return;
-    const before = this.#nextShown(child);
+    const before = nextShown(child);
     this.#operations.push(
       before === null
         ? { kind: "append", parent: owner.handle, child: handle }
@@ -723,19 +701,17 @@ export class DirectSink {
 
   /** Creates the native nodes of a detached subtree, parents before children. */
   #emit(instance: DirectInstance, parent: DirectInstance, depth: number): void {
-    if (depth > MAX_DEPTH)
-      throw new ReactHostError(
-        `element tree depth exceeds the limit of ${MAX_DEPTH} at ${writtenIn(instance)}`,
-        "nest fewer elements: flatten wrappers or bound the recursion",
-      );
+    if (depth > MAX_DEPTH) throw tooDeep(instance);
     if (instance.kind === "scope") {
       // A theme scope has no node: its members go straight under the native parent.
       instance.emitted = true;
       for (const child of instance.children) this.#emit(child, instance, depth + 1);
       return;
     }
-    const owner = this.#owner(parent);
+    const owner = ownerOf(parent);
     if (owner === null) return;
+    const before = nextShown(instance);
+    this.#count(instance, before === null ? "new" : "inserted");
     const { handle, kind } = instance;
     const operations = this.#operations;
 
@@ -752,7 +728,6 @@ export class DirectSink {
     } else operations.push({ kind: "create-view", handle, parent: owner.handle });
     instance.emitted = true;
     if (kind === "overlay") this.overlays.add(instance);
-    const before = this.#nextShown(instance);
     if (before !== null) {
       operations.push({
         kind: "insert-before",
@@ -782,6 +757,15 @@ export class DirectSink {
     for (const child of instance.children) this.#emit(child, instance, depth + 1);
   }
 
+  /** Counts a node before it is made. React's own were counted as it built them; this is the last guard. */
+  #count(instance: DirectInstance, arrival: Arrival): void {
+    this.load.add(instance, arrival);
+    const limit = excess(this.load, NOTHING, 0);
+    if (limit === null) return;
+    this.load.add(instance, "mounted", -1);
+    throw new ElementLimitError(limit);
+  }
+
   /** Marks a removed subtree as gone, children first. */
   #release(instance: DirectInstance): void {
     for (const child of instance.children) this.#release(child);
@@ -791,6 +775,7 @@ export class DirectSink {
     instance.emitted = false;
     if (instance.kind === "scope") return;
     instance.native = null;
+    this.load.add(instance, "mounted", -1);
     this.#stamp += 1;
     instance.placed = this.#stamp;
     this.styleEvidence.delete(instance.handle.node);
@@ -846,7 +831,7 @@ export class DirectSink {
   #syncClasses(instance: DirectInstance, force = false): void {
     const source = classNameOf(instance.props);
     const inline = inlineStyleOf(instance.props);
-    const scopeId = this.#scopeOf(instance);
+    const scopeId = scopeOf(instance);
     if (
       !force &&
       source === instance.classes &&

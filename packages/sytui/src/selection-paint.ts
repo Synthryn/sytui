@@ -20,6 +20,7 @@ import type {
   InputMouseEvent,
   InputInteractionPublicationLease,
 } from "./host/index.ts";
+import { lastAppliedWitness } from "./host/native-applied-witness-reader.ts";
 import { retainedNativeFrame } from "./host/native-frame.ts";
 import {
   assertTerminalPresentationLease,
@@ -159,11 +160,10 @@ export class NativeSelectionPaintTicket {
     if (this.#attempt === null || this.#lease === null)
       throw new Error("native paint lease is unavailable");
     assertTerminalPresentationLease(this.#attempt, this.#lease, this.#host.interaction);
-    const applied = this.#nativeSession.lastAppliedCommit?.();
+    const applied = lastAppliedWitness(this.#nativeSession);
     const allowedTransaction = this.#transaction ?? this.#baseline.transaction;
     if (
       applied === null ||
-      applied === undefined ||
       (applied.transaction !== allowedTransaction &&
         (this.#frame !== null || applied.transaction !== this.#baseline.transaction))
     )

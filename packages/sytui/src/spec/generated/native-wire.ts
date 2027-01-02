@@ -143,7 +143,7 @@ export const NATIVE_WIRE_METADATA = Object.freeze({
     native: Object.freeze({
       contractId: "sytui.native.slice",
       hashAlgorithm: "sha256",
-      manifestDigest: "7d55af42271f70b246d4452828868e58cf4518a072d16eccdff574ad023544e2",
+      manifestDigest: "ada40f6716bbb82deb9ed803ad81efb291139ae9fbfd26eb890637df741be9e9",
       revision: "0.21",
       specRevision: "0.16",
     } as const),

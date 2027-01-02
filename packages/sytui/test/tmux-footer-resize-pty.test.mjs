@@ -65,8 +65,18 @@ test(
     const settled = frames();
     await until(t.signal, () => frames() > settled + 60, summary);
 
-    const shown = lines();
-    const names = shown.filter((line) => line !== "").map((line) => line.split(" ", 2).join(" "));
+    // A frame draws the footer from the top, so a picture without the last row was taken in the
+    // middle of one.
+    const last = `footer ${FOOTER_ROWS - 1}`;
+    const shown = await until(
+      t.signal,
+      () => {
+        const picture = lines().filter((line) => line !== "");
+        return picture.at(-1)?.startsWith(last) ? picture : undefined;
+      },
+      summary,
+    );
+    const names = shown.map((line) => line.split(" ", 2).join(" "));
     assert.deepEqual(
       names,
       ["item one", "item two", ...Array.from({ length: FOOTER_ROWS }, (_, row) => `footer ${row}`)],

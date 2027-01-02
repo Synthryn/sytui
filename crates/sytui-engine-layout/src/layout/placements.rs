@@ -487,7 +487,7 @@ fn from_elsewhere(placement: &LayoutPlacement, port: u32) -> Item {
         cell_fallback: placement.cell_fallback,
         hidden: !placement.visible,
         can_anchor: false,
-        scrolls_columns: false,
+        scrolls: LayoutScrollAxes::default(),
     }
 }
 

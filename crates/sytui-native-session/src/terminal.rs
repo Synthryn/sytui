@@ -439,7 +439,7 @@ pub(super) struct NativeTerminal {
     graphics_reupload_generation: u64,
     /// The route the whole screen was last painted for; the host repaints when it is another one.
     painted_route: Option<GraphicsRoute>,
-    /// The last graphics frame left surfaces on cells for want of upload budget.
+    /// The last graphics frame waits for pictures or left surfaces on cells for want of them.
     pictures_pending: bool,
     /// When the first commit was first held for the startup probes.
     first_frame_held_ms: std::cell::Cell<Option<u64>>,
@@ -448,6 +448,10 @@ pub(super) struct NativeTerminal {
     pending_frame: std::cell::Cell<PendingFrame>,
     /// A frame of the window did leave fallbacks blank, so the host owes a repaint.
     pending_hid_fallbacks: std::cell::Cell<bool>,
+    /// The frame being composed clears the screen first, so nothing on it can stay.
+    frame_clears: std::cell::Cell<bool>,
+    /// The frame whose pictures are still on their way.
+    waiting_frame: Option<commit::WaitingFrame>,
     /// The frame last composed left every picture out (see `loss.rs`).
     frame_without_pictures: std::cell::Cell<Option<&'static str>>,
     graphics_evidence_closed: bool,
