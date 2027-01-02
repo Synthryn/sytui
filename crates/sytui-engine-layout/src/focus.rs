@@ -266,7 +266,7 @@ impl FocusGeometry {
     ///
     /// A box around the target that is out of view is brought into it first, across and down for
     /// itself where there is room for it, and a container shows the target whole, even what the
-    /// one inside it cuts off. Both can undo what the other did, for ever: `only_shown` asks for
+    /// one inside it cuts off but could show. Both can undo what the other did, for ever: `only_shown` asks for
     /// what can be in view together, which is the part of the target its containers show, past
     /// every box that does not scroll. A container that does not hold the target, as it is placed
     /// by a box further out, is always passed by.
@@ -379,9 +379,7 @@ impl FocusGeometry {
                     *held = translate(*held, applied)?;
                 }
             }
-            if only_shown && let Some(part) = intersect(target_rect, padding_box(&current)) {
-                target_rect = part;
-            }
+            target_rect = carried(target_rect, &current, only_shown);
         }
         Ok(adjustments)
     }
@@ -434,6 +432,23 @@ fn visible_rect(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, Geome
 
 fn effective_viewport(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, GeometryFailure> {
     Ok(visible_rect(placement)?.and_then(|visible| intersect(placement.content_rect, visible)))
+}
+
+/// What the boxes around `container` are to show of `target`: the part that is in `container` where
+/// that is `only_shown`, and else along an axis on which the container scrolls and the target is
+/// longer than it.
+fn carried(target: LayoutRect, container: &LayoutPlacement, only_shown: bool) -> LayoutRect {
+    let room = padding_box(container);
+    let Some(part) = intersect(target, room) else { return target };
+    let axes = container.scroll_axes;
+    let mut carried = target;
+    if only_shown || axes.columns && target.width > room.width {
+        (carried.x, carried.width) = (part.x, part.width);
+    }
+    if only_shown || axes.rows && target.height > room.height {
+        (carried.y, carried.height) = (part.y, part.height);
+    }
+    carried
 }
 
 /// The most columns and rows a box can be scrolled by.

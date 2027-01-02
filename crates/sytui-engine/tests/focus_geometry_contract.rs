@@ -392,7 +392,7 @@ fn a_container_shows_the_part_of_the_target_that_the_inner_one_shows() {
     let inner = container(2, 4, 5, Some(1));
     let page = [container(1, 6, 3, None), inner, placement(9, 0, -5, 4, 9, Some(2))];
     assert_eq!(revealed(&page, true), Some(vec![]));
-    assert_eq!(revealed(&page, false), Some(vec![(1, 1)]));
+    assert_eq!(revealed(&page, false), Some(vec![]));
 }
 
 #[test]
@@ -417,6 +417,21 @@ fn a_target_longer_than_the_content_box_shows_in_the_padding_too() {
     let page = vec![view, placement(9, 0, -2, 4, 5, Some(1))];
     assert_eq!(revealed(&page, false), Some(vec![(1, 1)]));
     assert_eq!(revealed(&page, true), Some(vec![(1, 1)]));
+}
+
+#[test]
+fn a_container_out_of_view_is_brought_back_for_a_target_longer_than_it() {
+    let mut view = container(1, 4, 3, None);
+    (view.content_rect.y, view.content_rect.height) = (1, 2);
+    (view.padding.top, view.padding.bottom) = (1, 1);
+    let mut inner = placement(3, 0, -3, 10, 4, Some(1));
+    inner.scroll_extent = LayoutSize { width: 10, height: 9 };
+    inner.clipped_rect = Some(LayoutRect { x: 0, y: 0, width: 10, height: 1 });
+    let mut target = placement(9, 0, -2, 10, 8, Some(3));
+    target.clipped_rect = inner.clipped_rect;
+    let page = vec![view, inner, target];
+    // The three rows of it that the inner one has room for.
+    assert_eq!(revealed(&page, false), Some(vec![(1, 1)]));
 }
 
 /// Why directional focus from the first placement is refused, which admits all of them.
