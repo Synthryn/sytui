@@ -7,6 +7,7 @@ use super::{
     LayoutVisibleChildAnchor, LayoutWorkStats,
 };
 use crate::layout_mapping::{PROPERTY_OFFSET_COLUMN, PROPERTY_OFFSET_ROW};
+use crate::tree::FrameRoute;
 use crate::{LayoutOverlayGeometry, LayoutScrollAsk, LayoutScrollAxes, LayoutUnits};
 use sytui_protocol::{NodeId, PropertyValue};
 
@@ -42,21 +43,35 @@ impl Engine {
     /// Returns an error when retained nodes or the viewport violate layout bounds.
     pub fn layout(&mut self, viewport: LayoutViewport) -> Result<LayoutResult, LayoutError> {
         let result = self.settle_containers(|engine| engine.solve_layout(viewport))?;
-        self.translate_cells(result)
+        self.move_translated(result)
     }
 
-    /// Moves what the cell route translates; a change of those moves changes what a pointer hits.
-    fn translate_cells(&mut self, result: LayoutResult) -> Result<LayoutResult, LayoutError> {
-        let steps = if self.state.frame_route == crate::tree::FrameRoute::Cells {
-            cell_translate::cell_steps(&self.state, &result)
-        } else {
-            Vec::new()
+    /// Moves what `translate` moves. Paint reads the moved boxes on the cell route only, and those of
+    /// the solve where it draws pictures: see [`Self::drawn_layout`].
+    fn move_translated(&mut self, result: LayoutResult) -> Result<LayoutResult, LayoutError> {
+        let steps = match (self.state.frame_route, self.state.cell_pixel_metrics) {
+            (FrameRoute::Cells, _) => cell_translate::cell_steps(&self.state, &result),
+            (FrameRoute::Graphics, Some(cell)) => {
+                cell_translate::pixel_steps(&self.state, &result, cell)
+            }
+            (FrameRoute::Graphics, None) => Vec::new(),
         };
         let held = self.state.translated.take();
-        let before = held.as_ref().map_or(&[][..], |held| held.steps());
-        self.state.hit_style_revision += u64::from(steps != before);
         self.state.translated = Translated::of(&result.placements, steps, held)?;
         Ok(self.state.as_drawn(result))
+    }
+
+    /// `layout`, which is that of the last solve, with its boxes where `translate` has them drawn,
+    /// when they are not there already: what a pointer hits and the host is told.
+    #[must_use]
+    pub fn drawn_layout(&self, layout: &LayoutResult) -> Option<LayoutResult> {
+        if self.state.frame_route == FrameRoute::Cells {
+            return None;
+        }
+        let drawn = self.state.translated.as_ref()?.moved_from(&layout.placements);
+        debug_assert!(drawn.is_some(), "the layout is not that of the last solve");
+        let drawn = drawn?;
+        Some(LayoutResult { placements: drawn.clone(), ..layout.clone() })
     }
 
     /// `layout` with its boxes where layout put them, when `translate` moved any on cells.
@@ -64,6 +79,9 @@ impl Engine {
     /// What is inside a scroll box scrolls the same wherever the box is drawn, so a focus
     /// reveal reads these: a box sliding in from off screen still reveals what it holds.
     pub fn untranslated_layout(&self, layout: &LayoutResult) -> Option<LayoutResult> {
+        if self.state.frame_route != FrameRoute::Cells {
+            return None;
+        }
         self.state.translated.as_ref()?;
         let columns = u16::try_from(layout.viewport.columns).ok()?;
         self.state.layout_cache.result_for_columns(columns)
@@ -157,21 +175,23 @@ impl Engine {
         let mut solve =
             |engine: &mut Self| engine.solve_layout_with_overlays(viewport, overlays.clone());
         let result = self.settle_containers(&mut solve)?;
-        let result = self.translate_cells(result)?;
+        let result = self.move_translated(result)?;
         let placed = overlays
             .iter()
             .any(|overlay| matches!(overlay.geometry, LayoutOverlayGeometry::Placed { .. }));
         // A popup opens against its anchor where that is drawn, which only the solve before
         // this one could tell.
         let changed = placed && {
-            let shifts = cell_translate::shifts(&result.placements, &overlays);
+            let drawn = self.drawn_layout(&result);
+            let placements = &drawn.as_ref().unwrap_or(&result).placements;
+            let shifts = cell_translate::shifts(placements, &overlays);
             self.state.layout_cache.set_shifts(shifts)
         };
         if !changed {
             return Ok(result);
         }
         let result = solve(self)?;
-        self.translate_cells(result)
+        self.move_translated(result)
     }
 
     fn solve_layout_with_overlays(

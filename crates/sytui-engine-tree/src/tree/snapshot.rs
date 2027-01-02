@@ -490,8 +490,10 @@ impl EngineState {
     /// The last solve, which `result` is, with its boxes where the cell route draws them.
     fn as_drawn(&self, result: LayoutResult) -> LayoutResult {
         match &self.translated {
-            Some(drawn) => LayoutResult { placements: drawn.moved().clone(), ..result },
-            None => result,
+            Some(drawn) if self.frame_route == super::FrameRoute::Cells => {
+                LayoutResult { placements: drawn.moved().clone(), ..result }
+            }
+            _ => result,
         }
     }
 

@@ -177,7 +177,7 @@ pub struct EngineState {
     style_state_changed: bool,
     /// Counts restyles that moved what a pointer hits: stacking, visibility or `pointer-events`.
     hit_style_revision: u64,
-    /// How the cell route moved the placements of the last solve for `translate`.
+    /// The placements of the last solve where `translate` has them drawn, when it moves any.
     translated: Option<snapshot::Translated>,
     style_theme: StyleTheme,
     style_capture: Option<style_capture::StyleCaptureState>,

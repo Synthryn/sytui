@@ -103,8 +103,8 @@ impl LayoutPlacements {
         })
     }
 
-    /// These placements with the boxes at the positions of `steps`, and all that is in them, so many
-    /// cells further right and down. What they are clipped by stays where it is.
+    /// These placements with the boxes at the positions of `steps`, and all that is in them, so far
+    /// to the right and down, in the units of the solve. What they are clipped by stays where it is.
     ///
     /// # Errors
     ///
@@ -115,8 +115,7 @@ impl LayoutPlacements {
             .filter_map(|(index, by)| Some((self.items.get(*index)?.frame, *by)))
             .collect();
         let mut frames = Frames::clone(&self.frames);
-        let units = self.units;
-        frames::draw(&mut frames, |frame| units.point(by.get(&frame).copied().unwrap_or((0, 0))))?;
+        frames::draw(&mut frames, |frame| by.get(&frame).copied().unwrap_or((0, 0)))?;
         frames::follow_sources(&mut frames)?;
         Ok(self.with_frames(Arc::new(frames)))
     }

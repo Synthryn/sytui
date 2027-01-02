@@ -2,6 +2,8 @@ mod admission;
 mod commit;
 mod geometry;
 mod motion;
+#[cfg(test)]
+mod moved_hits_tests;
 mod orchestration;
 mod output;
 #[cfg(test)]

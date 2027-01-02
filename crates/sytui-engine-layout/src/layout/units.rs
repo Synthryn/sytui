@@ -82,7 +82,9 @@ impl LayoutUnits {
         }
     }
 
-    pub(super) fn point(self, (x, y): (i32, i32)) -> (i32, i32) {
+    /// So many cells right and down, in these units.
+    #[must_use]
+    pub fn point(self, (x, y): (i32, i32)) -> (i32, i32) {
         let units =
             |cells: i32, unit: u32| cells.saturating_mul(i32::try_from(unit).unwrap_or(i32::MAX));
         (units(x, self.columns), units(y, self.rows))

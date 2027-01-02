@@ -47,7 +47,7 @@ pub(super) fn terminal() -> NativeTerminal {
     terminal_with(true)
 }
 
-fn terminal_with(pixel_layout: bool) -> NativeTerminal {
+pub(super) fn terminal_with(pixel_layout: bool) -> NativeTerminal {
     let mut terminal =
         NativeTerminal::new_injected(COLUMNS, ROWS, 4 * 1024 * 1024).expect("terminal");
     terminal
