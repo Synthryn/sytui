@@ -437,6 +437,7 @@ fn raster_plans(raster: &mut Engine, viewport: LayoutViewport) -> RasterPlans {
     .expect("observed pixel geometry");
     let raster_placement = raster_layout
         .placements
+        .all()
         .iter()
         .find(|placement| placement.id == LOCAL_RASTER)
         .copied()

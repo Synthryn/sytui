@@ -121,7 +121,7 @@ pub(crate) struct NativeInputDispatcher {
     pub(crate) dispatcher: SemanticDispatcher,
     pub(crate) emitted: Rc<RefCell<VecDeque<EmittedCommand>>>,
     pub(crate) routes: BTreeMap<CallbackToken, RegisteredInputRoute>,
-    target_bindings: std::sync::Arc<TargetBindings>,
+    target_bindings: RefCell<std::sync::Arc<TargetBindings>>,
 }
 
 impl NativeInputDispatcher {
@@ -130,13 +130,20 @@ impl NativeInputDispatcher {
             dispatcher: SemanticDispatcher::new(),
             emitted: Rc::new(RefCell::new(VecDeque::new())),
             routes: BTreeMap::new(),
-            target_bindings: std::sync::Arc::default(),
+            target_bindings: RefCell::default(),
         }
     }
 
-    /// Unchanged bindings are the shared `Arc`, so this usually costs a pointer comparison.
+    /// Unchanged bindings are the shared `Arc`, so this usually costs a pointer comparison. A
+    /// context that came whole has others, which are taken over when they bind the same: those
+    /// after it share them.
     pub(crate) fn bound_under(&self, target_bindings: &std::sync::Arc<TargetBindings>) -> bool {
-        self.target_bindings.are_those_of(target_bindings)
+        let mut held = self.target_bindings.borrow_mut();
+        let same = held.are_those_of(target_bindings);
+        if same {
+            held.clone_from(target_bindings);
+        }
+        same
     }
 
     pub(crate) fn from_engine(
@@ -144,7 +151,7 @@ impl NativeInputDispatcher {
         target_bindings: &std::sync::Arc<TargetBindings>,
     ) -> BindingResult<Self> {
         let mut native = Self::new();
-        native.target_bindings = std::sync::Arc::clone(target_bindings);
+        native.target_bindings = RefCell::new(std::sync::Arc::clone(target_bindings));
         if !engine.callbacks_registered() {
             return Ok(native);
         }
@@ -231,5 +238,32 @@ impl NativeInputDispatcher {
         let token = receipt.token()?;
         let route = self.routes.get(&token)?;
         (receipt.registration() == Some(route.handle.registration())).then_some(&route.route)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::{NativeInputDispatcher, TargetBindings};
+
+    #[test]
+    fn bindings_that_came_whole_are_compared_once() {
+        let bindings = |public: u64| -> Arc<TargetBindings> {
+            let binding = |native: u64| crate::TargetBinding {
+                public_node: native + public,
+                native_node: native,
+                generation: 1,
+            };
+            Arc::new((1..100).map(binding).collect())
+        };
+        let (first, whole) = (bindings(0), bindings(0));
+        let routes = NativeInputDispatcher::new();
+        assert!(!routes.bound_under(&first));
+        routes.target_bindings.replace(first);
+        assert!(routes.bound_under(&whole));
+        assert!(Arc::ptr_eq(&routes.target_bindings.borrow(), &whole));
+        assert!(!routes.bound_under(&bindings(1)));
+        assert!(Arc::ptr_eq(&routes.target_bindings.borrow(), &whole));
     }
 }
