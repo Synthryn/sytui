@@ -101,6 +101,17 @@ impl SolveContext<'_, '_> {
         }
     }
 
+    /// Takes out the scrollports that do not move `node`: a box out of flow moves with its containing
+    /// block.
+    fn scrollports_apart(&mut self, node: &LayoutNode) -> Vec<NodeBox> {
+        let moving = match node.position {
+            _ if node.is_viewport_rooted() => 0,
+            LayoutPosition::Absolute => self.block_ports,
+            _ => self.scrollports.len(),
+        };
+        self.scrollports.split_off(moving)
+    }
+
     pub(crate) fn place_node(
         &mut self,
         node: &LayoutNode,
@@ -176,14 +187,7 @@ impl SolveContext<'_, '_> {
             self.past_block = Some(past_block.unwrap_or_default());
         }
         let scrolls_columns = self.scrolls_columns;
-        // The scrollports that move this box: for one out of flow, those of its containing block.
-        let block_ports = self.block_ports;
-        let moving = match node.position {
-            _ if node.is_viewport_rooted() => 0,
-            LayoutPosition::Absolute => block_ports,
-            _ => self.scrollports.len(),
-        };
-        let apart = self.scrollports.split_off(moving);
+        let (apart, block_ports) = (self.scrollports_apart(node), self.block_ports);
         if is_port {
             self.scrolls_columns = axes.columns;
             self.scrollports.push(geometry.content);
