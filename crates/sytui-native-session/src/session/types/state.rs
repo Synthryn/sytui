@@ -15,7 +15,7 @@ use super::{
     MAX_PENDING_OUTPUT_RECORDS, NativeHostRouteWitness, NativeTerminalControl,
     NativeVectorGraphicsEvidence, OutputRecord, PendingWork, PreparedPresentation,
     WorkerCompletionReceiptState, commit_context_allocated_bytes, output_recovery_error,
-    queued_rich_bytes,
+    oversized_commit_bytes, queued_rich_bytes,
 };
 use crate::messages::{QUEUE_FULL_REFUSAL, RESIDENT_LIMIT_REFUSAL};
 use crate::types::KeptGeometry;
@@ -345,7 +345,9 @@ impl SessionState {
     }
 
     /// Like [`Self::checked_pending_work_total`] for new input that binds to `context`: the
-    /// context is charged to the limits unless a queued input already shares it.
+    /// context is charged to the limits unless a queued input already shares it. Input has the
+    /// queue bound to itself beside a commit that exceeds it alone: that commit may be the first
+    /// one, which waits for the terminal's answers to know what it is laid out for.
     pub(crate) fn checked_pending_input_total(
         &self,
         additional: usize,
@@ -355,12 +357,13 @@ impl SessionState {
         if self.output_stopped {
             return self.checked_control_input_total(additional, context, context_bytes);
         }
-        self.checked_pending_work_with_rich(
-            additional,
-            0,
-            self.unshared_context_bytes(context, context_bytes),
-        )
-        .map(|(pending, _)| pending)
+        let beside = oversized_commit_bytes(
+            &self.work,
+            self.in_flight_work.as_ref(),
+            self.maximum_pending_work_bytes,
+        );
+        let context_extra = self.unshared_context_bytes(context, context_bytes);
+        self.checked_work_beside(additional, 0, context_extra, beside).map(|(pending, _)| pending)
     }
 
     /// Control-plane admission (terminate, interrupt, hangup, quit): exempt from the queue
@@ -397,6 +400,17 @@ impl SessionState {
         rich: usize,
         context_extra: usize,
     ) -> BindingResult<(usize, usize)> {
+        self.checked_work_beside(additional, rich, context_extra, 0)
+    }
+
+    /// [`Self::checked_pending_work_with_rich`] with `beside` bytes left out of the queue bound.
+    fn checked_work_beside(
+        &self,
+        additional: usize,
+        rich: usize,
+        context_extra: usize,
+        beside: usize,
+    ) -> BindingResult<(usize, usize)> {
         let pending = self.pending_work_bytes.checked_add(additional).ok_or_else(|| {
             BindingError::internal("native pending work resident-byte accounting overflowed")
         })?;
@@ -406,7 +420,7 @@ impl SessionState {
         let queued = self.rich_queued_bytes.checked_add(rich).ok_or_else(|| {
             BindingError::internal("native rich queued-byte accounting overflowed")
         })?;
-        self.ensure_queue_residency(charged, queued)?;
+        self.ensure_queue_residency(charged, queued, beside)?;
         // Queued and executing work drains and releases its bytes, so only an otherwise
         // idle session reports the limit as permanent.
         let drainable = self
@@ -506,13 +520,19 @@ impl SessionState {
 
     /// A lone item above the bound is admitted into an empty queue, since no drain could make
     /// room for it; the resident limit still caps it.
-    fn ensure_queue_residency(&self, pending: usize, queued: usize) -> BindingResult<()> {
+    fn ensure_queue_residency(
+        &self,
+        pending: usize,
+        queued: usize,
+        beside: usize,
+    ) -> BindingResult<()> {
         let queue = pending
             .checked_add(self.shared_context_bytes())
             .and_then(|bytes| bytes.checked_add(queued))
             .ok_or_else(|| {
                 BindingError::internal("native shared resident-byte accounting overflowed")
-            })?;
+            })?
+            .saturating_sub(beside);
         let admitted = self.pending_work_bytes.saturating_add(self.rich_queued_bytes);
         if queue > self.maximum_pending_work_bytes && admitted > 0 {
             return Err(BindingError::invalid_state(format!(

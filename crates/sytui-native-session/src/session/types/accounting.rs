@@ -4,7 +4,7 @@ use super::super::{
     BTreeMap, BTreeSet, BindingError, BindingResult, InputEvent, Key, LayoutOverlay,
     ProtocolSemanticEvent, TargetBinding, TerminalInputEvent, VecDeque,
 };
-use super::{CommitContext, PendingCommit, PendingInput, PendingWork};
+use super::{CommitContext, InFlightWork, PendingCommit, PendingInput, PendingWork};
 use crate::types::KeptGeometry;
 use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
 
@@ -215,4 +215,24 @@ pub(crate) fn queued_rich_bytes(work: &VecDeque<PendingWork>) -> BindingResult<u
             .checked_add(bytes)
             .ok_or_else(|| BindingError::internal("native queued rich-byte accounting overflowed"))
     })
+}
+
+/// The bytes of a commit in `work` or `in_flight` that exceeds `bound` alone, or zero.
+pub(crate) fn oversized_commit_bytes(
+    work: &VecDeque<PendingWork>,
+    in_flight: Option<&InFlightWork>,
+    bound: usize,
+) -> usize {
+    let queued = work.iter().filter_map(|work| match work {
+        PendingWork::Commit(commit) => {
+            Some(commit.resident_bytes.saturating_add(commit.rich_resident_bytes))
+        }
+        _ => None,
+    });
+    // The rich bytes of a commit in flight are charged as execution.
+    let in_flight = match in_flight {
+        Some(InFlightWork::Commit { resident_bytes, .. }) => Some(*resident_bytes),
+        _ => None,
+    };
+    queued.chain(in_flight).find(|bytes| *bytes > bound).unwrap_or(0)
 }
