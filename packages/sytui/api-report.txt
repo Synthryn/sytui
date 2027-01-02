@@ -5066,6 +5066,7 @@ export interface NativeAppliedCommit {
     readonly ansiSpans?: readonly NativeAnsiSpan[];
     readonly motionWakeDelayMicros?: string;
     readonly settledExits?: readonly string[];
+    readonly revealed?: readonly string[];
 }
 
 ### NativeArtifactIdentity

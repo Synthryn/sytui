@@ -270,9 +270,8 @@ pub(in crate::session) fn apply_pending_commit(
     pending.context.keep_presented_overlays(&layout);
     layout = scroll::run_gestures(candidate, pending, transaction, layout, rich_budget)?;
     layout = scroll::step_glides(candidate, pending, transaction, layout, rich_budget)?;
-    if pending.context.reveal_focus {
-        layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
-    }
+    let (mut layout, revealed) =
+        reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
     layout = scroll::link_thumbs(candidate, pending, transaction, layout, rich_budget)?;
     let (frame, cursor_requires_physical_proof, layout) =
         picture_limit::compose(candidate, terminal, pending, layout, rich_budget)?;
@@ -318,6 +317,7 @@ pub(in crate::session) fn apply_pending_commit(
         .map(|micros| micros.to_string());
     applied.settled_exits =
         candidate.settled_exits().into_iter().map(|node| node.get().to_string()).collect();
+    applied.revealed = revealed;
     event.applied = Some(applied);
     let focused_node =
         committed_focus(candidate, &pending.context.style_states, previous_focused_node)?;

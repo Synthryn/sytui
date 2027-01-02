@@ -1,6 +1,8 @@
 import { startTimer, type Timer } from "./runtime/timers.ts";
 import { TerminalAppError } from "./host/app-error.ts";
 import { restoreNativeConsole } from "./host/native-loader.ts";
+import { onProcessTerminal } from "./host/process-terminal.ts";
+import type { SytuiAdvancedAppOptions } from "./facade-types.ts";
 import type {
   SytuiOwnedProcessHooks,
   SytuiProcessFailureEvent,
@@ -176,6 +178,26 @@ export function installProcessFailureHandlers(
     removeProcessFailureHandlers(processHooks, installed);
     removed = true;
   };
+}
+
+/**
+ * An app that is not on the process's own terminal leaves the signals and failures of the process to
+ * the program that serves it, unless that hands it a boundary. Its Ctrl+Z never stops the process.
+ */
+export function withServedInterrupts<
+  Options extends { readonly advanced?: SytuiAdvancedAppOptions | undefined },
+>(options: Options): Options {
+  const { advanced } = options;
+  if (onProcessTerminal(advanced)) return options;
+  // Copied first: a getter may return a different boundary the second time.
+  const given = { ...advanced?.interrupts };
+  const chosen = given.process !== undefined || given.signalPolicy !== undefined;
+  const interrupts: SytuiInterruptOptions = {
+    ...given,
+    ...(chosen ? {} : { signalPolicy: "caller" }),
+    ...(given.jobControlSource === undefined ? { jobControl: false } : {}),
+  };
+  return { ...options, advanced: { ...advanced, interrupts } };
 }
 
 export function resolveRunProcessBoundary(

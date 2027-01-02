@@ -1,4 +1,3 @@
-import { writeSync } from "node:fs";
 import type {
   SytuiEnvironment,
   SytuiProgress,
@@ -6,6 +5,8 @@ import type {
   SytuiTerminalProgressReceipt,
 } from "../capabilities.ts";
 import { passthroughFor, wrapForMultiplexer } from "./sequences.ts";
+import { noteProgress } from "../host/held-output.ts";
+import { writeWithoutHanging } from "../runtime/write-all.ts";
 import { writeSequence, type SequenceSessionSource } from "./send.ts";
 
 type Refusal = Extract<SytuiTerminalProgressReceipt, { readonly set: false }>;
@@ -67,14 +68,11 @@ export function nativeTerminalProgress(
     wrapForMultiplexer(new TextEncoder().encode(sequence), passthroughFor(environment()));
   // `process.exit()` closes nothing, so the progress is removed here.
   const atExit = (): void => {
-    try {
-      writeSync(1, bytes(REMOVE));
-    } catch {
-      // The terminal is gone, and the process is ending.
-    }
+    writeWithoutHanging(1, bytes(REMOVE));
   };
   const setShown = (value: boolean): void => {
     shown = value;
+    noteProgress(value ? new TextDecoder().decode(bytes(REMOVE)) : "");
     process.removeListener("exit", atExit);
     if (value) process.on("exit", atExit);
   };

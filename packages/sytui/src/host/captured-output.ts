@@ -506,8 +506,8 @@ export class CapturedOutput {
     const chunk = arguments_[0];
     const encoding = typeof arguments_[1] === "string" ? arguments_[1] : undefined;
     const bytes = chunk === undefined ? new Uint8Array() : toCapturedBytes(chunk, encoding);
-    if (terminalLent()) {
-      if (writesForLoan()) return this.#writeOutput(bytes, callback);
+    if (terminalLent(this.#output)) {
+      if (writesForLoan(this.#output)) return this.#writeOutput(bytes, callback);
       this.#lentWrites.add(bytes);
       if (callback !== undefined) queueMicrotask(() => callback());
       return true;

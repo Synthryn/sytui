@@ -251,6 +251,8 @@ export interface NativeAppliedCommit {
   readonly motionWakeDelayMicros?: string;
   /** The nodes marked `data-exiting` whose transitions are over or never started. */
   readonly settledExits?: readonly string[];
+  /** The containers this commit scrolled to show the focused element. */
+  readonly revealed?: readonly string[];
 }
 
 export interface NativeSceneNodeSnapshot {

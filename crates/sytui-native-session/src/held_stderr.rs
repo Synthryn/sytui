@@ -48,17 +48,13 @@ const TRIM_INTERVAL: Duration = Duration::from_secs(2);
 // and the held bytes were reported. The wait ends when the terminal is gone, or when the group in
 // front is neither the app's nor one of those it was started from: a program started since must not
 // be written into. `SIGTTOU` is ignored, so a shell that is in front again does not stop the write.
-// shortcut: an empty note of changes does not replace the last one, since the note that follows a
-// restore says nothing of whether its bytes arrived.
-//
 // shortcut: `dash -i` does not put back the modes of its own killed job, and nothing here does;
 // tell it from shells with a line editor if that matters.
 const WATCHER: &str = r#"
-HELD_SET=$HELD_CHANGES
 while IFS= read -r line; do
   case $line in
     later) HELD_LATER=1 ;;
-    *) HELD_CHANGES=$line; HELD_SET=${line:-$HELD_SET} ;;
+    *) HELD_CHANGES=$line ;;
   esac
 done
 trap '' TTOU
@@ -85,7 +81,7 @@ if [ -n "$HELD_LATER" ]; then
     process=$parent
   done
   (
-    until printf '\030%s%s' "$HELD_RESTORE" "$HELD_SET"; do
+    until printf '\030%s%s' "$HELD_RESTORE" "$HELD_CHANGES"; do
       [ -t 1 ] || exit
       sleep 1
     done
@@ -136,19 +132,62 @@ static HELD: Mutex<Option<Held>> = Mutex::new(None);
 /// A watcher still waiting for the terminal to take the restore bytes after a release.
 static PENDING: Mutex<Option<Child>> = Mutex::new(None);
 
-/// The controls that undo what the session has changed on the terminal. Locked before `HELD`.
-static CHANGES: Mutex<String> = Mutex::new(String::new());
+/// The controls that undo what is changed on the terminal. Locked before `HELD`.
+static CHANGES: Mutex<Changes> = Mutex::new(Changes {
+    session: Note { now: String::new(), last: String::new() },
+    progress: Note { now: String::new(), last: String::new() },
+});
+
+struct Changes {
+    /// For what the session changed.
+    session: Note,
+    /// For the progress shown on the terminal's tab.
+    progress: Note,
+}
+
+struct Note {
+    now: String,
+    /// The newest one that was not empty: the empty note that follows a restore says nothing of
+    /// whether its bytes arrived, so a later restore writes these again.
+    last: String,
+}
+
+impl Note {
+    fn replace(&mut self, bytes: String) {
+        if !bytes.is_empty() {
+            self.last.clone_from(&bytes);
+        }
+        self.now = bytes;
+    }
+}
 
 /// Has `bytes`, which are controls without a line feed, written after the restore bytes should the
 /// process die, in place of the ones given before.
 pub(crate) fn note_changes(bytes: &[u8]) {
     let mut changes = lock(&CHANGES);
-    *changes = String::from_utf8_lossy(bytes).into_owned();
+    changes.session.replace(String::from_utf8_lossy(bytes).into_owned());
+    tell_watcher(&changes);
+}
+
+/// Has `remove`, as [`note_changes`] has its bytes, take shown progress away; empty for none shown.
+pub fn note_progress(remove: String) {
+    let mut changes = lock(&CHANGES);
+    changes.progress.replace(remove);
+    tell_watcher(&changes);
+}
+
+/// The controls that undo what the session has changed on the terminal and not put back.
+#[must_use]
+pub fn session_changes() -> String {
+    lock(&CHANGES).session.now.clone()
+}
+
+fn tell_watcher(Changes { session, progress }: &Changes) {
     let mut held = lock(&HELD);
     let drawing = held.as_mut().filter(|held| held.draws);
     if let Some(pipe) = drawing.and_then(|held| held.watcher.stdin.as_mut()) {
         // A watcher that is gone writes nothing either way.
-        drop(pipe.write_all(format!("{changes}\n").as_bytes()));
+        drop(pipe.write_all(format!("{}{}\n", session.now, progress.now).as_bytes()));
     }
 }
 
@@ -164,7 +203,7 @@ pub(crate) fn note_changes(bytes: &[u8]) {
 /// Returns the operating-system error when the file or the watcher cannot be started or the
 /// descriptor moved.
 pub fn hold_stderr(restore: String, draws: bool) -> io::Result<bool> {
-    let changes = lock(&CHANGES);
+    let noted = lock(&CHANGES);
     let mut held = lock(&HELD);
     if let Some(held) = held.as_ref() {
         return Ok(held.stderr.is_some());
@@ -177,9 +216,10 @@ pub fn hold_stderr(restore: String, draws: bool) -> io::Result<bool> {
         return Ok(false);
     }
     let terminal = rustix::io::fcntl_dupfd_cloexec(rustix::stdio::stdout(), 3)?;
+    let changes =
+        if draws { format!("{}{}", noted.session.now, noted.progress.now) } else { String::new() };
     if !draws || !stderr_is_output_terminal()? {
-        let changes = if draws { changes.as_str() } else { "" };
-        let watcher = watch(restore, changes, terminal, Stdio::null())?;
+        let watcher = watch(restore, &changes, terminal, Stdio::null())?;
         *held = Some(Held { watcher, draws, stderr: None });
         return Ok(false);
     }
@@ -238,30 +278,40 @@ fn stop(watcher: &mut Child) {
     drop(watcher.wait());
 }
 
-/// Leaves the watcher to write the restore bytes once the terminal takes them.
-fn leave_to_restore(mut watcher: Child) {
+/// Leaves the watcher to write the restore bytes, and after them `changes`, once the terminal
+/// takes them.
+fn leave_to_restore(mut watcher: Child, changes: &str) {
     if let Some(mut pipe) = watcher.stdin.take() {
-        // Closed after the line, which starts the write. A watcher that is gone writes nothing.
-        drop(pipe.write_all(b"later\n"));
+        // Closed after the lines, which start the write. A watcher that is gone writes nothing.
+        drop(pipe.write_all(format!("{changes}\nlater\n").as_bytes()));
     }
     *lock(&PENDING) = Some(watcher);
 }
 
 /// Ends the watch, gives descriptor 2 back and returns what was held, or `None` if nothing was.
 ///
-/// With `unrestored`, or when the terminal took not all that was written to it, the watcher stays and writes the restore bytes once the terminal reads again.
+/// With `unrestored` true, or when the terminal took not all that was written to it, the watcher
+/// stays and writes the restore bytes once the terminal reads again. With `None` the terminal is
+/// lent to another program, and nothing is to be written into it later.
 ///
 /// # Errors
 ///
 /// Returns the operating-system error when the descriptor cannot be restored or the file read.
-pub fn release_stderr(unrestored: bool) -> io::Result<Option<String>> {
-    let Some(Held { watcher, stderr, .. }) = lock(&HELD).take() else {
+pub fn release_stderr(unrestored: Option<bool>) -> io::Result<Option<String>> {
+    let noted = lock(&CHANGES);
+    let Some(Held { watcher, draws, stderr }) = lock(&HELD).take() else {
         return Ok(None);
     };
+    // Asked at every release, so that what was dropped before it is not counted at the next.
     let refused = sytui_terminal::output_refused_bytes();
+    let changes = if draws {
+        format!("{}{}", noted.session.last, noted.progress.last)
+    } else {
+        String::new()
+    };
     let end = |mut watcher: Child| {
-        if unrestored || refused {
-            leave_to_restore(watcher);
+        if unrestored.is_some_and(|unrestored| unrestored || refused) {
+            leave_to_restore(watcher, &changes);
         } else {
             stop(&mut watcher);
         }

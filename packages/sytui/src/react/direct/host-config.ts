@@ -3,7 +3,7 @@ import { hostElementOf } from "./html.ts";
 import { MAX_DEPTH, ReactHostError } from "../host-props.ts";
 import { ElementRoom, tooDeep } from "./element-room.ts";
 import { ownerStackOf } from "./owner-stack.ts";
-import { publicInstanceOf } from "./public-instance.ts";
+import { focusAtMount, publicInstanceOf } from "./public-instance.ts";
 import type { DirectSink } from "./sink.ts";
 
 type Props = Readonly<Record<string, unknown>>;
@@ -63,7 +63,7 @@ export function createDirectHostMethods(sink: DirectSink) {
       return props.autoFocus === true;
     },
     commitMount(instance: DirectInstance): void {
-      publicInstanceOf(instance).focus();
+      focusAtMount(publicInstanceOf(instance));
     },
     shouldSetTextContent(type: string, props: Props): boolean {
       const host = hostElementOf(type, props, sink.preflight, sink.onRewrite);

@@ -13,6 +13,7 @@ import {
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { TextContext } from "../text/text.ts";
+import { useDayFocus } from "./calendar-day-focus.ts";
 import { useRangeDrag } from "./calendar-drag.ts";
 import {
   CalendarPartsContext,
@@ -47,6 +48,8 @@ const calendarString = defineStrings("calendar", {
 
 export interface CalendarFrameInput<State extends AnyCalendarState> {
   props: CalendarFrameProps;
+  /** A day takes the focus on mount. */
+  autoFocus: boolean;
   frameRef: Ref<DirectHandle> | undefined;
   state: State;
   stateContext: Context<State | null>;
@@ -61,7 +64,7 @@ export interface CalendarFrameInput<State extends AnyCalendarState> {
 export function CalendarFrame<State extends AnyCalendarState>(
   input: CalendarFrameInput<State>,
 ): ReactElement {
-  const { props, frameRef, state, stateContext, locale, direction } = input;
+  const { props, autoFocus, frameRef, state, stateContext, locale, direction } = input;
   const { visibleRange, timeZone } = state;
   const title = visibleRangeDescription(visibleRange.start, visibleRange.end, locale, timeZone);
   const { fieldProps, descriptionProps, errorMessageProps, context } = useField({
@@ -75,7 +78,9 @@ export function CalendarFrame<State extends AnyCalendarState>(
     defaultClassName: CALENDAR_CLASS_NAME,
   });
   const { beginDrag, dragTo } = useRangeDrag(state);
+  const focusDay = useDayFocus(autoFocus);
   const parts: CalendarParts = {
+    focusDay,
     beginDrag,
     dragTo,
     state,
