@@ -370,6 +370,7 @@ fn layout_is_identical_between_the_cell_route_and_the_kitty_route() {
             .layout(VIEWPORT)
             .expect("layout")
             .placements
+            .all()
             .iter()
             .map(|p| (p.id, p.rect, p.content_rect, p.clipped_rect, p.scroll_extent))
             .collect::<Vec<_>>()

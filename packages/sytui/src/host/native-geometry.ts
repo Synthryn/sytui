@@ -17,8 +17,9 @@ import type {
 } from "./native-geometry-model.ts";
 import { isInt32, isRecord, isUint32 } from "../runtime/guards.ts";
 
-export const MAX_NATIVE_GEOMETRY_PLACEMENTS = 65_536;
-export const MAX_NATIVE_GEOMETRY_HIT_REGIONS = MAX_NATIVE_GEOMETRY_PLACEMENTS;
+/** One for each element and one for the layout root around them: `MAX_LAYOUT_TOTAL_NODES`. */
+export const MAX_NATIVE_GEOMETRY_PLACEMENTS = 65_537;
+export const MAX_NATIVE_GEOMETRY_HIT_REGIONS = 65_536;
 const MAX_NATIVE_GEOMETRY_ACTIVE_CONDITIONS = NATIVE_WIRE_LIMITS.maxRecords;
 const MAX_NATIVE_GEOMETRY_ACTIVE_CONDITION_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
 const MAX_UINT64 = (1n << 64n) - 1n;
@@ -228,7 +229,6 @@ function nativeGeometryHitRegion(
     );
   }
   const clipValue = value.clipRect;
-  const ownerSpanValue = value.ownerSpan;
   const partsValue = value.parts;
   const scrollValue = value.scrollOffset;
   if (partsValue !== undefined && !Array.isArray(partsValue)) {
@@ -247,7 +247,9 @@ function nativeGeometryHitRegion(
   if (
     !isUint32(columns) ||
     !isUint32(rows) ||
-    !isUint32(paintOrder) ||
+    typeof paintOrder !== "number" ||
+    !Number.isSafeInteger(paintOrder) ||
+    paintOrder < 0 ||
     (backdrop !== undefined && typeof backdrop !== "boolean")
   ) {
     throw fail(`native hit region ${index} has malformed bounded metadata`, artifactPath);
@@ -277,15 +279,6 @@ function nativeGeometryHitRegion(
       clipValue === null || clipValue === undefined
         ? null
         : nativeGeometryRect(clipValue, `native hit region ${index} clip rect`, artifactPath, fail),
-    ownerSpan:
-      ownerSpanValue === null || ownerSpanValue === undefined
-        ? null
-        : nativeGeometryRect(
-            ownerSpanValue,
-            `native hit region ${index} owner span`,
-            artifactPath,
-            fail,
-          ),
     ...(partsValue === undefined
       ? {}
       : {
@@ -700,7 +693,7 @@ export function parseNativeGeometry(
 }
 
 /** A full snapshot of decoded entries; a repeated placement identity or a stale anchor fails. */
-export function nativeGeometrySnapshot(
+function nativeGeometrySnapshot(
   envelope: NativeGeometryEnvelope,
   placements: NativeGeometryPlacement[],
   hitRegions: NativeGeometryHitRegion[],

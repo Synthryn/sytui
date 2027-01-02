@@ -36,10 +36,7 @@ import {
   type NativeFacadePendingPublication,
 } from "./native-facade-commit.ts";
 import { createNativeFacadeOrchestrator } from "./native-facade-orchestrator.ts";
-import {
-  createNativeFacadeResizeAcknowledgementHandler,
-  createNativeFacadeRouteBridge,
-} from "./native-facade-routing.ts";
+import { createNativeFacadeRouteBridge } from "./native-facade-routing.ts";
 import { handleNativeFacadeCommitFailure } from "./native-facade-recovery.ts";
 import { assertNativeFacadeHealthy, scheduleNativeFacadeDisposal } from "./native-facade-error.ts";
 import { assertNativeOutputAuthority } from "./native-output-authority.ts";
@@ -423,7 +420,11 @@ function createNativeMouseModeLease<State>(
     context.nativeInputCallbacks.setPointerRecordAdmission(() => false);
     context.setNativePointerInputAdmission(false, true);
     // A lent terminal had its modes restored when it was lent, and takes no write until it is back.
-    if (restorationConfirmed || terminalLent() || nativeMouseModeRestoreConfirmed(session)) {
+    if (
+      restorationConfirmed ||
+      terminalLent(process.stdout) ||
+      nativeMouseModeRestoreConfirmed(session)
+    ) {
       confirmRestoration();
       return Promise.resolve();
     }
@@ -634,7 +635,6 @@ function createNativeFacadeStartOrchestrator<State>(
     transactionAllocator,
     onInput: context.nativeInputCallbacks.routeNativeInput,
     onInputRecords: context.nativeInputCallbacks.routeNativeInputRecords,
-    onResizeAcknowledged: createNativeFacadeResizeAcknowledgementHandler(routeBridge),
     onCommitAdmitted: createNativeFacadeCommitAdmissionHandler({
       abortedRootEpochs: context.abortedRootEpochs,
       abortedRecoveryTransactions: context.abortedRecovery,

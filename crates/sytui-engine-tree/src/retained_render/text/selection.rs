@@ -25,7 +25,7 @@ impl TextRaster<'_> {
     /// Whether letters of `anchor` stand on a fill of the field they are in: its selection or its
     /// block caret.
     pub(in crate::retained_render) fn has_fill(&self, anchor: &NativeTextAnchor) -> bool {
-        self.resolve(anchor).is_some_and(|(node, _)| {
+        self.node(anchor).is_some_and(|node| {
             let block = node.resolved_caret_shape == crate::CursorShape::Block;
             self.input_selection(node).is_some() || block && self.is_focused(anchor)
         })
@@ -34,7 +34,7 @@ impl TextRaster<'_> {
     /// Whether letters of `anchor` may be selected, by the field they are in or on the screen.
     pub(in crate::retained_render) fn may_be_selected(&self, anchor: &NativeTextAnchor) -> bool {
         self.options.selection.is_some()
-            || self.resolve(anchor).is_some_and(|(node, _)| self.input_selection(node).is_some())
+            || self.node(anchor).is_some_and(|node| self.input_selection(node).is_some())
     }
 }
 

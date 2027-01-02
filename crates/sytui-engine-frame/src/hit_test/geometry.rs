@@ -120,13 +120,9 @@ pub(super) fn visible_rect(region: &HitRegion) -> EngineResult<InteractionRect> 
     } else {
         region.rect
     };
-    let clipped = match region.clip_rect {
-        Some(clip) => crate::intersect_interaction_rects(translated, clip)?,
-        None => translated,
-    };
-    match region.owner_span {
-        Some(owner_span) => crate::intersect_interaction_rects(clipped, owner_span),
-        None => Ok(clipped),
+    match region.clip_rect {
+        Some(clip) => crate::intersect_interaction_rects(translated, clip),
+        None => Ok(translated),
     }
 }
 
@@ -135,10 +131,7 @@ pub(super) fn visible_rect(region: &HitRegion) -> EngineResult<InteractionRect> 
 pub(super) fn shown_rect(region: &HitRegion) -> EngineResult<InteractionRect> {
     let visible = visible_rect(region)?;
     match (region.exact, region.clip_rect) {
-        (Some(_), Some(touched)) if !has_area(visible) => match region.owner_span {
-            Some(owner_span) => crate::intersect_interaction_rects(touched, owner_span),
-            None => Ok(touched),
-        },
+        (Some(_), Some(touched)) if !has_area(visible) => Ok(touched),
         _ => Ok(visible),
     }
 }

@@ -533,19 +533,4 @@ describe("native interaction route bridge", () => {
       vi.useRealTimers();
     }
   });
-
-  it("suppresses only the acknowledged control-plane resize echo", () => {
-    const { bridge, resizesSeen } = bridgeFixture();
-    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
-    bridge.suppressResizeSequence("1");
-    expect(bridge.dispatch({ kind: "resize", sequence: 1n, columns: 100, rows: 30 })).toEqual({
-      ok: true,
-      value: null,
-    });
-    expect(resizesSeen).toEqual([]);
-    expect(bridge.dispatch({ kind: "resize", sequence: 2n, columns: 100, rows: 30 })).toMatchObject(
-      { ok: true, value: { route: "resize" } },
-    );
-    expect(resizesSeen).toEqual([[100, 30]]);
-  });
 });

@@ -12,7 +12,8 @@ import {
   startOfDrag,
   type FollowedRows,
 } from "./text-selection-follow.ts";
-import { noProgress, PATIENCE, type HeldFrame } from "./text-selection-progress.ts";
+import { LAST_PATIENCE, noProgress, PATIENCE, type HeldFrame } from "./text-selection-progress.ts";
+import { isScrolled, textOfRows, wholeSelection } from "./text-selection-scrolled-text.ts";
 import { layersInside, readSources, rowsInside, type KeptRow } from "./text-selection-rows.ts";
 import { readySelectionFrame, type TextSelectionRuntime } from "./text-selection-state.ts";
 
@@ -64,15 +65,16 @@ function edgeAt(
 
 /**
  * Scrolls the pressed area one step toward a pointer held outside it. False when the drag is over
- * or never left the area; at the end of the area it stays true, for more can arrive there.
+ * and all it asked for is shown, or when it never left the area; at the end of the area it stays
+ * true, for more can arrive there.
  */
 export function stepSelectionScroll(
   state: TextSelectionRuntime,
   pointer: TextSelectionPoint,
 ): boolean {
   const scroller = state.scroller;
-  if (state.disposed || !state.dragging || scroller === undefined || state.dragArea === null)
-    return false;
+  if (state.disposed || scroller === undefined || state.dragArea === null) return false;
+  if (!state.dragging) return awaitsScroll(state);
   // A press that has not left its cell is a click, not a drag toward the edge.
   if (state.lastClick !== null) return false;
   installScrolledFrame(state);
@@ -104,12 +106,123 @@ export function stepSelectionScroll(
   return true;
 }
 
-/** Keeps every frame of a scrolled drag until the geometry that belongs to it is known. */
+/** Ends a drag. A scroll it asked for may still be on its way: the selection moves with that one. */
+export function endDrag(state: TextSelectionRuntime): void {
+  state.dragging = false;
+  state.dragAnchor = null;
+  state.dragRange = null;
+  state.progress.patience = LAST_PATIENCE;
+}
+
+/** Counts one step of waiting for the last scroll of a drag that is over; false once it is shown. */
+function awaitsScroll({ scrolled, progress }: TextSelectionRuntime): boolean {
+  if (scrolled === null || progress.asked === 0) return false;
+  progress.patience -= 1;
+  if (progress.patience <= 0) progress.asked = 0;
+  return progress.asked !== 0;
+}
+
+/**
+ * Moves a finished selection with its rows on a frame that came before or with the last scroll of
+ * its drag. Its text stays what it was when the drag ended. False when the frame is any other, or
+ * shows something else in its rows.
+ */
+function moveFinished(
+  state: TextSelectionRuntime,
+  source: () => TextSelectionFrame | null,
+): boolean {
+  const { progress, scrolled, selection } = state;
+  if (progress.asked === 0 || selection === null || !isScrolled(scrolled, selection)) return false;
+  const area = state.dragArea === null ? null : (state.scroller?.area(state.dragArea) ?? null);
+  const frame = normalizeFrame(source());
+  if (area === null || frame === null) return false;
+  const shown = rowsInside(frame, area, readSources(frame, state.source, progress.sources));
+  const next = followRows(scrolled, shown, progress.asked);
+  if (next === null) return false;
+  const { rows, moved } = next;
+  if (moved !== 0 && moved > 0 === progress.asked > 0) progress.asked = 0;
+  const screen = shownRange(scrolled, rows, moved, area);
+  if (screen === null) return false;
+  state.scrolled = { ...scrolled, screen };
+  state.selection = screen;
+  state.frameSlot = readySelectionFrame(frame);
+  commitTextSelection(state);
+  return true;
+}
+
+/**
+ * Where a finished selection is on screen once the area shows `next`, whose content went up by
+ * `moved` rows. An end that has left the view is at that edge. `null` when other text is there.
+ */
+function shownRange(
+  scrolled: ScrolledSelection,
+  next: FollowedRows,
+  moved: number,
+  area: TextSelectionScrollArea,
+): TextSelectionRange | null {
+  const { rows, range } = wholeSelection(scrolled);
+  const first = Math.min(range.anchor.row, range.extent.row);
+  const last = Math.max(range.anchor.row, range.extent.row);
+  const own = new Map(rows.slice(first, last + 1).map(({ id }, at) => [id, first + at]));
+  const shown = [...next.pinned, ...next.view, ...next.footer];
+  const places = shown.flatMap(({ id }, at) => {
+    const was = id === null ? undefined : own.get(id);
+    return was === undefined ? [] : [{ was, at }];
+  });
+  // Rows can come and go outside the selection too: one of its own tells how far it moved.
+  const [known] = places;
+  const above = scrolled.side === "below" ? 0 : scrolled.away.length;
+  const gone = known === undefined ? above - scrolled.pinned.length + moved : known.was - known.at;
+  // A row that stood still while others came or went is no heading or footer when it is selected.
+  const top = Math.min(next.pinned.length, ...places.map(({ at }) => at));
+  const bottom = Math.max(next.pinned.length + next.view.length - 1, ...places.map(({ at }) => at));
+  const inView = (point: TextSelectionPoint): TextSelectionPoint => {
+    const row = point.row - gone;
+    if (row < top) return { column: area.column, row: top };
+    return row > bottom ? { column: area.column + area.width - 1, row: bottom } : { ...point, row };
+  };
+  const ends = { anchor: inView(range.anchor), extent: inView(range.extent) };
+  const from = Math.max(top, first - gone);
+  const to = Math.min(bottom, last - gone);
+  if (from <= to) {
+    const part = movedRange(ends, -from);
+    const before = textOfRows(rows.slice(from + gone, to + gone + 1), part, scrolled);
+    if (textOfRows(shown.slice(from, to + 1), part, scrolled) !== before) return null;
+  }
+  return movedRange(ends, area.row);
+}
+
+const movedRange = ({ anchor, extent }: TextSelectionRange, rows: number): TextSelectionRange =>
+  Object.freeze({
+    anchor: Object.freeze({ ...anchor, row: anchor.row + rows }),
+    extent: Object.freeze({ ...extent, row: extent.row + rows }),
+  });
+
+/** Where the start of a drag is on screen: `start` in the view, or the edge it is beyond. */
+function anchorOnScreen(
+  { side, pinned, view }: FollowedRows,
+  area: TextSelectionScrollArea,
+  start: TextSelectionPoint,
+): TextSelectionPoint {
+  const top = area.row + pinned.length;
+  const edges = {
+    above: { column: area.column, row: top },
+    below: { column: area.column + area.width - 1, row: top + view.length - 1 },
+    view: { ...start, row: start.row + top },
+  };
+  return Object.freeze(edges[side]);
+}
+
+/**
+ * Keeps every frame of a scrolled drag until the geometry that belongs to it is known, and takes
+ * those that still come for it once it is over.
+ */
 export function holdScrolledFrame(
   state: TextSelectionRuntime,
   source: () => TextSelectionFrame | null,
 ): boolean {
-  if (!state.dragging || state.scrolled === null) return false;
+  if (state.scrolled === null) return false;
+  if (!state.dragging) return moveFinished(state, source);
   placeHeldFrame(state);
   // Read now: the source may not outlive the next commit.
   const frame = normalizeFrame(source());
@@ -216,13 +329,8 @@ export function moveScrolled(state: TextSelectionRuntime, pointer: TextSelection
   const begun = startOfDrag(anchor, anchorRow - top, inView, scrolled.view.length);
   const forward = side === "above" || (side === "view" && begun.forward);
   const end = forward ? unit.extent : unit.anchor;
-  const edges = {
-    above: { column: area.column, row: top },
-    below: { column: area.column + area.width - 1, row: bottom },
-    view: { ...begun.start, row: begun.start.row + top },
-  };
   const screen = Object.freeze({
-    anchor: Object.freeze(edges[side]),
+    anchor: anchorOnScreen(scrolled, area, begun.start),
     extent: Object.freeze({ column: end.column, row: end.row }),
   });
   state.scrolled = {

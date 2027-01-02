@@ -40,7 +40,7 @@
       "graphicsDamageRectsP95": 1
     },
     "frame append-5000/cell": {
-      "bytesP95": 1141,
+      "bytesP95": 1126,
       "frameAllocBytesP95": 41493978,
       "layoutAllocBytesP95": 31601738,
       "graphicsDamageRectsP95": 0
@@ -161,8 +161,8 @@
       "ops": 6025,
       "nodes": 1478,
       "encodedBytes": 415765,
-      "reactCommits": 21,
-      "rendered": 2237,
+      "reactCommits": 20,
+      "rendered": 2236,
       "outputBytes": 23946,
       "keysAnswered": 10,
       "exitCode": 0
@@ -180,23 +180,23 @@
     },
     "feed-10k": {
       "frames": 23,
-      "ops": 351,
-      "nodes": 162,
-      "encodedBytes": 39497,
+      "ops": 350,
+      "nodes": 161,
+      "encodedBytes": 39450,
       "reactCommits": 13,
       "rendered": 66,
-      "outputBytes": 20943,
+      "outputBytes": 17039,
       "keysAnswered": 10,
       "exitCode": 0
     },
     "feed-100k": {
       "frames": 23,
-      "ops": 351,
-      "nodes": 162,
-      "encodedBytes": 39546,
+      "ops": 350,
+      "nodes": 161,
+      "encodedBytes": 39499,
       "reactCommits": 13,
       "rendered": 66,
-      "outputBytes": 21242,
+      "outputBytes": 17077,
       "keysAnswered": 10,
       "exitCode": 0
     },

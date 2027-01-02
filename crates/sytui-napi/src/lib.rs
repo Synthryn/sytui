@@ -77,34 +77,59 @@ pub fn wrap_window(request: NativeWrapWindowRequest) -> napi::Result<NativeWrapW
 ///
 /// Returns the operating-system error when the holder cannot be started.
 #[napi(catch_unwind)]
-pub fn hold_stderr(restore: String) -> napi::Result<bool> {
+pub fn hold_stderr(restore: String, draws: bool) -> napi::Result<bool> {
     #[cfg(unix)]
     {
-        core::held_stderr::hold_stderr(restore)
+        core::held_stderr::hold_stderr(restore, draws)
             .map_err(|error| napi::Error::from_reason(error.to_string()))
     }
     #[cfg(not(unix))]
     {
-        drop(restore);
+        let _ = (restore, draws);
         Ok(false)
     }
 }
 
-/// Returns descriptor 2 to the terminal and hands back the held bytes.
+/// Returns descriptor 2 to the terminal and hands back the held bytes. With `unrestored` true
+/// the terminal has yet to take restore bytes, which are written once it does; with none it is lent.
 ///
 /// # Errors
 ///
 /// Returns the operating-system error when the descriptor cannot be restored.
 #[napi(catch_unwind)]
-pub fn release_stderr() -> napi::Result<Option<String>> {
+pub fn release_stderr(unrestored: Option<bool>) -> napi::Result<Option<String>> {
     #[cfg(unix)]
     {
-        core::held_stderr::release_stderr()
+        core::held_stderr::release_stderr(unrestored)
             .map_err(|error| napi::Error::from_reason(error.to_string()))
     }
     #[cfg(not(unix))]
     {
+        let _ = unrestored;
         Ok(None)
+    }
+}
+
+/// Has `remove` take the progress off the terminal's tab if the process dies; empty for none shown.
+#[napi(catch_unwind)]
+pub fn note_progress(remove: String) {
+    #[cfg(unix)]
+    core::held_stderr::note_progress(remove);
+    #[cfg(not(unix))]
+    drop(remove);
+}
+
+/// The controls that undo what the session has changed on the terminal and not put back.
+#[napi(catch_unwind)]
+#[must_use]
+pub fn session_changes() -> String {
+    #[cfg(unix)]
+    {
+        core::held_stderr::session_changes()
+    }
+    #[cfg(not(unix))]
+    {
+        String::new()
     }
 }
 

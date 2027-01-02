@@ -40,7 +40,8 @@ impl RichExecutionBudget {
     }
 
     /// The worker is the sole execution-ledger writer. Preparation precedes
-    /// terminal output; replacement drops old engines before releasing their charges.
+    /// terminal output. Gives back the engines it replaces, whose charges end here: the caller
+    /// frees them next, once it has released the session, as that takes as long as the page is.
     pub(super) fn retain_candidate(
         &mut self,
         state: &mut SessionState,
@@ -48,19 +49,32 @@ impl RichExecutionBudget {
         candidate: Engine,
         RichCandidateCharge { bytes, execution, state_execution }: RichCandidateCharge,
         discarded: bool,
-    ) {
-        if discarded {
-            runtime.pending_engine = Some(candidate);
+    ) -> ReplacedEngines {
+        let replaced = if discarded {
             state.rich_discarded_bytes = bytes;
+            ReplacedEngines {
+                _presented: None,
+                _pending: runtime.pending_engine.replace(candidate),
+            }
         } else {
-            runtime.engine = candidate;
-            runtime.pending_engine = None;
             state.rich_presented_bytes = bytes;
             state.rich_discarded_bytes = 0;
-        }
+            ReplacedEngines {
+                _presented: Some(std::mem::replace(&mut runtime.engine, candidate)),
+                _pending: runtime.pending_engine.take(),
+            }
+        };
         self.execution = execution;
         state.rich_execution_bytes = state_execution;
+        replaced
     }
+}
+
+/// Kept only to be dropped outside the session's lock.
+#[must_use = "dropped at once, the engines are freed while the session is held"]
+pub(super) struct ReplacedEngines {
+    _presented: Option<Engine>,
+    _pending: Option<Engine>,
 }
 
 pub(super) struct RichCandidateCharge {

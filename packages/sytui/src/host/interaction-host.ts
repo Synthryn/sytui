@@ -37,6 +37,7 @@ import type { InputInteractionPublicationLease } from "./interaction-lease.ts";
 import { type InputInteractionRegistries } from "./interaction-publication.ts";
 import { InputInteractionPublicationState } from "./interaction-publication-state.ts";
 import { type ActivePointerState } from "./interaction-pointer-state.ts";
+import { NativeEvidenceMemory } from "./native-evidence-memory.ts";
 import { createInteractionReceipt } from "./interaction-dispatch-support.ts";
 import { ASYNC_INTERACTION_ABORTED, type LifecycleContext } from "./interaction-lifecycle.ts";
 import {
@@ -120,6 +121,7 @@ export type {
 } from "./interaction-publication-control.ts";
 
 export class InputInteractionHost {
+  readonly evidenceMemory = new NativeEvidenceMemory();
   readonly #commands: CommandRegistry;
   readonly #dispatcher: EventDispatcher;
   readonly #focus: FocusManager;
@@ -702,9 +704,9 @@ export class InputInteractionHost {
     return this.synchronously(() => this.#operations.focusNode(nodeId, undefined, true));
   }
 
-  /** Focus `nodeId` at the next publication commit if eligible; safe during dispatch. */
-  requestFocusOnPublication(nodeId: bigint): void {
-    this.#publication.requestFocusOnPublication(nodeId);
+  /** Focus `nodeId` at the next publication commit if eligible; safe during dispatch. `atMount` is an `autoFocus`. */
+  requestFocusOnPublication(nodeId: bigint, atMount = false): void {
+    this.#publication.requestFocusOnPublication(nodeId, atMount);
   }
 
   takeFocusReveal = (id: bigint | null): boolean => this.#publication.takeFocusReveal(id);

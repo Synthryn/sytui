@@ -174,8 +174,8 @@ pub use kitty_frame::{
 pub use kitty_frame_plan::{
     DEFAULT_KITTY_NEAR_VISIBLE_CELLS, KittyFrameBridge, KittyFrameGeometry, KittyFramePlacement,
     KittyFramePlan, KittyFramePlanError, KittyFramePlanErrorKind, KittyFrameResource,
-    KittyPictureFacts, KittyPreparedUploads, KittyScrollGuard, MAX_KITTY_ENCODED_BYTES,
-    MAX_KITTY_FRAME_OUTPUT_BYTES, MAX_KITTY_IN_FLIGHT_UPLOADS,
+    KittyImagesAhead, KittyPictureFacts, KittyPreparedUploads, KittyScrollGuard,
+    MAX_KITTY_ENCODED_BYTES, MAX_KITTY_FRAME_OUTPUT_BYTES, MAX_KITTY_IN_FLIGHT_UPLOADS,
 };
 pub use kitty_framing::{KittyFramingError, KittyTransferFrame, MAX_KITTY_BASE64_CHUNK_BYTES};
 pub use kitty_payload::{
@@ -234,7 +234,7 @@ pub use platform::{
 };
 pub use platform::{TmuxClientDiscards, tmux_discards, tmux_graphics};
 #[cfg(unix)]
-pub use platform::{reclaim_console, take_unread_input};
+pub use platform::{output_refused_bytes, reclaim_console, take_unread_input};
 
 /// Turn raw mode on again. Nothing but the session changes it on this platform.
 ///

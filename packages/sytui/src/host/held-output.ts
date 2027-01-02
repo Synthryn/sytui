@@ -1,20 +1,20 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { shiftClickSetting } from "../env/env.ts";
-import { writeSync } from "node:fs";
 import { logEvent } from "../core/logging.ts";
 import { loadNativeBinding } from "./native-loader.ts";
 import { consoleOutput } from "../core/console-output.ts";
 import type { HeldStderr } from "./native-session-types.ts";
 import { isSizeReadFailure } from "./resize-source.ts";
+import { writeAll, writeWithoutHanging } from "../runtime/write-all.ts";
 
 /**
  * Off: synchronized output, every mouse mode, focus and colour-scheme reports, alternate scroll,
- * bracketed paste, the pointer shape,
- * the kitty keyboard flags and styles. On: autowrap and the cursor. What the native session changed
+ * bracketed paste, reverse wrap, the pointer shape,
+ * the kitty keyboard flags, styles and a link a cut frame left open. On: autowrap and the cursor. What the native session changed
  * beyond that, such as the background, only it can put back as it was; it tells the watcher too.
  */
 export const RESTORE_MODES =
-  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1016l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[?2031l\u001b]22;\u001b\\\u001b[=0;1u\u001b[>4m\u001b[0m\u001b[?7h\u001b[?25h";
+  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1016l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[?45l\u001b[?2031l\u001b]22;\u001b\\\u001b[=0;1u\u001b[>4m\u001b[0m\u001b]8;;\u001b\\\u001b[?7h\u001b[?25h";
 
 /**
  * For a session that could not put back what it changed: the configured cursor shape, cursor colour
@@ -82,20 +82,28 @@ let moved = false;
 let alternate = false;
 /** What standard error held or was sent while the terminal was lent. */
 const keptStderr = new HeldBytes();
+/** Held output a terminal that stopped reading did not take, not yet said. */
+let lost = 0;
 
 const loanScope = new AsyncLocalStorage<object>();
-let loan: object | null = null;
+/** By output stream, the loan that has its terminal: apps on other terminals in this process go on. */
+const loans = new WeakMap<object, object>();
 
 /**
- * Name the loan that has the terminal, once its modes are restored; `null` before they are taken
- * back. Until then nothing may write mode bytes.
+ * Name the loan that has the terminal of `output`, once its modes are restored. Until it ends
+ * nothing may write mode bytes.
  */
-export function markTerminalLent(token: object | null): void {
-  loan = token;
+export function markTerminalLent(output: object, loan: object): void {
+  loans.set(output, loan);
 }
 
-export function terminalLent(): boolean {
-  return loan !== null;
+/** Called before the modes are taken back. A later loan of the same terminal goes on. */
+export function endTerminalLoan(output: object, loan: object): void {
+  if (loans.get(output) === loan) loans.delete(output);
+}
+
+export function terminalLent(output: object): boolean {
+  return loans.has(output);
 }
 
 /** Run a loan's work, whose own output reaches the terminal. */
@@ -103,9 +111,10 @@ export function runForLoan<Result>(token: object, work: () => Result): Result {
   return loanScope.run(token, work);
 }
 
-/** Whether the caller is the work of the loan that has the terminal. */
-export function writesForLoan(): boolean {
-  return loan !== null && loanScope.getStore() === loan;
+/** Whether the caller is the work of the loan that has the terminal of `output`. */
+export function writesForLoan(output: object): boolean {
+  const loan = loans.get(output);
+  return loan !== undefined && loanScope.getStore() === loan;
 }
 
 /**
@@ -122,7 +131,7 @@ export function holdStderr(alternateScreen: boolean): void {
     const held = loadNativeBinding().heldStderr;
     const modes = shiftClickSetting() ? `\u001b[>0s${RESTORE_MODES}` : RESTORE_MODES;
     const leave = alternate ? `${modes}${LEAVE_ALTERNATE_SCREEN}` : modes;
-    moved = held?.hold(leave) === true;
+    moved = held?.hold(leave, true) === true;
     // Kept even when nothing moved: the release also ends the watch for a crash.
     stderr = held ?? null;
     if (moved) redirectStreamWrites();
@@ -130,6 +139,32 @@ export function holdStderr(alternateScreen: boolean): void {
   } catch (cause: unknown) {
     logEvent("warn", "terminal.stderr_not_held", { cause: String(cause) });
   }
+}
+
+/** Have `restore` written should the process be killed, until `releaseStderr`. Holds nothing. */
+export function watchTerminal(restore: string): void {
+  if (stderr !== null) return;
+  try {
+    const held = loadNativeBinding().heldStderr;
+    moved = held?.hold(restore, false) === true;
+    stderr = held ?? null;
+  } catch (cause: unknown) {
+    logEvent("warn", "terminal.not_watched", { cause: String(cause) });
+  }
+}
+
+/** Have `remove` take the progress off the terminal's tab should the process be killed. */
+export function noteProgress(remove: string): void {
+  try {
+    loadNativeBinding().heldStderr?.noteProgress(remove);
+  } catch (cause: unknown) {
+    logEvent("warn", "terminal.progress_not_watched", { cause: String(cause) });
+  }
+}
+
+/** What undoes the changes the session has made and not put back. */
+export function sessionChanges(): string {
+  return loadNativeBinding().heldStderr?.changes() ?? "";
 }
 
 /**
@@ -184,7 +219,7 @@ function writeLent(
   encoding?: BufferEncoding | (() => void),
   callback?: () => void,
 ): boolean {
-  if (writesForLoan()) return writeHeld(chunk, encoding, callback);
+  if (writesForLoan(process.stdout)) return writeHeld(chunk, encoding, callback);
   consoleOutput.current?.written("stderr", [chunk, encoding]);
   keptStderr.add(
     typeof chunk === "string"
@@ -202,7 +237,7 @@ function writeHeld(
   callback?: () => void,
 ): boolean {
   consoleOutput.current?.written("stderr", [chunk, encoding]);
-  writeAll(
+  lost += writeAll(
     2,
     typeof chunk === "string"
       ? Buffer.from(chunk, typeof encoding === "string" ? encoding : undefined)
@@ -213,14 +248,29 @@ function writeHeld(
   return true;
 }
 
+/** The terminal did not take all of the restore bytes. */
+let unrestored = false;
+
+/**
+ * Write restore bytes to the terminal. What one that stopped reading does not take, the watcher
+ * writes once it reads again. With no watcher this waits for the terminal, as other terminal
+ * programs do: giving up would leave the shell in the app's modes.
+ */
+export function writeRestore(bytes: string): void {
+  const buffer = Buffer.from(bytes);
+  if (stderr === null) writeAll(1, buffer);
+  else if (writeWithoutHanging(1, buffer) > 0) unrestored = true;
+}
+
 /** Give descriptor 2 back and keep what was written to it. */
-function takeStderr(): void {
+function takeStderr(lent = false): void {
   const held = stderr;
   if (held === null) return;
   stderr = null;
   if (moved) restoreStreamWrites();
   try {
-    const text = held.release();
+    const text = held.release(lent ? null : unrestored);
+    unrestored = false;
     if (text !== null && text !== "") keptStderr.add(Buffer.from(text));
   } catch (cause: unknown) {
     logEvent("error", "terminal.stderr_release_failed", { cause: String(cause) });
@@ -230,7 +280,7 @@ function takeStderr(): void {
 /** Give descriptor 2 to a loan: its work writes there, and what was held stays held. */
 export function lendStderr(): void {
   if (stderr === null) return;
-  takeStderr();
+  takeStderr(true);
   // A standard error that was never moved, such as a file, goes on as it was.
   if (moved) keepStreamWrites();
 }
@@ -241,23 +291,31 @@ export function releaseStderr(): void {
   restoreStreamWrites();
   process.stderr.off("error", ignoreSizeFailure);
   const bytes = keptStderr.take();
-  if (bytes === null) return;
-  const text = Buffer.from(bytes).toString();
-  // A password field that held a part of this may be empty by now, so nothing could take it out.
-  logEvent("warn", "terminal.held_stderr", { text }, { bytes: bytes.byteLength });
-  writeAll(2, bytes);
+  if (bytes !== null) {
+    const text = Buffer.from(bytes).toString();
+    // A password field that held a part of this may be empty by now, so nothing could take it out.
+    logEvent("warn", "terminal.held_stderr", { text }, { bytes: bytes.byteLength });
+    printHeld(2, bytes);
+  }
+  reportLostOutput();
 }
 
-/** A terminal descriptor may be non-blocking; what a closed one refuses has nowhere else to go. */
-export function writeAll(descriptor: number, bytes: Uint8Array): void {
-  for (let offset = 0; offset < bytes.byteLength;) {
-    try {
-      offset += writeSync(descriptor, bytes, offset);
-    } catch (cause: unknown) {
-      if (!(cause instanceof Error && "code" in cause && cause.code === "EAGAIN")) return;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
-    }
-  }
+/** Print held output on a restored terminal, without waiting for one that takes nothing. */
+export function printHeld(descriptor: 1 | 2, bytes: Uint8Array): void {
+  lost += writeWithoutHanging(descriptor, bytes);
+}
+
+function reportLostOutput(): void {
+  if (lost === 0) return;
+  const bytes = lost;
+  lost = 0;
+  logEvent("warn", "terminal.held_output_lost", { bytes });
+  writeWithoutHanging(
+    2,
+    Buffer.from(
+      `sytui: ${bytes} bytes of held output were not printed: the terminal stopped reading\n`,
+    ),
+  );
 }
 
 // Escape sequences other than colors, and control characters.

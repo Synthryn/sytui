@@ -20,6 +20,7 @@ import type {
   InputMouseEvent,
   InputInteractionPublicationLease,
 } from "./host/index.ts";
+import { lastAppliedWitness } from "./host/native-applied-witness-reader.ts";
 import { retainedNativeFrame } from "./host/native-frame.ts";
 import {
   assertTerminalPresentationLease,
@@ -30,7 +31,7 @@ import {
   type NativePresentationReceipt,
   type RenderPublicationAttempt,
 } from "./host/render-publication-private.ts";
-import { placementsOf } from "./host/placement-list.ts";
+import { placementsOf, regionsOf } from "./host/placement-list.ts";
 import { sameSelectionPresentationFrame } from "./jsx/index.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { RootPublicationContext } from "./native-facade-root-apply.ts";
@@ -49,6 +50,19 @@ export interface SelectionInputDecision {
 type Selection = NativeCommitContext["selection"];
 type Reservation = Awaited<ReturnType<ReturnType<typeof terminalPresentationWriter>["reserve"]>>;
 
+type Geometry = NonNullable<NativeCommitEvidence["geometry"]>;
+
+/** Whether the placements and hit regions of two commits are the same and stand where they stood. */
+function samePlacements(left: Geometry, right: Geometry): boolean {
+  const [placements, others] = [placementsOf(left), placementsOf(right)];
+  const sameRecords = placements.items === others.items && regionsOf(left) === regionsOf(right);
+  return (
+    (sameRecords && placements.places.sameAs(others.places)) ||
+    (isDeepStrictEqual(left.placements, right.placements) &&
+      isDeepStrictEqual(left.hitRegions, right.hitRegions))
+  );
+}
+
 function changedGeometry(
   left: NativeCommitEvidence["geometry"],
   right: NativeCommitEvidence["geometry"],
@@ -56,9 +70,7 @@ function changedGeometry(
   return (
     left === undefined ||
     right === undefined ||
-    (placementsOf(left) !== placementsOf(right) &&
-      !isDeepStrictEqual(left.placements, right.placements)) ||
-    !isDeepStrictEqual(left.hitRegions, right.hitRegions) ||
+    !samePlacements(left, right) ||
     !isDeepStrictEqual(left.activeConditions, right.activeConditions)
   );
 }
@@ -148,11 +160,10 @@ export class NativeSelectionPaintTicket {
     if (this.#attempt === null || this.#lease === null)
       throw new Error("native paint lease is unavailable");
     assertTerminalPresentationLease(this.#attempt, this.#lease, this.#host.interaction);
-    const applied = this.#nativeSession.lastAppliedCommit?.();
+    const applied = lastAppliedWitness(this.#nativeSession);
     const allowedTransaction = this.#transaction ?? this.#baseline.transaction;
     if (
       applied === null ||
-      applied === undefined ||
       (applied.transaction !== allowedTransaction &&
         (this.#frame !== null || applied.transaction !== this.#baseline.transaction))
     )
@@ -295,7 +306,13 @@ export class NativeSelectionPaintTicket {
       geometry,
       nativeFrame: frame,
     });
-    const evidence = nativeEvidence(commit, pending.artifacts, geometry, context.targetBindings);
+    const evidence = nativeEvidence(
+      commit,
+      pending.artifacts,
+      geometry,
+      context.targetBindings,
+      this.#host.interaction.evidenceMemory,
+    );
     if (changedGeometry(this.#baseline.geometry, evidence.commit.geometry))
       throw new Error("native selection paint changed accepted geometry");
     const attempt = this.#attempt,
@@ -471,7 +488,7 @@ export class SelectionPaintCoordinator<State> {
     const runtime = this.#runtime;
     if (runtime.nativeInputCallbacks.isCurrentRoute()) throw new NativeInputIdleError();
     assertNativeFacadeRuntimeHealthy(runtime);
-    while (this.#running !== null) await this.#running;
+    await this.#running;
     await runtime.rootCommitTail;
     const orchestrator = runtime.orchestrator;
     if (orchestrator !== null) {
@@ -510,6 +527,8 @@ export class SelectionPaintCoordinator<State> {
         continue;
       }
       if (runtime.nativeInputCallbacks.hasDeferredRoutes()) continue;
+      // A frame that began meanwhile would take the baseline away; it may paint the selection too.
+      if (runtime.orchestrator?.quiet === false) continue;
       const latest = this.#dirty;
       if (latest === null || latest.owner !== requested.owner) continue;
       this.#dirty = null;

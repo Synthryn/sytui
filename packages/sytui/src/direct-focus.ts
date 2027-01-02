@@ -8,7 +8,9 @@ import {
   type DirectHandle,
   type DirectInstance,
 } from "./react/index.ts";
+import { focusAtMount } from "./react/direct/public-instance.ts";
 import { isFocusable, isTabStop } from "./direct-interaction-props.ts";
+import { inPaintOrder, modalScopeId } from "./direct-overlay-order.ts";
 
 export interface DirectFocusMoveOptions {
   /** Continue from the other end when the walk runs off the tree; default false. */
@@ -17,20 +19,17 @@ export interface DirectFocusMoveOptions {
   readonly accept?: (handle: DirectHandle) => boolean;
 }
 
+/** An element to walk in, or a whole app. Left out it is the app that mounted an element last, which is right only where one app runs. */
+type FocusRoot = DirectHandle | DirectFocusHost;
+
 /**
- * The focus tree-walkers. Without `root` they act on the application that mounted an element
- * last (an app has exactly one); with one they walk that element's subtree, in tree order.
- * Each returns the element it focused, or null when nothing accepted it (focus does not move).
- * Elements inside a bridge subtree are not walked.
+ * A focus tree-walker over `root`, in tree order. It returns the element it focused, or null when
+ * nothing accepted it (focus does not move). Elements inside a bridge subtree are not walked.
  */
-export interface DirectFocusApi {
-  focusNext(root?: DirectHandle, options?: DirectFocusMoveOptions): DirectHandle | null;
-  focusPrevious(root?: DirectHandle, options?: DirectFocusMoveOptions): DirectHandle | null;
-  focusFirst(root?: DirectHandle, options?: DirectFocusMoveOptions): DirectHandle | null;
-  focusLast(root?: DirectHandle, options?: DirectFocusMoveOptions): DirectHandle | null;
-  /** The element holding native focus, or null. */
-  getFocused(): DirectHandle | null;
-}
+type FocusWalker = (root?: FocusRoot, options?: DirectFocusMoveOptions) => DirectHandle | null;
+
+/** The app a component is rendered in: several can run in one process. */
+export const FocusHostContext = createContext<DirectFocusHost | undefined>(undefined);
 
 function collect(
   instance: DirectInstance,
@@ -54,7 +53,7 @@ function focusables(roots: readonly DirectInstance[], skipModals: boolean): Dire
   return out;
 }
 
-/** The modal overlay on top, the last one open in tree order; undefined when none is open. */
+/** The modal overlay painted on top; undefined when none is open. */
 export function topModal(host: DirectFocusHost): DirectInstance | undefined {
   return openModals(host).at(-1);
 }
@@ -73,11 +72,11 @@ export function reachable(instance: DirectInstance, modal: DirectInstance | unde
   return inModal;
 }
 
-/** The open modal overlays in tree order; the snapshot opens their scopes in this order. */
-function openModals(host: DirectFocusHost): DirectInstance[] {
+/** The open modal overlays in paint order; the snapshot opens their scopes in this order too. */
+function openModals(host: DirectFocusHost): readonly DirectInstance[] {
   const modals: DirectInstance[] = [];
   for (const root of host.roots()) collect(root, false, [], modals);
-  return modals;
+  return inPaintOrder(modals);
 }
 
 /** The id of the top modal's focus scope in the live tree (the snapshot's naming), null when none is open. */
@@ -85,7 +84,7 @@ export function topModalScopeId(host: DirectFocusHost): string | null {
   const modals = openModals(host);
   const top = modals.at(-1);
   if (top === undefined) return null;
-  return modals.length === 1 ? "modal" : `modal:${top.handle.node.toString(10)}`;
+  return modalScopeId(top, modals.length === 1);
 }
 
 /** Native focus scoping: while a modal overlay is open, only its subtree takes focus. */
@@ -138,7 +137,9 @@ export function hasArea(instance: DirectInstance): boolean {
   return rect === null || (rect.width > 0 && rect.height > 0);
 }
 
-function hostFor(root: DirectHandle | undefined): {
+const isHost = (root: FocusRoot): root is DirectFocusHost => "roots" in root;
+
+function hostFor(root: FocusRoot | undefined): {
   host: DirectFocusHost;
   instance: DirectInstance | null;
 } | null {
@@ -146,6 +147,7 @@ function hostFor(root: DirectHandle | undefined): {
     const host = latestFocusHost();
     return host === undefined ? null : { host, instance: null };
   }
+  if (isHost(root)) return { host: root, instance: null };
   const instance = instanceOfHandle(root);
   const host = instance === undefined ? undefined : focusHostOf(instance);
   if (instance === undefined || host === undefined) {
@@ -154,43 +156,53 @@ function hostFor(root: DirectHandle | undefined): {
   return { host, instance };
 }
 
-function move(
-  root: DirectHandle | undefined,
+function find(
+  root: FocusRoot | undefined,
   forward: boolean,
   from: "focused" | "end",
   options: DirectFocusMoveOptions = {},
-): DirectHandle | null {
+): { readonly handle: DirectHandle; readonly isFocused: boolean } | null {
   const where = hostFor(root);
   if (where === null) return null;
   const found = walk(where.host, where.instance, forward, from, options);
   if (found === null) return null;
-  const handle = publicInstanceOf(found);
-  if (where.host.focused() !== found) handle.focus();
-  return handle;
+  return { handle: publicInstanceOf(found), isFocused: where.host.focused() === found };
 }
 
-export const focusNext: DirectFocusApi["focusNext"] = (root, options) =>
-  move(root, true, "focused", options);
-export const focusPrevious: DirectFocusApi["focusPrevious"] = (root, options) =>
-  move(root, false, "focused", options);
-export const focusFirst: DirectFocusApi["focusFirst"] = (root, options) =>
-  move(root, true, "end", options);
-export const focusLast: DirectFocusApi["focusLast"] = (root, options) =>
-  move(root, false, "end", options);
+function move(...args: Parameters<typeof find>): DirectHandle | null {
+  const found = find(...args);
+  if (found?.isFocused === false) found.handle.focus();
+  return found?.handle ?? null;
+}
 
-export const getFocused: DirectFocusApi["getFocused"] = () => {
-  const focused = latestFocusHost()?.focused();
+/** `focusFirst` for `autoFocus`, as the element of `root` mounts: it takes no reader of a feed along. */
+export function focusFirstAtMount(
+  root: { readonly current: DirectHandle | null },
+  options?: DirectFocusMoveOptions,
+): void {
+  if (root.current === null) return;
+  const found = find(root.current, true, "end", options);
+  if (found?.isFocused === false) focusAtMount(found.handle);
+}
+
+export const focusNext: FocusWalker = (root, options) => move(root, true, "focused", options);
+export const focusPrevious: FocusWalker = (root, options) => move(root, false, "focused", options);
+export const focusFirst: FocusWalker = (root, options) => move(root, true, "end", options);
+export const focusLast: FocusWalker = (root, options) => move(root, false, "end", options);
+
+/** The element with the focus in the app `root` is or belongs to; null for a root that is gone. */
+export function getFocused(root?: FocusRoot | null): DirectHandle | null {
+  const focused = focusHost(root)?.focused();
   return focused === undefined ? null : publicInstanceOf(focused);
-};
+}
 
-/** The walkers as React context, so components reach them without importing module state. */
-export const DirectFocusContext = createContext<DirectFocusApi>({
-  focusNext,
-  focusPrevious,
-  focusFirst,
-  focusLast,
-  getFocused,
-});
+function focusHost(root: FocusRoot | null | undefined): DirectFocusHost | undefined {
+  if (root === undefined) return latestFocusHost();
+  if (root === null) return undefined;
+  if (isHost(root)) return root;
+  const instance = instanceOfHandle(root);
+  return instance === undefined ? undefined : focusHostOf(instance);
+}
 
 /**
  * Tab and Shift+Tab when some focusable element is kept out of the tab order. Native focus moves

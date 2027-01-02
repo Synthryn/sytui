@@ -34,7 +34,6 @@ pub(super) fn build_paint_nodes(
     (records, met): (&[PlacementPaint], &MetBorders),
     children: &BTreeMap<u64, Vec<usize>>,
     index: usize,
-    arcs: &mut Vec<(PaintRect, crate::CornerRadii)>,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<RichPaintNodes, FramePipelineError> {
     let Some(record) = records.get(index) else {
@@ -47,13 +46,12 @@ pub(super) fn build_paint_nodes(
             "retained graphics paint source disappeared",
         ))
     })?;
-    let bounds = record.bounds;
     let lines = record.line_boxes(begins_at_right(state, node));
     // A box on several lines is no shape to clip its content to.
     let radii =
         if lines.is_empty() { corner_radii(node, record) } else { crate::CornerRadii::default() };
     let order = u64::try_from(record.placement.source_order).unwrap_or(u64::MAX);
-    let cell = state.cell_pixel_metrics.map_or((8, 16), |cell| (cell.width(), cell.height()));
+    let cell = super::transform::cell_for_drawing(state);
     let paint = NodePaint {
         state,
         record,
@@ -85,26 +83,13 @@ pub(super) fn build_paint_nodes(
         decorate(&NodePaint { record: line, radii, ..paint })?;
     }
     paint.push_content(&mut body, rich_budget)?;
-    paint.push_text(arcs, &mut body, rich_budget)?;
+    paint.push_text(&mut body, rich_budget)?;
     if let Some(child_indices) = children.get(&record.placement.id) {
-        if !radii.is_zero() {
-            arcs.push((bounds, radii));
-        }
         for child_index in child_indices {
             body.extend(
-                build_paint_nodes(
-                    state,
-                    (records, met),
-                    children,
-                    *child_index,
-                    arcs,
-                    rich_budget,
-                )?,
+                build_paint_nodes(state, (records, met), children, *child_index, rich_budget)?,
                 rich_budget,
             )?;
-        }
-        if !radii.is_zero() {
-            arcs.pop();
         }
     }
     if body.nodes.is_empty() && outer.is_empty() && outlines.is_empty() {

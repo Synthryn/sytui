@@ -1,3 +1,4 @@
+import type { AbsoluteArtifactSnapshot } from "./host/absolute-artifacts.ts";
 import {
   createAccessibilitySnapshot,
   type AccessibilitySourceNode,
@@ -9,12 +10,9 @@ import { type FocusScopeDefinition } from "./core/interaction-focus.ts";
 import { type InteractionTarget } from "./core/interaction-events.ts";
 import { type VisualLayer } from "./core/interaction-pointer.ts";
 import { createInputInteractionArtifactSnapshot } from "./host/interaction-artifacts.ts";
-import type {
-  InputInteractionArtifactSnapshot,
-  InputInteractionCommandTarget,
-  InputInteractionParent,
-} from "./host/index.ts";
+import type { InputInteractionCommandTarget, InputInteractionParent } from "./host/index.ts";
 
+import { inPaintOrder, modalScopeId } from "./direct-overlay-order.ts";
 import type { DirectInstance } from "./react/index.ts";
 import {
   accessibilitySource,
@@ -57,8 +55,9 @@ export interface SnapshotSource {
 }
 
 interface ModalScope {
-  readonly id: string;
-  readonly parentId: string;
+  readonly overlay: DirectInstance;
+  /** The modal this one is written in. */
+  readonly parent: ModalScope | null;
   readonly nodeIds: bigint[];
   /** The control that opened the modal (its `invokerId` prop), where focus returns on close. */
   readonly invokerId: bigint | null;
@@ -99,7 +98,7 @@ interface SubtreeRecord {
  * visited.
  */
 export interface SnapshotMemo {
-  readonly snapshot: InputInteractionArtifactSnapshot;
+  readonly snapshot: AbsoluteArtifactSnapshot;
   readonly tabStops: readonly bigint[];
   readonly skippedByTab: readonly bigint[];
   readonly rootNodes: readonly bigint[];
@@ -279,7 +278,8 @@ class SnapshotBuilder {
   readonly focusOrder: bigint[] = [];
   readonly skippedByTab: bigint[] = [];
   readonly rootNodes: bigint[] = [];
-  readonly modals: ModalScope[] = [];
+  /** In tree order, by their overlay. */
+  readonly modals = new Map<DirectInstance, ModalScope>();
 
   readonly bindings: CommandDefinition[] = [];
   readonly commandTargets: InputInteractionCommandTarget[] = [];
@@ -293,7 +293,7 @@ class SnapshotBuilder {
    * it by identity.
    */
   readonly #memo: SnapshotMemo | undefined;
-  readonly #previous: InputInteractionArtifactSnapshot | undefined;
+  readonly #previous: AbsoluteArtifactSnapshot | undefined;
   /** The subtree being visited read something outside itself: its records cannot be copied later. */
   #opaque = false;
 
@@ -493,12 +493,12 @@ class SnapshotBuilder {
     const invokerId = instance.props.invokerId;
     const invoker = typeof invokerId === "string" ? this.#lookup(invokerId) : undefined;
     const scope: ModalScope = {
-      id: this.modals.length === 0 ? "modal" : `modal:${instance.handle.node.toString(10)}`,
-      parentId: context.scopes.at(-1)?.id ?? "root",
+      overlay: instance,
+      parent: context.scopes.at(-1) ?? null,
       nodeIds: [],
       invokerId: invoker !== undefined && isFocusable(invoker) ? invoker.handle.node : null,
     };
-    this.modals.push(scope);
+    this.modals.set(instance, scope);
     return { layer: "modal", scopes: [...context.scopes, scope] };
   }
 
@@ -574,14 +574,20 @@ class SnapshotBuilder {
   }
 
   scopes(): readonly FocusScopeDefinition[] {
-    const modal = this.modals.length > 0;
+    const modal = this.modals.size > 0;
+    const ids = new Map<ModalScope, string>();
+    // A modal keeps its id, and with it where it gives the focus back, when another opens above it.
+    for (const overlay of inPaintOrder([...this.modals.keys()])) {
+      const scope = this.modals.get(overlay);
+      if (scope !== undefined) ids.set(scope, modalScopeId(overlay, ids.size === 0));
+    }
     const scopes: FocusScopeDefinition[] = [
       { id: "root", ...(modal ? { inert: true } : {}), nodeIds: this.rootNodes },
-      ...this.modals.map((scope) => ({
-        id: scope.id,
+      ...[...ids].map(([scope, id]) => ({
+        id,
         modal: true,
         nodeIds: scope.nodeIds,
-        parentId: scope.parentId,
+        parentId: (scope.parent === null ? undefined : ids.get(scope.parent)) ?? "root",
         ...(scope.invokerId === null ? {} : { invokerId: scope.invokerId }),
       })),
     ];
@@ -621,7 +627,7 @@ function restampedAccessibility(
   focused: bigint | null,
   revision: bigint,
   sessionGeneration: bigint,
-): InputInteractionArtifactSnapshot["accessibility"] | null {
+): AbsoluteArtifactSnapshot["accessibility"] | null {
   if (memo === undefined || !sameItems(sources, memo.sources)) return null;
   // Past the limit the published nodes depend on the focus, so a focus change projects again.
   if (sources.length > MAX_ACCESSIBILITY_NODES) return null;

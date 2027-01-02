@@ -54,17 +54,8 @@ export type {
   CustomSurfaceSnapshotMap,
   CustomSurfaceStyle,
 } from "../core/custom-surface.ts";
-export { normalizeNativeOverlayGeometry } from "./native-overlay.ts";
 export type {
   NativeOverlayDescriptor,
-  NativeOverlayGeometry,
-  NativeOverlayGeometryHitRegion,
-  NativeOverlayGeometryPlacement,
-  NativeOverlayGeometryRect,
-  NativeOverlayGeometryScroll,
-  NativeOverlayGeometrySize,
-  NativeOverlayGeometryTarget,
-  NativeOverlayGeometryWitness,
   NativeOverlayPlacement,
   NativeOverlayPlan,
 } from "./native-overlay.ts";

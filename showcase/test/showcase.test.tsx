@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { render, type RenderResult } from "@synthryn/sytui/testing";
 import { componentThemeCss } from "@synthryn/sytui";
@@ -414,14 +414,36 @@ describe("samples", () => {
 });
 
 describe("the wait for the terminal's answer", () => {
+  const proven = { value: "kitty", confidence: "observed", source: "test" } as const;
+  const open = { value: "kitty", confidence: "inferred", source: "test" } as const;
+
   it("says that it is starting while the terminal has not answered", async () => {
     const view = await render(
-      <AfterProof asked="kitty">
+      <AfterProof asked="kitty" renderer={open}>
         <span>page</span>
       </AfterProof>,
-      { renderer: "kitty" },
     );
     expect(view.frame()).toContain("Starting the showcase");
+    await view.unmount();
+  });
+
+  it("keeps the page it has shown while a key makes the answer an open question again", async () => {
+    let visits = 0;
+    const Page = (): ReactElement => {
+      const [visit] = useState(() => (visits += 1));
+      return <span>page {visit}</span>;
+    };
+    const gate = (renderer: typeof proven | typeof open): ReactElement => (
+      <AfterProof asked="kitty" renderer={renderer}>
+        <Page />
+      </AfterProof>
+    );
+    const view = await render(gate(proven));
+    expect(view.frame()).toContain("page 1");
+    await view.rerender(gate(open));
+    expect(view.frame()).toContain("page 1");
+    await view.rerender(gate(proven));
+    expect(view.frame()).toContain("page 1");
     await view.unmount();
   });
 
@@ -432,7 +454,7 @@ describe("the wait for the terminal's answer", () => {
       return <span>page</span>;
     };
     const view = await render(
-      <AfterProof asked="cell">
+      <AfterProof asked="cell" renderer={open}>
         <Page />
       </AfterProof>,
     );

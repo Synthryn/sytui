@@ -8,6 +8,7 @@ import { I18nProvider } from "./components/shared/i18n.ts";
 import { createSourceApp } from "./host-app.ts";
 import { runSourceApp } from "./host-run.ts";
 import { rememberDigestsIn } from "./host/native-digest-memo.ts";
+import { terminalVariables } from "./host/process-terminal.ts";
 import type { NativeSettings, SourceAppOptions } from "./host-source.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
 import type { SpacingDensity } from "./theme-provider/index.ts";
@@ -22,13 +23,15 @@ import {
   consoleSetting,
   publishAppLog,
   processEnvironment,
+  processWideSettings,
   profileSetting,
+  type Environment,
   logSetting,
 } from "./env/env.ts";
 import type { AppConsole } from "./console/port.ts";
 import { environmentSwitch } from "./env/preferences.ts";
 import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on-select.ts";
-import { detectEnvironment } from "./terminal-services/environment.ts";
+import { detectTerminalEnvironment } from "./terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
 import { linearOptions } from "./linear-output.ts";
 import { mergeStyleEnvironments } from "./mouse-capture.ts";
@@ -131,7 +134,8 @@ export interface SytuiHandle {
   waitUntilExit(): Promise<SytuiRunReceipt>;
   /**
    * Resolves once every frame requested so far is painted and the input it triggered is handled
-   * (immediately when the app already closed). `onCommitted` runs before the frame is written, so
+   * (immediately when the app already closed). Frames asked for later are not waited for, so it
+   * also resolves while an app keeps drawing. `onCommitted` runs before the frame is written, so
    * this is how work that must not compete with the first paint waits for it. It rejects when called
    * from inside an `onCommitted` or input callback: start the wait from a continuation made outside.
    */
@@ -164,17 +168,25 @@ interface MountedRoot {
 function mergeConfig(
   options: RunOptions,
   file: SytuiConfig | undefined,
+  variables: Environment | undefined,
   system?: string,
 ): SytuiResolvedConfig {
   return resolveConfig({
     argument: validateConfigArgument(options),
-    env: configFromEnvironment(processEnvironment()),
+    // The other settings are those of the person who started the process.
+    env: configFromEnvironment(
+      variables === undefined ? processEnvironment() : processWideSettings(),
+    ),
     ...(system === undefined ? {} : { system }),
     ...(file === undefined ? {} : { file }),
   });
 }
 
-function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptions {
+function applyConfig(
+  options: RunOptions,
+  config: SytuiResolvedConfig,
+  variables: Environment | undefined,
+): RunOptions {
   // A configured depth is the user's explicit setting, so it outranks NO_COLOR.
   const depth = config.colorDepth;
   if (options.textSizing !== undefined && typeof options.textSizing !== "boolean") {
@@ -183,11 +195,11 @@ function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptio
   if (options.density !== undefined && !["floor", "nearest", "up"].includes(options.density)) {
     throw configError("run options.density", 'expected "floor", "nearest" or "up"');
   }
-  const detected = detectEnvironment();
+  const detected = detectTerminalEnvironment(variables);
   const declared = withTextSizing(
     withHyperlinks(
       options.advanced?.environment,
-      hyperlinksEnabled(config.hyperlinks, detected, processEnvironment()),
+      hyperlinksEnabled(config.hyperlinks, detected, variables ?? processEnvironment()),
     ),
     textSizingEnabled(options.textSizing, detected),
   );
@@ -196,7 +208,8 @@ function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptio
     ...options,
     ...(config.theme === undefined ? {} : { theme: config.theme }),
     strictUtilities: config.strictUtilities,
-    openLinks: config.openLinks,
+    // The browser of this machine is in front of nobody who uses another terminal.
+    openLinks: config.openLinks && variables === undefined,
     profile: config.profile.enabled
       ? {
           budgetMs: config.profile.budgetMs,
@@ -366,6 +379,8 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   const id = options.id ?? randomUUID();
   if (runningIds.has(id)) throw new TypeError(`an application with id "${id}" is already running`);
   const output = options.advanced?.output ?? process.stdout;
+  const variables = terminalVariables(options.advanced);
+  const served = variables !== undefined;
   // Without a config file the app starts synchronously; with one it starts after the import.
   const file = claimTerminal(id, output);
   let app: SytuiApp<null> | null = null;
@@ -386,6 +401,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     started,
     notifications: () => ({ route: notifications, bell }),
     inline,
+    variables,
     pixels: () => pixels,
   });
   let pixels: Pick<SytuiResolvedConfig, "text" | "layout"> = { text: "pixel", layout: "cells" };
@@ -403,18 +419,23 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   let appConsole: AppConsole | null = null;
   const start: StartRun = (loaded, opened) => {
     appConsole = opened;
-    const config = mergeConfig(options, loaded, systemLocale());
+    const config = mergeConfig(options, loaded, variables, served ? undefined : systemLocale());
     rememberDigestsIn(options.nativeTrustCache);
     const linear =
       options.linear ??
-      environmentSwitch(processEnvironment(), "SYTUI_LINEAR", configError) === true;
+      (!served && environmentSwitch(processEnvironment(), "SYTUI_LINEAR", configError) === true);
     const shown = linear ? linearOptions(options, output) : options;
     const settings = nativeSettings(config, shown);
     notifications = config.notifications;
     bell = config.bell;
     pixels = config;
     const { root, restoreLog } = createLoggedRoot(id, settings.log ?? "", () =>
-      createReactRoot(applyConfig(shown, config), { services, inline }, config.locale, appConsole),
+      createReactRoot(
+        applyConfig(shown, config, variables),
+        { services, inline },
+        config.locale,
+        appConsole,
+      ),
     );
     mounted = root;
     configured.resolve(config);
@@ -423,13 +444,13 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       appConsole?.started(running);
       if (replacedKeymap !== null) running.setKeymap(replacedKeymap.keymap ?? null);
       startedApp.resolve(running);
-      stopCopyOnSelect = copySelections(running, config);
+      stopCopyOnSelect = copySelections(running, config, variables);
       // Render once the app exists: the first effects may already use the hooks.
       root.render(pending);
       if (exitRequested) exit();
     })
       .then((receipt) => {
-        requireTerminal(receipt, output, exitRequested);
+        requireTerminal(receipt, output, exitRequested || served);
         return receipt;
       })
       .finally(() => {
@@ -453,7 +474,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     .catch((cause: unknown) => {
       configured.reject(cause);
       // Nobody asked how the run ended, so nobody else will say: an app must not vanish in silence.
-      if (!observed) reportRunFailure(cause);
+      if (!observed) reportRunFailure(cause, served);
     });
   // A run that ends before the app started has nothing to wait for.
   exited.then(() => startedApp.resolve(null)).catch((cause: unknown) => startedApp.reject(cause));
@@ -516,11 +537,14 @@ async function openConsole(
 }
 
 /** Copies what is selected, where the settings ask for it; returns the end of that. */
-function copySelections(running: SytuiApp<null>, config: SytuiResolvedConfig): (() => void) | null {
+function copySelections(
+  running: SytuiApp<null>,
+  config: SytuiResolvedConfig,
+  variables: Environment | undefined,
+): (() => void) | null {
   if (running.textSelection === undefined) return null;
-  const answered = { capabilities: running.capabilities };
   return installCopyOnSelect(running.textSelection, running.clipboard, () =>
-    copiesOnSelect(config, detectEnvironment(answered)),
+    copiesOnSelect(config, detectTerminalEnvironment(variables, running.capabilities)),
   );
 }
 
@@ -562,9 +586,10 @@ export interface HostedAppOptions extends RunOptions {
  */
 export function createHostedApp(options: HostedAppOptions): SytuiApp<null> {
   const { element, ...runOptions } = options;
-  const config = mergeConfig(runOptions, undefined);
+  const variables = terminalVariables(runOptions.advanced);
+  const config = mergeConfig(runOptions, undefined, variables);
   const { hostOptions, render, unmount } = createReactRoot(
-    applyConfig(runOptions, config),
+    applyConfig(runOptions, config, variables),
     undefined,
     config.locale,
   );
@@ -581,12 +606,13 @@ export function createHostedApp(options: HostedAppOptions): SytuiApp<null> {
  * Without a terminal the printed frame is the result: a run that lost it failed. With one, an app
  * that ended because its terminal could not be read says so: `waitUntilExit` resolves, and a caller
  * that does not look at the receipt would end in silence and with success. An app that was asked to
- * end did, and its error is what the close could not do.
+ * end did, and its error is what the close could not do; a person who hangs up on a server ends
+ * only their own app.
  */
-function requireTerminal(receipt: SytuiRunReceipt, output: object, exitRequested: boolean): void {
+function requireTerminal(receipt: SytuiRunReceipt, output: object, expected: boolean): void {
   const [issue] = receipt.close.issues;
   if (issue !== undefined && !isTerminal(output)) throw publicError(issue.error);
-  if (receipt.error === null || receipt.signal !== null || exitRequested) return;
+  if (receipt.error === null || receipt.signal !== null || expected) return;
   reportRunFailure(publicError(receipt.error));
 }
 

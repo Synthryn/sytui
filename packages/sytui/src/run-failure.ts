@@ -1,5 +1,13 @@
 import { SytuiAppError } from "./errors.ts";
 import { isAggregateError } from "./error-boundary.ts";
+import { writeWithoutHanging } from "./runtime/write-all.ts";
+
+/** A terminal that stopped reading must not keep the process from ending. */
+function say(text: string): void {
+  if (process.stderr.isTTY && !Object.hasOwn(process.stderr, "write")) {
+    writeWithoutHanging(2, Buffer.from(text));
+  } else process.stderr.write(text);
+}
 
 /** Control characters other than tab and newline. */
 const CONTROL = /(?![\t\n])\p{Cc}/gu;
@@ -36,14 +44,17 @@ function describe(error: unknown): string {
 /** Say, once the terminal is restored, that a handler failed while nothing was listening. */
 export function reportHandlerFailure(error: unknown): void {
   const detail = error instanceof Error ? (error.stack ?? thrownText(error)) : thrownText(error);
-  process.stderr.write(
+  say(
     `\nAn event handler failed while the app ran. Set onError or SYTUI_LOG to see every failure.\n\n${printable(detail)}\n`,
   );
 }
 
-/** Say why the app ended, once the terminal is restored, and make the process fail. */
-export function reportRunFailure(error: unknown): void {
-  process.stderr.write(`\nThe terminal app ended because of an error.\n\n${describe(error)}\n`);
+/**
+ * Say why the app ended, once the terminal is restored, and make the process fail: not a server,
+ * which goes on when the app of one person ends.
+ */
+export function reportRunFailure(error: unknown, served = false): void {
+  say(`\nThe terminal app ended because of an error.\n\n${describe(error)}\n`);
   // Not `??=`: a status preset to 0 would stay 0.
-  if (!process.exitCode) process.exitCode = 1;
+  if (!served && !process.exitCode) process.exitCode = 1;
 }

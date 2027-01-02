@@ -9,13 +9,20 @@ import type {
   NativeGeometryHitRegion,
   NativeGeometryPlacement,
 } from "../../src/host/native-geometry-model.ts";
+import { NativeEvidenceMemory } from "../../src/host/native-evidence-memory.ts";
 import { projectNativeEvidence } from "../../src/host/native-interaction-projection.ts";
-import { geometryOf, PlacementList } from "../../src/host/placement-list.ts";
+import type { StoredPlacement } from "../../src/host/geometry-frames.ts";
+import { PlacementItems } from "../../src/host/placement-items.ts";
+import { geometryOf, type PlacementList } from "../../src/host/placement-list.ts";
 import { scrollRevealableNodeIds } from "../../src/host/native-interaction-reveal.ts";
 import {
   artifacts as baseArtifacts,
   evidence as baseEvidence,
 } from "./native-interaction-fixtures.ts";
+import { VIEWPORT, commitOf, portFrame, storedPlacement } from "./stored-geometry-fixtures.ts";
+
+/** What the commits of one session leave for the next one. */
+const SESSION = new NativeEvidenceMemory();
 
 const ITEMS = 50;
 const OWNER = "1000";
@@ -25,8 +32,9 @@ function placement(
   owner: string | null,
   visible: boolean,
   scrollHeight = 1,
+  size = { width: 4, height: 1 },
 ): NativeGeometryPlacement {
-  const rect = Object.freeze({ column: 0, row: 0, width: 4, height: 1 });
+  const rect = Object.freeze({ column: 0, row: 0, ...size });
   return Object.freeze({
     node,
     generation: "1",
@@ -128,8 +136,8 @@ describe("projecting targets of placements that came into or left view", () => {
     const artifacts = scene();
     const sharedIndex = index();
 
-    const first = projectNativeEvidence(artifacts, evidenceOf(before), "1", sharedIndex);
-    const patched = projectNativeEvidence(artifacts, evidenceOf(after), "1", sharedIndex);
+    const first = projectNativeEvidence(artifacts, evidenceOf(before), "1", sharedIndex, SESSION);
+    const patched = projectNativeEvidence(artifacts, evidenceOf(after), "1", sharedIndex, SESSION);
     const whole = projectNativeEvidence(scene(), evidenceOf(after), "1", index());
 
     expect(patched.targets).toEqual(whole.targets);
@@ -146,8 +154,8 @@ describe("projecting targets of placements that came into or left view", () => {
     const artifacts = scene();
     const sharedIndex = index();
 
-    projectNativeEvidence(artifacts, evidenceOf(before), "1", sharedIndex);
-    const patched = projectNativeEvidence(artifacts, evidenceOf(after), "1", sharedIndex);
+    projectNativeEvidence(artifacts, evidenceOf(before), "1", sharedIndex, SESSION);
+    const patched = projectNativeEvidence(artifacts, evidenceOf(after), "1", sharedIndex, SESSION);
     const whole = projectNativeEvidence(scene(), evidenceOf(after), "1", index());
 
     expect(patched.targets).toEqual(whole.targets);
@@ -156,10 +164,8 @@ describe("projecting targets of placements that came into or left view", () => {
 });
 
 /** A placement that shows nowhere at `row`, in an owner that scrolls nothing. */
-const hiddenAt = (node: string, row: number): NativeGeometryPlacement => {
-  const rect = Object.freeze({ column: 0, row, width: 4, height: 1 });
-  return Object.freeze({ ...placement(node, OWNER, false), rect, contentRect: rect });
-};
+const hiddenAt = (node: number, row: number): StoredPlacement =>
+  storedPlacement(node, row, { owner: OWNER, nativeOwner: OWNER, frame: 1, localClip: null });
 
 const controls = (): InputInteractionArtifactSnapshot => ({
   ...scene(),
@@ -169,21 +175,22 @@ const controls = (): InputInteractionArtifactSnapshot => ({
   focusOrder: Array.from({ length: ITEMS }, (_, item) => BigInt(item + 1)),
 });
 
-const column = (top: number): PlacementList =>
-  PlacementList.of(
-    Object.freeze([
-      placement(OWNER, null, true),
-      ...Array.from({ length: ITEMS }, (_, item) => hiddenAt(String(item + 1), top + item)),
-    ]),
+const BOX = storedPlacement(Number(OWNER), 0, { portFrame: 1 });
+
+const column = (top: number): PlacementItems =>
+  PlacementItems.of(
+    Object.freeze([BOX, ...Array.from({ length: ITEMS }, (_, at) => hiddenAt(at + 1, top + at))]),
   );
 
-const moved = (list: PlacementList, rows: number, count = ITEMS): PlacementList =>
-  list.revised([{ start: 1, count, columns: 0, rows }], { replaced: new Map() });
+const moved = (items: PlacementItems, rows: number, count = ITEMS): PlacementItems =>
+  items.revised([{ start: 1, count, columns: 0, rows }], { replaced: new Map() });
 
-const replacedAt = (list: PlacementList, position: number, row: number): PlacementList =>
-  list.revised([], {
-    replaced: new Map([[position, hiddenAt(String(position), row)]]),
-  });
+const replacedAt = (items: PlacementItems, position: number, row: number): PlacementItems =>
+  items.revised([], { replaced: new Map([[position, hiddenAt(position, row)]]) });
+
+/** `items` with the frame of their box moved by `rows`. */
+const placedAt = (items: PlacementItems, rows = 0): PlacementList =>
+  commitOf(items, [VIEWPORT, portFrame(BOX, -rows)]);
 
 const evidenceFrom = (list: PlacementList, rows = witness.rows): NativeInteractionEvidence => {
   const base = evidenceOf([]);
@@ -201,21 +208,32 @@ const offScreen = (list: PlacementList): readonly bigint[] =>
     .map(({ node }) => BigInt(node));
 
 describe("hidden nodes that cross the edge of the screen", () => {
-  const start = column(0);
+  const items = column(0);
+  const start = placedAt(items);
   const cases: readonly (readonly [string, PlacementList])[] = [
-    ["move up onto it", moved(start, -12)],
-    ["move down off it", moved(start, 12)],
-    ["move in two steps", moved(moved(start, -5), -9)],
-    ["move in part", moved(start, 30, 20)],
-    ["are replaced, off it", replacedAt(start, 3, 40)],
-    ["are replaced, onto it", replacedAt(start, 40, 5)],
-    ["are replaced and then move", moved(replacedAt(start, 40, 30), -10)],
+    ["move up onto it", placedAt(moved(items, -12))],
+    ["move down off it", placedAt(moved(items, 12))],
+    ["move in two steps", placedAt(moved(moved(items, -5), -9))],
+    ["move in part", placedAt(moved(items, 30, 20))],
+    ["are replaced, off it", placedAt(replacedAt(items, 3, 40))],
+    ["are replaced, onto it", placedAt(replacedAt(items, 40, 5))],
+    ["are replaced and then move", placedAt(moved(replacedAt(items, 40, 30), -10))],
+    ["move up with their frame", placedAt(items, -12)],
+    ["move down with their frame", placedAt(items, 12)],
+    ["move in their frame and with it", placedAt(moved(items, 30, 20), -9)],
+    ["are replaced in a frame that moves", placedAt(replacedAt(items, 40, 30), -10)],
   ];
   it.each(cases)("may be focused only where they are off it, when they %s", (_, after) => {
     const artifacts = controls();
     const sharedIndex = index();
-    const first = projectNativeEvidence(artifacts, evidenceFrom(start), "1", sharedIndex);
-    const patched = projectNativeEvidence(artifacts, evidenceFrom(after), "1", sharedIndex);
+    const first = projectNativeEvidence(artifacts, evidenceFrom(start), "1", sharedIndex, SESSION);
+    const patched = projectNativeEvidence(
+      artifacts,
+      evidenceFrom(after),
+      "1",
+      sharedIndex,
+      SESSION,
+    );
     const whole = projectNativeEvidence(controls(), evidenceFrom(after), "1", index());
 
     expect(patchStep(patched.targets)?.base).toBe(first.targets);
@@ -227,12 +245,41 @@ describe("hidden nodes that cross the edge of the screen", () => {
   it("follow the edge when the screen grows over the same placements", () => {
     const artifacts = controls();
     const sharedIndex = index();
-    projectNativeEvidence(artifacts, evidenceFrom(start), "1", sharedIndex);
-    const grown = projectNativeEvidence(artifacts, evidenceFrom(start, 40), "1", sharedIndex);
+    projectNativeEvidence(artifacts, evidenceFrom(start), "1", sharedIndex, SESSION);
+    const grown = projectNativeEvidence(
+      artifacts,
+      evidenceFrom(start, 40),
+      "1",
+      sharedIndex,
+      SESSION,
+    );
 
     expect(grown.focusOrder).toEqual(
       Array.from({ length: ITEMS - 40 }, (_, at) => BigInt(at + 41)),
     );
+  });
+});
+
+describe("hidden nodes in an owner that scrolls", () => {
+  it.each([
+    ["get room", { width: 0, height: 0 }, { width: 4, height: 1 }],
+    ["lose their room", { width: 4, height: 1 }, { width: 0, height: 0 }],
+  ])("are projected again when they %s", (_, had, has) => {
+    const empty = placement("31", OWNER, false, 1, { width: 0, height: 0 });
+    const list = listPlacements((item) => item < 20, 100).with(31, empty);
+    const sized = (size: typeof had) =>
+      Object.freeze(list.with(30, placement("30", OWNER, false, 1, size)));
+    const artifacts = controls();
+    const sharedIndex = index();
+    projectNativeEvidence(artifacts, evidenceOf(sized(had)), "1", sharedIndex, SESSION);
+    const after = evidenceOf(sized(has));
+    const patched = projectNativeEvidence(artifacts, after, "1", sharedIndex, SESSION);
+    const whole = projectNativeEvidence(controls(), after, "1", index());
+
+    expect(patchStep(patched.targets)?.changed).toEqual([29]);
+    expect(patched.targets).toEqual(whole.targets);
+    expect(patched.focusOrder).toEqual(whole.focusOrder);
+    expect(patched.focusOrder.includes(30n)).toBe(has.width > 0);
   });
 });
 
@@ -243,6 +290,16 @@ describe("nodes a scroll owner only clipped", () => {
     expect([...revealable].toSorted((a, b) => Number(a) - Number(b))).toEqual(
       Array.from({ length: ITEMS - 3 }, (_, item) => String(item + 4)),
     );
+  });
+
+  it.each([
+    { width: 0, height: 0 },
+    { width: 4, height: 0 },
+    { width: 0, height: 1 },
+  ])("are none without room, as $width by $height", (size) => {
+    const owner = placement(OWNER, null, true, 100);
+    const empty = placement("1", OWNER, false, 1, size);
+    expect(scrollRevealableNodeIds(byNode([owner, empty])).size).toBe(0);
   });
 
   it("are none under an owner that shows all its content", () => {

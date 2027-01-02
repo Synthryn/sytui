@@ -7,6 +7,8 @@ import {
   type DirectRect,
   type DirectScrollInfo,
 } from "./react/index.ts";
+import { append } from "./runtime/append.ts";
+import { isWidthWatch } from "./runtime/width-watch.ts";
 
 /** Fires `onLayoutChange`, `onScroll` and `onExitSettled` on the elements that watch for them. */
 export class LayoutWatch {
@@ -19,6 +21,8 @@ export class LayoutWatch {
   readonly #seenOffsets = new Map<bigint, string>();
   /** The exits settled by the commits not yet told; null when there is no such commit. */
   #settled: string[] | null = null;
+  /** Whether none of those commits changed a width. */
+  #keptWidths = true;
 
   constructor(
     graph: DirectInteractionGraph,
@@ -32,7 +36,8 @@ export class LayoutWatch {
 
   /** Takes in an accepted commit; `settled` names the nodes the engine has nothing left to play on. */
   accept(settled: readonly string[] = []): void {
-    (this.#settled ??= []).push(...settled);
+    append((this.#settled ??= []), settled);
+    this.#keptWidths &&= this.#scroll.keptWidths();
   }
 
   /**
@@ -43,7 +48,10 @@ export class LayoutWatch {
     const settled = this.#settled;
     if (settled === null) return;
     this.#settled = null;
-    for (const node of settled) this.#finishExit(BigInt(node));
+    const keptWidths = this.#keptWidths;
+    this.#keptWidths = true;
+    const calls: (() => unknown)[] = [];
+    for (const node of settled) this.#finishExit(BigInt(node), calls);
     const watchers = this.#graph.layoutWatchers();
     for (const seen of [this.#seenLayouts, this.#seenOffsets]) {
       for (const node of seen.keys()) {
@@ -51,6 +59,10 @@ export class LayoutWatch {
       }
     }
     for (const [node, instance] of watchers) {
+      const handler = propFunction(instance, "onLayoutChange");
+      const isOfWidth =
+        handler !== null && isWidthWatch(handler) && propFunction(instance, "onScroll") === null;
+      if (isOfWidth && keptWidths && this.#seenLayouts.has(node)) continue;
       const rect = this.#scroll.rect(node);
       const contentRect = this.#scroll.contentRect(node);
       const scroll = this.#scroll.scrollInfo(node);
@@ -60,10 +72,11 @@ export class LayoutWatch {
         continue;
       }
       const { offset, extent } = scroll;
-      const seen = JSON.stringify([rect, contentRect, offset, extent]);
+      const seen = isOfWidth
+        ? String(contentRect.width)
+        : JSON.stringify([rect, contentRect, offset, extent]);
       if (this.#seenLayouts.get(node) !== seen) {
         this.#seenLayouts.set(node, seen);
-        const handler = propFunction(instance, "onLayoutChange");
         if (handler !== null && !isDisabled(instance)) {
           const event = Object.freeze({
             type: "layoutchange",
@@ -73,17 +86,22 @@ export class LayoutWatch {
             scrollExtent: extent,
             target: publicInstanceOf(instance),
           });
-          this.#batch(() => handler(event));
+          calls.push(() => handler(event));
         }
       }
-      this.#fireScroll(node, instance, scroll, contentRect);
+      this.#fireScroll(node, instance, scroll, contentRect, calls);
     }
+    // One commit for all of them. Each still keeps an error of its handler to itself.
+    if (calls.length > 0)
+      this.#batch(() => {
+        for (const call of calls) this.#batch(call);
+      });
   }
 
-  #finishExit(node: bigint): void {
+  #finishExit(node: bigint, calls: (() => unknown)[]): void {
     const instance = this.#graph.resolve(node);
     const handler = instance === undefined ? null : propFunction(instance, "onExitSettled");
-    if (handler !== null) this.#batch(() => handler(undefined));
+    if (handler !== null) calls.push(() => handler(undefined));
   }
 
   /** `onScroll` when Rust moved the element since the last accepted commit; the first sight only records the offset. */
@@ -92,6 +110,7 @@ export class LayoutWatch {
     instance: DirectInstance,
     { offset, extent }: DirectScrollInfo,
     contentRect: DirectRect,
+    calls: (() => unknown)[],
   ): void {
     const moved = `${offset.row},${offset.column}`;
     const before = this.#seenOffsets.get(node);
@@ -106,6 +125,6 @@ export class LayoutWatch {
       contentRect,
       target: publicInstanceOf(instance),
     });
-    this.#batch(() => handler(event));
+    calls.push(() => handler(event));
   }
 }

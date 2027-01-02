@@ -14,7 +14,7 @@ use super::super::rasterize::{Candidate, Source};
 use super::super::rich_nodes::{validation_scratch, with_rich_scratch};
 use super::super::text::TextRaster;
 use super::direct_groups::{
-    DirectGroups, direct_group_opacity_coverage, direct_raster_groups,
+    DirectGroups, direct_group_opacity_coverage, direct_raster_groups, faded_contexts,
     opacity_orders_covered_by_context,
 };
 use super::{
@@ -229,9 +229,7 @@ pub(super) fn raster_candidates<'p, 'o>(
     for context in promotion.promotions() {
         // A context is atomic at the graphics boundary: if any native text in its source span
         // fell back, keeping only the graphical subset would reorder or hide the cell fallback.
-        if context.source_orders().iter().any(|source_order| {
-            promotion.fallbacks().iter().any(|fallback| fallback.source_order() == *source_order)
-        }) {
+        if context.source_orders().iter().any(|order| promotion.falls_back(*order)) {
             continue;
         }
         if !super::super::lowering::context_has_raster_output(context, order, text) {
@@ -311,6 +309,7 @@ pub(super) fn rasterized_contexts(
     let device = paint_rect(geometry.device_bounds());
     let mut raster_items = Vec::new();
     let boxes = boxes_in_pictures(candidates, &outputs, order);
+    let faded = faded_contexts(order);
     // A box is in the picture of itself: while the one of its shadow is on its way, cells would
     // draw the border of the box a second time.
     let owned = |entries: &mut dyn Iterator<Item = &PaintOrderEntry<'_>>| -> Vec<u64> {
@@ -333,7 +332,7 @@ pub(super) fn rasterized_contexts(
                     context.source_orders().iter().copied(),
                 ),
                 visible,
-                opacity_orders: opacity_orders_covered_by_context(order, context.context()),
+                opacity_orders: opacity_orders_covered_by_context(order, &faded, context.context()),
                 text_orders: drawn_text_orders(context, order, text),
                 placement_orders: owned(&mut context_entries(context, order)),
                 bounds,
@@ -347,7 +346,7 @@ pub(super) fn rasterized_contexts(
                     group.entries.iter().map(|entry| entry.source_order),
                 ),
                 visible,
-                opacity_orders: direct_group_opacity_coverage(group, promotion, order),
+                opacity_orders: direct_group_opacity_coverage(group, promotion, (order, &faded)),
                 text_orders: Vec::new(),
                 placement_orders: owned(&mut group.entries.iter()),
                 bounds,
@@ -379,12 +378,9 @@ pub(super) fn unseen_texts(
         else {
             continue;
         };
-        let in_cells = |source_order: usize| {
-            promotion.fallbacks().iter().any(|fallback| fallback.source_order() == source_order)
-        };
         let ink = drawn.grow(anchor.bounds);
         if context_visible_bounds(order, entry.context, ink, device)?.is_none()
-            && !in_cells(entry.source_order)
+            && !promotion.falls_back(entry.source_order)
         {
             unseen.insert(anchor.stacking.order);
         }

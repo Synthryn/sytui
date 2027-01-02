@@ -11,6 +11,7 @@ use sytui_engine::{
 fn rect(result: &sytui_engine::LayoutResult, id: u64) -> LayoutRect {
     result
         .placements
+        .all()
         .iter()
         .find(|candidate| candidate.id == id)
         .map(|placement| placement.rect)

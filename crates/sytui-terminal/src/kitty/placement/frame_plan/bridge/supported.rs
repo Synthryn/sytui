@@ -11,8 +11,9 @@ use super::super::validation::{
     KittyFramePlanError, KittyFramePlanErrorKind, absolute_cursor_position, check_encoded_budget,
     lower_plan_placement, resource_identity, supports_in_place_update,
 };
+use super::ahead::Progress;
 use super::placeholder_cells::PlaceholderPlacement;
-use super::uploads::{KittyPreparedUploads, transfer_payload};
+use super::uploads::KittyPreparedUploads;
 use super::{KittyFrameBridge, KittyUploadSlots};
 use crate::kitty_crop::KittyCropResult;
 use crate::kitty_delete::KittyDeletePlan;
@@ -32,7 +33,7 @@ use crate::{KittyQueryId, KittyTempFile};
 mod frame_edit;
 mod placements;
 
-use frame_edit::Region;
+pub(super) use frame_edit::{PlannedEdit, Region, ScreenCell, first_cells};
 pub(super) use placements::push_frees;
 
 /// The command that places `token`, with every key its geometry gives.
@@ -97,10 +98,20 @@ struct SupportedFrame<'a> {
     clears_screen: bool,
 }
 
+/// Which resources a frame holds and which surfaces it leaves out.
+struct Admission {
+    resident: BTreeSet<(u64, u64)>,
+    /// Source orders of the surfaces without a placement.
+    deferred: BTreeSet<u64>,
+    /// The images to edit, where that is settled already.
+    edits: Option<BTreeMap<(u64, u64), PlannedEdit>>,
+}
+
 /// Resources admitted for one frame, keyed by application id and generation.
 struct StagedResources<'p> {
     retired: Vec<crate::KittyCommand>,
     resident: BTreeSet<(u64, u64)>,
+    deferred: BTreeSet<u64>,
     desired: BTreeMap<(u64, u64), &'p KittyFrameResource>,
     images: BTreeMap<(u64, u64), TerminalImageResidency>,
     /// Images that take a new resource's pixels by edit, with the rectangles to write.
@@ -156,6 +167,8 @@ impl KittyFrameBridge {
                 "Kitty frame graphics proof is missing",
             )
         })?;
+        // Read before anything changes: the cells were composed for this answer.
+        let late = self.waits_for(plan).then(|| self.late_photographs(plan));
         let resized = self.resize_generation != plan.geometry.resize_generation;
         self.resize_generation = plan.geometry.resize_generation;
         // Placeholder cells name the image and placement they show. Moving a placement under
@@ -168,27 +181,7 @@ impl KittyFrameBridge {
         // is forgotten without delete commands, and every image is uploaded again after the clear
         // and before its placement.
         let clears_screen = cells_changed && clears_screen(cell_bytes);
-        let mut envelope =
-            self.envelope(if clears_screen { cell_bytes.to_vec() } else { Vec::new() });
-        // Kept images are rasters of the old size, and an erase forgets every image without
-        // freeing it.
-        if resized || clears_screen {
-            let mut frees = Vec::new();
-            self.drop_kept_images(&mut frees)?;
-            push_frees(&frees, &mut envelope)?;
-        }
-        if clears_screen {
-            // A virtual placement keeps its image through the erase, so it has to be freed.
-            if self.virtual_placements_on_upload {
-                let images = self.images.residencies().collect::<Vec<_>>();
-                let mut frees = Vec::new();
-                for image in images {
-                    frees.extend(self.forget_image(image)?);
-                }
-                push_frees(&frees, &mut envelope)?;
-            }
-            self.forget_terminal_images()?;
-        }
+        let mut envelope = self.start_envelope(cell_bytes, resized, clears_screen)?;
         let placeholder = self.placement_mode.is_placeholder();
         // An erase already emptied the cells earlier placements held.
         let shown_before =
@@ -203,8 +196,17 @@ impl KittyFrameBridge {
         // stays until its replacement is there. Placement ids are never reused, which keeps a
         // late delete from hitting a new put.
         let mut deletes = Vec::new();
+        let admission = self.admit_frame(
+            &frame,
+            late.clone(),
+            uploads,
+            allow_frame_edit,
+            &mut envelope,
+            &mut deletes,
+        )?;
         let staged = self.stage_resources(
             plan,
+            admission,
             uploads,
             allow_frame_edit,
             (!resized).then_some(plan),
@@ -261,13 +263,73 @@ impl KittyFrameBridge {
         // Kitty before 0.38.1 frees every unplaced image on any `d=I`, so frees follow the puts.
         push_frees(&staged.retired, &mut envelope)?;
         self.cleanup_unreferenced_images(&desired_resource_keys, &mut envelope)?;
+        match late {
+            Some(late) => self.show_whole(plan, &late),
+            None => self.progress = Progress::shown(staged.deferred.is_empty(), 0),
+        }
         Ok(envelope)
+    }
+
+    /// The envelope of a frame, with the cells in it already where they clear the screen.
+    fn start_envelope(
+        &mut self,
+        cell_bytes: &[u8],
+        resized: bool,
+        clears_screen: bool,
+    ) -> Result<KittyFrameEnvelope, KittyFramePlanError> {
+        let mut envelope =
+            self.envelope(if clears_screen { cell_bytes.to_vec() } else { Vec::new() });
+        // Kept images are rasters of the old size, and an erase forgets every image without
+        // freeing it.
+        if resized || clears_screen {
+            let mut frees = Vec::new();
+            self.drop_kept_images(&mut frees)?;
+            push_frees(&frees, &mut envelope)?;
+        }
+        if clears_screen {
+            // A virtual placement keeps its image through the erase, so it has to be freed.
+            if self.virtual_placements_on_upload {
+                let images = self.images.residencies().collect::<Vec<_>>();
+                let mut frees = Vec::new();
+                for image in images {
+                    frees.extend(self.forget_image(image)?);
+                }
+                push_frees(&frees, &mut envelope)?;
+            }
+            self.forget_terminal_images()?;
+        }
+        Ok(envelope)
+    }
+
+    /// Choose what a frame holds. `late`: the photographs a frame that may wait is shown without.
+    fn admit_frame(
+        &mut self,
+        frame: &SupportedFrame<'_>,
+        late: Option<BTreeSet<u64>>,
+        uploads: Option<&KittyPreparedUploads>,
+        allow_frame_edit: bool,
+        envelope: &mut KittyFrameEnvelope,
+        deletes: &mut Vec<crate::KittyCommand>,
+    ) -> Result<Admission, KittyFramePlanError> {
+        let plan = frame.plan;
+        let Some(late) = late else {
+            let resident = self.admit_frame_resources(plan);
+            let deferred = super::budget::deferred_orders(plan, &resident);
+            return Ok(Admission { resident, deferred, edits: None });
+        };
+        let ahead = self.plan_ahead(plan, late, allow_frame_edit);
+        if !frame.clears_screen {
+            self.send_with_frame(plan, &ahead, uploads, frame.graphics, envelope, deletes)?;
+        }
+        let resident = self.admit_whole(plan, &ahead);
+        Ok(Admission { resident, deferred: ahead.late, edits: Some(ahead.edits) })
     }
 
     /// Admit the frame's resources, retire the ones it does not name, and upload the rest.
     fn stage_resources<'p>(
         &mut self,
         plan: &'p KittyFramePlan,
+        admission: Admission,
         uploads: Option<&KittyPreparedUploads>,
         allow_frame_edit: bool,
         keep_closed: Option<&KittyFramePlan>,
@@ -275,7 +337,7 @@ impl KittyFrameBridge {
     ) -> Result<StagedResources<'p>, KittyFramePlanError> {
         let mut desired = BTreeMap::<(u64, u64), &KittyFrameResource>::new();
         let mut desired_resource_ids = BTreeSet::new();
-        let resident = self.admit_frame_resources(plan);
+        let Admission { resident, deferred, edits: planned } = admission;
         for resource in &plan.resources {
             if !desired_resource_ids.insert(resource.id) {
                 return Err(KittyFramePlanError::new(
@@ -287,20 +349,27 @@ impl KittyFrameBridge {
                 desired.insert((resource.id, resource.generation), resource);
             }
         }
-        let planned =
-            if allow_frame_edit { self.plan_frame_edits(&desired) } else { BTreeMap::new() };
+        let mut planned = planned.unwrap_or_else(|| {
+            if allow_frame_edit { self.plan_frame_edits(plan, &desired) } else { BTreeMap::new() }
+        });
         // An adopted image outlives its retiring resource: only that resource's placements go.
         let adopted = planned
             .values()
             .map(|edit| resource_identity(edit.old.resource()))
             .collect::<BTreeSet<_>>();
-        let mut retired =
-            self.retire_missing_resources(&desired, &adopted, keep_closed, deletes)?;
+        let mut retired = self.retire_missing_resources(
+            &|key| desired.contains_key(&key),
+            &adopted,
+            keep_closed,
+            deletes,
+        )?;
         let mut images = BTreeMap::<(u64, u64), TerminalImageResidency>::new();
         let mut edits = BTreeMap::new();
-        let mut planned = planned;
         for ((id, generation), resource) in &desired {
-            let hash = uploads.and_then(|uploads| uploads.hash((*id, *generation)));
+            let same = planned.get(&(*id, *generation)).filter(|edit| edit.regions.is_empty());
+            let hash = same
+                .map(|edit| edit.old.resource().hash())
+                .or_else(|| uploads.and_then(|uploads| uploads.hash((*id, *generation))));
             let key = self.admit_resource(*id, *generation, resource, hash)?;
             let admitted = match planned.remove(&(*id, *generation)) {
                 Some(edit) => {
@@ -324,7 +393,7 @@ impl KittyFrameBridge {
         // Live images come first: kept ones only fill what they leave of the quota.
         let live_bytes = desired.values().map(|resource| resource.rgba.len()).sum();
         self.trim_kept_images(live_bytes, &mut retired)?;
-        Ok(StagedResources { retired, resident, desired, images, edits })
+        Ok(StagedResources { retired, resident, deferred, desired, images, edits })
     }
 
     /// Lower the visible placements, then rebind or delete the placements that changed.
@@ -336,12 +405,11 @@ impl KittyFrameBridge {
     ) -> Result<(DesiredPlacements, KittyStackingPlan), KittyFramePlanError> {
         let mut desired = DesiredPlacements::new();
         let mut stack_entries = Vec::new();
-        let deferred = super::budget::deferred_orders(frame.plan, &staged.resident);
         for placement in &frame.plan.placements {
             if placement.visible_destination.is_none() {
                 continue;
             }
-            if deferred.contains(&placement.engine_source_order()) {
+            if staged.deferred.contains(&placement.engine_source_order()) {
                 continue;
             }
             if !staged.resident.contains(&(placement.resource_id, placement.resource_generation)) {
@@ -538,57 +606,28 @@ impl KittyFrameBridge {
                 )
             })?;
             upload_slots.reserve()?;
-            let transfer = (|| -> Result<KittyTransferFrame, KittyFramePlanError> {
-                // The file holds raw pixels, so no zlib pass; any failure falls back to the
-                // in-band chunked transfer below.
-                if by_file.contains(&(id, generation))
-                    && let Some(transfer) = self.temp_file_transfer(resource, image.image_id())
-                {
-                    return Ok(transfer);
+            // The file holds raw pixels, so no zlib pass; any failure falls back to the in-band
+            // chunked transfer.
+            let by_path = by_file
+                .contains(&(id, generation))
+                .then(|| self.temp_file_transfer(resource, image.image_id()))
+                .flatten();
+            let transfer = match by_path {
+                Some(transfer) => Ok(transfer),
+                None => {
+                    self.in_band_transfer(resource, image, uploads, graphics).and_then(|transfer| {
+                        encoded_upload_bytes += transfer.as_bytes().len();
+                        check_encoded_budget(
+                            encoded_upload_bytes,
+                            maximum_encoded_bytes
+                                .min(super::budget::MAX_FRAME_ENCODED_UPLOAD_BYTES),
+                        )?;
+                        Ok(transfer)
+                    })
                 }
-                let prepared = uploads.and_then(|uploads| {
-                    uploads.payload(self.image_color_space, &graphics.encoding, (id, generation))
-                });
-                let built;
-                let payload = if let Some(payload) = prepared {
-                    payload
-                } else {
-                    built = transfer_payload(self.image_color_space, &graphics.encoding, resource)
-                        .map_err(|error| {
-                            KittyFramePlanError::new(
-                                KittyFramePlanErrorKind::Framing,
-                                error.to_string(),
-                            )
-                        })?;
-                    &built
-                };
-                let transfer = KittyTransferFrame::new(
-                    payload,
-                    TransferLimits::default_for(crate::TransferMedia::Chunked),
-                )?
-                .with_image_id(image.image_id())
-                .map_err(KittyFramePlanError::from)?;
-                encoded_upload_bytes += transfer.as_bytes().len();
-                check_encoded_budget(
-                    encoded_upload_bytes,
-                    maximum_encoded_bytes.min(super::budget::MAX_FRAME_ENCODED_UPLOAD_BYTES),
-                )?;
-                Ok(transfer)
-            })();
+            };
             upload_slots.release();
-            let transfer = transfer?;
-            envelope = envelope.with_transfer(&transfer);
-            if self.virtual_placements_on_upload {
-                envelope.push_command(&keepalive_placement(image.image_id())).map_err(|error| {
-                    KittyFramePlanError::new(KittyFramePlanErrorKind::Framing, error.to_string())
-                })?;
-            }
-            self.images.confirm(image).map_err(|error| {
-                KittyFramePlanError::new(
-                    KittyFramePlanErrorKind::StaleGeneration,
-                    error.to_string(),
-                )
-            })?;
+            self.push_upload(image, &transfer?, &mut envelope)?;
         }
         Ok(envelope)
     }
@@ -620,7 +659,7 @@ impl KittyFrameBridge {
         Ok(())
     }
 
-    fn admit_resource(
+    pub(super) fn admit_resource(
         &mut self,
         id: u64,
         generation: u64,
@@ -692,7 +731,7 @@ fn whole_box(
 
 /// A virtual placement shows nothing by itself. It has no placement id, so no delete of a real
 /// placement takes it and only the image free does.
-fn keepalive_placement(image_id: KittyQueryId) -> KittyCommand {
+pub(super) fn keepalive_placement(image_id: KittyQueryId) -> KittyCommand {
     KittyCommand::new(KittyAction::Put)
         .with_field(KittyField::ImageId(image_id))
         .with_field(KittyField::Columns(1))

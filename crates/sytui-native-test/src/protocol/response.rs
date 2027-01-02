@@ -288,7 +288,7 @@ pub(crate) fn placement_json(value: &sytui_native_session::NativeGeometryPlaceme
 }
 
 pub(crate) fn hit_region_json(value: &sytui_native_session::NativeGeometryHitRegion) -> Value {
-    json!({ "target": target_json(&value.target), "owner": target_json(&value.owner), "rect": rect_json(&value.rect), "clipRect": value.clip_rect.as_ref().map(rect_json), "ownerSpan": value.owner_span.as_ref().map(rect_json), "parts": value.parts.as_ref().map(|parts| parts.iter().map(rect_json).collect::<Vec<_>>()), "scrollOffset": { "columns": value.scroll_offset.columns, "rows": value.scroll_offset.rows }, "visible": value.visible, "paintOrder": value.paint_order, "backdrop": value.backdrop, "modalScope": value.modal_scope.as_ref().map(target_json), "pointerEvents": value.pointer_events.as_str(), "disabled": value.disabled, "roundedMask": value.rounded_mask.as_ref().map(mask_json) })
+    json!({ "target": target_json(&value.target), "owner": target_json(&value.owner), "rect": rect_json(&value.rect), "clipRect": value.clip_rect.as_ref().map(rect_json), "parts": value.parts.as_ref().map(|parts| parts.iter().map(rect_json).collect::<Vec<_>>()), "scrollOffset": { "columns": value.scroll_offset.columns, "rows": value.scroll_offset.rows }, "visible": value.visible, "paintOrder": value.paint_order, "backdrop": value.backdrop, "modalScope": value.modal_scope.as_ref().map(target_json), "pointerEvents": value.pointer_events.as_str(), "disabled": value.disabled, "roundedMask": value.rounded_mask.as_ref().map(mask_json) })
 }
 pub(crate) fn mask_json(value: &NativeGeometryMask) -> Value {
     json!({ "bounds": rect_json(&value.bounds), "depth": value.depth, "shapeGeneration": value.shape_generation, "data": encode_base64(&value.data) })

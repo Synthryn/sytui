@@ -5,7 +5,7 @@
 //! groups whose content the cache has not seen reach a rasterizer, so a frame
 //! that merely moves or scrolls its groups paints nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::lowering::{raster_graphics_group, raster_promotion_context};
@@ -69,15 +69,16 @@ pub(super) fn resolve(
 ) -> Result<Vec<RasterOutput>, FramePipelineError> {
     let mut resolved: BTreeMap<RasterKey, RasterOutput> = BTreeMap::new();
     let mut misses: Vec<&Candidate<'_, '_>> = Vec::new();
+    let mut wanted = BTreeSet::new();
     for candidate in candidates {
-        if resolved.contains_key(&candidate.key) || misses.iter().any(|m| m.key == candidate.key) {
+        if resolved.contains_key(&candidate.key) || wanted.contains(&candidate.key) {
             continue;
         }
-        match resources.cache.get(candidate.key) {
-            Some(output) => {
-                resolved.insert(candidate.key, output);
-            }
-            None => misses.push(candidate),
+        if let Some(output) = resources.cache.get(candidate.key) {
+            resolved.insert(candidate.key, output);
+        } else {
+            wanted.insert(candidate.key);
+            misses.push(candidate);
         }
     }
     // Native text needs the engine's font state, so promoted contexts and the corner

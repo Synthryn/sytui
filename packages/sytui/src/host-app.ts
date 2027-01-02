@@ -1,3 +1,4 @@
+import { accessibilityByNode } from "./host/accessibility-index.ts";
 import { containCallbacks } from "./handler-errors.ts";
 import { observeAcceptedRenderPublication } from "./host/render-publication-control.ts";
 import { CommandRegistry } from "./core/interaction-commands.ts";
@@ -46,6 +47,7 @@ import {
   resolvePublicTerminalPolicy,
   type PublicAppAssemblyRequest,
 } from "./app-assembly.ts";
+import { onProcessTerminal } from "./host/process-terminal.ts";
 import { bindRenderLayoutEffects } from "./host/render-layout-effects.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import { withDefaultNativeSession, type CapturedRowsSink } from "./native-public-bridge.ts";
@@ -122,7 +124,9 @@ function routedFocus<State>(
   // A node the visible frame lacks (a repaint still being written) takes no input yet.
   const artifacts = interactionState.current?.artifacts ?? recorded.artifacts;
   const id = focused.toString(10);
-  return artifacts?.accessibility.nodes.some((node) => node.id === id) ? focused : published;
+  return artifacts !== null && accessibilityByNode(artifacts.accessibility.nodes).has(id)
+    ? focused
+    : published;
 }
 
 /** Tells the direct React source about the running host: its focus, `ref.focus()` and presentation inputs. */
@@ -142,14 +146,16 @@ function bindDirectHost<State>(
   };
   source.direct.bind({
     caretAt: (node, column, row, value) => caretInFrame(session(), node, column, row, value),
-    nodeAt: (column, row) => {
-      const node = session()?.hitTest?.(column, row)?.target.node;
-      return node === undefined ? null : BigInt(node);
+    hitAt: ({ column, row, columnFraction = 0, rowFraction = 0 }) => {
+      const offsets = [Math.floor(columnFraction * 256), Math.floor(rowFraction * 256)] as const;
+      const hit = session()?.hitTest?.(column, row, null, ...offsets) ?? null;
+      if (hit === null) return null;
+      return { node: BigInt(hit.target.node), layer: hit.layer, paintOrder: hit.paintOrder };
     },
     isInputBound: (node) => inputBindings.some((binding) => binding.nodeId === node),
     defaultFocusTarget: () => interactionOptions?.defaultFocusTarget?.() ?? null,
     focusedNode: () => interactionState.current?.focusedNodeId ?? null,
-    focus: (node) => {
+    focus: (node, atMount) => {
       const app = interactionState.app;
       if (app === undefined || app === null) throw new TypeError("the application has not started");
       // A node created in the commit being rendered is not published yet, and focus moves are
@@ -157,7 +163,7 @@ function bindDirectHost<State>(
       // publication, and the throw makes the graph retry it after publications that still lack
       // the node or were overtaken by other focus moves.
       if (app.interaction.focus(node).ok) return;
-      app.interaction.focusOnPublish(node);
+      interactionState.current?.requestFocusOnPublication(node, atMount);
       source.invalidate?.();
       throw new TypeError("focus is waiting for the next publication");
     },
@@ -281,7 +287,11 @@ function linkInline<State>(
       clearOnExit: advanced.exitFooter === "clear",
     });
   }
-  options.inline?.link({ screen: assembled.inline, session });
+  options.inline?.link({
+    screen: assembled.inline,
+    session,
+    elsewhere: !onProcessTerminal(advanced),
+  });
 }
 
 /** Releasing the source also cancels the compositions of the explicitly bound inputs. */

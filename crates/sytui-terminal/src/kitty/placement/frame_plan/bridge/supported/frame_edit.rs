@@ -8,8 +8,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    KittyFrameBridge, KittyFramePlanError, KittyFramePlanErrorKind, KittyFrameResource,
-    TerminalImageResidency, TransferLimits,
+    KittyFrameBridge, KittyFramePlan, KittyFramePlanError, KittyFramePlanErrorKind,
+    KittyFrameResource, TerminalImageResidency, TransferLimits, resource_identity,
 };
 use crate::{
     GraphicsEncoding, GraphicsResourceKey, KittyFormat, KittyProbeCapabilities, KittyTransferFrame,
@@ -32,17 +32,46 @@ pub(in super::super) type RetiringResources = BTreeMap<(u32, u32), Vec<GraphicsR
 
 /// A pixel rectangle of an image.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct Region {
-    pub(super) x: u32,
-    pub(super) y: u32,
-    pub(super) width: u32,
-    pub(super) height: u32,
+pub(in super::super) struct Region {
+    pub(in super::super) x: u32,
+    pub(in super::super) y: u32,
+    pub(in super::super) width: u32,
+    pub(in super::super) height: u32,
+}
+
+impl Region {
+    const fn pixels(self) -> u32 {
+        self.width * self.height
+    }
 }
 
 /// A new resource that takes over the terminal image of a retiring one.
-pub(super) struct PlannedEdit {
-    pub(super) old: TerminalImageResidency,
-    pub(super) regions: Vec<Region>,
+pub(in super::super) struct PlannedEdit {
+    pub(in super::super) old: TerminalImageResidency,
+    pub(in super::super) regions: Vec<Region>,
+}
+
+impl PlannedEdit {
+    pub(in super::super) fn pixels(&self) -> u32 {
+        self.regions.iter().map(|region| region.pixels()).sum()
+    }
+}
+
+/// A column and row of the screen.
+pub(in super::super) type ScreenCell = (i64, i64);
+
+/// The cell in which each resource of `plan` is first seen.
+pub(in super::super) fn first_cells(plan: &KittyFramePlan) -> BTreeMap<(u64, u64), ScreenCell> {
+    let cell = (i64::from(plan.geometry.cell_width), i64::from(plan.geometry.cell_height));
+    let mut cells = BTreeMap::new();
+    for placement in &plan.placements {
+        let Some(visible) = placement.visible_destination else { continue };
+        cells.entry((placement.resource_id, placement.resource_generation)).or_insert((
+            i64::from(visible.x).div_euclid(cell.0),
+            i64::from(visible.y).div_euclid(cell.1),
+        ));
+    }
+    cells
 }
 
 /// The rectangles in which `new` differs from `old`, two same-sized RGBA images `width` pixels
@@ -151,14 +180,39 @@ impl KittyFrameBridge {
     /// The new resources of `desired` a frame edits in place instead of uploading whole.
     pub(in super::super) fn edited_resources(
         &self,
+        plan: &KittyFramePlan,
         desired: &BTreeMap<(u64, u64), &KittyFrameResource>,
     ) -> BTreeSet<(u64, u64)> {
-        self.plan_frame_edits(desired).into_keys().collect()
+        self.plan_frame_edits(plan, desired).into_keys().collect()
+    }
+
+    /// The held resources by the cell they are seen in, or are to be seen in once their frame is.
+    pub(in super::super) fn held_by_cell(&self) -> BTreeMap<ScreenCell, Vec<(u64, u64)>> {
+        let keys = self
+            .resource_keys
+            .iter()
+            .map(|(key, resource)| (resource_identity(*resource), *key))
+            .collect::<BTreeMap<_, _>>();
+        let mut held = BTreeMap::<ScreenCell, Vec<(u64, u64)>>::new();
+        for (key, cell) in self.progress.awaited_cells() {
+            held.entry(cell).or_default().push(key);
+        }
+        for (id, token) in &self.placement_tokens {
+            let key = keys.get(&resource_identity(token.image().resource()));
+            if let Some((key, shown)) = key.zip(self.placement_geometry.get(id)) {
+                let cell = (i64::from(shown.footprint.x), i64::from(shown.footprint.y));
+                held.entry(cell).or_default().push(*key);
+            }
+        }
+        held
     }
 
     /// Pair each new resource with the retiring resource of the same size it differs least from.
-    pub(super) fn plan_frame_edits(
+    /// What stood in the same place comes first, and is taken unseen by the others when little of
+    /// it changed.
+    pub(in super::super) fn plan_frame_edits(
         &self,
+        plan: &KittyFramePlan,
         desired: &BTreeMap<(u64, u64), &KittyFrameResource>,
     ) -> BTreeMap<(u64, u64), PlannedEdit> {
         let fresh = desired
@@ -186,10 +240,37 @@ impl KittyFrameBridge {
                 image.is_confirmed().then_some((*key, image, bytes))
             })
             .collect::<Vec<_>>();
+        if retiring.is_empty() {
+            return BTreeMap::new();
+        }
+        let cells = first_cells(plan);
+        let held = self.held_by_cell();
+        let pair = |key: (u64, u64), resource: &KittyFrameResource, at: usize| {
+            let (old_key, image, old) = retiring.get(at)?;
+            let dimensions = image.dimensions();
+            if dimensions.width != resource.width || dimensions.height != resource.height {
+                return None;
+            }
+            let regions = changed_regions(old, &resource.rgba, resource.width)?;
+            let edit = PlannedEdit { old: *image, regions };
+            Some((edit.pixels(), key, *old_key, edit))
+        };
         let mut pairs = Vec::new();
         let mut comparisons = 0;
         'fresh: for (key, resource) in fresh {
-            for (old_key, image, old) in &retiring {
+            let in_place = cells.get(key).and_then(|cell| held.get(cell)).into_iter().flatten();
+            let in_place = in_place
+                .filter_map(|old| retiring.binary_search_by_key(old, |(key, _, _)| *key).ok())
+                .filter_map(|at| pair(*key, resource, at))
+                .min_by_key(|(cost, _, old_key, _)| (*cost, *old_key));
+            if let Some(found) = in_place {
+                let slight = found.0 <= resource.width * resource.height / 4;
+                pairs.push(found);
+                if slight {
+                    continue;
+                }
+            }
+            for (at, (_, image, _)) in retiring.iter().enumerate() {
                 let dimensions = image.dimensions();
                 if dimensions.width != resource.width || dimensions.height != resource.height {
                     continue;
@@ -198,11 +279,7 @@ impl KittyFrameBridge {
                     break 'fresh;
                 }
                 comparisons += 1;
-                if let Some(regions) = changed_regions(old, &resource.rgba, resource.width) {
-                    let cost =
-                        regions.iter().map(|region| region.width * region.height).sum::<u32>();
-                    pairs.push((cost, *key, *old_key, PlannedEdit { old: *image, regions }));
-                }
+                pairs.extend(pair(*key, resource, at));
             }
         }
         pairs.sort_by_key(|(cost, key, old_key, _)| (*cost, *key, *old_key));
@@ -217,7 +294,7 @@ impl KittyFrameBridge {
     }
 
     /// The transfers that write each of `regions` of `resource` into terminal image `image`.
-    pub(super) fn frame_edit_transfers(
+    pub(in super::super) fn frame_edit_transfers(
         &self,
         resource: &KittyFrameResource,
         image: TerminalImageResidency,

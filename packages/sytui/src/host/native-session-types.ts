@@ -87,6 +87,8 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly wrapRowCount?: (...args: readonly unknown[]) => unknown;
   readonly holdStderr?: (...args: readonly unknown[]) => unknown;
   readonly releaseStderr?: (...args: readonly unknown[]) => unknown;
+  readonly noteProgress?: (...args: readonly unknown[]) => unknown;
+  readonly sessionChanges?: (...args: readonly unknown[]) => unknown;
   readonly restoreConsole?: () => void;
   readonly reclaimConsole?: () => unknown;
   readonly takeUnreadInput?: () => unknown;
@@ -176,8 +178,17 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
 
 /** Descriptor 2 held in the native layer; `release` hands back what was written meanwhile. */
 export interface HeldStderr {
-  hold(restore: string): boolean;
-  release(): string | null;
+  /** Without `draws` it only watches for the process being killed. */
+  hold(restore: string, draws: boolean): boolean;
+  /**
+   * With `unrestored` true, the restore bytes are written once the terminal takes bytes again. With
+   * `null` the terminal is lent, and nothing is written to it later.
+   */
+  release(unrestored: boolean | null): string | null;
+  /** What takes the shown progress away should the process be killed; empty for none shown. */
+  noteProgress(remove: string): void;
+  /** What undoes the changes the session has made and not put back. */
+  changes(): string;
 }
 
 /** What `validatePrograms` found wrong with one declaration of a class. */

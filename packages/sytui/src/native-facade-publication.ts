@@ -18,7 +18,9 @@ import type {
   NativeInteractionRouteBridge,
   NativeCommitEvidence,
 } from "./host/index.ts";
-import { normalizeNativeOverlayGeometry, type NativeOverlayPlan } from "./jsx/index.ts";
+import type { NativeEvidenceMemory } from "./host/native-evidence-memory.ts";
+import { normalizeNativeOverlayGeometry } from "./host/native-overlay-geometry.ts";
+import type { NativeOverlayPlan } from "./jsx/index.ts";
 import { DEFAULT_UNICODE_PROFILE } from "./core/unicode-profile.ts";
 import { nativeEvidence } from "./native-input-boundary.ts";
 import {
@@ -107,7 +109,12 @@ export function publishAcknowledgedNativeCommit(options: {
   if (applied.transaction !== acknowledgement.transaction) {
     throw new Error("native applied commit witness does not match its acknowledgement");
   }
-  const evidence = acknowledgedNativeEvidence(pending, pending.artifacts, applied);
+  const evidence = acknowledgedNativeEvidence(
+    pending,
+    pending.artifacts,
+    applied,
+    options.interaction?.evidenceMemory,
+  );
   retainRootProjection(options.interaction, pending, applied, evidence, options.routeBridge);
   options.onAcceptedAppliedCommit?.(
     Object.freeze({
@@ -138,6 +145,7 @@ function acknowledgedNativeEvidence(
   pending: NativeFacadePendingCommit,
   artifacts: InputInteractionArtifactSnapshot,
   applied: NativeAppliedCommit,
+  memory: NativeEvidenceMemory | undefined,
 ): NativeInteractionEvidence {
   const geometry = applied.geometry;
   if (geometry === undefined) {
@@ -162,7 +170,7 @@ function acknowledgedNativeEvidence(
   const normalizedGeometry =
     pending.nativeOverlayPlan === undefined
       ? geometry
-      : normalizeNativeOverlayGeometry(geometry, pending.nativeOverlayPlan);
+      : normalizeNativeOverlayGeometry(geometry, pending.nativeOverlayPlan, memory);
   return nativeEvidence(
     Object.freeze({
       acknowledged: true,
@@ -177,6 +185,7 @@ function acknowledgedNativeEvidence(
     artifacts,
     normalizedGeometry,
     pending.context.targetBindings,
+    memory,
   );
 }
 
@@ -191,7 +200,7 @@ export async function stageAcknowledgedNativeRender(
       interaction,
       pending.context,
       pending.artifacts,
-      acknowledgedNativeEvidence(pending, pending.artifacts, applied),
+      acknowledgedNativeEvidence(pending, pending.artifacts, applied, interaction.evidenceMemory),
     );
   } catch (cause: unknown) {
     failNativeRenderLayout(interaction, cause);
@@ -218,11 +227,12 @@ export function publishAcknowledgedNativeMotionCommit(options: {
   if (options.routeBridge === null || options.context.targetBindings === undefined) return;
   const { acknowledgement, applied, context } = options;
   const rawGeometry = validateNativeMotionWitness(options);
+  const memory = options.interaction?.evidenceMemory;
   // Motion outlives the semantic pending commit but retains its overlay identities.
   const geometry =
     options.nativeOverlayPlan === undefined
       ? rawGeometry
-      : normalizeNativeOverlayGeometry(rawGeometry, options.nativeOverlayPlan);
+      : normalizeNativeOverlayGeometry(rawGeometry, options.nativeOverlayPlan, memory);
   const nativeFrame = applied.nativeFrame;
   const commit: NativeCommitEvidence = Object.freeze({
     acknowledged: true,
@@ -234,7 +244,13 @@ export function publishAcknowledgedNativeMotionCommit(options: {
     geometry,
     ...(nativeFrame === undefined ? {} : { nativeFrame }),
   });
-  const evidence = nativeEvidence(commit, options.artifacts, geometry, context.targetBindings);
+  const evidence = nativeEvidence(
+    commit,
+    options.artifacts,
+    geometry,
+    context.targetBindings,
+    memory,
+  );
   const authority = options.currentAuthority?.();
   const publicationState = motionPublicationState(options, authority);
   if (publicationState === "stale") return;

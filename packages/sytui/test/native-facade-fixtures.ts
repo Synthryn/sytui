@@ -1,3 +1,4 @@
+import type { AbsoluteArtifactSnapshot } from "../src/host/absolute-artifacts.ts";
 import { UNAVAILABLE_TERMINAL_PROGRESS } from "../src/terminal-services/progress.ts";
 import { UNAVAILABLE_NOTIFY } from "../src/terminal-services/notify.ts";
 import { UNAVAILABLE_PROGRAM_STATUS_SUPPORT } from "../src/terminal-services/program-status.ts";
@@ -17,7 +18,6 @@ import {
   TerminalSession,
   type NodeHostWriteReceipt,
   type NodeHostTeardownScheduler,
-  type InputInteractionArtifactSnapshot,
   type NativeCommitContext,
   type NativeInteractionEvidence,
   type NativeInputRecord,
@@ -205,7 +205,7 @@ function nativeCommitContext(frame: string, rootEpoch: string): NativeCommitCont
   };
 }
 
-function nativeInteractionArtifacts(): InputInteractionArtifactSnapshot {
+function nativeInteractionArtifacts(): AbsoluteArtifactSnapshot {
   const accessibility = createAccessibilitySnapshot({
     focusedNodeId: null,
     fullResync: true,
@@ -364,7 +364,7 @@ function directSource(
     blur: () => undefined,
     focus: () => undefined,
     caretAt: () => null,
-    nodeAt: () => null,
+    hitAt: () => null,
     style: () => FIXTURE_STYLE,
   });
   const tracked = trackNativeRoot(assembly.renderRoot);

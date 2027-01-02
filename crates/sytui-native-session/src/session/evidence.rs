@@ -3,27 +3,29 @@
 #[cfg(feature = "napi")]
 use super::Function;
 use super::input::native_hit_test_receipt;
+use super::inspection::{applied_witness, witness_wire};
 use super::semantic_observables::place_semantics;
 #[cfg(test)]
 use super::types::CompletedInput;
 use super::types::{
     COMPLETION_WAIT_TIMEOUT, CompletedCommit, MAX_NATIVE_TEST_HIT_MASK_BYTES, MAX_TARGET_BINDINGS,
     NativeHitTestWitness, NativeVectorGraphicsEvidence, PendingWork, SessionState,
-    completion_deadline, native_interaction_geometry_resident_bytes, parse_binding_id,
-    remaining_completion_time,
+    completion_deadline, kept_geometry_resident_bytes, parse_binding_id, remaining_completion_time,
 };
 #[cfg(any(feature = "napi", test))]
 use super::types::{WakeHandler, WakeHandlerInner};
 use super::{
     Arc, BindingError, BindingResult, Duration, NativeAppliedCommit, NativeAuthoritySnapshot,
     NativeFrameWarning, NativeGeometryTarget, NativeHitTestCaptureRequest, NativeHitTestMask,
-    NativeHitTestReceipt, NativeHitTestReleaseRequest, NativeInteractionGeometry, NativeSession,
-    NativeTerminalObservation, Ordering, ensure_hit_witness, native_geometry_handle,
-    native_rounded_mask, same_geometry_target,
+    NativeHitTestReceipt, NativeHitTestReleaseRequest, NativeSession, NativeTerminalObservation,
+    Ordering, ensure_hit_witness, native_geometry_handle, native_rounded_mask,
+    same_geometry_target,
 };
 #[cfg(any(feature = "napi", test))]
 use super::{WakeHandlerReleaseError, release_wake_handler};
 use crate::session::types::lock_state;
+use crate::types::{KeptGeometry, NativeStyleInspectionWitness};
+#[cfg(feature = "napi")]
 #[cfg(test)]
 use std::sync::atomic::AtomicU64;
 #[cfg(test)]
@@ -79,17 +81,19 @@ impl NativeSession {
         state.last_applied_commit.as_ref().map(|applied| applied.applied.to_native()).transpose()
     }
 
-    /// Return the transaction of the retained applied commit without marshalling its frame.
+    /// Return which commit was applied last without marshalling its frame.
     ///
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    pub fn last_applied_commit_transaction_handle(&self) -> BindingResult<Option<String>> {
+    pub fn last_applied_commit_witness_handle(
+        &self,
+    ) -> BindingResult<Option<NativeStyleInspectionWitness>> {
         let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        Ok(state.last_applied_commit.as_ref().map(|applied| applied.applied.transaction.clone()))
+        Ok(state.last_applied_commit.as_ref().map(|applied| witness_wire(applied_witness(applied))))
     }
 
     /// Return a counter that changes whenever the applied commit witness changes.
@@ -131,6 +135,22 @@ impl NativeSession {
         row: u32,
         pointer_id: Option<&str>,
     ) -> BindingResult<Option<NativeHitTestReceipt>> {
+        self.hit_test_within_handle(column, row, (0, 0), pointer_id)
+    }
+
+    /// [`Self::hit_test_handle`] for a pointer whose position inside the cell is known, in 256ths
+    /// from its left and top edges; `(0, 0)` means unknown.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
+    pub fn hit_test_within_handle(
+        &self,
+        column: u32,
+        row: u32,
+        offset: (u8, u8),
+        pointer_id: Option<&str>,
+    ) -> BindingResult<Option<NativeHitTestReceipt>> {
         let pointer_id = pointer_id
             .map(|value| parse_binding_id(value, "hit-test pointer identifier", true))
             .transpose()?;
@@ -152,7 +172,7 @@ impl NativeSession {
         };
         applied
             .hit_test
-            .resolve_pointer_hit(pointer_id.unwrap_or(0), i64::from(column), i64::from(row), (0, 0))
+            .resolve_pointer_hit(pointer_id.unwrap_or(0), i64::from(column), i64::from(row), offset)
             .map_err(|error| {
                 BindingError::invalid_input(format!("native hit-test query failed: {error}"))
             })?
@@ -202,21 +222,20 @@ impl NativeSession {
                 mask.geometry_hash.as_str(),
                 applied,
             )?;
-            let (index, region) = geometry
-                .hit_regions
-                .iter()
-                .enumerate()
-                .find(|(_, region)| same_geometry_target(&region.target, &mask.region))
-                .ok_or_else(|| {
-                    BindingError::invalid_input("native rounded hit mask region is absent or stale")
-                })?;
-            if !same_geometry_target(&region.target, &mask.target) {
+            let index = geometry.bound(&mask.region).ok_or_else(|| {
+                BindingError::invalid_input("native rounded hit mask region is absent or stale")
+            })?;
+            if !same_geometry_target(&mask.region, &mask.target) {
                 return Err(BindingError::invalid_input(
                     "native rounded hit mask target is absent or stale",
                 ));
             }
-            let rounded = native_rounded_mask(&mask.mask, region.clip_rect.as_ref())?;
-            parsed.push((index, rounded));
+            let clip_rect = geometry.hit_region(index).and_then(|region| region.clip_rect);
+            let rounded = native_rounded_mask(&mask.mask, clip_rect.as_ref())?;
+            // What is out of view has no region to hit; its mask is told of all the same.
+            let target = native_geometry_handle(&mask.target, "native rounded hit mask target")?;
+            let position = applied.hit_test.position_of(target);
+            parsed.extend(position.map(|position| (position, rounded)));
             updates.push((index, mask.mask.clone()));
         }
         let mut hit_test = applied.hit_test.clone();
@@ -225,15 +244,12 @@ impl NativeSession {
                 "native rounded hit mask replacement failed: {error}"
             ))
         })?;
-        let mut next_geometry = NativeInteractionGeometry::clone(geometry);
+        let mut next_geometry = KeptGeometry::clone(geometry);
         for (index, mask) in updates {
-            let region = next_geometry.hit_regions.get_mut(index).ok_or_else(|| {
-                BindingError::internal("native rounded hit mask region changed during update")
-            })?;
-            region.rounded_mask = Some(mask);
+            next_geometry.set_mask(index, mask);
         }
-        let previous_geometry_bytes = native_interaction_geometry_resident_bytes(geometry)?;
-        let next_geometry_bytes = native_interaction_geometry_resident_bytes(&next_geometry)?;
+        let previous_geometry_bytes = kept_geometry_resident_bytes(geometry)?;
+        let next_geometry_bytes = kept_geometry_resident_bytes(&next_geometry)?;
         let next_applied_bytes = applied
             .applied_resident_bytes
             .checked_sub(previous_geometry_bytes)
@@ -382,10 +398,7 @@ impl NativeSession {
         let Some(applied) = state.last_applied_commit.as_mut() else {
             return Err(BindingError::invalid_state("target release requires an applied commit"));
         };
-        if !applied.applied.geometry.hit_regions.iter().any(|region| {
-            same_geometry_target(&region.target, target)
-                || same_geometry_target(&region.owner, target)
-        }) {
+        if applied.applied.geometry.bound(target).is_none() {
             return Err(BindingError::invalid_input("target release target is absent or stale"));
         }
         applied.hit_test.release_target(target_handle);
@@ -625,17 +638,11 @@ enum CommitWaitDecision {
 }
 
 fn is_current_pointer_binding(
-    geometry: &NativeInteractionGeometry,
+    geometry: &KeptGeometry,
     placement: &NativeGeometryTarget,
     target: &NativeGeometryTarget,
 ) -> bool {
-    geometry.placements.iter().any(|candidate| {
-        candidate.node == placement.node
-            && candidate.generation == placement.generation
-            && candidate.native_node == placement.native_node
-    }) && geometry.hit_regions.iter().any(|region| {
-        same_geometry_target(&region.target, target) || same_geometry_target(&region.owner, target)
-    })
+    geometry.placement_named(placement).is_some() && geometry.bound(target).is_some()
 }
 
 fn validate_hit_mask_evidence_bounds(masks: &[NativeHitTestMask]) -> BindingResult<()> {
@@ -718,10 +725,11 @@ pub(crate) fn native_vector_graphics_evidence_is_current(
     if state.disposed
         || state.worker_failure.is_some()
         || state.output_desynchronized
-        || state
-            .work
-            .iter()
-            .any(|work| matches!(work, PendingWork::Input(_) | PendingWork::Resize { .. }))
+        || state.work.iter().any(|work| match work {
+            PendingWork::Input(input) => input.may_answer(),
+            PendingWork::Resize { .. } => true,
+            _ => false,
+        })
     {
         return false;
     }

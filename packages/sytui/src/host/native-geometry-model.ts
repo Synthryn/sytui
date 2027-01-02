@@ -108,7 +108,6 @@ export interface NativeGeometryHitRegion {
   readonly owner: NativeGeometryTarget;
   readonly rect: NativeGeometryRect;
   readonly clipRect: NativeGeometryRect | null;
-  readonly ownerSpan: NativeGeometryRect | null;
   /**
    * The rectangles an inline element on several lines covers, relative to `rect`, which spans them
    * all. A point between them is outside the region.

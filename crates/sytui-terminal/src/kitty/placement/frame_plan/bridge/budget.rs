@@ -38,6 +38,21 @@ impl KittyResourceBudget {
     pub(super) fn cleared(&self) -> Self {
         Self { quota: self.quota, ..Self::default() }
     }
+
+    /// Record that a frame shows `visible` and holds `admitted`.
+    pub(super) fn note_used(
+        &mut self,
+        admitted: &BTreeSet<(u64, u64)>,
+        visible: &BTreeSet<(u64, u64)>,
+    ) {
+        self.clock = self.clock.saturating_add(1);
+        for key in admitted {
+            if visible.contains(key) || !self.last_used.contains_key(key) {
+                self.last_used.insert(*key, self.clock);
+            }
+        }
+        self.last_used.retain(|key, _| admitted.contains(key));
+    }
 }
 
 impl Default for KittyResourceBudget {
@@ -146,15 +161,8 @@ impl KittyFrameBridge {
     }
 
     pub(super) fn admit_frame_resources(&mut self, plan: &KittyFramePlan) -> BTreeSet<(u64, u64)> {
-        let visible = visible_resource_keys(plan);
         let admitted = self.select_frame_resources(plan);
-        self.resource_budget.clock = self.resource_budget.clock.saturating_add(1);
-        for key in &admitted {
-            if visible.contains(key) || !self.resource_budget.last_used.contains_key(key) {
-                self.resource_budget.last_used.insert(*key, self.resource_budget.clock);
-            }
-        }
-        self.resource_budget.last_used.retain(|key, _| admitted.contains(key));
+        self.resource_budget.note_used(&admitted, &visible_resource_keys(plan));
         admitted
     }
 
@@ -165,13 +173,20 @@ impl KittyFrameBridge {
     /// cover the deferred surfaces before the frame is prepared.
     #[must_use]
     pub fn deferred_source_orders(&self, plan: &KittyFramePlan) -> BTreeSet<u64> {
+        if self.waits_for(plan) {
+            return self.photographs_in_cells(plan);
+        }
         deferred_orders(plan, &self.select_frame_resources(plan))
     }
 
     /// How many visible placements wait for their image. A surface split into bands is one
-    /// source order but several placements, so this is the measure of upload progress.
+    /// source order but several placements, so this is the measure of upload progress. None does
+    /// in a frame that may wait itself: [`Self::owed_images`] tells what that one lacks.
     #[must_use]
     pub fn deferred_placement_count(&self, plan: &KittyFramePlan) -> usize {
+        if self.waits_for(plan) {
+            return 0;
+        }
         let admitted = self.select_frame_resources(plan);
         unadmitted(plan, &admitted).count()
     }
@@ -197,7 +212,7 @@ pub(super) fn deferred_orders(
     with_covered_surfaces(plan, deferred)
 }
 
-fn visible_resource_keys(plan: &KittyFramePlan) -> BTreeSet<(u64, u64)> {
+pub(super) fn visible_resource_keys(plan: &KittyFramePlan) -> BTreeSet<(u64, u64)> {
     plan.placements
         .iter()
         .filter(|placement| placement.visible_destination.is_some())

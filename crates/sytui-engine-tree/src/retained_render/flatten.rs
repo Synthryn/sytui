@@ -16,7 +16,9 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use super::model::RasterizedContext;
 use super::raster_cache::{RasterCache, RasterOutput};
 use super::raster_key::RasterKey;
-use crate::{FramePipelineError, GraphicsFrameResource, PaintRect, PaintResourceRef};
+use crate::{
+    FramePipelineError, GraphicsFrameResource, NearbyEntries, PaintRect, PaintResourceRef,
+};
 
 /// Replace the pixels of every surface that shows translucent paint over opaque paint.
 ///
@@ -33,27 +35,34 @@ pub(super) fn over_own_paint(
 ) -> Result<bool, FramePipelineError> {
     let mut changed = false;
     let mut scrims = Vec::new();
+    let mut shown = NearbyEntries::on_page(window);
     for upper in 0..items.len() {
         let (lower, rest) = items.split_at_mut(upper);
         let item = &mut rest[0];
         let Some(visible) = item.visible else { continue };
         if is_window_scrim(item, visible, window) {
             scrims.push(upper);
+            shown.add(upper, Some(visible));
             continue;
         }
         let visible = match one_per_cell {
-            Some(cell) if shares_cells(lower, visible, cell) => {
+            Some(cell) if shares_cells(lower, &shown, visible, cell) => {
                 changed = true;
                 fill_cells(item, visible, cell, cache)?
             }
             _ => visible,
         };
-        let beneath: Vec<Beneath<'_>> = lower
-            .iter()
-            .enumerate()
-            .filter(|(_, below)| below.visible.is_some_and(|shown| overlaps(shown, visible)))
-            .map(|(position, surface)| Beneath { surface, scrim: scrims.contains(&position) })
+        let mut beneath: Vec<usize> = shown
+            .around(Some(visible))
+            .filter(|&below| lower[below].visible.is_some_and(|below| overlaps(below, visible)))
             .collect();
+        beneath.sort_unstable();
+        beneath.dedup();
+        let beneath: Vec<Beneath<'_>> = beneath
+            .into_iter()
+            .map(|below| Beneath { surface: &lower[below], scrim: scrims.contains(&below) })
+            .collect();
+        shown.add(upper, Some(visible));
         let painted = cells.and_then(|cells| cells.under(item.bounds, visible));
         if beneath.is_empty() && painted.is_none() {
             continue;
@@ -155,10 +164,15 @@ fn whole_cells(rect: PaintRect, cell: (u32, u32)) -> PaintRect {
 }
 
 /// Whether a surface of `lower` shows in a cell `visible` reaches into, outside of `visible`.
-fn shares_cells(lower: &[RasterizedContext], visible: PaintRect, cell: (u32, u32)) -> bool {
+fn shares_cells(
+    lower: &[RasterizedContext],
+    shown: &NearbyEntries,
+    visible: PaintRect,
+    cell: (u32, u32),
+) -> bool {
     let cells = whole_cells(visible, cell);
     cells != visible
-        && lower.iter().filter_map(|below| below.visible).any(|shown| {
+        && shown.around(Some(cells)).filter_map(|below| lower[below].visible).any(|shown| {
             super::model::intersect_rect(shown, cells)
                 .is_some_and(|shared| !super::model::contains_rect(visible, shared))
         })

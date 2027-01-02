@@ -1048,7 +1048,7 @@ Every name an entry point of the package exports, generated from the source by
 | `TestIdHandle` | type | An element found by its `data-testid`, with the boxes the last frame gave it. |
 | `TextMatcher` | type | A string matches the whole trimmed text unless `exact` is false; a RegExp tests it. |
 | `TextQueryOptions` | type |  |
-| `User` | type | Simulated user input; every call resolves once the application has settled its frame. |
+| `User` | type | Simulated user input. |
 | `WaitForOptions` | type |  |
 | `expectUsable` | function | Fail when a user could not use the screen: a control that Tab (with the arrow keys inside lists, menus, tabs, radio groups, toolbars, trees and grids) cannot reach, one that takes the focus off screen or looks the same with and without it, or a label that is cut off. |
 | `render` | function | Mount a React tree on the direct path of a real native session behind scripted terminal streams, and return the queries and user events that drive it. |

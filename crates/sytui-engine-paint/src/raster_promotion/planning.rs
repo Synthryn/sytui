@@ -9,10 +9,11 @@ use super::{
     admission::{PlanBudget, RasterPromotionModalMarker},
     context_facts::{ContextFacts, FACT_CLIP, FACT_OPACITY, FACT_ROUNDED_CLIP, FACT_TRANSFORM},
     model::{
-        MAX_RASTER_PROMOTION_CONTEXTS, MAX_RASTER_PROMOTION_TEXT, RasterPromotionCapability,
-        RasterPromotionContext, RasterPromotionFallback, RasterPromotionFallbackReason,
-        RasterPromotionLimits, RasterPromotionPlan, RasterPromotionProfile, RasterPromotionText,
+        MAX_RASTER_PROMOTION_CONTEXTS, MAX_RASTER_PROMOTION_TEXT, RasterPromotionContext,
+        RasterPromotionFallback, RasterPromotionFallbackReason, RasterPromotionLimits,
+        RasterPromotionPlan, RasterPromotionProfile, RasterPromotionText,
     },
+    nearby::NearbyEntries,
     validation::{
         RasterPromotionError, cell_error, common_context, is_descendant, order_error,
         outermost_context, paint_error, union_rect,
@@ -119,20 +120,18 @@ impl RasterPromotionPlanner {
         budget: &mut PlanBudget,
         fallbacks: &mut Vec<RasterPromotionFallback>,
     ) -> Result<Vec<PromotionRequest>, RasterPromotionError> {
+        let graphics = analysis.graphics(self.profile, budget)?;
         let mut requests = Vec::new();
         for entry in analysis.order.entries() {
             budget.work(1)?;
             let PaintNode::NativeTextAnchor(anchor) = entry.node else { continue };
             let (reasons, target) =
-                analysis.text_requirement(*entry, self.profile, modal, budget)?;
+                analysis.text_requirement(*entry, &graphics, self.profile, modal, budget)?;
             if reasons.is_empty() {
                 continue;
             }
             if anchor.policy.requires_native() {
                 budget.anchor()?;
-                if let Some(source) = &anchor.source {
-                    budget.source_bytes(source)?;
-                }
                 fallbacks.push(RasterPromotionFallback {
                     context: target,
                     source_order: entry.source_order,
@@ -151,7 +150,7 @@ impl RasterPromotionPlanner {
                 });
                 continue;
             };
-            budget.text(&source)?;
+            budget.anchor()?;
             requests.push(PromotionRequest {
                 context: target,
                 source_order: entry.source_order,
@@ -175,7 +174,7 @@ impl RasterPromotionPlanner {
         &self,
         analysis: &PlannerAnalysis<'_>,
         requests: Vec<PromotionRequest>,
-        protected: &[ProtectedConstraint],
+        protected: &ProtectedConstraints,
         budget: &mut PlanBudget,
         fallbacks: &mut Vec<RasterPromotionFallback>,
     ) -> Result<Vec<RasterPromotionContext>, RasterPromotionError> {
@@ -224,9 +223,10 @@ impl RasterPromotionPlanner {
                 bounds,
                 reasons: request.reasons,
                 texts: request.texts,
-                source_orders: analysis.context_source_orders(request.context, budget)?,
+                source_orders: Vec::new(),
             });
         }
+        analysis.hand_out_source_orders(&mut contexts, budget)?;
         Ok(contexts)
     }
 }
@@ -287,6 +287,11 @@ struct PromotionRequest {
 struct ProtectedConstraint {
     context: PaintContextId,
     footprint: Footprint,
+}
+
+struct ProtectedConstraints {
+    constraints: Vec<ProtectedConstraint>,
+    nearby: NearbyEntries,
 }
 
 #[derive(Clone, Copy)]
@@ -375,7 +380,7 @@ impl<'a> PlannerAnalysis<'a> {
     fn protected_constraints(
         &self,
         budget: &mut PlanBudget,
-    ) -> Result<Vec<ProtectedConstraint>, RasterPromotionError> {
+    ) -> Result<ProtectedConstraints, RasterPromotionError> {
         let mut protected = Vec::new();
         for entry in self.order.entries() {
             budget.work(1)?;
@@ -390,19 +395,18 @@ impl<'a> PlannerAnalysis<'a> {
             }
             protected.push(ProtectedConstraint {
                 context: entry.context,
-                footprint: self
-                    .footprints
-                    .get(entry.source_order)
-                    .copied()
-                    .unwrap_or(Footprint::Unknown),
+                footprint: self.footprint(entry.source_order),
             });
         }
-        Ok(protected)
+        let footprints: Vec<_> =
+            protected.iter().map(|constraint| constraint.footprint).enumerate().collect();
+        Ok(ProtectedConstraints { constraints: protected, nearby: NearbyEntries::of(&footprints) })
     }
 
     fn text_requirement(
         &self,
         entry: PaintOrderEntry<'a>,
+        graphics: &NearbyEntries,
         profile: RasterPromotionProfile,
         modal: &RasterPromotionModalMarker,
         budget: &mut PlanBudget,
@@ -469,8 +473,7 @@ impl<'a> PlannerAnalysis<'a> {
         // stack by painter order, so it cannot interleave with graphics outside: taking those in
         // would make one image of a dimmed page and the dialog over it. Only cell text can.
         if reasons.is_empty() && !profile.interleaved_stacking.is_supported() {
-            let candidates =
-                self.interleaving_candidates(entry, profile.cell_background, budget)?;
+            let candidates = self.interleaving_candidates(entry, graphics, budget)?;
             let before = candidates.iter().any(|candidate| candidate.before);
             let after = candidates.iter().any(|candidate| !candidate.before);
             if before && after {
@@ -514,23 +517,43 @@ impl<'a> PlannerAnalysis<'a> {
         })
     }
 
+    /// The graphics cell text can interleave with. Plain fills that cells paint are left out:
+    /// a screen of highlighted code holds one for nearly every word.
+    fn graphics(
+        &self,
+        profile: RasterPromotionProfile,
+        budget: &mut PlanBudget,
+    ) -> Result<NearbyEntries, RasterPromotionError> {
+        let mut graphics = Vec::new();
+        if !profile.interleaved_stacking.is_supported() {
+            for (index, entry) in self.order.entries().iter().enumerate() {
+                budget.work(1)?;
+                let painted_by_cells = match entry.node {
+                    PaintNode::Image(_) => profile.cell_background.is_supported(),
+                    PaintNode::Rect(_) => self.paints_cells(entry, entry.node),
+                    _ => !is_graphical(entry.kind()),
+                };
+                if !painted_by_cells {
+                    graphics.push((index, self.footprint(entry.source_order)));
+                }
+            }
+        }
+        Ok(NearbyEntries::of(&graphics))
+    }
+
     fn interleaving_candidates(
         &self,
         entry: PaintOrderEntry<'a>,
-        cell_background: RasterPromotionCapability,
+        graphics: &NearbyEntries,
         budget: &mut PlanBudget,
     ) -> Result<Vec<InterleavingCandidate>, RasterPromotionError> {
         let text_index = self.entry_positions.get(entry.source_order).copied().flatten();
         let Some(text_index) = text_index else { return Ok(Vec::new()) };
         let mut candidates = Vec::new();
-        for (index, candidate) in self.order.entries().iter().enumerate() {
+        for index in graphics.around(self.footprint(entry.source_order).bounds()) {
             budget.comparison()?;
-            if !is_graphical(candidate.kind())
-                || !self.may_overlap(entry.source_order, candidate.source_order)
-            {
-                continue;
-            }
-            if matches!(candidate.node, PaintNode::Image(_)) && cell_background.is_supported() {
+            let candidate = &self.order.entries()[index];
+            if !self.may_overlap(entry.source_order, candidate.source_order) {
                 continue;
             }
             if self.paints_cells(candidate, entry.node) {
@@ -644,34 +667,53 @@ impl<'a> PlannerAnalysis<'a> {
         Ok(self.bounds.get(id.get()).copied().flatten())
     }
 
-    fn context_source_orders(
+    /// Gives every promoted context the entries painted in it and beneath it. Promoted contexts
+    /// never nest, so each entry has one owner and a single pass finds them all.
+    fn hand_out_source_orders(
         &self,
-        id: PaintContextId,
+        contexts: &mut [RasterPromotionContext],
         budget: &mut PlanBudget,
-    ) -> Result<Vec<usize>, RasterPromotionError> {
-        let mut orders = Vec::new();
-        for entry in self.order.entries() {
+    ) -> Result<(), RasterPromotionError> {
+        let mut owners = vec![None; self.order.contexts().len()];
+        for (index, context) in contexts.iter().enumerate() {
             budget.work(1)?;
-            if is_descendant(&self.order, id, entry.context, budget)? {
-                orders.push(entry.source_order);
+            owners[context.context.get()] = Some(index);
+        }
+        for context in self.order.contexts() {
+            budget.work(1)?;
+            // A parent comes before its children.
+            if let Some(parent) = context.parent()
+                && owners[context.id().get()].is_none()
+            {
+                owners[context.id().get()] = owners[parent.get()];
             }
         }
-        orders.sort_unstable();
-        Ok(orders)
+        for entry in self.order.entries() {
+            budget.work(1)?;
+            if let Some(owner) = owners[entry.context.get()] {
+                contexts[owner].source_orders.push(entry.source_order);
+            }
+        }
+        for context in contexts {
+            context.source_orders.sort_unstable();
+        }
+        Ok(())
     }
 
     fn has_protected_conflict(
         &self,
         context: PaintContextId,
         bounds: PaintRect,
-        protected: &[ProtectedConstraint],
+        protected: &ProtectedConstraints,
         budget: &mut PlanBudget,
     ) -> Result<bool, RasterPromotionError> {
-        for constraint in protected {
+        let area = Footprint::Known(bounds);
+        for index in protected.nearby.around(Some(bounds)) {
             budget.comparison()?;
-            if (is_descendant(&self.order, context, constraint.context, budget)?
-                || is_descendant(&self.order, constraint.context, context, budget)?)
-                && constraint.footprint.may_overlap(Footprint::Known(bounds))
+            let constraint = &protected.constraints[index];
+            if constraint.footprint.may_overlap(area)
+                && (is_descendant(&self.order, context, constraint.context, budget)?
+                    || is_descendant(&self.order, constraint.context, context, budget)?)
             {
                 return Ok(true);
             }
@@ -680,11 +722,11 @@ impl<'a> PlannerAnalysis<'a> {
     }
 
     fn may_overlap(&self, left: usize, right: usize) -> bool {
-        self.footprints
-            .get(left)
-            .copied()
-            .unwrap_or(Footprint::Unknown)
-            .may_overlap(self.footprints.get(right).copied().unwrap_or(Footprint::Unknown))
+        self.footprint(left).may_overlap(self.footprint(right))
+    }
+
+    fn footprint(&self, source_order: usize) -> Footprint {
+        self.footprints.get(source_order).copied().unwrap_or(Footprint::Unknown)
     }
 }
 

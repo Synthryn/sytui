@@ -13,7 +13,7 @@ use super::outcome::{finish_handed_on_input, publish_input_error, publish_input_
 use super::pointer_shape::follow_pointer;
 use super::runtime::WorkerRuntime;
 use crate::session::types::lock_state;
-use crate::{BindingError, BindingResult, TargetBinding};
+use crate::{BindingError, BindingResult, TargetBindings};
 use sytui_engine::{Engine, HitTestResult};
 use sytui_protocol::{
     HostHandle, NodeGeneration, NodeId, PointerPhase, SemanticEvent as ProtocolSemanticEvent,
@@ -255,6 +255,14 @@ pub(crate) fn publish_terminal_observation(
     runtime: &WorkerRuntime,
 ) {
     let observation = runtime.terminal.observation();
+    // Only after pictures are up does a letter no bundled font has cost a frame; reading the
+    // installed fonts then leaves the first picture as quick as before.
+    if !observation.headless
+        && !observation.pictures_pending
+        && observation.painted_backend.as_deref() == Some("kitty")
+    {
+        sytui_engine::prepare_installed_fonts(crate::config::locale);
+    }
     let mut guard = crate::lock::lock(state);
     if !guard.disposed {
         guard.terminal_observation = Some(observation);
@@ -289,7 +297,7 @@ pub(crate) fn resolve_input_target(
     engine: &Engine,
     event: &mut ProtocolSemanticEvent,
     offset: (u8, u8),
-    target_bindings: &[TargetBinding],
+    target_bindings: &TargetBindings,
     focused_node: Option<HostHandle>,
 ) -> BindingResult<Option<InputTarget>> {
     if let ProtocolSemanticEvent::Key { target, token, .. } = event {
@@ -341,7 +349,7 @@ pub(crate) fn resolve_input_target(
 /// What `hit_at` finds under a pointer report; nothing for any other event.
 pub(super) fn point_at(
     event: &mut ProtocolSemanticEvent,
-    target_bindings: &[TargetBinding],
+    target_bindings: &TargetBindings,
     hit_at: impl FnOnce(u64, i64, i64) -> sytui_engine::EngineResult<Option<HitTestResult>>,
 ) -> BindingResult<(Option<InputTarget>, Option<HitTestResult>)> {
     let ProtocolSemanticEvent::Pointer { target, pointer, column, row, .. } = event else {
@@ -420,11 +428,10 @@ pub(crate) fn resolve_hit_test(
 
 pub(crate) fn bound_target_handle(
     target: HostHandle,
-    target_bindings: &[TargetBinding],
+    target_bindings: &TargetBindings,
 ) -> BindingResult<HostHandle> {
     let native_node = target.node().get();
-    let Some(binding) = target_bindings.iter().find(|binding| binding.native_node == native_node)
-    else {
+    let Some(binding) = target_bindings.of_native(native_node) else {
         return Err(BindingError::invalid_input(format!(
             "pointer target native node {native_node} has no public target binding"
         )));
@@ -448,7 +455,7 @@ pub(crate) fn refresh_input_target(
     engine: &Engine,
     event: &mut ProtocolSemanticEvent,
     offset: (u8, u8),
-    target_bindings: &[TargetBinding],
+    target_bindings: &TargetBindings,
     focused_node: Option<HostHandle>,
 ) -> BindingResult<Option<InputTarget>> {
     match event {
@@ -466,6 +473,7 @@ mod tests {
     use std::sync::atomic::AtomicBool;
 
     use super::*;
+    use crate::TargetBinding;
     use crate::session::coordinator::{FrameEncoding, frame_options};
     use crate::session::types::{CommitContext, CompletedInput, ParsedTerminalModes};
     use crate::terminal::{NativeTerminal, NativeTerminalMode, SplitFooterSettings};
@@ -540,7 +548,8 @@ mod tests {
                             native_node: node,
                             generation: 1,
                         })
-                        .to_vec(),
+                        .into_iter()
+                        .collect(),
                 ),
                 ..CommitContext::default()
             };

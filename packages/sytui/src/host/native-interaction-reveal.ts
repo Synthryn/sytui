@@ -4,11 +4,15 @@ import type {
   NativeGeometryWitness,
 } from "./native-geometry-model.ts";
 
-const UNMOVED = Object.freeze({ columns: 0, rows: 0 });
-
-type PlacementsByNode = Iterable<readonly [string, NativeGeometryPlacement]> & {
+export type PlacementsByNode = Iterable<readonly [string, NativeGeometryPlacement]> & {
   get(node: string): NativeGeometryPlacement | undefined;
 };
+
+/**
+ * Whether a box takes up room at all. One that is not displayed has none, wherever it is scrolled
+ * to; one for screen readers only has a cell.
+ */
+export const hasArea = ({ width, height }: NativeGeometryRect): boolean => width > 0 && height > 0;
 
 /**
  * Nodes out of view only because a scroll owner clipped them. They stay focusable: the native
@@ -21,6 +25,7 @@ export function scrollRevealableNodeIds(placements: PlacementsByNode): ReadonlyS
     if (placement.visible) continue;
     if (
       placement.owner !== null &&
+      hasArea(placement.rect) &&
       hasVisibleScrollableAncestor(placement.owner, placements, lifted)
     ) {
       revealable.add(node);
@@ -33,22 +38,15 @@ export type ScreenSize = Pick<NativeGeometryWitness, "columns" | "rows">;
 
 /**
  * Whether a box with area is drawn wholly beside the screen, as a panel about to slide in is. As
- * in a browser it can take focus there. `move` is what has yet to be added to `rect`.
+ * in a browser it can take focus there.
  */
-export function isOffScreen(
-  rect: NativeGeometryRect,
-  screen: ScreenSize,
-  move: ScreenSize = UNMOVED,
-): boolean {
-  const column = rect.column + move.columns;
-  const row = rect.row + move.rows;
+export function isOffScreen(rect: NativeGeometryRect, screen: ScreenSize): boolean {
   return (
-    rect.width > 0 &&
-    rect.height > 0 &&
-    (column >= screen.columns ||
-      row >= screen.rows ||
-      column + rect.width <= 0 ||
-      row + rect.height <= 0)
+    hasArea(rect) &&
+    (rect.column >= screen.columns ||
+      rect.row >= screen.rows ||
+      rect.column + rect.width <= 0 ||
+      rect.row + rect.height <= 0)
   );
 }
 
@@ -59,6 +57,7 @@ export function isScrollRevealable(
   return (
     !placement.visible &&
     placement.owner !== null &&
+    hasArea(placement.rect) &&
     hasVisibleScrollableAncestor(placement.owner, placements, new Map())
   );
 }

@@ -20,6 +20,8 @@ export interface InputInteractionRegistries {
 /** A request applies when eligible; the default replaces the generic first-target fallback. */
 export interface PublicationFocusIntent {
   readonly request: bigint | null;
+  /** The request is an `autoFocus`, which takes no reader along; the application's own does. */
+  readonly atMount: boolean;
   readonly defaultTarget: bigint | null;
   /** A generic fallback made while the default was absent; it moves to the default once that appears. */
   readonly fallback: bigint | null;
@@ -27,12 +29,13 @@ export interface PublicationFocusIntent {
 
 export interface PublicationFocusOutcome {
   genericFallback: bigint | null;
-  /** Whether a pending press or the default-target upgrade moved focus, as opposed to the scopes or targets changing under it. */
+  /** Whether a pending press, the application's request or the default-target upgrade moved focus, as opposed to an `autoFocus`, or the scopes or targets changing under it. */
   chosen: boolean;
 }
 
 const NO_FOCUS_INTENT: PublicationFocusIntent = Object.freeze({
   request: null,
+  atMount: false,
   defaultTarget: null,
   fallback: null,
 });
@@ -86,7 +89,7 @@ export function applyArtifactRegistries(
     }
     const ordered = orderModals(registries.focus, artifacts, previousFocusedNodeId);
     if (!ordered.ok) return ordered;
-    const hits = registries.hitTester.replace(artifacts.hitRegions);
+    const hits = registries.hitTester.replace(artifacts.hitRegions, artifacts.places);
     if (!hits.ok) return hits;
     const modalScopeIds = registries.focus.state.modalScopeIds;
     const modalStackChanged =
@@ -157,6 +160,7 @@ function reconcileFocus(
   }
   // The application's request for this publication beats keeping prior focus.
   if (intent.request !== null && eligible(intent.request)) {
+    outcome.chosen = !intent.atMount;
     const requested = registries.focus.focus(intent.request);
     if (!requested.ok) return requested;
     return success(true);
