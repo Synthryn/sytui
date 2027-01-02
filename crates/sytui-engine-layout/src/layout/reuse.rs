@@ -394,7 +394,7 @@ impl SolveContext<'_, '_> {
         let shift = shift_from(old, &geometry);
         if end.saturating_sub(start) != expected_count
             || old.id != node.id
-            || old.scrolls_columns != self.scrolls_columns
+            || old.scrolls != self.scrolls
             || old.owner_id != placement.owner_id
             || !same_box(old, &geometry, shift)
             || placed_in(&previous.result.placements, start)
@@ -499,7 +499,7 @@ impl SolveContext<'_, '_> {
         let Some(old) = previous.result.placements.items().get(from) else { return Ok(0) };
         let shift = shift_from(old, &geometry);
         if old.id != first.id
-            || old.scrolls_columns != self.scrolls_columns
+            || old.scrolls != self.scrolls
             || old.owner_id != Some(run.node.id)
             || !same_box(old, &geometry, shift)
             || placed_in(&previous.result.placements, from)

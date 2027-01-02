@@ -36,7 +36,7 @@ pub(crate) fn rect_of(node_box: NodeBox) -> Result<LayoutRect, LayoutError> {
 
 impl SolveContext<'_, '_> {
     /// The boxes of `node`, placed at `node_box`. The content box of text is as wide as its longest
-    /// line where that shows past the box; the border box keeps its size.
+    /// line and as tall as all of them where they show past the box; the border box keeps its size.
     pub(crate) fn node_geometry(
         &self,
         node: &LayoutNode,
@@ -65,28 +65,38 @@ impl SolveContext<'_, '_> {
             width: (node_box.width - horizontal).max(0),
             height: (node_box.height - vertical).max(0),
         };
-        let past = (self.line_width(node)? - content.width).max(0);
+        let (line_width, lines_height) = self.lines_reach(node)?;
+        let past = (line_width - content.width).max(0);
         let content = NodeBox {
             x: if node.rtl { content.x - past } else { content.x },
             width: content.width + past,
+            height: content.height.max(lines_height),
             ..content
         };
         let content_rect = rect_of(content)?;
         Ok(NodeGeometry { rect, content_rect, content })
     }
 
-    /// The columns the longest line of `node` takes when it is the text of a block, or is in a box
-    /// that scrolls sideways; zero for anything but text that may leave its box.
-    fn line_width(&self, node: &LayoutNode) -> Result<i64, LayoutError> {
-        let of_block = node.text.as_ref().is_some_and(|text| text.policy.inline);
-        if self.around.hidden
-            || !(self.scrolls_columns || of_block)
-            || node.text.is_none()
-            || !overflow_escapes(node).0
-        {
-            return Ok(0);
-        }
-        self.tree.line_width(node.id, node.rtl)
+    /// The columns the longest line of `node` takes, and the rows all its lines do, each on an axis
+    /// where it is the text of a block or in a box that scrolls; zero for anything but text that
+    /// may leave its box.
+    fn lines_reach(&self, node: &LayoutNode) -> Result<(i64, i64), LayoutError> {
+        let Some(text) = node.text.as_ref().filter(|_| !self.around.hidden) else {
+            return Ok((0, 0));
+        };
+        let of_block = text.policy.inline;
+        let (columns, rows) = overflow_escapes(node);
+        let width = if columns && (self.scrolls.columns || of_block) {
+            self.tree.line_width(node.id, node.rtl)?
+        } else {
+            0
+        };
+        let height = if rows && (self.scrolls.rows || of_block) {
+            self.tree.lines_height(node.id)?
+        } else {
+            0
+        };
+        Ok((width, height))
     }
 
     /// A box whose only child fills its content box's rows surrounds what that child centres, so it
@@ -241,7 +251,7 @@ impl SolveContext<'_, '_> {
             scroll_axes: scroll_axes(node),
             user_scroll_axes: user_scroll_axes(node),
             cell_fallback: node.cell_fallback,
-            scrolls_columns: self.scrolls_columns,
+            scrolls: self.scrolls,
             ..Item::of(node, geometry.rect, geometry.content_rect)
         });
         let around = self.around;
@@ -273,13 +283,13 @@ impl SolveContext<'_, '_> {
                 content: inside.content,
                 clip: inside.clip,
             });
-        let scrolls_columns = self.scrolls_columns;
+        let scrolls = self.scrolls;
         if is_port {
-            self.scrolls_columns = axes.columns;
+            self.scrolls = axes;
         }
         let (extent, mut paint_lift) = self.place_children(node, &outside, &inside, block)?;
         self.around = around;
-        self.scrolls_columns = scrolls_columns;
+        self.scrolls = scrolls;
         if paint_lift == 0 {
             paint_lift = self.filling_child_lift(node, at, &inside);
         }
