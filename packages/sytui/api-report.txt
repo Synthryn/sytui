@@ -5878,7 +5878,7 @@ export interface NativeSessionHandle {
     readonly setMouseModeLease?: (request: NativeMouseModeLeaseRequest) => Promise<void>;
     readonly writeTerminalSequence?: (sequence: Uint8Array) => Promise<void>;
     readonly setFooterRows?: (rows: number) => Promise<void>;
-    readonly writeAbove?: (rows: readonly string[], ticket?: number) => Promise<void>;
+    readonly writeAbove?: (rows: readonly string[], ticket?: number, footerRows?: number, transaction?: string) => Promise<void>;
     readonly wroteAbove?: (ticket: number) => boolean;
     readonly endFooterAnswers?: () => void;
     readonly rewriteAbove?: (replaced: readonly string[] | null, rows: readonly string[], kept: number) => Promise<void>;
