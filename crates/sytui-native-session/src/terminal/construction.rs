@@ -323,7 +323,7 @@ impl NativeTerminal {
             pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
             pending_hid_fallbacks: std::cell::Cell::new(false),
             frame_clears: std::cell::Cell::new(false),
-            waiting_frame: None,
+            frames_wait: std::cell::Cell::new(false),
             frame_without_pictures: std::cell::Cell::new(None),
             graphics_evidence_closed: false,
             #[cfg(test)]

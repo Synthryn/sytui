@@ -107,6 +107,9 @@ pub(crate) struct SessionState {
     pub(crate) maximum_output_records: usize,
     #[cfg(test)]
     pub(crate) output_capacity_waiting: bool,
+    /// How long a frame waits for its pictures, in place of the real bound.
+    #[cfg(test)]
+    pub(crate) longest_picture_wait: Option<std::time::Duration>,
     /// Rich reservations the worker has requested, and the one call to refuse once.
     #[cfg(test)]
     pub(crate) rich_reserve_calls: usize,
@@ -192,6 +195,8 @@ impl SessionState {
             maximum_output_records: MAX_PENDING_OUTPUT_RECORDS,
             #[cfg(test)]
             output_capacity_waiting: false,
+            #[cfg(test)]
+            longest_picture_wait: None,
             #[cfg(test)]
             rich_reserve_calls: 0,
             #[cfg(test)]

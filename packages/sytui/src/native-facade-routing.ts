@@ -3,7 +3,6 @@ import type {
   InputInteractionHost,
   InputInteractionArtifactSnapshot,
   NativeInteractionRouteBridge,
-  NativeOrchestratorOptions,
 } from "./host/index.ts";
 
 export function createNativeFacadeRouteBridge(
@@ -21,14 +20,4 @@ export function createNativeFacadeRouteBridge(
     sessionGeneration: artifacts.sessionGeneration,
     ...(routeGeneration === undefined ? {} : { routeGeneration }),
   });
-}
-
-export function createNativeFacadeResizeAcknowledgementHandler(
-  routeBridge: NativeInteractionRouteBridge | null,
-): NonNullable<NativeOrchestratorOptions["onResizeAcknowledged"]> {
-  return (acknowledgement, origin): void => {
-    if (routeBridge !== null && origin === "control") {
-      routeBridge.suppressResizeSequence(acknowledgement.sequence);
-    }
-  };
 }

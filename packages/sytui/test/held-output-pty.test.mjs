@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import test from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { ptySupport, toolSkip } from "./pty/node-pty-test-helper.mjs";
@@ -474,4 +475,221 @@ test("a crash gives the terminal back while a child still runs", { skip }, async
   const pid = await heldPid(t, run);
   assert.ok(process.kill(pid, 0), "the child ended first, so this proves nothing");
   process.kill(pid, "SIGKILL");
+});
+
+/**
+ * Starts an app that has about 170 kB to print as it ends. The shell writes the app's exit code to a
+ * file, which needs no reader of the terminal.
+ */
+async function startFlood(t, mode, redirect = "") {
+  assert.ok(nodePty, "node-pty is required");
+  const directory = mkdtempSync(join(tmpdir(), "sytui-held-output-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const files = Object.fromEntries(
+    ["go", "code", "errors", "log"].map((name) => [name, join(directory, name)]),
+  );
+  const terminal = nodePty.spawn(
+    "/bin/sh",
+    ["-c", `"$0" "$@" ${redirect}; echo $? > "$CODE"`, process.execPath, CHILD],
+    {
+      cols: 100,
+      rows: 24,
+      cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+      env: {
+        ...process.env,
+        TERM: "xterm-256color",
+        SYTUI_TEST_HELD: mode,
+        SYTUI_TEST_HELD_GO: files.go,
+        SYTUI_LOG: `warn,file=${files.log}`,
+        CODE: files.code,
+        ERRORS: files.errors,
+      },
+      name: "xterm-256color",
+    },
+  );
+  const run = { output: "", terminal, files };
+  terminal.onData((chunk) => {
+    run.output += chunk;
+  });
+  t.after(() => {
+    // A paused terminal never reads its end, and would keep the test file running.
+    terminal.resume();
+    terminal.kill("SIGKILL");
+  });
+  await seen(t, run, "page-up");
+  return run;
+}
+
+async function exitCode(t, run) {
+  return until(
+    t.signal,
+    () => existsSync(run.files.code) && readFileSync(run.files.code, "utf8").trim(),
+    () => "the app never ended",
+  );
+}
+
+const read = (file) => (existsSync(file) ? readFileSync(file, "utf8") : "");
+
+for (const [mode, ending] of [
+  ["flood-exit", "process.exit()"],
+  ["flood-close", "a normal exit with held stderr"],
+  ["flood-close-log", "a normal exit with held console.log"],
+]) {
+  test(`a terminal that stopped reading does not hold up ${ending}`, { skip }, async (t) => {
+    const run = await startFlood(t, mode);
+    run.terminal.pause();
+    writeFileSync(run.files.go, "");
+    assert.equal(await exitCode(t, run), "7");
+    assert.match(read(run.files.log), /terminal\.held_output_lost/);
+  });
+}
+
+test(
+  "the app says once how much held output a stopped terminal did not get",
+  { skip },
+  async (t) => {
+    // Standard error goes elsewhere, so the notice does not meet the stopped terminal.
+    const run = await startFlood(t, "flood-exit", '2> "$ERRORS"');
+    run.terminal.pause();
+    writeFileSync(run.files.go, "");
+    assert.equal(await exitCode(t, run), "7");
+    const notices = [
+      ...read(run.files.errors).matchAll(/sytui: (\d+) bytes of held output were not printed/g),
+    ];
+    assert.equal(notices.length, 1, read(run.files.errors));
+    const lost = Number(notices[0][1]);
+    assert.ok(lost > 0 && lost < 200_000, `lost ${lost} bytes`);
+  },
+);
+
+for (const [mode, ending] of [
+  ["flood-exit", "process.exit()"],
+  ["flood-close", "a normal exit with held stderr"],
+  ["flood-close-log", "a normal exit with held console.log"],
+]) {
+  test(`a slow terminal gets all held output at ${ending}`, { skip }, async (t) => {
+    const run = await startFlood(t, mode);
+    // One piece of output, then the reader is away for a moment: far longer in all than the
+    // app waits for a terminal that takes nothing.
+    let away = 0;
+    run.terminal.onData(() => {
+      away += 1;
+      run.terminal.pause();
+      // lint-tests-allow no-real-sleep: how long the reader stays away is what is tested
+      void pause(50).then(() => run.terminal.resume());
+    });
+    writeFileSync(run.files.go, "");
+    assert.equal(await exitCode(t, run), "7");
+    await seen(t, run, `flood-999-${"x".repeat(150)}-end`);
+    // 50 ms away each time: over a second in all.
+    assert.ok(away > 20, `the reader was away only ${away} times`);
+    for (let line = 0; line < 1000; line += 1) {
+      assert.ok(run.output.includes(`flood-${line}-${"x".repeat(150)}-end`), `line ${line}`);
+    }
+    assert.ok(!read(run.files.log).includes("terminal.held_output_lost"));
+  });
+}
+
+/**
+ * Ends the app on a terminal that has stopped reading, and reads again 2 s later. `after` is what
+ * the shell does once the app has ended; it stays, as a user's does.
+ */
+async function endWhileStalled(t, mode, after) {
+  assert.ok(nodePty, "node-pty is required");
+  const directory = mkdtempSync(join(tmpdir(), "sytui-held-output-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const go = join(directory, "go");
+  const code = join(directory, "code");
+  // The shell stays, as a user's does: the terminal is taken from its jobs when it ends.
+  const terminal = nodePty.spawn("/bin/sh", ["-c", after, process.execPath, CHILD], {
+    cols: 100,
+    rows: 24,
+    cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+    env: {
+      ...process.env,
+      TERM: "xterm-256color",
+      COLORTERM: "truecolor",
+      SYTUI_TEST_HELD: mode,
+      SYTUI_TEST_HELD_GO: go,
+      CODE: code,
+      // A terminal that shows progress.
+      TERM_PROGRAM: "ghostty",
+    },
+    name: "xterm-256color",
+  });
+  answerAsThemed(terminal);
+  const run = { output: "" };
+  terminal.onData((chunk) => {
+    run.output += chunk;
+  });
+  let ended = false;
+  terminal.onExit(() => {
+    ended = true;
+  });
+  t.after(() => {
+    terminal.resume();
+    if (!ended) terminal.kill("SIGKILL");
+  });
+  await seen(t, run, "page-up");
+  await seen(t, run, "\u001b[8h");
+  // A split footer draws no background of its own.
+  if (!mode.includes("split")) await seen(t, run, "\u001b]11;#1014");
+  await seen(t, run, "\u001b]9;4;1;50");
+  terminal.pause();
+  writeFileSync(go, "");
+  await until(
+    t.signal,
+    () => existsSync(code) && readFileSync(code, "utf8").trim() === "7",
+    () => "the app never ended",
+  );
+  // lint-tests-allow no-real-sleep: how long the reader stays away is what is tested
+  await pause(2000);
+  terminal.resume();
+  return run;
+}
+
+// Ctrl+S, the app ends, Ctrl+Q much later: the shell must not sit in the app's screen and modes.
+for (const [mode, ending] of [
+  ["stalled-exit", "process.exit()"],
+  ["stalled-close", "a normal exit"],
+  ["stalled-split-exit", "process.exit() in a split footer"],
+  ["stalled-failure", "a failed run that says why"],
+]) {
+  test(`a terminal that reads again after ${ending} is put back as it was`, { skip }, async (t) => {
+    const run = await endWhileStalled(t, mode, `"$0" "$@"; echo $? > "$CODE"; exec sleep 600`);
+    const last = (pattern) =>
+      [...run.output.replaceAll("\u001b", "<ESC>").matchAll(pattern)].at(-1)?.[0];
+    const state = () => ({
+      ...leftChanged(run.output, "9"),
+      background: mode.includes("split") ? null : last(/<ESC>\]11(?:1|;#\w+)/g),
+      cursor: last(/<ESC>\[\d q/g),
+      progress: last(/<ESC>\]9;4;\d/g),
+      link: last(/<ESC>\]8;[^;]*;[^<]*</g),
+    });
+    const before = {
+      modes: [],
+      flags: "9",
+      background: mode.includes("split") ? null : "<ESC>]11;#203050",
+      cursor: "<ESC>[2 q",
+      progress: "<ESC>]9;4;0",
+      link: "<ESC>]8;;<",
+    };
+    await until(
+      t.signal,
+      () => JSON.stringify(state()) === JSON.stringify(before),
+      () => `not put back: ${JSON.stringify(state())}`,
+    );
+  });
+}
+
+test("a program started since the app ended is not written into", { skip }, async (t) => {
+  // With job control the shell gives the next program the terminal.
+  const run = await endWhileStalled(
+    t,
+    "stalled-exit",
+    `set -m; "$0" "$@"; echo $? > "$CODE"; sleep 600`,
+  );
+  // lint-tests-allow no-real-sleep: nothing may arrive, so there is nothing to wait for
+  await pause(2000);
+  assert.ok(!run.output.includes(LEAVE_ALT), "the restore reached the next program");
 });

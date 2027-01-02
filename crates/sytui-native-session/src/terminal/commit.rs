@@ -13,7 +13,7 @@ use crate::{BindingError, BindingResult};
 
 mod waiting;
 
-pub(super) use waiting::WaitingFrame;
+pub(crate) use waiting::PicturesAhead;
 
 #[derive(Clone, Copy)]
 struct FrameLimits {
@@ -381,14 +381,12 @@ impl NativeTerminal {
         cursor_requires_physical_proof: bool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
         let uploads = self.prepared_uploads.take();
-        let owed_cells = self.with_waiting_cells(cells.bytes);
         let maximum_output =
             self.begin_graphics_frame(maximum_writes, cancel, cursor_requires_physical_proof)?;
         // The footer's cells go out confined to its region; its images are placed absolutely. They
         // are laid out once nothing else goes ahead of them.
-        let rewritten_cells =
-            self.cells_to_write(FrameCells { bytes: &owed_cells, change: cells.change });
-        let cell_bytes = rewritten_cells.as_deref().unwrap_or(&owed_cells);
+        let rewritten_cells = self.cells_to_write(cells);
+        let cell_bytes = rewritten_cells.as_deref().unwrap_or(cells.bytes);
         let maximum_encoded_bytes = graphics
             .map_or(sytui_terminal::MAX_KITTY_ENCODED_BYTES, |graphics| {
                 graphics.budget().max_encoded_bytes
@@ -418,7 +416,7 @@ impl NativeTerminal {
         self.write_planned_frame(cell_bytes, &plan, uploads.as_ref(), limits, cancel)
     }
 
-    /// Write `cell_bytes` with the pictures of `plan`, or ahead of both some of its pictures.
+    /// Write `cell_bytes` with the pictures of `plan`.
     fn write_planned_frame(
         &mut self,
         cell_bytes: &[u8],
@@ -485,37 +483,17 @@ impl NativeTerminal {
                 )));
             }
         };
-        let result = (|| -> Result<WriteReceipt, CommittedFrameError> {
-            let failure_cleanup = self
-                .prepare_graphics_failure_cleanup(&candidate, maximum_output)
-                .map_err(CommittedFrameError::Preparation)?;
-            let receipt =
-                match self.write_frame_after_cleanup(&mut envelope, maximum_writes, cancel) {
-                    Ok(receipt) => receipt,
-                    Err(error) => {
-                        // A one-chunk transfer can fail without setting the session
-                        // fence even though the terminal may retain its image id.
-                        // Retain a bounded delete candidate for every failed frame;
-                        // the next write clears it only after cleanup succeeds.
-                        if let Some(cleanup) = failure_cleanup {
-                            self.retain_failed_frame_cleanup(cleanup);
-                        }
-                        return Err(CommittedFrameError::Output(error));
-                    }
-                };
-            self.graphics = candidate;
-            self.waiting_frame = self
-                .graphics
-                .keeps_earlier_frame()
-                .then(|| WaitingFrame::new(plan, cell_bytes, maximum_encoded_bytes));
-            if self.waiting_frame.is_none() {
-                self.note_placed_pictures();
-            }
+        let result = self.write_graphics_state(
+            candidate,
+            &mut envelope,
+            maximum_output,
+            maximum_writes,
+            cancel,
+        );
+        if matches!(result, Ok(_) | Err(CommittedFrameError::Written(..))) {
+            self.note_placed_pictures();
             self.pictures_pending = deferred || self.graphics.owed_images() > 0;
-            self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
-                .map_err(|error| CommittedFrameError::Written(receipt, error))?;
-            Ok(receipt)
-        })();
+        }
         self.release_graphics_upload();
         result
     }
@@ -596,7 +574,6 @@ impl NativeTerminal {
             }
         };
         self.graphics = candidate;
-        self.waiting_frame = None;
         self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
             .map_err(|error| CommittedFrameError::Written(receipt, error))?;
         Ok(receipt)

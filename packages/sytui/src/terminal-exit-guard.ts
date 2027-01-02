@@ -1,4 +1,3 @@
-import { writeSync } from "node:fs";
 import {
   LEAVE_ALTERNATE_SCREEN,
   releaseHeldOutput,
@@ -6,9 +5,11 @@ import {
   RESTORE_MODES,
   sessionChanges,
   terminalLent,
+  writeRestore,
 } from "./host/held-output.ts";
 import { restoreNativeConsole } from "./host/native-loader.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
+import { writeWithoutHanging } from "./runtime/write-all.ts";
 
 /**
  * Frames are written by a worker that `process.exit()` does not wait for: a restore written at
@@ -50,11 +51,10 @@ export function guardTerminalUntilExit(
     try {
       restoreNativeConsole();
     } catch (cause: unknown) {
-      try {
-        writeSync(2, `sytui: the console was not restored: ${String(cause)}\n`);
-      } catch {
-        // Nowhere left to report it; a throw here would skip the other exit listeners.
-      }
+      writeWithoutHanging(
+        2,
+        Buffer.from(`sytui: the console was not restored: ${String(cause)}\n`),
+      );
     }
     // Last: it also prints a failed console restore, which went to the held stderr.
     releaseHeldOutput();
@@ -63,14 +63,6 @@ export function guardTerminalUntilExit(
   return () => {
     process.removeListener("exit", restore);
   };
-}
-
-function writeRestore(bytes: string): void {
-  try {
-    writeSync(1, bytes);
-  } catch {
-    // The terminal is gone, and the process is ending.
-  }
 }
 
 /** Whether the session gave the terminal back. */
