@@ -133,6 +133,16 @@ const held = (drag: ReturnType<typeof area>): string =>
 const withGap = (lines: readonly Line[]): readonly Line[] =>
   lines.map((line, at) => (at > 12 && at < 20 ? { ...line, text: "" } : line));
 
+const FORTY = numbered(40);
+const without = (gone: string): readonly Line[] => FORTY.filter(({ text }) => text !== gone);
+const withRow = (at: number): readonly Line[] => [
+  ...FORTY.slice(0, at),
+  { id: 500, text: "new" },
+  ...FORTY.slice(at),
+];
+const reads = (row: string, text: string): readonly Line[] =>
+  FORTY.map((line) => (line.text === row ? { ...line, text } : line));
+
 describe("TextSelectionController dragged past its scroll area", () => {
   it("scrolls no further than the rows it keeps, and drops the oldest when they are pushed on", () => {
     const lines = numbered(LIMIT + 200);
@@ -286,6 +296,57 @@ describe("TextSelectionController dragged past its scroll area", () => {
       drag.change(longer, drag.offset() + 3);
       expect(drag.selection.copy()).toBe(texts(lines.slice(2, 11)));
       expect(drag.marked()).toEqual(["row 6|0", "row 10|5"]);
+    });
+
+    describe("and the frame that shows the scroll changes the text", () => {
+      it.each([
+        ["the row it ends on is taken away", without("row 10")],
+        ["a row inside it is taken away", without("row 8")],
+        ["a row comes in between", withRow(8)],
+        ["a row inside it reads differently", reads("row 8", "other")],
+        ["the row it ends on reads differently", reads("row 10", "other")],
+      ])("is dropped when %s", (_, next) => {
+        const drag = downwards();
+        drag.end("release", HEIGHT, 9);
+        drag.change(next, drag.offset() + 1);
+        expect(drag.selection.snapshot.hasSelection).toBe(false);
+        expect(drag.selection.copy()).toBe("");
+      });
+
+      it.each([
+        ["taken away", without("row 15")],
+        ["inserted", withRow(15)],
+        ["changed", reads("row 15", "other")],
+      ])("is dropped when a row inside it is %s, upwards", (_, next) => {
+        const drag = upwards();
+        drag.end("release", 0, 0);
+        drag.change(next, drag.offset() - 1);
+        expect(drag.selection.snapshot.hasSelection).toBe(false);
+      });
+
+      it.each([
+        ["below it is taken away", without("row 11"), 1],
+        ["below it comes in", withRow(11), 1],
+        ["below it reads differently", reads("row 11", "other"), 1],
+        ["above the screen is taken away", without("row 0"), 0],
+      ])("stays when a row %s", (_, next, by) => {
+        const drag = downwards();
+        drag.end("release", HEIGHT, 9);
+        drag.change(next, drag.offset() + by);
+        expect(drag.selection.copy()).toBe(texts(lines.slice(2, 11)));
+        expect(drag.marked()).toEqual(["row 6|0", "row 10|5"]);
+      });
+
+      it("stays when a row comes in above its first one", () => {
+        const drag = area(lines);
+        drag.press(3);
+        drag.move(HEIGHT, 9);
+        drag.ask();
+        drag.end("release", HEIGHT, 9);
+        drag.change(withRow(2), 1);
+        expect(drag.selection.copy()).toBe(texts(lines.slice(3, 6)));
+        expect(drag.marked()).toEqual(["row 3|0", "row 5|4"]);
+      });
     });
 
     it("is dropped by a scroll that comes after it", () => {
