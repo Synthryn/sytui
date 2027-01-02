@@ -395,8 +395,9 @@ export class CollectionDnd {
     const shown = pointerPlace(this.indicatorRef.current, pointer)?.rect ?? null;
     const shownAt = shown === null ? Infinity : vertical ? shown.row : shown.column;
     const starts = items.map((item) => (item === null ? null : vertical ? item.row : item.column));
-    const pushed = Math.min(
-      ...starts.filter((begin): begin is number => begin !== null && begin > shownAt),
+    const pushed = starts.reduce<number>(
+      (least, begin) => (begin !== null && begin > shownAt ? Math.min(least, begin) : least),
+      Infinity,
     );
     const shift = Number.isFinite(pushed) ? pushed - shownAt : 0;
     const after = (index: number): DropTarget | null => {

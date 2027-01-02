@@ -30,6 +30,7 @@ import { artifactTarget, projectNativeModalFocusScopes } from "./native-modal-sc
 import { PlacementList, placementsOf } from "./placement-list.ts";
 import type { NativeGeometryWitness } from "./native-geometry-model.ts";
 import type { NativeInteractionGeometry } from "./native.ts";
+import { append } from "../runtime/append.ts";
 
 interface NativeProjection extends EvidenceArrays, Projected {
   readonly artifactFocusOrder: InputInteractionArtifactSnapshot["focusOrder"];
@@ -161,7 +162,7 @@ function crossedByMoves(
   for (let list = after; list !== before;) {
     const step = patchStep(list);
     if (!(step?.base instanceof PlacementList)) return [];
-    for (const run of step.shifts) nodes.push(...list.crossedScreen(run, screen));
+    for (const run of step.shifts) append(nodes, list.crossedScreen(run, screen));
     list = step.base;
   }
   return nodes;

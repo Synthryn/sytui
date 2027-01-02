@@ -96,7 +96,7 @@ export function decodeSliceMutationCommit(encoded: Uint8Array): SliceMutationBat
       throw new SliceMutationError("commit-invalid", "commit batch transactions differ");
     transaction = commit.transaction;
     revision = batch.revision;
-    operations.push(...batch.operations.slice(0, -1));
+    for (const operation of batch.operations.slice(0, -1)) operations.push(operation);
     offset += length;
   }
   if (transaction === undefined)

@@ -43,6 +43,7 @@ import { useHandleRef, useMergedRefs } from "../shared/utils.ts";
 import { TagGroupContext, type TagGroupValue } from "./tag-group.ts";
 import { TAG_CLASS_NAME, type TagProps } from "./tag.ts";
 import { focusRing, useControl, type ControlSize } from "../shared/control.ts";
+import { createParent } from "../shared/create-parent.ts";
 
 export interface TagListRenderProps extends RenderValues {
   isEmpty: boolean;
@@ -269,7 +270,7 @@ function TagListView<T>(props: {
       ),
     );
   }
-  return createElement(
+  return createParent(
     "div",
     toIntrinsicProps({
       ...group.naming,
@@ -282,7 +283,7 @@ function TagListView<T>(props: {
       role: "grid",
       ref: rootRef,
     }),
-    ...tags,
+    tags,
   );
 }
 
