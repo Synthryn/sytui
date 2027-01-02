@@ -250,7 +250,7 @@ impl Engine {
     /// The half rows `layout` is painted with, where text is drawn as pixels; `None` where every
     /// box is painted on its cells.
     #[must_use]
-    pub fn half_rows(&self, layout: &LayoutResult) -> Option<crate::HalfRows> {
+    pub fn half_rows<'a>(&'a self, layout: &'a LayoutResult) -> Option<crate::HalfRows<'a>> {
         crate::retained_render::half_rows(&self.state, layout)
     }
 

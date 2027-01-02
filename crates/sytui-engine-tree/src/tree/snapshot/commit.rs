@@ -67,14 +67,15 @@ impl Engine {
                 let start = selection.start();
                 let cell = (start.row(), start.column());
                 state.current_layout_for_columns(options.columns).and_then(|layout| {
-                    let under = layout.placements.iter().filter(|placement| {
-                        placement.clipped_rect.is_some_and(|rect| holds(rect, cell))
-                    });
+                    let under = layout.placements.shown().map(|(_, placement)| placement);
                     under
+                        .filter(|placement| {
+                            placement.clipped_rect.is_some_and(|rect| holds(rect, cell))
+                        })
                         .max_by_key(|placement| {
                             (placement.is_overlay, placement.z_index, placement.source_order)
                         })
-                        .and_then(|placement| placement.paint_source_id())
+                        .and_then(crate::LayoutPlacement::paint_source_id)
                         .and_then(|id| NodeId::new(id).ok())
                 })
             }
@@ -157,6 +158,7 @@ impl Engine {
                 &self.state,
                 options,
                 crate::frame_pipeline::CellLayer::Complete,
+                (&layout, &layout),
                 paint.paint(),
                 None,
                 (None, &self.text_frames),
@@ -392,7 +394,7 @@ impl Engine {
         } else {
             Vec::new()
         };
-        let layout = if steps.is_empty() {
+        let painted = if steps.is_empty() {
             Cow::Borrowed(layout)
         } else {
             Cow::Owned(LayoutResult {
@@ -404,7 +406,7 @@ impl Engine {
             })
         };
         let cell_paint =
-            crate::retained_render::build_retained_paint(&self.state, &layout, None, &mut None)?;
+            crate::retained_render::build_retained_paint(&self.state, &painted, None, &mut None)?;
         let proportional = crate::retained_render::ProportionalText::new(
             std::rc::Rc::clone(&self.text_fonts),
             geometry.identity().cell_dimensions(),
@@ -425,6 +427,7 @@ impl Engine {
             &self.state,
             options,
             layer,
+            (layout, &painted),
             cell_paint.paint(),
             sidecar,
             ((under_graphics && self.state.pixel_text).then_some(&proportional), &self.text_frames),
