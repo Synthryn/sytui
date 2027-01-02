@@ -22,9 +22,8 @@ struct RangeFacts {
     /// `(resident, clone)` rich-style bytes.
     rich: Cell<Option<(usize, usize)>>,
     stacking: Cell<Option<bool>>,
-    /// Whether a node carries the cell-fallback property, whatever its value.
-    fallback_marker: Cell<Option<bool>>,
-    media_bytes: Cell<Option<usize>>,
+    translated: Cell<Option<bool>>,
+    cell_fallback: Cell<Option<bool>>,
     input_selection: Cell<Option<bool>>,
 }
 
@@ -57,19 +56,6 @@ fn range_shapes_stacking(range: &Range) -> bool {
 fn has_input_selection(node: &RetainedNode) -> bool {
     let start = node.properties.get("inputSelectionStart");
     start.is_some() && start != node.properties.get("inputSelectionEnd")
-}
-
-fn media_bytes(range: &Range) -> usize {
-    let facts = range.cache();
-    facts.media_bytes.get().unwrap_or_else(|| {
-        let values = range.entries().iter().flat_map(|(_, node)| node.properties.values());
-        let total = values.fold(0_usize, |total, value| match value {
-            sytui_protocol::PropertyValue::Bytes(bytes) => total.saturating_add(bytes.len()),
-            _ => total,
-        });
-        facts.media_bytes.set(Some(total));
-        total
-    })
 }
 
 fn dirty_summary(range: &Range) -> DirtySummary {
@@ -211,32 +197,35 @@ impl NodeMap {
         Some((node, range_shapes_stacking(range)))
     }
 
-    /// The nodes that carry the cell-fallback property, whatever its value.
-    pub(crate) fn fallback_markers(&self) -> impl Iterator<Item = &Arc<RetainedNode>> {
-        let marked = |node: &Arc<RetainedNode>| {
-            node.properties.contains_key(crate::rich_media::CELL_FALLBACK)
-        };
+    /// Whether any node has a `translate`, which moves boxes after layout placed them.
+    pub(crate) fn translates(&self) -> bool {
+        self.0.chunks().any(|range| {
+            let facts = range.cache();
+            facts.translated.get().unwrap_or_else(|| {
+                let any =
+                    range.entries().iter().any(|(_, node)| node.styles.contains_key("translate"));
+                facts.translated.set(Some(any));
+                any
+            })
+        })
+    }
+
+    pub(crate) fn cell_fallbacks(&self) -> impl Iterator<Item = &Arc<RetainedNode>> {
         self.0
             .chunks()
-            .filter(move |range| {
+            .filter(|range| {
                 let facts = range.cache();
-                facts.fallback_marker.get().unwrap_or_else(|| {
-                    let any = range.entries().iter().any(|(_, node)| marked(node));
-                    facts.fallback_marker.set(Some(any));
+                facts.cell_fallback.get().unwrap_or_else(|| {
+                    let any = range
+                        .entries()
+                        .iter()
+                        .any(|(_, node)| crate::rich_media::is_cell_fallback(&node.properties));
+                    facts.cell_fallback.set(Some(any));
                     any
                 })
             })
             .flat_map(|range| range.entries().iter().map(|(_, node)| node))
-            .filter(move |node| marked(node))
-    }
-
-    pub(crate) fn cell_fallbacks(&self) -> impl Iterator<Item = &Arc<RetainedNode>> {
-        self.fallback_markers().filter(|node| crate::rich_media::is_cell_fallback(&node.properties))
-    }
-
-    /// The bytes of every binary property.
-    pub(crate) fn media_bytes(&self) -> usize {
-        self.0.chunks().map(media_bytes).fold(0, usize::saturating_add)
+            .filter(|node| crate::rich_media::is_cell_fallback(&node.properties))
     }
 
     /// The text field with selected text; only the focused one shows a selection.

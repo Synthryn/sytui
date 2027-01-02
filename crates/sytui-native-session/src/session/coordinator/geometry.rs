@@ -109,8 +109,8 @@ struct FreshGeometry {
 }
 
 fn scroll_anchors<'a>(
-    engine: &Engine,
-    layout: &'a LayoutResult,
+    engine: &'a Engine,
+    layout: &LayoutResult,
 ) -> BindingResult<&'a [LayoutVisibleChildAnchor]> {
     engine.visible_scroll_anchors(layout).ok_or_else(|| {
         BindingError::internal("native layout anchors do not match the committed geometry")

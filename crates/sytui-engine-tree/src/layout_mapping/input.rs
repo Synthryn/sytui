@@ -12,7 +12,7 @@ use crate::tree::EngineState;
 use crate::{
     LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutInlineFlow, LayoutInset,
     LayoutLength, LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutPosition,
-    LayoutPositionInsets, LayoutScroll, LayoutSize, LayoutText, LayoutTextAlign, LayoutTextPolicy,
+    LayoutPositionInsets, LayoutSize, LayoutText, LayoutTextAlign, LayoutTextPolicy,
     LayoutTextTransform, LayoutTextWrap, LayoutViewport, LayoutWhiteSpace, LayoutWordBreak,
     PERCENT_BASIS_POINTS_PER_HUNDRED, TextAlign,
 };
@@ -84,12 +84,6 @@ fn keeps_its_size_on_the_page(
 
 const MEASURE_WIDTH: [&str; 2] = ["measureWidth", "intrinsicWidth"];
 const MEASURE_HEIGHT: [&str; 2] = ["measureHeight", "intrinsicHeight"];
-
-/// Whether the host places `retained` over the page.
-pub(crate) fn is_overlay_root(retained: &RetainedNode) -> Result<bool, LayoutMappingError> {
-    let marked = retained.properties.get(PROPERTY_OVERLAY);
-    Ok(marked.map(|value| parse_bool(value, PROPERTY_OVERLAY)).transpose()?.unwrap_or(false))
-}
 
 impl LayoutMapper {
     /// Map all visible retained roots into one synthetic layout root.
@@ -233,7 +227,12 @@ impl LayoutMapper {
         let retained = state.nodes.get(&id).ok_or_else(|| {
             LayoutMappingError::missing(format!("retained node {} is missing", id.get()))
         })?;
-        let is_overlay = is_overlay_root(retained)?;
+        let is_overlay = retained
+            .properties
+            .get(PROPERTY_OVERLAY)
+            .map(|value| parse_bool(value, PROPERTY_OVERLAY))
+            .transpose()?
+            .unwrap_or(false);
         // A fixed box resolves percentages against the viewport, like an overlay root.
         let is_fixed = matches!(
             retained.styles.get(STYLE_POSITION),
@@ -464,24 +463,21 @@ impl LayoutMapper {
         })
     }
 
-    /// The offset `retained` asks for as a scroll container.
-    pub(crate) fn scroll_offset(
-        &self,
-        retained: &RetainedNode,
-    ) -> Result<LayoutScroll, LayoutMappingError> {
-        let along = |name, axis| self.property_dimension(&retained.properties, (name, axis), 0);
-        Ok(LayoutScroll {
-            columns: along(PROPERTY_OFFSET_COLUMN, StyleUnitAxis::Width)?,
-            rows: along(PROPERTY_OFFSET_ROW, StyleUnitAxis::Height)?,
-        })
-    }
-
     fn map_scroll_offsets(
         &self,
         retained: &RetainedNode,
         node: &mut LayoutNode,
     ) -> Result<(), LayoutMappingError> {
-        node.scroll = self.scroll_offset(retained)?;
+        node.scroll.columns = self.property_dimension(
+            &retained.properties,
+            (PROPERTY_OFFSET_COLUMN, StyleUnitAxis::Width),
+            node.scroll.columns,
+        )?;
+        node.scroll.rows = self.property_dimension(
+            &retained.properties,
+            (PROPERTY_OFFSET_ROW, StyleUnitAxis::Height),
+            node.scroll.rows,
+        )?;
         node.follow_end = retained
             .properties
             .get(PROPERTY_FOLLOW_END)

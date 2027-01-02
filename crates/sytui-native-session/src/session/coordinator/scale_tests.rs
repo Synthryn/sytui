@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use sytui_engine::{
-    Engine, EngineResult, RichStyleBudget, SHARED_BLOCK, StageVisits, StyleLocalVariantContext,
-    StyleStates, take_visits,
+    Engine, EngineResult, RichStyleBudget, StageVisits, StyleLocalVariantContext, StyleStates,
+    take_visits,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -18,8 +18,7 @@ use crate::session::{
     AuthoritySnapshot, CommitContext, NativeInputDispatcher, NativeTerminal, PendingCommit,
 };
 
-/// Both are past the first stretch of boxes, which the view is in.
-const SMALL: u64 = 150;
+const SMALL: u64 = 60;
 const LARGE: u64 = 600;
 const COLUMNS: u16 = 40;
 const ROWS: u16 = 10;
@@ -264,11 +263,7 @@ fn assert_independent_of_size(
         change(&mut presented, rows, 0);
         change(&mut presented, rows, 1)
     });
-    let of_nodes = |visits| StageVisits { stretches: 0, ..visits };
-    assert_eq!(of_nodes(small), of_nodes(large), "visits at {SMALL} and {LARGE} rows");
-    // Two for each row, and the region of a stretch is looked at a few times in a commit.
-    let stretches = usize::try_from(LARGE * 2).expect("rows").div_ceil(SHARED_BLOCK) + 1;
-    assert!(large.stretches <= 4 * stretches, "{} of {stretches} stretches", large.stretches);
+    assert_eq!(small, large, "visits at {SMALL} and {LARGE} rows");
     small
 }
 

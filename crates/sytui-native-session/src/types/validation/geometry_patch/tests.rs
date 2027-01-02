@@ -137,21 +137,17 @@ fn an_unmoved_layout_patches_to_the_same_geometry() {
 fn a_replaced_node_or_a_wide_move_is_left_to_the_full_assembly() {
     let base = assembled(&document(30, None));
     let mut replaced = document(30, None);
-    let mut placements = replaced.placements.to_vec();
-    placements[5].generation = 2;
-    replaced.placements = placements.into();
+    replaced.placements[5].generation = 2;
     assert!(patched(&base, &replaced).is_none());
     let mut removed = document(30, None);
     removed.placements = removed.placements[..removed.placements.len() - 1].to_vec().into();
     assert!(patched(&base, &removed).is_none());
     // Resizing every item is a change of each, which more than a patch is worth.
     let mut resized = document(30, None);
-    let mut placements = resized.placements.to_vec();
-    for item in &mut placements[2..] {
+    for item in &mut resized.placements[2..] {
         item.rect.width = 10;
         item.content_rect.width = 10;
     }
-    resized.placements = placements.into();
     assert!(patched(&base, &resized).is_none());
 }
 
@@ -160,15 +156,13 @@ fn a_uniform_shift_patches_however_many_items_it_moves() {
     let base = assembled(&document(30, None));
     let list = rect(0, 30);
     let mut layout = document(30, None);
-    let mut placements = layout.placements.to_vec();
     for (index, id) in (3..3 + ITEMS).enumerate() {
         let row = i32::try_from(index).expect("small index") - 1;
-        placements[index + 2] = LayoutPlacement {
+        layout.placements[index + 2] = LayoutPlacement {
             source_order: index + 2,
             ..placement(id, Some(2), rect(row, 1), list)
         };
     }
-    layout.placements = placements.into();
     // Every item moved a row, far more than the budget, but only the first and the one scrolled
     // into the list differ otherwise.
     let moved = assert_reproduces(&base, &layout);

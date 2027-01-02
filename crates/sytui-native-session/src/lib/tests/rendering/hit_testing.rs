@@ -74,17 +74,16 @@ fn applied_geometry_tracks_replacement_generation() {
 #[test]
 fn projected_visible_anchor_uses_presented_geometry_and_retained_target_identity() {
     let (mut layout, anchor) = visible_child_anchor_fixture();
-    let mut placements = layout.placements.to_vec();
-    let (owner, child) = (placements[0], placements[1]);
-    for source in &mut placements {
-        source.visible = false;
-        source.clipped_rect = None;
-    }
-    placements.extend([
+    let owner = layout.placements[0];
+    let child = layout.placements[1];
+    layout.placements[0].visible = false;
+    layout.placements[0].clipped_rect = None;
+    layout.placements[1].visible = false;
+    layout.placements[1].clipped_rect = None;
+    layout.placements.extend([
         LayoutPlacement { id: 90, owner_id: Some(1), is_overlay: true, source_order: 2, ..owner },
         LayoutPlacement { id: 91, owner_id: Some(2), is_overlay: true, source_order: 3, ..child },
     ]);
-    layout.placements = placements.into();
     let overlays = [
         sytui_engine::LayoutOverlay::retained(90, 1, 1, 0, 0, 0),
         sytui_engine::LayoutOverlay::retained(91, 2, 1, 0, 0, 0),
