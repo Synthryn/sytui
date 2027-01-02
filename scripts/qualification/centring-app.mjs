@@ -24,10 +24,11 @@ const note = (name, change) => {
   Object.assign(fields[name], change);
   const shown = JSON.stringify(fields);
   // A callback cannot wait for the frame itself, so wait for it after this one has returned.
-  setImmediate(async () => {
-    await app.whenIdle();
-    writeFileSync(`${state}.new`, shown);
-    renameSync(`${state}.new`, state);
+  setImmediate(() => {
+    void app.whenIdle().then(() => {
+      writeFileSync(`${state}.new`, shown);
+      renameSync(`${state}.new`, state);
+    });
   });
 };
 const typedIn = (name) => ({
