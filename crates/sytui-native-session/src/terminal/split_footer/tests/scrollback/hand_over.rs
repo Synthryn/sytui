@@ -138,3 +138,39 @@ fn a_print_after_a_lost_answer_waits_for_no_more_than_it_asked() {
         assert_eq!(names(&inline.screen), inline.written, "{drawn_with_lines}");
     }
 }
+
+/// A menu keeps a copy of the footer under it, from when its rows were still waiting for their lines.
+#[test]
+fn a_frame_that_waited_when_a_menu_opened_does_not_wait_again_under_it() {
+    for terminal in [Emulated::Tmux, Emulated::WezTerm, Emulated::Ghostty] {
+        for drawn_with_lines in [false, true] {
+            let case = format!("{terminal:?}, in one write: {drawn_with_lines}");
+            let mut inline = Inline::new(false, 1, terminal);
+            if terminal == Emulated::Tmux {
+                crate::terminal::split_footer::tests::answer_alternate_screen(&mut inline.terminal);
+            }
+            inline.write(10);
+            assert!(inline.terminal.holds_frame(2, true), "{case}");
+            inline.terminal.note_held_rows(Some(3));
+            if drawn_with_lines {
+                let lines = [inline.line("item")];
+                let change = FooterChange { rows: Some(9), lines: &lines };
+                let bytes = inline
+                    .terminal
+                    .changed_footer_frame(&change, frame(&WITHOUT).as_bytes())
+                    .expect("split footer");
+                inline.read(&bytes);
+            } else {
+                inline.set_rows(9);
+                inline.terminal.stop_holding_frames();
+            }
+            assert!(inline.screen.shows_alternate(), "{case}");
+            inline.pass(200);
+            inline.write(1);
+            inline.pass(2_000);
+            inline.terminal.print_held_lines();
+            inline.drain();
+            assert!(!inline.terminal.is_holding_frame(), "{case}");
+        }
+    }
+}
