@@ -214,6 +214,10 @@ class Events implements DirectInputHooks {
       for (const [offset, axis] of moves) {
         if (offset === undefined) continue;
         if (smooth && this.#scroll.scrollContainer(node, offset, true, axis)) continue;
+        if (offset === Number.POSITIVE_INFINITY) {
+          this.#scroll.scrollToEnd(node, axis);
+          continue;
+        }
         this.#scroll.supersede(node, axis);
         options.scrollTo?.(instance, offset, axis);
       }
@@ -245,6 +249,10 @@ class Events implements DirectInputHooks {
 
   acceptCommit(commit: NativeAppliedCommit | null, published = true): void {
     this.#scroll.accept(commit);
+    const revealed = commit?.revealed;
+    if (revealed !== undefined) {
+      this.#graph.observeScrollRequest((node) => revealed.includes(String(node)), true);
+    }
     // One retry: the commit after the call is the one that places a freshly mounted element.
     const waiting = [...this.#unplaced];
     this.#unplaced.clear();

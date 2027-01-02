@@ -53,6 +53,7 @@ export type {
   DirectScrollInsets,
   DirectScrollIntoViewOptions,
   DirectScrollPosition,
+  ScrollRequestListener,
 } from "./direct/public-instance.ts";
 export { createClassPolicy, IMAGE_FAILED_CODE } from "./direct/classes.ts";
 export type { ProgramCompiler } from "./direct/classes.ts";

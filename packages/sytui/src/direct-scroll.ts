@@ -58,6 +58,8 @@ const MAX_COMMANDS = 1024;
 const NOTCH_GAP_MS = 32;
 /** The most reports one notch sends (Ghostty sends three). */
 const NOTCH_REPORTS = 3;
+/** An offset past any end: the engine brings it back to the end of the frame that carries it. */
+const FURTHEST = 2 ** 31 - 1;
 
 export interface DirectScroll {
   /** Records the accepted commit's geometry, the only source of scroll extents and offsets. */
@@ -79,6 +81,8 @@ export interface DirectScroll {
   reveal(node: bigint, options: DirectScrollIntoViewOptions): readonly RevealMove[] | "unplaced";
   /** A plain `scrollTo` of exactly the container `node` along `axis`: it supersedes the queued moves. */
   supersede(node: bigint, axis?: "x"): void;
+  /** A plain scroll of exactly the container `node` to its end along `axis`, as the frame that carries it lays it out. */
+  scrollToEnd(node: bigint, axis?: "x"): void;
   /** Hands the queued gestures (and the configured feel) to the next commit context; undefined when there is nothing to say. */
   take(): NativeScrollInput | undefined;
   /** Queues the gestures of a frame that was never sent again, ahead of the ones made since. */
@@ -211,6 +215,26 @@ class Scroll implements DirectScroll {
 
   supersede(node: bigint, axis?: "x"): void {
     this.#asked(String(node), true);
+    this.#dropMoves(node, axis);
+  }
+
+  scrollToEnd(node: bigint, axis?: "x"): void {
+    this.#dropMoves(node, axis);
+    // Queued in the order things were asked: gestures made before it are overridden, later ones win.
+    this.#queue(
+      {
+        kind: "to",
+        node: String(node),
+        amount: FURTHEST,
+        smooth: false,
+        ...(axis === undefined ? {} : { axis }),
+      },
+      undefined,
+      String(node),
+    );
+  }
+
+  #dropMoves(node: bigint, axis: "x" | undefined): void {
     this.#commands = this.#commands.filter(
       (command) => command.kind !== "to" || command.node !== String(node) || command.axis !== axis,
     );
@@ -383,7 +407,7 @@ class Scroll implements DirectScroll {
     this.#queue({
       kind: "to",
       node: String(node),
-      amount: Math.max(0, offset),
+      amount: Math.min(Math.max(0, offset), FURTHEST),
       smooth,
       ...(axis === undefined ? {} : { axis }),
     });

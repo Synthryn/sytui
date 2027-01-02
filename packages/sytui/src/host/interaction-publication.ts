@@ -27,7 +27,7 @@ export interface PublicationFocusIntent {
 
 export interface PublicationFocusOutcome {
   genericFallback: bigint | null;
-  /** Whether a pending press or the default-target upgrade moved focus, as opposed to the scopes or targets changing under it. */
+  /** Whether a pending press, a request or the default-target upgrade moved focus, as opposed to the scopes or targets changing under it. */
   chosen: boolean;
 }
 
@@ -157,6 +157,7 @@ function reconcileFocus(
   }
   // The application's request for this publication beats keeping prior focus.
   if (intent.request !== null && eligible(intent.request)) {
+    outcome.chosen = true;
     const requested = registries.focus.focus(intent.request);
     if (!requested.ok) return requested;
     return success(true);

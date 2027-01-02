@@ -115,7 +115,8 @@ export interface DirectHandle extends ReactPrimitiveHandle {
   /** The scroll offset and extent as of the last accepted commit; null while the element has no placement. */
   getScroll(): DirectScrollInfo | null;
   /**
-   * Moves a `view`/`scroll-area` to an absolute row, or `{ row, column }`, (the layout clamps it) and
+   * Moves a `view`/`scroll-area` to an absolute row, or `{ row, column }`, (the layout clamps it;
+   * `Infinity` is the end, of whatever the frame that shows it lays out) and
    * asks for the frame that shows it. `getScroll()` reports it after that frame is accepted. `smooth` glides there over about a
    * tenth of a second, row by row, when the move is more than a row or two and the user did not ask
    * for reduced motion; any other scroll of the element ends the glide where it stands.
@@ -165,6 +166,9 @@ export interface DirectKeyObservation {
   consume(): void;
 }
 
+/** Hears which containers a scroll may move; `focus` when the engine made it to show the focused element. */
+export type ScrollRequestListener = (moves: (container: bigint) => boolean, focus: boolean) => void;
+
 /** The application an instance belongs to, as the focus tree-walkers see it. */
 export interface DirectFocusHost {
   /** The elements at the top of the tree. */
@@ -181,11 +185,12 @@ export interface DirectFocusHost {
   /** Observes every commit that reached the terminal; returns the unsubscribe. */
   subscribeCommit(listener: () => void): () => void;
   /**
-   * Observes every scroll anyone asks for (a wheel, a key, focus, the app), as it is asked and
-   * before a frame shows it. `moves` says whether it may move the container with that native node.
+   * Observes every scroll anyone asks for (a wheel, a key, the app), as it is asked and before a
+   * frame shows it, and those the engine makes to show the focused element, with the commit that
+   * made them and `focus` set. `moves` says whether the container with that native node may move.
    * Returns the unsubscribe.
    */
-  subscribeScrollRequest(listener: (moves: (container: bigint) => boolean) => void): () => void;
+  subscribeScrollRequest(listener: ScrollRequestListener): () => void;
   /** Observes every container that scrolled, after the commit that moved it; returns the unsubscribe. */
   subscribeScroll(listener: (scrolled: DirectInstance) => void): () => void;
   /** Observes every key stroke, in subscription order, ahead of the elements; returns the unsubscribe. */

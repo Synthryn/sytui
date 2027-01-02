@@ -16,6 +16,7 @@ import {
   type PointerPlace,
   type PointerPoint,
   publicInstanceOf,
+  type ScrollRequestListener,
   unbindInstanceFocus,
   type NativeStyleProblem,
 } from "./react/index.ts";
@@ -107,8 +108,8 @@ export interface DirectInteractionGraph
   ): void;
   /** Tells the commit observers that a commit reached the terminal. */
   observeCommit(): void;
-  /** Tells the observers of scroll requests which containers the one just asked for may move. */
-  observeScrollRequest(moves: (container: bigint) => boolean): void;
+  /** Tells the observers of scroll requests which containers one may move; `focus` for a reveal the engine made. */
+  observeScrollRequest(moves: (container: bigint) => boolean, focus?: boolean): void;
   /** Hands one scrolled container to the scroll observers. */
   observeScroll(scrolled: DirectInstance): void;
   /** The mounted elements with an `onLayoutChange` or `onScroll` handler, by native node. */
@@ -170,7 +171,7 @@ class Graph implements DirectInteractionGraph {
   readonly #pointerListeners = new Set<(event: DirectPointerObservation) => void>();
   readonly #arrivals = new Map<bigint, (rect: DirectRect) => void>();
   readonly #commitListeners = new Set<() => void>();
-  readonly #requestListeners = new Set<(moves: (container: bigint) => boolean) => void>();
+  readonly #requestListeners = new Set<ScrollRequestListener>();
   readonly #scrollListeners = new Set<(scrolled: DirectInstance) => void>();
 
   constructor(options: DirectInteractionGraphOptions) {
@@ -357,7 +358,7 @@ class Graph implements DirectInteractionGraph {
     };
   }
 
-  subscribeScrollRequest(listener: (moves: (container: bigint) => boolean) => void): () => void {
+  subscribeScrollRequest(listener: ScrollRequestListener): () => void {
     this.#requestListeners.add(listener);
     return () => {
       this.#requestListeners.delete(listener);
@@ -390,8 +391,8 @@ class Graph implements DirectInteractionGraph {
     for (const listener of Array.from(this.#commitListeners)) listener();
   }
 
-  observeScrollRequest(moves: (container: bigint) => boolean): void {
-    for (const listener of Array.from(this.#requestListeners)) listener(moves);
+  observeScrollRequest(moves: (container: bigint) => boolean, focus = false): void {
+    for (const listener of Array.from(this.#requestListeners)) listener(moves, focus);
   }
 
   observeScroll(scrolled: DirectInstance): void {
@@ -469,6 +470,9 @@ class Graph implements DirectInteractionGraph {
           this.#builtFrom = undefined;
           this.#focusFlushes = 0;
         }
+        // A frame that shows it scrolls the containers around it: announced here, in the order asked.
+        if (options?.preventScroll !== true)
+          this.observeScrollRequest((container) => isWithin(instance, container), true);
         onFocusRequest?.();
       },
       blur: (): void => {
@@ -575,6 +579,13 @@ class Graph implements DirectInteractionGraph {
     const report = this.#options.onHandlerError;
     if (report !== undefined) watchHandlerResult(result, report);
   }
+}
+
+function isWithin(instance: DirectInstance, container: bigint): boolean {
+  for (let at = instance.parent; at !== null; at = at.parent) {
+    if (at.handle.node === container) return true;
+  }
+  return false;
 }
 
 export function createDirectInteractionGraph(
