@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { NativeGeometryAssembler } from "../../src/host/native-geometry-assembler.ts";
-import { parseNativeGeometry } from "../../src/host/native-geometry.ts";
+import { unpackNativeGeometry } from "../../src/host/native-geometry-packed.ts";
+import {
+  MAX_NATIVE_GEOMETRY_PLACEMENTS,
+  parseNativeGeometry,
+} from "../../src/host/native-geometry.ts";
 import {
   VIEWPORT_FRAME,
   absoluteHitRegion,
@@ -202,6 +206,14 @@ const framesWith = (at: number, word: number): Uint32Array => {
   return words;
 };
 
+/** A message without an entry that says there are `frameCount` frames. */
+const unpackFrames = (frameCount: number) =>
+  unpackNativeGeometry(
+    packGeometry({ delta: true, placements: [], hitRegions: [], frameCount }),
+    "a",
+    fail,
+  );
+
 describe("packed native geometry", () => {
   it("decodes every optional field to what the object parser reads", () => {
     const decoded = decode({ ...packed() });
@@ -272,6 +284,30 @@ describe("packed native geometry", () => {
     expect(lowered?.placements[0]).not.toHaveProperty("pixelBox");
   });
 
+  it("tells a box half a row off in the cells of the font now in use", () => {
+    const host = new NativeGeometryAssembler();
+    const [first = {}] = placements;
+    const box = { ...first, rect: rect(2, 3, 10, 1), portFrame: 0 };
+    const pixelBoxAt = (delta: boolean, sent: readonly Wire[], width: number) =>
+      host.apply(
+        {
+          ...header,
+          packed: packGeometry({
+            delta,
+            placements: sent,
+            hitRegions: [],
+            cell: { width, height: 20 },
+            halfRows: [["10", 10]],
+            inView: ["10"],
+          }),
+        },
+        "a",
+        fail,
+      )?.placements[0]?.pixelBox;
+    expect(pixelBoxAt(false, [box], 10)).toMatchObject({ width: 100, cellWidth: 10 });
+    expect(pixelBoxAt(true, [], 11)).toMatchObject({ width: 110, cellWidth: 11 });
+  });
+
   it.each([
     ["another version", [1, 0, 1, 1, 0, 0, 4], /version 1 instead of 2/u],
     ["an unknown kind of message", [2, 2, 1, 1, 0, 0, 4], /unknown flags/u],
@@ -280,6 +316,18 @@ describe("packed native geometry", () => {
     ["no frame", [2, 0, 1, 1, 0, 0, 0], /impossible number of frames/u],
   ])("rejects a header with %s", (_name, words, problem) => {
     expect(() => decode({ ...packed(), header: Uint32Array.from(words) })).toThrow(problem);
+  });
+
+  it("takes three frames for each placement and one for the viewport, and no more", () => {
+    const most = 3 * MAX_NATIVE_GEOMETRY_PLACEMENTS + 1;
+    expect(unpackFrames(most).frames.frameCount).toBe(most);
+    expect(() => unpackFrames(most + 1)).toThrow(/impossible number of frames/u);
+    // A number alone makes no frames: each new one has to be in the message.
+    expect(() =>
+      decode({
+        ...packGeometry({ delta: false, placements: [], hitRegions: [], frameCount: most }),
+      }),
+    ).toThrow(/leave out a frame/u);
   });
 
   it("rejects a message of the format without a header", () => {

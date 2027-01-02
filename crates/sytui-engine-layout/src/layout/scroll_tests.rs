@@ -351,6 +351,30 @@ fn assert_like_fresh(label: &str, kept: &LayoutResult, fresh: &LayoutResult, roo
     assert_eq!(held.in_view(), shown, "{label}");
     assert_eq!(held.scroll_anchors(), anchors_by_hand(root, held), "{label}");
     local::assert_told_as_kept(label, held);
+    assert!(held.frame_count() <= FRAMES_PER_BOX * held.len() + 1, "{label}");
+}
+
+/// The most frames a box opens, or its copy in an overlay. The host refuses a layout with more.
+const FRAMES_PER_BOX: usize = 3;
+
+#[test]
+fn a_box_opens_three_frames_at_most() {
+    let mut moved = LayoutNode::new(2);
+    moved.translated = true;
+    for position in [LayoutPosition::Absolute, LayoutPosition::Fixed, LayoutPosition::Sticky] {
+        let mut port = LayoutNode::new(3);
+        port.position = position;
+        port.translated = true;
+        port.overflow_y = Some(LayoutOverflow::Scroll);
+        let mut around = moved.clone();
+        around.push_child(port);
+        let mut root = LayoutNode::new(1);
+        root.push_child(around);
+        let request = LayoutRequest::new(LayoutViewport { columns: 9, rows: 9 }, root);
+        let solved = LayoutAdapter::new().solve(&request).expect("layout");
+        // Beside them those of the viewport and of the box around it.
+        assert_eq!(solved.placements.frame_count(), 2 + FRAMES_PER_BOX, "{position:?}");
+    }
 }
 
 #[test]

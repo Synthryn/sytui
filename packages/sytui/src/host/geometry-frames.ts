@@ -266,6 +266,10 @@ export class GeometryFrames {
     return this.#scene.units;
   }
 
+  get cell(): GeometryFrameStep["cell"] {
+    return this.#scene.cell;
+  }
+
   get view(): GeometryView {
     return this.#scene.view;
   }

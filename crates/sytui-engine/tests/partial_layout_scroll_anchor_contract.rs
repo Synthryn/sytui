@@ -9,8 +9,9 @@ mod partial_layout_common;
 use partial_layout_common::*;
 
 use sytui_engine::{
-    Engine, FocusGeometry, LayoutAdapter, LayoutCache, LayoutOverlay, LayoutRequest, LayoutResult,
-    LayoutScrollIntent, LayoutViewport,
+    Engine, FocusGeometry, LayoutAdapter, LayoutCache, LayoutDisplay, LayoutInset, LayoutLength,
+    LayoutNode, LayoutOverflow, LayoutOverlay, LayoutPosition, LayoutPositionInsets, LayoutRequest,
+    LayoutResult, LayoutScrollIntent, LayoutText, LayoutTextPolicy, LayoutViewport, ScrollAxis,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, PropertyValue,
@@ -659,4 +660,58 @@ fn text_revision_only_change_reuses_every_placement_without_validation_or_solve(
     assert_eq!(after.validated_nodes, before.validated_nodes);
     assert_eq!(after.reused_nodes - before.reused_nodes, 129);
     assert_eq!(after.result_copy_nodes - before.result_copy_nodes, 129);
+}
+
+/// A box scrolled to its fifth row, whose first child is an inline box on many lines that
+/// `position: relative` moves by `inset`, with `grown` more rows below it.
+fn scrolled_inline(inset: LayoutPositionInsets, grown: u32) -> LayoutRequest {
+    let mut text = LayoutNode::new(4);
+    text.display = LayoutDisplay::Inline;
+    let content = "one two three four five six seven eight nine ten eleven twelve thirteen";
+    let policy = LayoutTextPolicy { inline: true, ..LayoutTextPolicy::default() };
+    text.text = Some(LayoutText { content: content.into(), policy, size: 1, measure: None });
+    let mut span = LayoutNode::new(3);
+    span.display = LayoutDisplay::Inline;
+    span.position = LayoutPosition::Relative;
+    span.inset = inset;
+    span.push_child(text);
+    let mut more = LayoutNode::new(5);
+    more.height = LayoutLength::fixed(2 + grown);
+    let mut port = LayoutNode::new(2);
+    port.display = LayoutDisplay::Block;
+    (port.width, port.height) = (LayoutLength::fixed(9), LayoutLength::fixed(4));
+    port.overflow_y = Some(LayoutOverflow::Scroll);
+    port.scroll.rows = 4;
+    port.push_child(span);
+    port.push_child(more);
+    LayoutRequest::new(LayoutViewport { columns: 30, rows: 12 }, port)
+}
+
+#[test]
+fn content_that_grows_below_a_relative_inline_box_moves_no_scroll_box() {
+    let unset = LayoutPositionInsets::default();
+    let insets = [
+        unset,
+        LayoutPositionInsets { top: LayoutInset::Signed(-1), ..unset },
+        LayoutPositionInsets { top: LayoutInset::Fixed(1), ..unset },
+        LayoutPositionInsets { bottom: LayoutInset::Fixed(1), ..unset },
+        // Of the height of the box that scrolls.
+        LayoutPositionInsets { top: LayoutInset::Percent(5_000), ..unset },
+    ];
+    for inset in insets {
+        let (adapter, mut cache) = (LayoutAdapter::new(), LayoutCache::new());
+        let named = [LayoutScrollIntent::new(2, 1, ScrollAxis::Rows)];
+        let offsets: Vec<u32> = (0..5)
+            .map(|grown| {
+                let (changed, intents): (&[u64], &[_]) =
+                    if grown == 0 { (&[], &named) } else { (&[5], &[]) };
+                let request = scrolled_inline(inset, grown);
+                let result = adapter
+                    .solve_incremental_with_scroll_intents(&request, &mut cache, changed, intents)
+                    .expect("layout");
+                result.placements.of_node(2).expect("scroll box").scroll_offset.rows
+            })
+            .collect();
+        assert_eq!(offsets, [4; 5], "{inset:?}");
+    }
 }

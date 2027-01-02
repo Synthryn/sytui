@@ -33,13 +33,15 @@ pub(crate) struct LineFrame<'a> {
     pub(crate) frame: u32,
     pub(crate) clip: Clip,
     pub(crate) block: ContainingBlock,
-    /// The width of the container, and its height where that does not follow its content: what the
-    /// percentages in the offsets of a relative box refer to.
-    pub(crate) basis: (i64, Option<i64>),
+    pub(crate) basis: LineBasis,
 }
 
+/// The width of a container, and its height where that does not follow its content: what the
+/// percentages in the offsets of the relative boxes on its lines refer to.
+pub(crate) type LineBasis = (i64, Option<i64>);
+
 /// How far `position: relative` moves an inline box, with everything in it.
-fn relative_offset(node: &LayoutNode, (width, height): (i64, Option<i64>)) -> (i64, i64) {
+pub(crate) fn relative_offset(node: &LayoutNode, (width, height): LineBasis) -> (i64, i64) {
     if node.position != LayoutPosition::Relative {
         return (0, 0);
     }
@@ -137,7 +139,7 @@ impl SolveContext<'_, '_> {
         id: u64,
         lines: &LinePlans,
         content: NodeBox,
-    ) -> Result<(i64, Option<i64>), LayoutError> {
+    ) -> Result<LineBasis, LayoutError> {
         let definite = !lines.is_empty() && self.tree.has_definite_height(id)?;
         Ok((content.width, definite.then_some(content.height)))
     }
