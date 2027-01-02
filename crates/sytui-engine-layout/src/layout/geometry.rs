@@ -248,7 +248,7 @@ impl SolveContext<'_, '_> {
         self.around = Around {
             // What has no containing block is laid out in the viewport, whatever it is in.
             hidden: node.display == LayoutDisplay::None || around.hidden && block.is_some(),
-            reframed: self.reframes(node),
+            reframed: self.reframes(node, owner_id),
             origin: None,
         };
         let axes = scroll_axes(node);

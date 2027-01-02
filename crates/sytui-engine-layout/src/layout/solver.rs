@@ -44,11 +44,9 @@ use lower::lower_style;
 use measure::Measure;
 use refine::Refine;
 pub(crate) use refine::share;
+pub(crate) use solved::Origin;
 #[cfg(test)]
 pub(crate) use stack::STACKS_OFF;
-
-/// Where a box of the runtime tree begins, exactly.
-pub(crate) type Origin = taffy::geometry::Point<f32>;
 use stack::{Attach, Stack};
 
 /// Measurement context of one childless runtime node.
@@ -497,14 +495,13 @@ impl LayoutTree {
         Ok((!fallback).then_some(id))
     }
 
-    /// Whether a box in `node` is placed against one around `node`: it can move while `node` and
-    /// all that is in its flow stay where they are.
+    /// Whether a box in `node` is placed against one around `node`, or in the viewport: it can move
+    /// while `node` and all that is in its flow stay where they are.
     pub(crate) fn holds_apart(&self, node: &LayoutNode) -> bool {
-        node.position == LayoutPosition::Static
-            && self
-                .entries
-                .get(&node.id)
-                .is_some_and(|entry| entry.reaches_out || !entry.overlays.is_empty())
+        self.entries.get(&node.id).is_some_and(|entry| {
+            !entry.overlays.is_empty()
+                || entry.reaches_out && node.position == LayoutPosition::Static
+        })
     }
 
     /// Mirror a child that is solved as a root of its own: no column in it is stacked, and it holds
