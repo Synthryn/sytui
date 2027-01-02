@@ -535,6 +535,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Speed
 
+- On a terminal that shows pictures, the installed fonts are read in the background after the first picture, so the first letter no bundled font has (some kanji, traditional Chinese, Korean and other scripts) no longer holds up frames and keys while they are read.
 - Moving the mouse over buttons and fields stays fast on long pages: on 5,000 lines of Markdown the first frame took 196 ms and takes 40.
 - Typing, hovering and focus moves in large apps do work only for what changed, keys are handled before the next frame, long code and diffs are highlighted once, large pictures are not decoded every frame, scrolling sends far fewer bytes, and program output without line breaks no longer grows memory.
 - A long text typed or pasted without bracketed paste onto a list, tab list or select no longer blocks the app for seconds.
