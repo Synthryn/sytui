@@ -111,3 +111,30 @@ fn frames_are_drawn_at_once_while_lines_do_not_keep_up_with_them() {
     assert!(!inline.terminal.holds_frame_after(Some(5)));
     assert!(inline.terminal.holds_frame(6, true), "they have caught up");
 }
+
+/// tmux was asked on the rows of the frame too. A print after it has none of these questions.
+#[test]
+fn a_print_after_a_lost_answer_waits_for_no_more_than_it_asked() {
+    for drawn_with_lines in [false, true] {
+        let mut inline = with_reply(Emulated::Tmux, false);
+        inline.terminal.split_footer.as_mut().expect("footer").check.note_move();
+        let bytes = if drawn_with_lines {
+            let lines = [inline.line("item")];
+            let change = FooterChange { rows: Some(4), lines: &lines };
+            inline.terminal.changed_footer_frame(&change, frame(&WITH_REPLY[1..]).as_bytes())
+        } else {
+            inline.terminal.split_footer_frame(frame(&WITH_REPLY).as_bytes())
+        };
+        inline.screen.apply(&bytes.expect("split footer"));
+        // A footer that is put in a new place, as with lines above it, asks at both ends only.
+        let asked = inline.screen.answers.len();
+        assert!(if drawn_with_lines { asked == 2 } else { asked > 2 }, "asked {asked}");
+        inline.screen.answers.remove(1);
+        inline.answer_sizes();
+        assert!(inline.terminal.footer_holds_operation(), "one is missing: {drawn_with_lines}");
+        inline.pass(2_100);
+        inline.write(1);
+        assert!(!inline.terminal.footer_holds_operation(), "all came: {drawn_with_lines}");
+        assert_eq!(names(&inline.screen), inline.written, "{drawn_with_lines}");
+    }
+}
