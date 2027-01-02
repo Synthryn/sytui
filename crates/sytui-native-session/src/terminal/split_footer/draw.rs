@@ -14,7 +14,7 @@ use sytui_protocol::KeyPhase;
 use sytui_terminal::{InputEvent, Key, MouseAction};
 
 use super::bytes::{self, Cell, PaintedRow};
-use super::hand_over::Held;
+use super::hand_over::{FooterChange, Held};
 use super::place::Reflow;
 use super::{
     AUTOWRAP, BEGIN_SYNCHRONIZED, CLEAR_SCREEN, END_SYNCHRONIZED, NO_AUTOWRAP, SplitFooter,
@@ -136,10 +136,10 @@ pub(super) fn after_clear(frame: &[u8]) -> Option<&[u8]> {
 }
 
 impl SplitFooter {
-    /// A frame goes out with a change of the height or with lines. It asks as one that has waited does, unless
-    /// it may show what was typed.
-    pub(super) fn note_frame_with_change(&mut self) {
-        if !std::mem::take(&mut self.together.typed) {
+    /// A frame goes out with `change`. With a new height alone it asks as one that has waited does, unless it may
+    /// show what was typed. With lines it does not: the next ones would wait for the answers.
+    pub(super) fn note_frame_with_change(&mut self, change: &FooterChange<'_>) {
+        if !std::mem::take(&mut self.together.typed) && change.lines.is_empty() {
             self.check.note_idle_frame();
         }
     }
