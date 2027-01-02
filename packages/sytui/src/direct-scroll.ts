@@ -3,7 +3,7 @@ import type {
   NativeScrollCommand,
   NativeScrollInput,
 } from "./host/index.ts";
-import { framesChanged } from "./host/commit-places.ts";
+import { framesChanged, keepsWidths } from "./host/commit-places.ts";
 import {
   overflowingPlacements,
   portsByFrame,
@@ -69,6 +69,8 @@ export interface DirectScroll {
   accept(commit: ScrollGeometry | null): void;
   /** The containers whose scroll offset the last accepted commit moved: what was planned from their rows is stale. */
   scrolled(): readonly string[];
+  /** Whether the last accepted commit left every node as wide as it was. */
+  keptWidths(): boolean;
   /** Queues a wheel report of `delta` rows (columns on `axis: "x"`) over `node`; Rust picks the container, the notch and the glide. */
   wheel(node: bigint, delta: number, at?: number, axis?: "x"): void;
   /** Queues the scroll a plain navigation key performs from `node`; false when the key is no scroll key or no container at or above `node` can move that way, so it stays free. */
@@ -162,6 +164,7 @@ class Scroll implements DirectScroll {
   /** The fewest reports seen arriving alone, which is what one notch of this terminal sends. */
   #notchReports = NOTCH_REPORTS;
   #scrolled: readonly string[] = [];
+  #keptWidths = false;
 
   readonly selectionScroller: TextSelectionScroller = {
     // The smallest scrollable box under the cell is the innermost one; its border and bar are of it.
@@ -205,12 +208,17 @@ class Scroll implements DirectScroll {
   accept(commit: ScrollGeometry | null): void {
     const placements = placementsOf(commit?.geometry) ?? PlacementList.of([]);
     this.#scrolled = scrolledNodes(this.#placements, placements);
+    this.#keptWidths = keepsWidths(this.#placements.places, placements.places);
     this.#placements = placements;
     if (this.#positions !== null) this.#positions = this.#byNode(placements.items);
   }
 
   scrolled(): readonly string[] {
     return this.#scrolled;
+  }
+
+  keptWidths(): boolean {
+    return this.#keptWidths;
   }
 
   cancel(node: bigint, axis?: "x"): void {

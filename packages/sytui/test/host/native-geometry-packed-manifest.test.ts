@@ -244,6 +244,8 @@ describe("native slice manifest packed geometry layout", () => {
     const scrollStyles = [...placement.words.slice(7, 9), ...style.words.slice(2)];
     const [decoded] = decode({ placements: placement.words, scrollStyles }).placements;
     style.expected.delete("nativeNode");
+    // Four sides of the margin and of the padding.
+    expect(style.expected.size).toBe(8);
     for (const [path, value] of style.expected) expect(at(decoded, path), path).toBe(value);
     expect(decoded?.scrollLocked).toEqual({ columns: true, rows: false });
   });

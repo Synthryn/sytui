@@ -304,7 +304,7 @@ export const placedByNativeNode = positionIndex(
 );
 
 /** Where the scroll ports stand, by native node: all that has an offset or reveals what it clips. */
-export const scrollPorts = positionIndex(
+const scrollPorts = positionIndex(
   (items: PlacementItems, position) => items.portAt(position),
   (placement) => placement.nativeNode,
   true,

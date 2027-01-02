@@ -95,6 +95,23 @@ export function framesChanged(before: GeometryFrames, after: GeometryFrames): re
   return changed;
 }
 
+/**
+ * Whether every box is as wide in `after` as in `before`. In cells that takes more than the same
+ * records: both edges of a box are rounded where they stand, so a move sideways by a part of a cell
+ * can make it a cell wider.
+ */
+export function keepsWidths(before: CommitPlaces, after: CommitPlaces): boolean {
+  const [earlier, later] = [before.frames, after.frames];
+  return (
+    before.items === after.items &&
+    earlier.units.columns === later.units.columns &&
+    framesChanged(earlier, later).every((number) => {
+      const [was, now] = [earlier.frame(number), later.frame(number)];
+      return was?.parent === now?.parent && was?.shiftColumns === now?.shiftColumns;
+    })
+  );
+}
+
 /** The box of a placement and its text past the right edge, which is clicked as the box is. */
 function withText({ rect, contentRect }: NativeGeometryPlacement): NativeGeometryRect {
   const past = contentRect.column + contentRect.width - rect.column - rect.width;

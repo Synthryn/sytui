@@ -700,7 +700,7 @@ export function parseNativeGeometry(
 }
 
 /** A full snapshot of decoded entries; a repeated placement identity or a stale anchor fails. */
-export function nativeGeometrySnapshot(
+function nativeGeometrySnapshot(
   envelope: NativeGeometryEnvelope,
   placements: NativeGeometryPlacement[],
   hitRegions: NativeGeometryHitRegion[],
