@@ -20,6 +20,8 @@ pub(crate) struct Seen {
     pub(crate) extent: LayoutSize,
     pub(crate) is_overlay: bool,
     pub(crate) z_index: i32,
+    /// How far its paint is from its cells: lifted, to the right and down, in 64ths of a cell.
+    pub(crate) beside_cells: [i32; 3],
 }
 
 fn of(placement: &LayoutPlacement) -> Seen {
@@ -35,6 +37,7 @@ fn of(placement: &LayoutPlacement) -> Seen {
         extent: placement.scroll_extent,
         is_overlay: placement.is_overlay,
         z_index: placement.z_index,
+        beside_cells: [placement.paint_lift, placement.column_shift, placement.row_shift],
     }
 }
 

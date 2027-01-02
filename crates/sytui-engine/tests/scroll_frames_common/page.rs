@@ -4,10 +4,11 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use sytui_engine::{
-    LayoutAxis, LayoutDisplay, LayoutInset, LayoutInsets, LayoutLength, LayoutNode, LayoutOverflow,
-    LayoutOverlay, LayoutOverlayAlign, LayoutOverlayInset, LayoutOverlayRule, LayoutOverlaySide,
-    LayoutPosition, LayoutPositionInsets, LayoutRequest, LayoutScrollIntent, LayoutText,
-    LayoutTextPolicy, LayoutUnits, LayoutViewport, LayoutWhiteSpace, PixelDimensions, ScrollAxis,
+    LayoutAlign, LayoutAxis, LayoutDisplay, LayoutInset, LayoutInsets, LayoutJustify, LayoutLength,
+    LayoutNode, LayoutOverflow, LayoutOverlay, LayoutOverlayAlign, LayoutOverlayInset,
+    LayoutOverlayRule, LayoutOverlaySide, LayoutPosition, LayoutPositionInsets, LayoutRequest,
+    LayoutScrollIntent, LayoutText, LayoutTextPolicy, LayoutUnits, LayoutViewport,
+    LayoutWhiteSpace, PixelDimensions, ScrollAxis,
 };
 
 use super::overlays::Rules;
@@ -20,6 +21,8 @@ const OVERLAY_IDS: u64 = 1_000_000;
 /// A request past every end.
 const PAST_THE_END: u32 = 500;
 const MAX_DEPTH: u32 = 5;
+/// Pages from this seed on also centre what they hold, which leaves boxes on half rows and columns.
+pub(crate) const CENTRED: u64 = 100_000;
 const WORDS: [&str; 10] =
     ["row", "日本", "a", "漢字かな", "offset", "é", "🙂", "long-word-in-a-line", "of", "스크롤"];
 
@@ -39,6 +42,7 @@ pub(crate) struct Page {
     /// What the last step did, to be told when it fails.
     pub(crate) done: Vec<&'static str>,
     random: Random,
+    centres: bool,
     next_id: u64,
     menus: Vec<Menu>,
 }
@@ -72,6 +76,7 @@ impl Page {
             changed: BTreeSet::new(),
             done: Vec::new(),
             random,
+            centres: seed >= CENTRED,
             next_id: ROOT + 1,
             menus: Vec::new(),
         };
@@ -224,6 +229,11 @@ impl Page {
         }
         node.flex_shrink = self.random.below(2);
         node.flex_grow = self.random.below(2);
+        if self.centres && self.random.chance(60) {
+            node.align = LayoutAlign::Center;
+            node.justify =
+                if self.random.chance(50) { LayoutJustify::Center } else { LayoutJustify::Start };
+        }
         self.edges(&mut node);
         match self.random.below(10) {
             0..=4 => self.scroll_box(&mut node),
