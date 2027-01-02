@@ -530,6 +530,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A Markdown document with code blocks shows its first picture sooner: a code block no longer waits until the grammars of other languages are ready. For 200 lines it took 1.34 seconds and takes 1.15.
 - Everything that turns or moves on its own (`Spinner`, an indeterminate `ProgressBar`) steps in one frame, and such a frame no longer checks the whole page again: a page with several spinners takes about a quarter of the processor time it took.
 - Key presses and pointer moves no longer leave a little memory behind each for as long as the app runs.
+- A process that serves many apps, such as an SSH server, gives back the memory of each app that ended, also while others stay open. With 1,000 rows per app and one other app open, 40 ended apps took 392 MB and take 48.
 
 #### Testing and tools
 

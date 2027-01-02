@@ -38,15 +38,65 @@ const createReconciler = requireCommonJs("react-reconciler") as typeof ReactReco
 const { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority } = requireCommonJs(
   "react-reconciler/constants.js",
 ) as typeof ReconcilerConstants;
-/**
- * Every `createReconciler` call chains its own transition hook onto this shared slot and never
- * unlinks it, so each reconciler (and the root its host config closes over) would live as long as
- * the process. A root restores the slot when it is released last-in-first-out.
- */
+type TransitionHook = (transition: unknown, returnValue: unknown) => void;
+/** The slots all renderers of the process share: the hooks dispatcher and the transition hook. */
 const reactSharedInternals = Reflect.get(
   requireCommonJs("react") as object,
   "__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE",
-) as { S: unknown };
+) as { H: unknown; S: TransitionHook | null };
+
+/** The transition hooks of the open roots. */
+const transitionHooks = new Set<TransitionHook>();
+/** What the slot held before `callTransitionHooks`; `undefined` while that is not linked. */
+let outerTransitionHook: TransitionHook | null | undefined;
+
+const callTransitionHooks: TransitionHook = (transition, returnValue) => {
+  for (const hook of transitionHooks) hook(transition, returnValue);
+  outerTransitionHook?.(transition, returnValue);
+};
+
+/**
+ * Every `createReconciler` call chains its transition hook onto the shared slot and never unlinks
+ * it, so each reconciler, and the root its host config closes over, would live as long as the
+ * process. The slot holds one hook for all roots instead, which a root leaves in any order.
+ */
+function createLinkedReconciler(config: DirectHostConfig) {
+  const linked = reactSharedInternals.S;
+  reactSharedInternals.S = null;
+  const reconciler = createReconciler(config);
+  const hook = reactSharedInternals.S as TransitionHook | null;
+  reactSharedInternals.S = linked;
+  if (hook !== null) transitionHooks.add(hook);
+  if (outerTransitionHook === undefined) {
+    outerTransitionHook = linked;
+    reactSharedInternals.S = callTransitionHooks;
+  }
+  return {
+    reconciler,
+    unlink: (): void => {
+      if (hook !== null) transitionHooks.delete(hook);
+      // Another renderer may have chained onto the slot meanwhile: it goes on calling this one.
+      if (transitionHooks.size > 0 || reactSharedInternals.S !== callTransitionHooks) return;
+      reactSharedInternals.S = outerTransitionHook ?? null;
+      outerTransitionHook = undefined;
+    },
+  };
+}
+
+/**
+ * Runs the last `work` of a reconciler. React leaves the dispatcher of the first one that rendered
+ * in the shared slot, which would keep that reconciler and its root.
+ */
+function leavingNoDispatcher(work: () => void): void {
+  const before = reactSharedInternals.H;
+  reactSharedInternals.H = null;
+  try {
+    work();
+  } finally {
+    // A render that finds the slot empty leaves its own dispatcher there.
+    reactSharedInternals.H = reactSharedInternals.H === before ? null : before;
+  }
+}
 
 type Props = Readonly<Record<string, unknown>>;
 type DirectHostConfig = ReactReconciler.HostConfig<
@@ -453,8 +503,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
   const listeners = new Set<() => void>();
   const deferred: Array<() => void> = [];
   const { sharing, settle: settleWith } = createSettling(sink, gate, deferred);
-  const outerTransitionHook = reactSharedInternals.S;
-  const reconciler = createReconciler(
+  const { reconciler, unlink } = createLinkedReconciler(
     createHostConfig(sink, sharing, gate, deferred, () => {
       if (!sink.pending) return;
       for (const listener of listeners) listener();
@@ -462,7 +511,6 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
   );
   // React DevTools and Fast Refresh find the renderer through this; without their hook it does nothing.
   if (!isProduction()) reconciler.injectIntoDevTools();
-  const ownTransitionHook = reactSharedInternals.S;
   const candidate: unknown = reconciler.createContainer(
     sink.root,
     ConcurrentRoot,
@@ -530,18 +578,17 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
       sink.scrollTo(instance, offset, axis);
     },
     unmount(): void {
-      reconciler.updateContainerSync(null, root, null);
-      settle();
+      leavingNoDispatcher(() => {
+        reconciler.updateContainerSync(null, root, null);
+        settle();
+      });
     },
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     ...frameReports(sink, sharing, settle),
-    release(): void {
-      if (reactSharedInternals.S === ownTransitionHook)
-        reactSharedInternals.S = outerTransitionHook;
-    },
+    release: unlink,
     dispose() {
       listeners.clear();
       return sink.dispose();
