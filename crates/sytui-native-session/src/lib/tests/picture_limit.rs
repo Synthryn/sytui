@@ -5,16 +5,17 @@ use super::{prelude::*, support::*};
 
 const COLUMNS: u32 = 128;
 const ROWS: u32 = 16;
-/// Layers of the page that are too many together, whatever one layer costs exactly.
-const TOO_MANY: u64 = 96;
+/// Layers over the whole page that are too many together. Each has 1024 by 256 pixels and those of
+/// its text, so 64 are just over the 16 Mi pixels the pictures of a page may have, and 63 fit.
+const TOO_MANY: u64 = 64;
 const COUNTER: u64 = 2;
 
 fn style(node: u64, name: &str, value: PropertyValue) -> Mutation {
     Mutation::SetStyle { handle: handle(node), name: bounded_text(name), value }
 }
 
-/// One translucent layer over the whole page, with text in it.
-fn layer(index: u64) -> Vec<Mutation> {
+/// One translucent layer of `columns` by `rows` cells, with text in it.
+fn layer(index: u64, (columns, rows): (u32, u32)) -> Vec<Mutation> {
     let (group, text) = (handle(10 + index * 2), handle(11 + index * 2));
     let style = |name: &str, value| style(10 + index * 2, name, value);
     let word = |value: &str| PropertyValue::Text(bounded_text(value));
@@ -23,12 +24,17 @@ fn layer(index: u64) -> Vec<Mutation> {
         style("position", word("absolute")),
         style("top", PropertyValue::Integer(0)),
         style("left", PropertyValue::Integer(0)),
-        style("width", PropertyValue::Integer(i64::from(COLUMNS))),
-        style("height", PropertyValue::Integer(i64::from(ROWS))),
+        style("width", PropertyValue::Integer(i64::from(columns))),
+        style("height", PropertyValue::Integer(i64::from(rows))),
         style("background", word("#0000ff")),
         style("opacity", PropertyValue::Integer(128)),
         Mutation::CreateText { handle: text, parent: group, text: bounded_text("layer") },
     ]
+}
+
+/// A layer over the whole page.
+fn wide(index: u64) -> Vec<Mutation> {
+    layer(index, (COLUMNS, ROWS))
 }
 
 fn without(index: u64) -> Mutation {
@@ -42,7 +48,9 @@ struct Page {
 }
 
 impl Page {
-    fn with_layers(count: u64) -> Self {
+    /// A page of wide layers, one more than fit. In pixels none of them is ever painted, so the
+    /// page is cheap to draw.
+    fn over_the_limit() -> Self {
         let session = NativeSession::with_event_limit_and_trusted_graphics(8);
         session.resize_handle(COLUMNS, ROWS).assert_value("resize");
         let _ = drain_ready_input(&session, 1);
@@ -55,8 +63,8 @@ impl Page {
                 text: bounded_text("frame"),
             },
         ];
-        operations.extend((0..count).flat_map(layer));
-        page.commit(operations);
+        operations.extend((0..TOO_MANY).flat_map(wide));
+        assert!(!page.commit(operations), "the wide layers are over the limit");
         page
     }
 
@@ -104,11 +112,13 @@ fn tick(frame: u64) -> Vec<Mutation> {
 
 #[test]
 fn a_page_over_a_limit_stays_in_cells_and_gets_pictures_in_the_commit_that_makes_it_fit() {
-    let mut page = Page::with_layers(TOO_MANY);
+    let mut page = Page::over_the_limit();
+    let small = (TOO_MANY..2 * TOO_MANY).flat_map(|index| layer(index, (1, 1))).collect();
+    assert!(!page.commit(small), "as many layers of one cell change nothing");
     for frame in 0..20 {
         assert!(!page.commit(tick(frame)), "frame {frame} leaves the cells");
     }
-    let half = (TOO_MANY / 2..TOO_MANY).map(without).collect();
+    let half = (0..TOO_MANY).map(without).collect();
     assert!(page.commit(half), "the commit that halves the page draws pictures");
     assert!(page.output.contains("a=t") && page.output.contains("a=p"), "and sends them");
     for frame in 0..5 {
@@ -118,18 +128,15 @@ fn a_page_over_a_limit_stays_in_cells_and_gets_pictures_in_the_commit_that_makes
 
 #[test]
 fn a_page_around_a_limit_does_not_change_sides() {
-    let mut page = Page::with_layers(1);
-    let mut count = 1;
-    while page.commit(layer(count)) {
-        count += 1;
-        assert!(count < TOO_MANY, "the page never goes over the limit");
-    }
-    let mut top = count;
+    let mut page = Page::over_the_limit();
+    let mut top = 0;
+    let mut next = TOO_MANY;
     for round in 0..10 {
         assert!(!page.commit(vec![without(top)]), "round {round}: just under the limit");
-        top += 1;
-        assert!(!page.commit(layer(top)), "round {round}: just over it");
+        (top, next) = (next, next + 1);
+        assert!(!page.commit(wide(top)), "round {round}: just over it");
     }
-    let quarter = (count - count / 4..count).chain([top]).map(without).collect();
-    assert!(page.commit(quarter), "well under the limit");
+    let small = layer(next, (1, 1)).into_iter();
+    let mostly_gone = (1..TOO_MANY).chain([top]).map(without).chain(small).collect();
+    assert!(page.commit(mostly_gone), "well under the limit");
 }
