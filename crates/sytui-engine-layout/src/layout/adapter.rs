@@ -69,9 +69,12 @@ impl Topology {
             *self = Self::Anew;
             return;
         }
-        let mut departed = self.departed().to_vec();
-        identities(pairs.departed(), &mut departed);
-        *self = Self::Edited { departed };
+        if matches!(self, Self::Same) {
+            *self = Self::Edited { departed: Vec::new() };
+        }
+        if let Self::Edited { departed } = self {
+            identities(pairs.departed(), departed);
+        }
     }
 
     fn departed(&self) -> &[(u64, u64)] {

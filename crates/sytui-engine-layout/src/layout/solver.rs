@@ -256,6 +256,20 @@ impl LayoutTree {
         (self.entries.len(), self.full_walk)
     }
 
+    /// The place, size, overflow and margins of the box of `id`, before any rounding.
+    #[cfg(test)]
+    pub(crate) fn exact_box(&self, id: u64) -> Option<[f32; 12]> {
+        let layout = self.layout_of(self.entries.get(&id)?.node);
+        let (at, size, reach) = (layout.location, layout.size, layout.scrollable_overflow_rect);
+        let margin = layout.margin;
+        Some([
+            [at.x, at.y, size.width, size.height],
+            [reach.left(), reach.top(), reach.right(), reach.bottom()],
+            [margin.left, margin.top, margin.right, margin.bottom],
+        ])
+        .map(|parts| std::array::from_fn(|index| parts[index / 4][index % 4]))
+    }
+
     /// What the tree is solved in.
     pub(crate) const fn units(&self) -> LayoutUnits {
         self.units
@@ -555,7 +569,15 @@ impl LayoutTree {
             Some(context) => {
                 Self::runtime(self.tree.new_leaf_with_context(style.clone(), context.clone()))?
             }
-            None => Self::runtime(self.tree.new_with_children(style.clone(), &kids))?,
+            None => {
+                // The runtime would leave a child of another node listed there too.
+                for kid in &kids {
+                    if let Some(held) = self.tree.parent(*kid) {
+                        Self::runtime(self.tree.remove_child(held, *kid))?;
+                    }
+                }
+                Self::runtime(self.tree.new_with_children(style.clone(), &kids))?
+            }
         };
         self.entries.insert(
             node.id,
