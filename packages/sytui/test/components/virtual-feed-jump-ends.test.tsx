@@ -23,6 +23,8 @@ interface Move {
   readonly act: (feed: OpenFeed) => unknown;
   /** What the move leaves on screen. */
   readonly shows?: string;
+  /** The steps in which the messages get their heights, where a case sets them. */
+  readonly steps?: number;
 }
 
 const MOVES: readonly Move[] = [
@@ -73,7 +75,6 @@ async function standing(feed: OpenFeed, { shows }: Move, newest = lastLine(NEWES
   };
 }
 const MOVED = { newest: false, target: true, atTail: false };
-const steps = (): number => 2;
 
 /** The feed between two lines of something else. */
 const between: Setup["around"] = (list) => (
@@ -160,29 +161,45 @@ describe("what ends a jump of a VirtualFeed", () => {
     },
     { does: "scrollTo()", act: ({ box }) => box().scrollTo(3) },
     { does: "focus()", act: ({ focusControl }) => focusControl(), shows: "m125.0" },
+    {
+      does: "focus(), with the end mounted,",
+      act: ({ focusControl }) => focusControl(),
+      shows: "m125.0",
+      steps: 0,
+    },
   ];
   const sameTick = NEAR.flatMap((move) =>
-    [true, false].map((followTail) => ({ ...move, followTail })),
+    [true, false].map((followTail) => ({ steps: 2, ...move, followTail })),
   );
 
   it.each(sameTick)(
     "$does in the same tick wins after it, followTail=$followTail",
     async (move) => {
-      const feed = await open({ from: 130, control: 125, steps, followTail: move.followTail });
+      const feed = await open({
+        from: 130,
+        control: 125,
+        steps: () => move.steps,
+        followTail: move.followTail,
+      });
       feed.feed().jumpToTail();
       move.act(feed);
-      expect(await standing(feed, move, lastLine(NEWEST, 2))).toEqual(MOVED);
+      expect(await standing(feed, move, lastLine(NEWEST, move.steps))).toEqual(MOVED);
     },
   );
 
   it.each(sameTick)(
     "$does in the same tick loses before it, followTail=$followTail",
     async (move) => {
-      const feed = await open({ from: 130, control: 125, steps, followTail: move.followTail });
+      const feed = await open({
+        from: 130,
+        control: 125,
+        steps: () => move.steps,
+        followTail: move.followTail,
+      });
       move.act(feed);
       feed.feed().jumpToTail();
       await feed.settle();
-      expect(feed.result.frame()).toContain(lastLine(NEWEST, 2));
+      expect(feed.result.frame()).toContain(lastLine(NEWEST, move.steps));
       expect(feed.feed().isAtTail()).toBe(true);
     },
   );
