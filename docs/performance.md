@@ -61,7 +61,7 @@ Removed content frees its share.
 | Text mounted at once                   | 4 MiB   | 5,000 rows of 1,000 bytes                |
 | New content in one frame, encoded      | 16 MiB  | 28,000 text fields, mounted at once      |
 | Work that has not reached the terminal | 96 MiB  | 40,000 elements with two `data-*` each   |
-| Elements inside each other             | 48      | a component that nests itself            |
+| Elements inside each other             | 256     | a component that nests itself            |
 
 The text of an element with a `role` counts about three times, because assistive output repeats it.
 The sizes are estimates on the safe side, so content can be refused a little before the limit. Each
