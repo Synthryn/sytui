@@ -422,6 +422,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A scroll box whose first visible child is a `relative` inline element stays where it is when content grows below it. Before, it moved by the offset of that element each time.
 - After a change of the font size, `sytui console` and `pixelRect` tell boxes drawn between two rows in pixels of the new font.
 - One step of the wheel scrolls a box no further than it is high or wide. Before, a box of one or two rows skipped rows that were never seen.
+- Several wheel steps that arrive at once scroll equally far however long the app takes to handle them. Before, a slow app could scroll three times as far.
 - Selections copy the source text (tabs, soft-wrapped lines, list markers, table cells, no drawn lines), a single-cell click neither replaces the clipboard nor takes Ctrl+C, a drag past a scroll edge scrolls, Markdown paragraphs and tall text can be selected, a double click selects a word with pictures, and new selection colours apply at once.
 - Dragging a selection past the edge of a `VirtualFeed` copies everything it went over, also while items grow, arrive or are dropped. A drag keeps up to 10,000 rows beyond the screen and scrolls no further then. Headings and footers that stay in place no longer mix into the copied text.
 - Moving the mouse quickly while selecting no longer ends an app that is served over SSH or runs on its own streams.
