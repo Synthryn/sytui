@@ -1322,9 +1322,16 @@ likely to meet:
 | Text held by one `Input`      | 16,384 bytes of UTF-8 |
 | Accessibility nodes           | 4,096                 |
 | Elements mounted in one app   | 65,536                |
+| Text mounted in one app       | 4 MiB of UTF-8        |
+| Markdown guide shown whole    | about 10,900 lines    |
 
 A `span` whose text is over its limit draws a notice naming the limit instead, and the notice is
 logged; the rest of the screen draws.
+
+Content past the element or text limit of the app is a render error: the nearest error boundary shows
+its fallback and the rest of the app goes on. `Markdown` shows the beginning of a text that is too long
+instead, with a line that says how many lines are shown. The figure is for a guide with headings,
+lists, tables, links and code; [Hard limits](../performance.md#hard-limits) has other documents.
 
 Past 4,096 accessibility nodes the app keeps running: the nodes after the limit are left out of what
 assistive output reads (the focused element always stays in), and a warning is printed once.
@@ -1570,7 +1577,7 @@ not accepted as high-level terminal options.
 `advanced.screenMode: "split-footer"` runs the app as a footer at the bottom of the terminal, under the terminal's own scrollback.
 
 - `advanced.footerHeight`: a row count, or `"auto"` to follow the height of the content. `advanced.footerMaxHeight` caps an auto footer (default: the terminal height). A border takes a row at the top and one at the bottom, so a bordered root needs at least three rows; in one row only its border shows.
-- `<Scrollback items={items}>{(item, index) => node}</Scrollback>` writes each finished item above the footer once, in order, at the full terminal width; it then leaves the live tree. `items` is append-only: changing or removing an item that was already written has no effect. Outside split-footer the items render in normal flow.
+- `<Scrollback items={items}>{(item, index) => node}</Scrollback>` writes each finished item above the footer once, in order, at the full terminal width; it then leaves the live tree. `items` is append-only: changing or removing an item that was already written has no effect. Outside split-footer the items render in normal flow. To move a finished reply out of the footer, add it to `items` in the same state update that removes it from the footer: both are drawn at once, and the reply stays on the screen.
 - `useApp().clearScrollback()` clears the screen and scrollback and repaints the footer. It rejects outside split-footer.
 - Resizing preserves the scrollback already written. With `advanced.resizeScrollback: "rebuild"`, each width change writes the most recent `<Scrollback>` items again, laid out at the new width, then repaints the footer. Items that are all still on screen are replaced where they stand. Otherwise the screen and scrollback are cleared first, and what stood in the terminal before the app started goes with them. `advanced.resizeScrollbackLimit` caps the items kept and replayed (default 500); older items stay cleared. A height-only change never rebuilds, and `clearScrollback()` drops the kept items.
 - An item written in the moment the window changes its width can lose rows, because the terminal may read it after it has wrapped the footer. It is rare, and more likely where the footer is drawn from cells and in tmux, which reports a change up to a quarter of a second late. A change of the height alone keeps the items; rows of the old footer can then stay between them. In a terminal SyTUI does not know, rows of the old footer can stay on screen after the window gets narrower.

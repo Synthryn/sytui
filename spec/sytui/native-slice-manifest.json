@@ -157,7 +157,7 @@
     "style-parameter-update",
     "custom-paint-update"
   ],
-  "manifestDigest": "32b3bb72902bec81efd2d5624066204b6674d6ca20bc10a7e6fc721bb9dc0e90",
+  "manifestDigest": "5876e63db63c0c6df447c3493c0d13f43170679c8590ee0bf0668fcec474e4b7",
   "richStyleContract": {
     "minimumProtocolRevision": {
       "major": 0,
@@ -304,14 +304,14 @@
       "packed": {
         "encoding": "Tables are typed arrays passed in-process across the Node-API boundary and are never serialized: a word is one Uint32Array element in host byte order. u64 is two words, low then high, read as canonical decimal. i32 keeps its two's-complement bits in one word. rect is four words: column:i32, row:i32, width:u32, height:u32. target is six words: node:u64, generation:u64, nativeNode:u64. flags is one word of presence and boolean bits; the bits a record does not name are zero. An optional field is present when the flag bit of its name, or of the first segment of its path, is set; an absent field is all zero words. Field names are the host property paths.",
         "maximumRecords": {
-          "placements": 65536,
+          "placements": 65537,
           "hitRegions": 65536,
-          "removedPlacements": 65536,
+          "removedPlacements": 65537,
           "removedHitRegions": 65536,
-          "shifts": 65536,
-          "scrollStyles": 65536,
+          "shifts": 65537,
+          "scrollStyles": 65537,
           "hitRegionParts": 65536,
-          "pixelBoxes": 65536
+          "pixelBoxes": 65537
         },
         "placement": {
           "words": 43,

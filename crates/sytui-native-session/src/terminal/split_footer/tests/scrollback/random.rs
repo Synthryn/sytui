@@ -4,7 +4,7 @@
 //! The terminal reads the bytes of each step before the next one: an app cannot tell whether a
 //! screen that changes at the same moment has read them yet.
 
-use super::super::super::bytes;
+use super::super::super::{FooterChange, bytes};
 use super::*;
 
 const TERMINALS: [Emulated; 6] = [
@@ -50,8 +50,16 @@ struct Run {
     rebuilds: bool,
     /// The width changes too before the app is told.
     late_widths: bool,
-    /// Something is pressed before the footer gets another height.
-    presses: bool,
+    heights: Heights,
+}
+
+/// How the footer gets another height.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Heights {
+    Alone,
+    AfterAKey,
+    /// In one write with lines and the frame.
+    WithLines,
 }
 
 impl Run {
@@ -76,8 +84,34 @@ impl Run {
             lines: Vec::new(),
             rebuilds,
             late_widths: false,
-            presses: false,
+            heights: Heights::Alone,
         }
+    }
+
+    /// Rows go from the footer to the lines above it. The terminal can change while it reads that.
+    fn hand_over(&mut self) {
+        let count = self.numbers.between(0, 5);
+        let start = self.lines.len();
+        for _ in 0..count {
+            let line = self.inline.line("item");
+            self.lines.push(line);
+        }
+        let lines = self.lines[start..].to_vec();
+        let frame = self.frame();
+        self.steps.push(format!("hand over {count} with {frame:?}"));
+        self.inline.ask_first();
+        let change = FooterChange { rows: Some(self.height), lines: &lines };
+        let terminal = &mut self.inline.terminal;
+        if !terminal.draws_with(&change, self.inline.width) {
+            let cancel = AtomicBool::new(false);
+            self.inline.set_rows(self.height);
+            self.inline.terminal.write_above(&lines, &cancel).expect("write above");
+            self.inline.drain();
+            self.inline.send_frame(&frame).expect("frame");
+            return self.inline.drain();
+        }
+        let bytes = terminal.changed_footer_frame(&change, frame.as_bytes()).expect("footer");
+        self.inline.read(&bytes);
     }
 
     /// Text for a footer row, blank at its end now and then.
@@ -334,7 +368,10 @@ impl Run {
             5 => {
                 self.height = self.numbers.between(1, 9);
                 self.steps.push(format!("footer of {}", self.height));
-                if self.presses {
+                if self.heights == Heights::WithLines {
+                    return self.hand_over();
+                }
+                if self.heights == Heights::AfterAKey {
                     let key = sytui_terminal::InputEvent::Text("/".to_owned());
                     self.inline.terminal.note_typing(&key);
                 }
@@ -474,6 +511,17 @@ fn every_written_line_is_there_once_and_in_order_whatever_happens() {
     }
 }
 
+/// The same with lines that come from the footer, which are written together with its new height. xterm
+/// loses lines in some of these runs however they are written: it cuts those on its screen itself.
+#[test]
+fn what_goes_from_the_footer_to_the_lines_is_there_once() {
+    for terminal in [Emulated::Ghostty, Emulated::Kitty, Emulated::WezTerm, Emulated::Tmux] {
+        for seed in 0..RUNS {
+            finish(Run { heights: Heights::WithLines, ..Run::new(terminal, seed) });
+        }
+    }
+}
+
 /// Runs in tmux that lost a line once: the pane changed again before a write was read, or while it was.
 #[test]
 fn resizes_tmux_tells_of_too_late_lose_no_line() {
@@ -512,7 +560,8 @@ fn small_menus_lose_no_line() {
     for terminal in [Emulated::Ghostty, Emulated::WezTerm, Emulated::Tmux] {
         for late_widths in [false, true] {
             for seed in 0..RUNS {
-                let mut run = Run { late_widths, presses: true, ..Run::new(terminal, seed) };
+                let mut run =
+                    Run { late_widths, heights: Heights::AfterAKey, ..Run::new(terminal, seed) };
                 // Every other one has no rest between its sizes.
                 run.inline.hurried = seed % 2 == 1;
                 finish(run);

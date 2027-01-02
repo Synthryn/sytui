@@ -14,6 +14,7 @@ use sytui_protocol::KeyPhase;
 use sytui_terminal::{InputEvent, Key, MouseAction};
 
 use super::bytes::{self, Cell, PaintedRow};
+use super::hand_over::Held;
 use super::place::Reflow;
 use super::{
     AUTOWRAP, BEGIN_SYNCHRONIZED, CLEAR_SCREEN, END_SYNCHRONIZED, NO_AUTOWRAP, SplitFooter,
@@ -59,6 +60,11 @@ pub(super) struct Together {
     pub(super) printed_ms: Option<u64>,
     pub(super) looks: Looks,
     pub(super) waiting: Option<Waiting>,
+    /// Frames that wait for lines they have taken out of the footer.
+    pub(super) held: Option<Held>,
+    /// Lines have not kept up with the frames: the last one that took some out. Until its lines are
+    /// printed every frame is drawn at once.
+    pub(super) behind: Option<u64>,
     /// Something was typed since the last frame.
     typed: bool,
     /// A key or a button was pressed since the footer's height changed last.

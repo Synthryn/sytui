@@ -7,13 +7,13 @@ use super::context::ScratchSlot;
 use super::helpers::{IdMap, IdSet};
 use super::limits::LayoutError;
 use super::model::{
-    LayoutNode, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport,
+    LayoutNode, LayoutPlacement, LayoutRequest, LayoutResult, LayoutViewport,
     LayoutVisibleChildAnchor,
 };
 use super::overlay::{matches_presentation, presentation_result};
 use super::paths::NodePlaces;
 use super::solver::LayoutTree;
-use super::types::{ContainingBlock, Fractions, SolveWork};
+use super::types::{ContainingBlock, Fractions, Inherited, SolveWork};
 use super::units::LayoutUnits;
 
 /// The previous mapping of a retained tree and the nodes that changed since it was made.
@@ -361,11 +361,11 @@ pub(crate) struct LayoutSnapshot {
     /// Absolute boxes that do not move with a scroll container around them: a subtree that holds
     /// one is never copied from an earlier solve.
     pub(crate) unscrolled: IdSet<u64>,
-    /// The exact sizes of the boxes that take no whole number of cells.
+    /// What the boxes that take or start at no whole number of cells are exactly.
     pub(crate) fractions: Fractions,
     pub(crate) places: Arc<NodePlaces>,
     pub(crate) visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,
-    pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
+    pub(crate) inherited_clips: IdMap<u64, Inherited>,
     pub(crate) containing_blocks: IdMap<u64, Option<ContainingBlock>>,
 }
 

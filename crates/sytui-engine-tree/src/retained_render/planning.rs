@@ -18,7 +18,7 @@ use super::rasterize::{RasterResources, resolve};
 use super::text::TextRaster;
 use super::under_letters::UnderLetters;
 use super::validation::{
-    computed_style, inherited_background, inherits_background, is_hidden, style_clip,
+    computed_style, inherited_background, inherits_background, is_hidden, reaches_past, style_clip,
 };
 use crate::SHADOW_KEYS;
 use crate::SpacingRounding;
@@ -347,18 +347,11 @@ fn push_record(
             geometry.identity().cell_dimensions().height()
         }),
     );
-    // Outlines and extra shadow layers reach past the box without a bound the style knows.
-    let extra_shadow = node.styles.contains_key(SHADOW_KEYS[1].0);
-    let clip = style_clip(
-        &style,
-        bounds,
-        content_bounds,
-        clip,
-        scale,
-        node.styles.contains_key("outline-width") || extra_shadow,
-    )?;
-    records.rich |=
-        style.paint().gradient().is_some() || style.paint().shadow().is_some() || extra_shadow;
+    let window = clip;
+    let clip = style_clip(&style, bounds, content_bounds, clip, scale, reaches_past(node))?;
+    records.rich |= style.paint().gradient().is_some()
+        || style.paint().shadow().is_some()
+        || node.styles.contains_key(SHADOW_KEYS[1].0);
     if records.rich
         && let Some(owner) = rich_budget.as_mut()
     {
@@ -376,6 +369,7 @@ fn push_record(
         style,
         bounds,
         content_bounds,
+        window,
         clip,
         scale,
         levels: super::stacking::StackLevels::default(),
@@ -412,36 +406,6 @@ fn paintable_owner_sizes(layout: &LayoutResult) -> BTreeMap<u64, crate::LayoutSi
             )
         })
         .collect()
-}
-
-/// The boxes a transform starts at, and the boxes that follow each box. An overlay placement
-/// names its own source as owner, so the box it sits in is found through the tree. `children`
-/// itself stays as it is: overlay boxes paint one by one.
-fn transform_forest(
-    state: &EngineState,
-    records: &[PlacementPaint],
-    children: &BTreeMap<u64, Vec<usize>>,
-    normal_ids: &BTreeSet<u64>,
-) -> (Vec<usize>, BTreeMap<u64, Vec<usize>>) {
-    let overlays = records
-        .iter()
-        .filter(|record| record.placement.is_overlay)
-        .map(|record| (record.node_id, record.placement.id))
-        .collect::<BTreeMap<_, _>>();
-    let mut linked = children.clone();
-    let mut roots = Vec::new();
-    for (index, record) in records.iter().enumerate() {
-        if record.placement.is_overlay {
-            let parent = state.nodes.get(&record.node_id).and_then(|node| node.parent);
-            match parent.and_then(|parent| overlays.get(&parent)) {
-                Some(owner) => linked.entry(*owner).or_default().push(index),
-                None => roots.push(index),
-            }
-        } else if !record.placement.owner_id.is_some_and(|owner| normal_ids.contains(&owner)) {
-            roots.push(index);
-        }
-    }
-    (roots, linked)
 }
 
 /// Overlay boxes paint one by one, except inside a translucent box of a retained overlay: its
@@ -531,10 +495,12 @@ pub(crate) fn build_retained_paint(
     let mut met = super::border_gap::MetBorders::new();
     // Cells keep the layout box: only the pixel route moves and scales.
     if let Some(geometry) = geometry {
-        let (roots, linked) = transform_forest(state, &records, &children, &normal_ids);
-        for index in roots {
-            super::transform::apply(state, &mut records, &linked, index, None);
-        }
+        let linked = super::transform::apply_all(
+            (state, layout, geometry),
+            &mut records,
+            &children,
+            &normal_ids,
+        )?;
         // Layout in pixels gives a border its own width, so it leaves no gap.
         if layout.placements.exact().is_none() {
             met = super::border_gap::close(state, geometry, &mut records, &linked);

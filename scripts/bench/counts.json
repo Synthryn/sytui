@@ -5,61 +5,61 @@
   "counts": {
     "frame leaf-same-width/cell": {
       "bytesP95": 37,
-      "frameAllocBytesP95": 1133105,
+      "frameAllocBytesP95": 1133073,
       "layoutAllocBytesP95": 50088,
       "graphicsDamageRectsP95": 0
     },
     "frame leaf-same-width/kitty": {
       "bytesP95": 37,
-      "frameAllocBytesP95": 1964957,
+      "frameAllocBytesP95": 1964925,
       "layoutAllocBytesP95": 50088,
       "graphicsDamageRectsP95": 1
     },
     "frame leaf-width-change/cell": {
       "bytesP95": 38,
-      "frameAllocBytesP95": 1509029,
+      "frameAllocBytesP95": 1508997,
       "layoutAllocBytesP95": 425447,
       "graphicsDamageRectsP95": 0
     },
     "frame leaf-width-change/kitty": {
       "bytesP95": 38,
-      "frameAllocBytesP95": 2340881,
+      "frameAllocBytesP95": 2340849,
       "layoutAllocBytesP95": 425447,
       "graphicsDamageRectsP95": 1
     },
     "frame stream/cell": {
       "bytesP95": 2153,
-      "frameAllocBytesP95": 4357780,
+      "frameAllocBytesP95": 4357748,
       "layoutAllocBytesP95": 1922009,
       "graphicsDamageRectsP95": 0
     },
     "frame stream/kitty": {
       "bytesP95": 1688,
-      "frameAllocBytesP95": 5414896,
+      "frameAllocBytesP95": 5413344,
       "layoutAllocBytesP95": 1922009,
       "graphicsDamageRectsP95": 1
     },
     "frame append-5000/cell": {
-      "bytesP95": 1141,
-      "frameAllocBytesP95": 41494010,
+      "bytesP95": 1126,
+      "frameAllocBytesP95": 41493978,
       "layoutAllocBytesP95": 31601738,
       "graphicsDamageRectsP95": 0
     },
     "frame append-5000/kitty": {
       "bytesP95": 1354,
-      "frameAllocBytesP95": 51909372,
+      "frameAllocBytesP95": 51907060,
       "layoutAllocBytesP95": 31601738,
       "graphicsDamageRectsP95": 1
     },
     "frame typing-while-streaming/cell": {
       "bytesP95": 53,
-      "frameAllocBytesP95": 2623179,
+      "frameAllocBytesP95": 2623147,
       "layoutAllocBytesP95": 146834,
       "graphicsDamageRectsP95": 0
     },
     "frame typing-while-streaming/kitty": {
       "bytesP95": 53,
-      "frameAllocBytesP95": 3876610,
+      "frameAllocBytesP95": 3875058,
       "layoutAllocBytesP95": 146834,
       "graphicsDamageRectsP95": 1
     },
@@ -71,55 +71,55 @@
     },
     "frame dashboard-idle/kitty": {
       "bytesP95": 0,
-      "frameAllocBytesP95": 2336223,
+      "frameAllocBytesP95": 2329671,
       "layoutAllocBytesP95": 0,
       "graphicsDamageRectsP95": 0
     },
     "frame dashboard-hover/cell": {
       "bytesP95": 1512,
-      "frameAllocBytesP95": 13309625,
+      "frameAllocBytesP95": 13271914,
       "layoutAllocBytesP95": 4328,
       "graphicsDamageRectsP95": 0
     },
     "frame dashboard-hover/kitty": {
       "bytesP95": 0,
-      "frameAllocBytesP95": 4515830,
+      "frameAllocBytesP95": 4509246,
       "layoutAllocBytesP95": 4328,
       "graphicsDamageRectsP95": 1
     },
     "frame dashboard-metrics/cell": {
       "bytesP95": 203,
-      "frameAllocBytesP95": 13285869,
+      "frameAllocBytesP95": 13286285,
       "layoutAllocBytesP95": 11280,
       "graphicsDamageRectsP95": 0
     },
     "frame dashboard-metrics/kitty": {
       "bytesP95": 44,
-      "frameAllocBytesP95": 4845266,
+      "frameAllocBytesP95": 4838682,
       "layoutAllocBytesP95": 11280,
       "graphicsDamageRectsP95": 1
     },
     "frame dashboard-scroll/cell": {
       "bytesP95": 102042,
-      "frameAllocBytesP95": 18659671,
-      "layoutAllocBytesP95": 71016,
+      "frameAllocBytesP95": 18707391,
+      "layoutAllocBytesP95": 60048,
       "graphicsDamageRectsP95": 0
     },
     "frame dashboard-scroll/kitty": {
       "bytesP95": 3085,
-      "frameAllocBytesP95": 6626905,
-      "layoutAllocBytesP95": 71016,
+      "frameAllocBytesP95": 6609449,
+      "layoutAllocBytesP95": 60048,
       "graphicsDamageRectsP95": 1
     },
     "frame resize-storm/cell": {
       "bytesP95": 7342,
-      "frameAllocBytesP95": 30888145,
+      "frameAllocBytesP95": 30888113,
       "layoutAllocBytesP95": 27440102,
       "graphicsDamageRectsP95": 0
     },
     "frame resize-storm/kitty": {
       "bytesP95": 6600,
-      "frameAllocBytesP95": 33407736,
+      "frameAllocBytesP95": 33405208,
       "layoutAllocBytesP95": 27440102,
       "graphicsDamageRectsP95": 1
     },
@@ -163,7 +163,7 @@
       "encodedBytes": 415765,
       "reactCommits": 21,
       "rendered": 2237,
-      "outputBytes": 23948,
+      "outputBytes": 23946,
       "keysAnswered": 10,
       "exitCode": 0
     },
@@ -196,7 +196,7 @@
       "encodedBytes": 39546,
       "reactCommits": 13,
       "rendered": 66,
-      "outputBytes": 21240,
+      "outputBytes": 21242,
       "keysAnswered": 10,
       "exitCode": 0
     },

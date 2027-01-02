@@ -60,13 +60,12 @@ pub use paint::{
 };
 pub use raster_promotion::{
     MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_COMPARISONS, MAX_RASTER_PROMOTION_CONTEXTS,
-    MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_TEXT, MAX_RASTER_PROMOTION_TEXT_BYTES,
-    MAX_RASTER_PROMOTION_WORK, RasterPromotionCapability, RasterPromotionContext,
-    RasterPromotionError, RasterPromotionErrorKind, RasterPromotionFallback,
-    RasterPromotionFallbackReason, RasterPromotionLimits, RasterPromotionModalMarker,
-    RasterPromotionPlan, RasterPromotionPlanner, RasterPromotionProfile,
-    RasterPromotionSearchMatch, RasterPromotionSelection, RasterPromotionText,
-    plan_raster_promotions, plan_raster_promotions_with_modal_marker,
+    MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_TEXT, MAX_RASTER_PROMOTION_WORK,
+    RasterPromotionCapability, RasterPromotionContext, RasterPromotionError,
+    RasterPromotionErrorKind, RasterPromotionFallback, RasterPromotionFallbackReason,
+    RasterPromotionLimits, RasterPromotionModalMarker, RasterPromotionPlan, RasterPromotionPlanner,
+    RasterPromotionProfile, RasterPromotionSearchMatch, RasterPromotionSelection,
+    RasterPromotionText, plan_raster_promotions, plan_raster_promotions_with_modal_marker,
     plan_raster_promotions_with_profile,
 };
 pub use rgba_limits::{
