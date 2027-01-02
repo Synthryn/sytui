@@ -153,7 +153,7 @@ impl SolveContext<'_, '_> {
             // What has no containing block is laid out in the viewport, whatever it is in.
             hidden: node.display == LayoutDisplay::None
                 || around.hidden && containing_block.is_some(),
-            reframed: self.reframes(node),
+            reframed: self.reframes(node, owner_id),
             origin: None,
         };
         let child_clip = clip_for_axes(

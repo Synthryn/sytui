@@ -95,6 +95,7 @@ fn set_class(rng: &mut Rng, node: &mut LayoutNode, wide: bool) {
         5 => {
             node.height = rng.one(&[
                 LayoutLength::Auto,
+                LayoutLength::Fixed(1),
                 LayoutLength::Fixed(2),
                 LayoutLength::Fixed(6),
                 LayoutLength::Percent(3_300),
@@ -146,7 +147,12 @@ fn set_rare_class(rng: &mut Rng, node: &mut LayoutNode) {
         0 => node.rtl = !node.rtl,
         1 => (node.flex_grow, node.flex_shrink) = (rng.below(3), rng.below(2)),
         2 => {
-            let of = [LayoutLength::Auto, LayoutLength::Fixed(0), LayoutLength::Fixed(3)];
+            let of = [
+                LayoutLength::Auto,
+                LayoutLength::Fixed(0),
+                LayoutLength::Fixed(3),
+                LayoutLength::Percent(5_000),
+            ];
             node.flex_basis = rng.one(&of);
         }
         3 => (node.gap, node.row_gap) = (rng.below(3), rng.below(2)),

@@ -1,5 +1,6 @@
 //! Reuse of the previous solve's placements for subtrees that did not change, moved or not.
 
+use std::mem::discriminant;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -7,7 +8,7 @@ use super::context::SolveContext;
 use super::helpers::{intersect, is_visible, shown_rect};
 use super::inline::{Level, level};
 use super::limits::LayoutError;
-use super::model::{LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect};
+use super::model::{LayoutNode, LayoutPlacement, LayoutPosition, LayoutPositionInsets, LayoutRect};
 use super::paths::ChildPairs;
 use super::style::LayoutDisplay;
 use super::types::{ContainingBlock, NodeBox, NodeGeometry, NodePlacement};
@@ -88,6 +89,42 @@ fn same_block(
     })
 }
 
+/// Whether the sizes of two states of a box, and of what is in it, are known from the same things:
+/// told, a share of what is around it, stretched, or taken from the content. How large they are
+/// told to be does not count.
+fn sizes_alike(one: &LayoutNode, other: &LayoutNode) -> bool {
+    let layout = |node: &LayoutNode| {
+        let LayoutNode { display, shrink_to_fit, direction, wrap, position, .. } = *node;
+        (display, shrink_to_fit, direction, wrap, position)
+    };
+    let alignment = |node: &LayoutNode| {
+        let LayoutNode { align, align_self, justify_items, justify_self, margin_auto, .. } = *node;
+        (align, align_self, justify_items, justify_self, margin_auto)
+    };
+    let lengths = |node: &LayoutNode| {
+        [node.width, node.height, node.flex_basis].map(|size| discriminant(&size))
+    };
+    let insets = |node: &LayoutNode| {
+        let LayoutPositionInsets { top, right, bottom, left } = node.inset;
+        [top, right, bottom, left].map(|side| discriminant(&side))
+    };
+    let weights = |node: &LayoutNode| [node.flex_grow > 0, node.flex_shrink > 0];
+    // A box that can be no smaller than it can be large is as tall as both say.
+    let exact = |node: &LayoutNode| node.min_height.is_some() && node.min_height == node.max_height;
+    layout(one) == layout(other)
+        && alignment(one) == alignment(other)
+        && lengths(one) == lengths(other)
+        && insets(one) == insets(other)
+        && weights(one) == weights(other)
+        && exact(one) == exact(other)
+        && one.percent_bounds == other.percent_bounds
+        && one.content_sizes == other.content_sizes
+        && one.aspect_ratio.is_some() == other.aspect_ratio.is_some()
+        && one.cell_fallback == other.cell_fallback
+        && one.calc.len() == other.calc.len()
+        && one.calc.iter().zip(&other.calc).all(|(one, other)| one.property == other.property)
+}
+
 impl<'previous> SolveContext<'_, 'previous> {
     /// What the children of `node` were in the previous solve, looked up once for a node with
     /// enough children that matching each by position beats finding each by its place; `None` for
@@ -100,22 +137,27 @@ impl<'previous> SolveContext<'_, 'previous> {
 }
 
 impl SolveContext<'_, '_> {
-    /// Whether `node` lays out its children in another way than in the previous solve. A child of
-    /// the same size can then hold its own children elsewhere: whether a percentage in it has a
-    /// width to refer to depends on how the parent sized it.
-    pub(crate) fn reframes(&self, node: &LayoutNode) -> bool {
+    /// Whether `node`, or a box around it, sizes what is in it in another way than in the previous
+    /// solve. A box of the same size can then hold its own children elsewhere: whether a percentage
+    /// in it has a height to refer to depends on how the boxes around it got theirs.
+    pub(crate) fn reframes(&self, node: &LayoutNode, owner_id: Option<u64>) -> bool {
+        if self.around.reframed {
+            return true;
+        }
         let key = (node.id, node.generation);
         let Some(previous) = self.previous else { return false };
+        let stood = previous.places.range(node.id);
+        let stood = stood.and_then(|range| previous.result.placements.get(range.start));
+        if stood.is_none_or(|stood| stood.owner_id != owner_id) {
+            return true;
+        }
         if previous.fingerprints.get(&key) == self.subtree_fingerprints.get(&key) {
             return false;
         }
-        let frame = |node: &LayoutNode| {
-            (node.display, node.shrink_to_fit, node.direction, node.wrap, node.align)
-        };
         previous
             .places
             .node(&previous.request.root, key)
-            .is_none_or(|prior| frame(prior) != frame(node))
+            .is_none_or(|prior| !sizes_alike(prior, node))
     }
 
     /// What the cells of the box of `node` do not tell of it; see [`Fractions`]. Two exact sizes

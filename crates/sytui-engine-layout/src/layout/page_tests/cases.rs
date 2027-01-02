@@ -151,3 +151,46 @@ fn a_box_drawn_from_cells_takes_its_own_size_again_afterwards() {
     };
     assert_fresh(vec![page(false), page(true), page(false)]);
 }
+
+#[test]
+fn a_box_offset_by_a_share_of_a_height_moves_when_that_height_is_told() {
+    let page = |height| {
+        let mut offset = element(4, LayoutDisplay::Block, vec![]);
+        offset.position = LayoutPosition::Relative;
+        offset.inset.top = LayoutInset::Percent(5_000);
+        offset.height = LayoutLength::Fixed(4);
+        let kept = element(3, LayoutDisplay::Block, vec![offset]);
+        let mut around = element(2, LayoutDisplay::Flex, vec![kept]);
+        (around.direction, around.height) = (LayoutAxis::Column, height);
+        element(1, LayoutDisplay::Block, vec![around])
+    };
+    let (own, told) = (LayoutLength::Auto, LayoutLength::Fixed(4));
+    assert_fresh(vec![page(own), page(told), page(own)]);
+}
+
+#[test]
+fn a_box_offset_by_a_share_of_a_height_moves_when_its_part_gets_another_parent() {
+    let page = |told: bool| {
+        let mut offset = element(4, LayoutDisplay::Block, vec![]);
+        offset.position = LayoutPosition::Relative;
+        offset.inset.top = LayoutInset::Percent(5_000);
+        offset.height = LayoutLength::Fixed(4);
+        let mut whole = element(6, LayoutDisplay::Block, vec![offset]);
+        whole.height = LayoutLength::Percent(10_000);
+        let kept = element(3, LayoutDisplay::Block, vec![whole]);
+        let column = |id, height, children| {
+            let mut column = element(id, LayoutDisplay::Flex, children);
+            (column.direction, column.height) = (LayoutAxis::Column, height);
+            column
+        };
+        let told_column = |children| column(2, LayoutLength::Fixed(4), children);
+        let own_column = |children| column(5, LayoutLength::Auto, children);
+        let columns = if told {
+            vec![told_column(vec![kept]), own_column(vec![])]
+        } else {
+            vec![own_column(vec![kept]), told_column(vec![])]
+        };
+        element(1, LayoutDisplay::Block, columns)
+    };
+    assert_fresh(vec![page(false), page(true), page(false)]);
+}

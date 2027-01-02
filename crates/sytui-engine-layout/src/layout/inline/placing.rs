@@ -199,7 +199,7 @@ impl SolveContext<'_, '_> {
             source_order,
         });
         let around = self.around;
-        self.around.reframed = self.reframes(node);
+        self.around.reframed = self.reframes(node, Some(owner_id));
         for child in &node.children {
             self.place_inline(child, node.id, LineFrame { shift, ..frame })?;
         }
