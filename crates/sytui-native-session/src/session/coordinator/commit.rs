@@ -398,6 +398,7 @@ pub(in crate::session) fn commit_frame_for(
     // Graphics degrade, never crash: a frame whose graphics planning does not fit the
     // resident limit is shed to cells, which need none of that planning storage.
     terminal.note_frame_without_pictures(None);
+    terminal.note_frame_clears(options.ansi.full_frame);
     let frame = match candidate.commit_frame_with_rich_budget(
         options.clone(),
         pixel_geometry.as_ref(),
