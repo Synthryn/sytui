@@ -276,27 +276,29 @@ impl CrossPlaneClipChain {
         self.resolve_placement_with_hash(layout.geometry_hash(), placement)
     }
 
-    /// Resolve every placement in one layout using one geometry snapshot.
+    /// Resolve the placements of one layout that are in view, in the order of
+    /// [`in_view`](sytui_engine_layout::LayoutPlacements::in_view), using one geometry snapshot.
     ///
     /// Checks `source_order` once, so no entry rescans the layout or rehashes it.
     ///
     /// # Errors
     ///
     /// Returns an error when a placement is out of order or its geometry is invalid.
-    pub fn resolve_placements(
+    pub fn resolve_in_view(
         &self,
         layout: &LayoutResult,
     ) -> Result<Vec<Option<CrossPlaneLogicalVisibility>>, CrossPlaneClipError> {
         let mut layout_geometry_hash = None;
-        let mut visibilities = Vec::with_capacity(layout.placements.len());
-        for (index, placement) in layout.placements.iter().enumerate() {
-            if placement.source_order != index {
+        let in_view = layout.placements.in_view();
+        let mut visibilities = Vec::with_capacity(in_view.len());
+        for index in in_view {
+            let placement = &layout.placements[*index];
+            if placement.source_order != *index {
                 return Err(CrossPlaneClipError::invalid(
                     "cross-plane layout placement source order is not its index",
                 ));
             }
-            // A placement without a visible cell reports no visibility; most of a long scroller
-            // is clipped away, so resolving it would only be discarded.
+            // A placement without a visible cell reports no visibility.
             if !placement.visible {
                 visibilities.push(None);
                 continue;

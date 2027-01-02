@@ -19,7 +19,7 @@ use crate::retained_render::{LineStyle, OffGrid, ProportionalText};
 use crate::{
     EngineError, EngineState, InlineFragment, LayoutRect, LayoutResult, NodeKind, RowSeat,
     TextAlign, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile,
-    VisualLayer,
+    VisitStage, VisualLayer, count_visits,
 };
 
 mod input;
@@ -100,7 +100,7 @@ pub(crate) fn build_cell_sidecar(
 ) -> Result<CellSidecar, FramePipelineError> {
     let clip_chain = crate::CrossPlaneClipChain::new();
     let visibilities = clip_chain
-        .resolve_placements(layout)
+        .resolve_in_view(layout)
         .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
     let overlay_plans = plan_overlay_paint(state, layout, options.profile, &visibilities)?;
     let mut overlay_frames: BTreeMap<OverlayPaintKey, TextFrame> = BTreeMap::new();
@@ -108,8 +108,10 @@ pub(crate) fn build_cell_sidecar(
     let metadata_bytes = overlay_metadata_bytes(layout, overlay_plans.len())?;
     let mut sidecar = CellSidecar::default();
     let mut memo = text_frames.borrow_mut().begin();
-    for (index, (placement, visibility)) in layout.placements.iter().zip(&visibilities).enumerate()
-    {
+    let in_view = layout.placements.in_view();
+    count_visits(VisitStage::Paint, in_view.len());
+    for (&index, visibility) in in_view.iter().zip(&visibilities) {
+        let placement = &layout.placements[index];
         if !placement.visible || placement.rect.width == 0 || placement.rect.height == 0 {
             continue;
         }
@@ -560,13 +562,12 @@ fn plan_overlay_paint(
     visibilities: &[Option<crate::CrossPlaneLogicalVisibility>],
 ) -> Result<BTreeMap<OverlayPaintKey, OverlayPaintPlan>, FramePipelineError> {
     let mut plans = BTreeMap::new();
-    for (index, placement) in layout.placements.iter().enumerate() {
+    for (&index, visibility) in layout.placements.in_view().iter().zip(visibilities) {
+        let placement = &layout.placements[index];
         if !placement.is_overlay {
             continue;
         }
-        let Some(visibility) = visibilities.get(index).copied().flatten() else {
-            continue;
-        };
+        let Some(visibility) = visibility else { continue };
         let Some(content_clip) = visibility.visible_bounds() else { continue };
         if content_clip.width == 0
             || content_clip.height == 0

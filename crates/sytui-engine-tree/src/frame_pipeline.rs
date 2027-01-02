@@ -37,11 +37,13 @@ pub(crate) enum CellLayer<'paint> {
     },
 }
 
-/// Lower a cell-coordinate paint list to the composed cell screen.
+/// Lower a cell-coordinate paint list to the composed cell screen. `painted` is the layout that
+/// list was built from: the current one, `layout`, or that with its translated boxes moved.
 pub(crate) fn build_composite(
     state: &EngineState,
     options: &FramePipelineOptions,
     layer: CellLayer<'_>,
+    (layout, painted): (&crate::LayoutResult, &crate::LayoutResult),
     cell_paint: &crate::PaintIR,
     sidecar: Option<CellSidecar>,
     text: (Option<&crate::retained_render::ProportionalText>, &std::cell::RefCell<TextFrameCache>),
@@ -52,11 +54,6 @@ pub(crate) fn build_composite(
             "frame columns must be greater than zero",
         )));
     }
-    let layout = state.current_layout_for_columns(options.columns).ok_or_else(|| {
-        FramePipelineError::Engine(EngineError::invalid_state(
-            "a frame requires a current layout for its columns; solve the viewport first",
-        ))
-    })?;
     let rows = usize::try_from(layout.viewport.rows).map_err(|_| {
         FramePipelineError::Engine(EngineError::invalid_input(
             "layout viewport rows cannot be represented by the frame pipeline",
@@ -70,7 +67,7 @@ pub(crate) fn build_composite(
     // The graphics layer lays out the same text when it draws promoted text.
     let mut sidecar = match sidecar {
         Some(sidecar) => sidecar,
-        None => cell_text::build_cell_sidecar(state, options, &layout, text)?,
+        None => cell_text::build_cell_sidecar(state, options, layout, text)?,
     };
     if let CellLayer::UnderGraphics { graphics, deferred, .. } = layer
         && !deferred.is_empty()
@@ -79,7 +76,7 @@ pub(crate) fn build_composite(
         sidecar.lay_out_one_per_cell(
             state,
             options,
-            &layout,
+            layout,
             (proportional, |order| {
                 graphics.has_text_raster_coverage(order)
                     && graphics.text_raster_coverage_deferred(order, deferred)
@@ -99,7 +96,9 @@ pub(crate) fn build_composite(
             cell_backend::raster_drawn_text(pixel_paint, graphics, deferred),
             layout
                 .placements
+                .in_view()
                 .iter()
+                .map(|index| &layout.placements[*index])
                 .filter(|placement| {
                     let order = placement.source_order as u64;
                     (graphics.has_raster_coverage(order)
@@ -113,7 +112,7 @@ pub(crate) fn build_composite(
         ),
     };
     sidecar.graphics_pending = options.graphics_pending;
-    hide_fallbacks(state, &layout, &raster_node_ids, &mut sidecar);
+    hide_fallbacks(state, painted, &raster_node_ids, &mut sidecar);
     let mut frame = cell_backend::lower_to_composite(
         cell_paint,
         &sidecar,
@@ -142,15 +141,17 @@ pub(crate) fn build_composite(
     })
 }
 
-/// Leave out the cell fallbacks of what graphics draw, or are about to draw.
+/// Leave out the cell fallbacks of what graphics draw, or are about to draw, among what `painted`
+/// shows.
 fn hide_fallbacks(
     state: &EngineState,
-    layout: &crate::LayoutResult,
+    painted: &crate::LayoutResult,
     raster_node_ids: &BTreeSet<u64>,
     sidecar: &mut CellSidecar,
 ) {
     let fallbacks = state.cell_fallback_index();
-    for placement in &layout.placements {
+    for index in painted.placements.in_view() {
+        let placement = &painted.placements[*index];
         let Some(id) =
             placement.paint_source_id().and_then(|id| sytui_protocol::NodeId::new(id).ok())
         else {
