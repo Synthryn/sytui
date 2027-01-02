@@ -552,9 +552,16 @@ export interface NativeSessionHandle {
   readonly setFooterRows?: (rows: number) => Promise<void>;
   /**
    * Split-footer terminal only: append finished rows to the scrollback above the footer. `ticket`,
-   * higher than those before, is what `wroteAbove` is asked with.
+   * higher than those before, is what `wroteAbove` is asked with. `footerRows` and `transaction` go
+   * with rows painted from views held out of a frame, the last of which that transaction committed:
+   * until then the footer stays as it was, and it gets that height and the frame in the same write.
    */
-  readonly writeAbove?: (rows: readonly string[], ticket?: number) => Promise<void>;
+  readonly writeAbove?: (
+    rows: readonly string[],
+    ticket?: number,
+    footerRows?: number,
+    transaction?: string,
+  ) => Promise<void>;
   /** Whether the terminal took the rows of that write; answers after `dispose` too. */
   readonly wroteAbove?: (ticket: number) => boolean;
   /**

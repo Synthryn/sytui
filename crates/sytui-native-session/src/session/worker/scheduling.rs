@@ -1,6 +1,7 @@
 //! The worker loop: picks the next unit of work and executes terminal controls.
 
 use crate::session::types::lock_state;
+use std::collections::VecDeque;
 use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -22,6 +23,7 @@ use super::deferred_uploads::{DeferredUploads, execute_deferred_uploads};
 use super::dispatch::WakeNotifier;
 use super::footer_redraw::redraw_kept_footer;
 use super::footer_wait::{asks_footer_size_first, gate_on_footer_size};
+use super::hand_over::{change_footer, draw_held_frame};
 use super::input::{
     execute_input, execute_resize, publish_terminal_observation, refresh_native_graphics_evidence,
     settle_pending_frame_after_deadline,
@@ -31,7 +33,7 @@ use super::outcome::{
 };
 use super::pointer_shape::refresh_pointer_shape;
 use super::runtime::WorkerRuntime;
-use crate::terminal::GraphicsRoute;
+use crate::terminal::{FooterChange, GraphicsRoute};
 use crate::{BindingError, BindingResult};
 
 pub(crate) fn worker_loop(
@@ -96,6 +98,7 @@ fn next_work(
             for request in requests {
                 serve_engine_read(runtime, &request);
             }
+            runtime.terminal.wait_on_for_lines();
             guard = crate::lock::lock(state);
             continue;
         }
@@ -117,6 +120,16 @@ fn next_work(
             if runtime.terminal.print_held_lines() {
                 runtime.deferred_uploads = DeferredUploads::redraw(runtime);
             }
+            guard = crate::lock::lock(state);
+            continue;
+        }
+        if !runtime.terminal_released
+            && !guard.output_desynchronized
+            && runtime.terminal.held_frame_is_due()
+            && !prints_lines(&guard.work)
+        {
+            drop(guard);
+            draw_held_frame(state, signal, notifier, runtime, cancel);
             guard = crate::lock::lock(state);
             continue;
         }
@@ -152,6 +165,22 @@ fn next_work(
             }
         }
     }
+}
+
+/// Whether the lines a frame waits for are in the queue.
+fn prints_lines(work: &VecDeque<PendingWork>) -> bool {
+    work.iter().any(|work| {
+        matches!(
+            work,
+            PendingWork::TerminalControl {
+                command: NativeTerminalControl::SplitFooter {
+                    operation: SplitFooterOp::WriteAbove { hand_over: Some(_), .. },
+                    ..
+                },
+                ..
+            }
+        )
+    })
 }
 
 pub(super) fn serve_engine_read(runtime: &WorkerRuntime, request: &EngineRead) {
@@ -428,18 +457,26 @@ fn take_terminal_back(
 }
 
 fn write_split_footer(
-    state: &Mutex<SessionState>,
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
     runtime: &mut WorkerRuntime,
     operation: &SplitFooterOp,
     cancel: &AtomicBool,
 ) -> BindingResult<()> {
     let terminal = &mut runtime.terminal;
     match operation {
-        SplitFooterOp::SetRows(rows) => terminal.set_footer_rows(*rows, cancel),
-        SplitFooterOp::WriteAbove { rows, ticket } => {
+        SplitFooterOp::SetRows(rows) => {
+            let change = FooterChange { rows: Some(*rows), lines: &[] };
+            change_footer(state, signal, notifier, runtime, cancel, change, None)
+        }
+        SplitFooterOp::WriteAbove { rows, ticket, hand_over } => {
             let menu = terminal.shows_drawn_overlay();
-            terminal.write_above(rows, cancel)?;
-            let cleared = menu && terminal.split_footer_needs_repaint();
+            let change =
+                FooterChange { rows: hand_over.map(|frame| frame.footer_rows), lines: rows };
+            let transaction = hand_over.map(|frame| frame.transaction);
+            change_footer(state, signal, notifier, runtime, cancel, change, transaction)?;
+            let cleared = menu && runtime.terminal.split_footer_needs_repaint();
             // Whatever becomes of the session now, the rows are on the terminal.
             if let Some(ticket) = ticket {
                 crate::lock::lock(state).written_above.add(*ticket);
@@ -521,7 +558,7 @@ fn execute_terminal_control(
                     runtime.terminal.replay_modes(*resized, cancel)
                 }
                 NativeTerminalControl::SplitFooter { operation, .. } => {
-                    write_split_footer(state, runtime, operation, cancel)
+                    write_split_footer(state, signal, notifier, runtime, operation, cancel)
                 }
             };
             match written {

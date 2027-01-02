@@ -296,6 +296,8 @@ impl SizeCheck {
     /// Forget the open questions: the footer is not where they could tell anything about.
     pub(super) fn drop_questions(&mut self) {
         self.blank = None;
+        // Or the next write would wait for answers to those on the rows of this one.
+        self.frame_sizes = FrameSizes::default();
         if let Some(asked) = self.asked.take() {
             self.owed += asked.open;
         }
@@ -518,7 +520,7 @@ impl NativeTerminal {
         self.footer_asked_ms().is_some()
     }
 
-    fn footer_asked_ms(&self) -> Option<u64> {
+    pub(super) fn footer_asked_ms(&self) -> Option<u64> {
         let check = &self.split_footer.as_ref()?.check;
         check.asked.filter(|asked| asked.whole).map(|asked| asked.at_ms)
     }
