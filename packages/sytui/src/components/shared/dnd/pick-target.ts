@@ -30,17 +30,17 @@ function shownOf(
   cell: PointerPoint,
   all: Collections,
 ): ShownElement | null {
-  const at = (column: number, row: number): ShownElement | null => {
-    if (column < 0 || row < 0) return null;
-    const shown = s.host?.elementAt(column, row) ?? null;
+  const at = (point: PointerPoint): ShownElement | null => {
+    if (point.column < 0 || point.row < 0) return null;
+    const shown = s.host?.elementAt(point) ?? null;
     return shown !== null && around(shown.element, all).includes(dnd) ? shown : null;
   };
-  const shown = at(cell.column, cell.row);
+  const shown = at(cell);
   const item = shown === null ? dnd.itemAt(cell) : null;
   if (item === null) return shown;
-  for (let row = item.row; row < item.row + item.height; row += 1) {
-    for (let column = item.column; column < item.column + item.width; column += 1) {
-      const part = at(column, row);
+  for (let row = Math.floor(item.row); row < item.row + item.height; row += 1) {
+    for (let column = Math.floor(item.column); column < item.column + item.width; column += 1) {
+      const part = at({ column, row });
       if (part !== null) return part;
     }
   }
@@ -58,7 +58,7 @@ function collectionsAt(s: Session): readonly CollectionDnd[] {
     if (instance !== undefined) all.set(instance, dnd);
     if (dnd.indicatorRef.current !== null) lined = dnd;
   }
-  const top = s.host?.elementAt(point.column, point.row) ?? null;
+  const top = s.host?.elementAt(point) ?? null;
   const found = around(top?.element, all);
   if (lined === undefined || found.includes(lined)) return found;
   // The line is as wide as its collection: beside it, where a wider item was, shows what is below.

@@ -9,7 +9,7 @@ import {
   type PointerPoint,
 } from "./pointer-place.ts";
 
-/** An element as a cell shows it. */
+/** An element as it is shown at a place. */
 export interface ShownElement extends PointerHit {
   readonly element: DirectInstance;
 }
@@ -198,8 +198,8 @@ export interface DirectFocusHost {
   focused(): DirectInstance | undefined;
   /** The focus of the terminal window the app runs in. */
   readonly terminalFocus: TerminalFocus;
-  /** The element a window cell shows that takes the pointer, and what it is painted over. */
-  elementAt(column: number, row: number): ShownElement | null;
+  /** The element shown at a place that takes the pointer, and what it is painted over. */
+  elementAt(point: PointerPoint): ShownElement | null;
   /** Observes every pointer report, in subscription order, ahead of the elements; returns the unsubscribe. */
   subscribePointer(listener: (event: DirectPointerObservation) => void): () => void;
   /**

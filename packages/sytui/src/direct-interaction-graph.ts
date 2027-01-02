@@ -38,8 +38,8 @@ interface ElementGeometry {
   rect(node: bigint): DirectRect | null;
   /** The placement beside a pointer, in one measure. */
   place(node: bigint, point: PointerPoint): PointerPlace | null;
-  /** What a window cell shows that takes the pointer. */
-  hitAt(column: number, row: number): PointerHit | null;
+  /** What is shown at a place that takes the pointer. */
+  hitAt(point: PointerPoint): PointerHit | null;
 }
 
 /** The prop names one propagating event reads: `capture` on the way down, `bubble` on the way up. */
@@ -327,8 +327,8 @@ class Graph implements DirectInteractionGraph {
     return this.#top();
   }
 
-  elementAt(column: number, row: number): ShownElement | null {
-    const hit = this.#geometry.hitAt(column, row);
+  elementAt(point: PointerPoint): ShownElement | null {
+    const hit = this.#geometry.hitAt(point);
     const element = hit === null ? undefined : this.#mounted.get(hit.node);
     return hit === null || element === undefined ? null : { ...hit, element };
   }

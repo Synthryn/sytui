@@ -8,7 +8,7 @@ export interface PointerPoint {
   readonly rowFraction?: number;
 }
 
-/** What a cell shows that takes the pointer. */
+/** What is shown at a place that takes the pointer. */
 export interface PointerHit {
   readonly node: bigint;
   readonly layer: "chrome" | "content" | "modal" | "popover" | "system";

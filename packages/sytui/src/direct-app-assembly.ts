@@ -179,8 +179,9 @@ function createHostLink(onHandlerError: HandlerErrorReporter | undefined) {
   const isInputBound = (node: bigint): boolean => host?.isInputBound(node) ?? false;
   const caretAt: DirectHostBindings["caretAt"] = (node, column, row, value) =>
     host?.caretAt(node, column, row, value) ?? null;
-  const hitAt: DirectHostBindings["hitAt"] = (column, row) => host?.hitAt(column, row) ?? null;
-  const nodeAt = (column: number, row: number): bigint | null => hitAt(column, row)?.node ?? null;
+  const hitAt: DirectHostBindings["hitAt"] = (point) => host?.hitAt(point) ?? null;
+  const nodeAt = (column: number, row: number): bigint | null =>
+    hitAt({ column, row })?.node ?? null;
   const style = (): ReturnType<DirectHostBindings["style"]> => {
     if (host === null) throw new TypeError("the direct source is not bound to a running host");
     return host.style();

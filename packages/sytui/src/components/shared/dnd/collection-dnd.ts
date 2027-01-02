@@ -398,7 +398,7 @@ export class CollectionDnd {
     return { items, starts, shownAt, shift: Number.isFinite(pushed) ? pushed - shownAt : 0 };
   }
 
-  /** The cell that shows what the pointer would be on without the drop line; null where that is its own. */
+  /** The place that shows what the pointer would be on without the drop line; null where that is its own. */
   pushedCell(pointer: PointerPoint): PointerPoint | null {
     const place = pointerPlace(this.adapter.root(), pointer);
     if (place === null) return null;
@@ -406,8 +406,15 @@ export class CollectionDnd {
     const vertical = this.adapter.orientation === "vertical";
     const point = vertical ? place.row : place.column;
     if (shift === 0 || point < shownAt) return null;
-    const moved = Math.floor(point + shift);
-    return vertical ? { column: pointer.column, row: moved } : { column: moved, row: pointer.row };
+    const { column, row, columnFraction, rowFraction } = pointer;
+    const moved = (vertical ? row + (rowFraction ?? 0) : column + (columnFraction ?? 0)) + shift;
+    const cell = Math.floor(moved);
+    if (columnFraction === undefined || rowFraction === undefined) {
+      return vertical ? { column, row: cell } : { column: cell, row };
+    }
+    return vertical
+      ? { column, row: cell, columnFraction, rowFraction: moved - cell }
+      : { column: cell, row, columnFraction: moved - cell, rowFraction };
   }
 
   /** The box of the item at a cell, whatever lies over it. */

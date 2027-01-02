@@ -146,8 +146,9 @@ function bindDirectHost<State>(
   };
   source.direct.bind({
     caretAt: (node, column, row, value) => caretInFrame(session(), node, column, row, value),
-    hitAt: (column, row) => {
-      const hit = session()?.hitTest?.(column, row) ?? null;
+    hitAt: ({ column, row, columnFraction = 0, rowFraction = 0 }) => {
+      const offsets = [Math.floor(columnFraction * 256), Math.floor(rowFraction * 256)] as const;
+      const hit = session()?.hitTest?.(column, row, null, ...offsets) ?? null;
       if (hit === null) return null;
       return { node: BigInt(hit.target.node), layer: hit.layer, paintOrder: hit.paintOrder };
     },

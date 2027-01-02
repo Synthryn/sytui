@@ -29,7 +29,7 @@ async function mountBound(): Promise<{ mounted: RenderResult; bindings: DirectBi
 }
 
 function hitAtOrigin(bindings: DirectBindings): NonNullable<ReturnType<DirectBindings["hitAt"]>> {
-  const hit = bindings.hitAt(0, 0);
+  const hit = bindings.hitAt({ column: 0, row: 0 });
   if (hit === null) throw new Error("nothing was drawn at the origin");
   return hit;
 }
@@ -46,7 +46,7 @@ describe("pointer lookups after the exit", () => {
     await mounted.unmount();
 
     // A scroll applied just before the exit still looks up the pointer in a later microtask.
-    expect(bindings.hitAt(0, 0)).toBeNull();
+    expect(bindings.hitAt({ column: 0, row: 0 })).toBeNull();
     expect(bindings.caretAt(hit.node, 0, 0, "row")).toBeNull();
   });
 });
