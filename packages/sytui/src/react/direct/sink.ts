@@ -768,7 +768,12 @@ export class DirectSink {
 
   /** Marks a removed subtree as gone, children first. */
   #release(instance: DirectInstance): void {
-    for (const child of instance.children) this.#release(child);
+    for (const child of instance.children) {
+      // A hidden element has left its native parent, which does not take it along.
+      if (child.hidden && child.kind !== "scope" && child.native !== null)
+        this.#operations.push({ kind: "delete", handle: child.native });
+      this.#release(child);
+    }
     this.overlays.delete(instance);
 
     if (!instance.emitted) return;
