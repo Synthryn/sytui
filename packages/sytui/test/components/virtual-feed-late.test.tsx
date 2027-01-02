@@ -140,7 +140,7 @@ describe("VirtualFeed with late heights", () => {
     });
     handle.current?.jumpToTail();
     await settle();
-    expect(acted).toBeDefined();
+    expect(acted).toBeInstanceOf(Promise);
     await acted;
     await settle();
     expect(result.frame()).not.toContain("m159.");
