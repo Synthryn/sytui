@@ -470,8 +470,8 @@ const PROOF_WITHIN_MS = 1500;
  * can take the process longer than the library waits for that answer; drawn first, it would leave
  * the whole session on cells, laid out for pixels.
  *
- * The first answer counts for good. The library takes it back for a moment with every key and wheel
- * report, which could hold another one, and a page taken away for that would lose what it was sent.
+ * The first answer counts for good. The library takes it back for a moment after a resize or another
+ * reply of the terminal, and a page taken away for that would lose what it was sent.
  */
 function useIsStarting(renderer: DetectedRenderer, asked: Renderer | undefined): boolean {
   const [started, setStarted] = useState(false);

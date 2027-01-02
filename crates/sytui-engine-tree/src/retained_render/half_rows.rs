@@ -8,7 +8,7 @@ use sytui_protocol::{NodeId, PropertyValue};
 
 use super::model::{LengthScale, contains_rect};
 use super::stacking::keyword;
-use super::transform::device;
+use super::transform::{Affine, device, shifted};
 use crate::{EngineState, LayoutPlacement, LayoutRect, LayoutResult, PaintRect};
 
 /// The placement's `row_shift` in device rows of pixels.
@@ -89,6 +89,48 @@ impl HalfRows {
         let (first, last) = edges(placement.inherited_clip?, moved.clip);
         let (top, bottom) = (top.max(first), bottom.min(last));
         (top < bottom).then_some((top, bottom))
+    }
+}
+
+/// How far the boxes of a layout are painted off their cells, for the cells under those that a
+/// transform moves as well.
+pub(crate) enum OffCells {
+    /// Text is cells: a box moves alone, around what it holds.
+    Lifts(LengthScale),
+    Pixels(Option<HalfRows>),
+}
+
+impl OffCells {
+    pub(crate) fn of(
+        state: &EngineState,
+        layout: &LayoutResult,
+        cell: crate::PixelDimensions,
+    ) -> Self {
+        if state.pixel_text {
+            Self::Pixels(half_rows(state, layout))
+        } else {
+            Self::Lifts(LengthScale::new(cell.height()))
+        }
+    }
+
+    /// Where the box of `placement`, the one at `index` with `pixels` at rest, is painted through
+    /// `affine`; `None` for one that no half row moves. A lift is rounded to pixels by itself.
+    pub(crate) fn painted(
+        &self,
+        (index, placement): (usize, &LayoutPlacement),
+        pixels: PaintRect,
+        affine: Affine,
+    ) -> Option<PaintRect> {
+        match self {
+            Self::Lifts(scale) => {
+                let lift = lift_pixels(*scale, placement);
+                (lift != 0).then(|| shifted(affine.rect(pixels), affine.rows(lift)))
+            }
+            Self::Pixels(half_rows) => {
+                let below = half_rows.as_ref()?.below(index)?;
+                Some(affine.after(Affine::shift(0.0, f64::from(below))).rect(pixels))
+            }
+        }
     }
 }
 

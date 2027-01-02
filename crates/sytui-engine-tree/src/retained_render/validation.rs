@@ -305,6 +305,21 @@ pub(super) fn reaches_past(node: &crate::node::RetainedNode) -> bool {
     node.styles.contains_key("outline-width") || node.styles.contains_key(crate::SHADOW_KEYS[1].0)
 }
 
+/// What a box of `bounds` paints on, with its shadow.
+pub(super) fn output_bounds(
+    style: &StyleIR,
+    bounds: PaintRect,
+    scale: super::model::LengthScale,
+) -> Result<PaintRect, FramePipelineError> {
+    let Some(shadow) = style.paint().shadow() else { return Ok(bounds) };
+    crate::shadow_effect_bounds(
+        bounds,
+        PaintPoint::new(scale.signed_px(shadow.offset_x()), scale.signed_px(shadow.offset_y())),
+        scale.blur_px(shadow.blur_radius()),
+        scale.signed_px(shadow.spread()),
+    )
+}
+
 pub(super) fn style_clip(
     style: &StyleIR,
     bounds: PaintRect,
@@ -313,16 +328,7 @@ pub(super) fn style_clip(
     scale: super::model::LengthScale,
     has_outline: bool,
 ) -> Result<Option<PaintRect>, FramePipelineError> {
-    let output_bounds = if let Some(shadow) = style.paint().shadow() {
-        crate::shadow_effect_bounds(
-            bounds,
-            PaintPoint::new(scale.signed_px(shadow.offset_x()), scale.signed_px(shadow.offset_y())),
-            scale.blur_px(shadow.blur_radius()),
-            scale.signed_px(shadow.spread()),
-        )?
-    } else {
-        bounds
-    };
+    let output_bounds = output_bounds(style, bounds, scale)?;
     // Each must fit for the inherited clip to be dropped; an inward shadow can fit while the
     // body does not.
     let fits = [bounds, content, output_bounds].iter().all(|rect| contains_rect(clip, *rect));
