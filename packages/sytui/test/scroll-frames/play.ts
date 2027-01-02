@@ -13,6 +13,8 @@ export interface Moment {
   readonly size: Size;
   readonly session: PageSession;
   readonly report: Report;
+  /** Whether an element has or had the focus, which a field remembers by its cursor. */
+  readonly hadFocus: boolean;
 }
 
 const told = (steps: readonly Step[]): string =>
@@ -35,13 +37,17 @@ export async function play(
     pictures: drawsPictures(seed),
   });
   try {
+    let hadFocus = false;
     const show = async (step: number, did: string): Promise<void> => {
       const report = session.report();
-      await look({ step, did, root: page.root(), size: page.size(), session, report });
+      hadFocus ||= report.focused.length > 0;
+      const [root, size] = [page.root(), page.size()];
+      await look({ step, did, root, size, session, report, hadFocus });
     };
     await show(0, "");
     for (let step = 1; step <= steps; step += 1) {
       const next = page.next();
+      hadFocus ||= next.some((taken) => taken.do === "focus");
       await session.take(next, page.root());
       await show(step, told(next));
     }

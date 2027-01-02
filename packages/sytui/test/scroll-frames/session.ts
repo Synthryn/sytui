@@ -4,7 +4,7 @@ import type { NativeAppliedCommit, NativeSessionHandle } from "../../src/host/in
 import type { DirectHandle } from "../../src/react/index.ts";
 import { elementOf, type Box } from "./box.ts";
 import type { Engine } from "./engine.ts";
-import type { Step } from "./page.ts";
+import { KEYS, type Step } from "./page.ts";
 import { reportOf, type Report } from "./report.ts";
 
 export interface Size {
@@ -49,6 +49,7 @@ function bytesOf(step: Step): string {
     const notch = mouse(step.rows > 0 ? 65 : 64, [step.column, step.row]);
     return notch.repeat(Math.abs(step.rows));
   }
+  if (step.do === "key") return KEYS[step.key];
   if (step.do !== "drag") return "";
   const between = step.from.map((from, axis) => Math.round((from + (step.to[axis] ?? 0)) / 2));
   return [
@@ -71,6 +72,8 @@ function scrollBy(step: Step, handles: ReadonlyMap<number, DirectHandle>): void 
     handles.get(step.id)?.scrollBy({ row: step.row, column: step.column });
   } else if (step.do === "reveal") {
     handles.get(step.id)?.scrollIntoView({ block: step.block });
+  } else if (step.do === "focus") {
+    handles.get(step.id)?.focus();
   }
 }
 

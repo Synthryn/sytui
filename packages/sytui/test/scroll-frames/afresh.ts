@@ -11,7 +11,7 @@ import { openPage } from "./session.ts";
 export async function differencesFromAfresh(
   engine: Engine,
   seed: number,
-  { root, size, session, report }: Moment,
+  { root, size, session, report, hadFocus }: Moment,
 ): Promise<readonly string[]> {
   if (holdsLooseFixedBox(root)) return [];
   const offsets = session.offsets();
@@ -23,8 +23,13 @@ export async function differencesFromAfresh(
   });
   const expected = opened.report();
   await opened.close();
-  const parts = ["elements", "hits", "pressed", "text"] as const;
-  // A selection colours the cells it covers.
-  const withColors = report.selected.length === 0 ? [...parts, "colors" as const] : parts;
-  return differences(report, expected, withColors);
+  // A selection colours the cells it covers. The focus is not given to the page opened afresh, and
+  // it scrolls the text of a field and decides where a press goes.
+  const isPlain = report.selected.length === 0;
+  return differences(report, expected, [
+    "elements",
+    "hits",
+    ...(hadFocus ? [] : (["pressed", "text"] as const)),
+    ...(isPlain && !hadFocus ? (["colors"] as const) : []),
+  ]);
 }

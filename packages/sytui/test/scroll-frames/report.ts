@@ -17,6 +17,10 @@ export interface Report {
   /** The text on the screen and the colours of its cells. */
   readonly text: readonly string[];
   readonly colors: readonly string[];
+  /** The element with the focus, if there is one. */
+  readonly focused: readonly string[];
+  /** Where the cursor is, if it shows. */
+  readonly cursor: readonly string[];
   /** The selected text, line by line. */
   readonly selected: readonly string[];
 }
@@ -124,6 +128,7 @@ export function reportOf(watching: Watching): Report {
     });
     return `${String(column)},${String(row)} ${told.join(" ")}`;
   };
+  const { cursor } = screen;
   return {
     elements: elementsOf(watching, records),
     hits: Array.from({ length: rows }, (_, row) =>
@@ -132,6 +137,8 @@ export function reportOf(watching: Watching): Report {
     pressed: Array.from({ length: rows }, (_, row) => pressedAt((row * 7 + 3) % columns, row)),
     text: screen.rows,
     colors: screen.cells.map((row) => runs(row.map(colorsOf))),
+    focused: records.flatMap(({ focused, testId }) => (focused ? [testId ?? "?"] : [])),
+    cursor: cursor.visible ? [`${String(cursor.column)},${String(cursor.row)}`] : [],
     selected: watching.selected === "" ? [] : watching.selected.split("\n"),
   };
 }

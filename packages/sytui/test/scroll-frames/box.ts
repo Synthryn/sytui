@@ -16,7 +16,8 @@ export interface Inset {
 /** One element of a random page. */
 export interface Box {
   readonly id: number;
-  readonly kind: "box" | "text" | "line" | "menu";
+  /** A field holds the cursor when it has the focus; a thumb shows how far its anchor is scrolled. */
+  readonly kind: "box" | "text" | "line" | "menu" | "field" | "thumb";
   readonly place: Place;
   readonly inset: Inset;
   readonly scroll: Scroll;
@@ -28,6 +29,7 @@ export interface Box {
   readonly frame: "none" | "border" | "round";
   readonly shift: readonly [number, number];
   readonly follows: boolean;
+  readonly isHidden: boolean;
   readonly color: number;
   readonly text: string;
   readonly anchor: number | undefined;
@@ -47,6 +49,7 @@ export const PLAIN: Omit<Box, "id"> = {
   frame: "none",
   shift: [0, 0],
   follows: false,
+  isHidden: false,
   color: 0,
   text: "",
   anchor: undefined,
@@ -115,6 +118,7 @@ export interface Mounting {
 
 function contentOf(box: Box, mounting: Mounting): readonly (ReactElement | string)[] {
   if (box.kind === "text") return [box.text];
+  if (box.kind === "field") return [];
   if (box.kind === "line") {
     const [before = "", strong = "", ...after] = box.text.split(" ");
     return [`${before} `, createElement("b", { key: "b" }, strong), ` ${after.join(" ")}`];
@@ -122,41 +126,64 @@ function contentOf(box: Box, mounting: Mounting): readonly (ReactElement | strin
   return box.children.map((child) => elementOf(child, mounting));
 }
 
-/** The React element of `box`, with its id as test id. */
-export function elementOf(box: Box, mounting: Mounting): ReactElement {
-  const { inset, width, height, shift } = box;
-  const at = mounting.startAt?.(box.id);
-  const isMenu = box.kind === "menu";
-  const scrolls = scrollsRows(box) || scrollsColumns(box);
-  // Only a scroll area can follow its end.
-  const tag = isMenu ? "overlay" : scrolls ? "scroll-area" : box.kind === "line" ? "p" : "div";
-  const classes = [
-    FLOWS[box.flow],
+/** The tag of a box: only a scroll area can follow its end. */
+function tagOf(box: Box): string {
+  if (box.kind === "menu") return "overlay";
+  if (box.kind === "field") return "input";
+  if (scrollsRows(box) || scrollsColumns(box)) return "scroll-area";
+  return box.kind === "line" ? "p" : "div";
+}
+
+function classesOf(box: Box): string {
+  const names = [
+    box.isHidden ? "hidden" : FLOWS[box.flow],
     SCROLLS[box.scroll],
     box.place === "static" ? "" : box.place,
     "flex-none",
     FRAMES[box.frame],
     COLORS[box.color] ?? "",
   ];
+  return names.filter((name) => name !== "").join(" ");
+}
+
+function styleOf({ inset, width, height, padding, shift }: Box): Readonly<Record<string, unknown>> {
   const moves = shift[0] !== 0 || shift[1] !== 0;
+  return {
+    ...inset,
+    ...(width === undefined ? {} : { width }),
+    ...(height === undefined ? {} : { height }),
+    ...(padding === 0 ? {} : { padding }),
+    ...(moves ? { translate: `${String(shift[0])}px ${String(shift[1])}px` } : {}),
+  };
+}
+
+/** What only one kind of element has. */
+function ownProps(box: Box): Readonly<Record<string, unknown>> {
+  const anchor = `b${String(box.anchor)}`;
+  if (box.kind === "menu") return { anchorId: anchor, placement: box.side };
+  if (box.kind === "thumb") return { scrollThumbFor: anchor };
+  if (box.kind === "field") return { value: box.text, "aria-label": "field" };
+  return scrollsRows(box) || scrollsColumns(box)
+    ? { scrollId: `b${String(box.id)}`, tabIndex: 0 }
+    : {};
+}
+
+/** The React element of `box`, with its id as test id. */
+export function elementOf(box: Box, mounting: Mounting): ReactElement {
+  const at = mounting.startAt?.(box.id);
+  const scrolls = scrollsRows(box) || scrollsColumns(box);
   return createElement(
-    tag,
+    tagOf(box),
     {
       key: box.id,
       id: `b${String(box.id)}`,
       "data-testid": `b${String(box.id)}`,
       ref: (handle: DirectHandle | null) => mounting.hold(box.id, handle),
-      className: classes.filter((name) => name !== "").join(" "),
-      style: {
-        ...inset,
-        ...(width === undefined ? {} : { width }),
-        ...(height === undefined ? {} : { height }),
-        ...(box.padding === 0 ? {} : { padding: box.padding }),
-        ...(moves ? { translate: `${String(shift[0])}px ${String(shift[1])}px` } : {}),
-      },
+      className: classesOf(box),
+      style: styleOf(box),
+      ...ownProps(box),
       ...(box.follows && scrolls && at === undefined ? { followEnd: true } : {}),
       ...(at === undefined ? {} : { offsetRow: at.row, offsetColumn: at.column }),
-      ...(isMenu ? { anchorId: `b${String(box.anchor)}`, placement: box.side } : {}),
     },
     ...contentOf(box, mounting),
   );

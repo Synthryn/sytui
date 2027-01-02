@@ -27,12 +27,24 @@ const WORDS = [
   "x",
 ];
 
+/** What a terminal sends for the keys that scroll. */
+export const KEYS = {
+  down: "\u001b[B",
+  up: "\u001b[A",
+  pageDown: "\u001b[6~",
+  pageUp: "\u001b[5~",
+  end: "\u001b[F",
+  home: "\u001b[H",
+} as const;
+
 export type Step =
   | { readonly do: "page" }
   | { readonly do: "scroll"; readonly id: number; readonly row?: number; readonly column?: number }
   | { readonly do: "scrollBy"; readonly id: number; readonly row: number; readonly column: number }
   | { readonly do: "reveal"; readonly id: number; readonly block: "start" | "center" | "nearest" }
   | { readonly do: "wheel"; readonly column: number; readonly row: number; readonly rows: number }
+  | { readonly do: "focus"; readonly id: number }
+  | { readonly do: "key"; readonly key: keyof typeof KEYS }
   | { readonly do: "drag"; readonly from: readonly number[]; readonly to: readonly number[] }
   | { readonly do: "resize"; readonly columns: number; readonly rows: number };
 
@@ -111,12 +123,18 @@ class Page {
       scroll: random.pick(["none", "none", "rows", "both"] as const) ?? "none",
       children: Array.from({ length: random.within(2, 4) }, () => this.#box(1)),
     };
-    this.root = { ...this.root, children: [this.#list(), ...this.root.children] };
+    const list = this.#list();
+    const tracks = random.chance(40) ? [this.#track(list)] : [];
+    this.root = { ...this.root, children: [list, ...this.root.children, ...tracks] };
   }
 
   #leaf(): Box {
     const random = this.#random;
     this.#last += 1;
+    if (random.chance(6)) {
+      const text = random.pick(WORDS) ?? "";
+      return { ...PLAIN, id: this.#last, kind: "field", width: 12 * COLUMN, text };
+    }
     const place = random.chance(12) ? (random.pick(PLACES) ?? "static") : "static";
     return {
       ...PLAIN,
@@ -170,6 +188,23 @@ class Page {
     return { ...PLAIN, id, scroll: "rows", height, follows: random.chance(30), children };
   }
 
+  /** A track at the right edge whose thumb shows how far `list` is scrolled. */
+  #track(list: Box): Box {
+    this.#last += 2;
+    const thumb: Box = {
+      ...PLAIN,
+      id: this.#last,
+      kind: "thumb",
+      anchor: list.id,
+      color: 1,
+      width: COLUMN,
+    };
+    const inset = { top: 0, right: 0 };
+    const size = { width: COLUMN, height: list.height };
+    const track: Box = { ...PLAIN, id: this.#last - 1, place: "absolute", inset, ...size };
+    return { ...track, children: [thumb] };
+  }
+
   #any(wanted: (box: Box) => boolean): Box | undefined {
     const found = everyBox(this.root).filter(wanted);
     return found.length === 0 ? undefined : this.#random.pick(found);
@@ -184,12 +219,12 @@ class Page {
     this.#change(parent.id, { children: parent.children.toSpliced(at, 0, child) });
   }
 
-  /** Menus go with the box they are beside. */
-  #dropLostMenus(): void {
+  /** Menus and thumbs go with the box they belong to. */
+  #dropLost(): void {
     for (;;) {
       const boxes = everyBox(this.root);
       const here = new Set(boxes.map(({ id }) => id));
-      const lost = boxes.find(({ kind, anchor }) => kind === "menu" && !here.has(anchor ?? 0));
+      const lost = boxes.find(({ anchor }) => anchor !== undefined && !here.has(anchor));
       if (lost === undefined) return;
       this.root = changeBox(this.root, lost.id, () => null);
     }
@@ -272,9 +307,12 @@ class Page {
     } else if (roll <= 88) {
       const box = this.#any(({ height }) => height !== undefined);
       if (box !== undefined) this.#change(box.id, { height: length(random, ROW, 1, 9) });
-    } else if (roll <= 95) this.#openMenu();
+    } else if (roll <= 91) {
+      const box = this.#any(({ id, kind }) => id !== 1 && kind !== "menu");
+      if (box !== undefined) this.#change(box.id, { isHidden: !box.isHidden });
+    } else if (roll <= 96) this.#openMenu();
     else this.#remove(({ kind }) => kind === "menu");
-    this.#dropLostMenus();
+    this.#dropLost();
   }
 
   #cell(): readonly [number, number] {
@@ -315,7 +353,15 @@ class Page {
 
   #one(): Step {
     const roll = this.#random.within(1, 100);
-    if (roll <= 52) return this.#scroll();
+    if (roll <= 44) return this.#scroll();
+    if (roll <= 48) {
+      const box = this.#any((found) => found.kind === "field" || scrollsRows(found));
+      if (box !== undefined) return { do: "focus", id: box.id };
+    }
+    if (roll <= 54) {
+      const keys = ["down", "up", "pageDown", "pageUp", "end", "home"] as const;
+      return { do: "key", key: this.#random.pick(keys) ?? "down" };
+    }
     if (roll <= 60) return { do: "drag", from: this.#cell(), to: this.#cell() };
     if (roll <= 64) {
       this.size = { columns: this.#random.within(12, 36), rows: this.#random.within(5, 15) };
