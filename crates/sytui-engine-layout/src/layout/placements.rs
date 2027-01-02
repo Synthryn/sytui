@@ -33,6 +33,7 @@ pub struct LayoutPlacements {
 struct Facts {
     digest: OnceLock<u64>,
     in_view: OnceLock<Box<[usize]>>,
+    places: OnceLock<IdMap<u64, usize>>,
 }
 
 impl LayoutPlacements {
@@ -46,6 +47,68 @@ impl LayoutPlacements {
             };
             self.items.iter().enumerate().filter_map(shown).collect()
         })
+    }
+
+    /// How many placements there are.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    /// Whether nothing was laid out.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// The placement at `index` in cells from the top left corner of the viewport.
+    #[must_use]
+    pub fn at(&self, index: usize) -> Option<LayoutPlacement> {
+        self.items.get(index).copied()
+    }
+
+    /// The same in the units of the solve; `None` where those are cells.
+    #[must_use]
+    pub fn exact_at(&self, index: usize) -> Option<LayoutPlacement> {
+        self.exact.as_deref()?.1.at(index)
+    }
+
+    /// The units of the solve.
+    #[must_use]
+    pub fn units(&self) -> LayoutUnits {
+        self.exact.as_deref().map_or(LayoutUnits::CELL, |(units, _)| *units)
+    }
+
+    /// Where the placement of the node `id` stands, which is not that of its copy in an overlay.
+    #[must_use]
+    pub fn index_of(&self, id: u64) -> Option<usize> {
+        let places = self.facts.places.get_or_init(|| {
+            let nodes = self.items.iter().enumerate().filter(|(_, item)| !item.is_overlay);
+            nodes.map(|(index, item)| (item.id, index)).collect()
+        });
+        places.get(&id).copied()
+    }
+
+    /// The parts, in cells, of the box at `index` on the lines of its block: see
+    /// [`Self::fragments`].
+    #[must_use]
+    pub fn parts_at(&self, index: usize) -> Option<Arc<[InlineFragment]>> {
+        let item = self.items.get(index)?;
+        let source = item.owner_id.filter(|_| item.is_overlay).unwrap_or(item.id);
+        self.fragments(source).map(Arc::clone)
+    }
+
+    /// The same in the units of the solve; `None` where those are cells.
+    #[must_use]
+    pub fn exact_parts_at(&self, index: usize) -> Option<Arc<[InlineFragment]>> {
+        self.exact.as_deref()?.1.parts_at(index)
+    }
+
+    /// Whether both hold the same boxes, which at most stand elsewhere because what is around
+    /// them was scrolled.
+    #[must_use]
+    pub fn same_items(&self, other: &Self) -> bool {
+        self.shares_array_with(other)
     }
 
     /// A deterministic digest of every placement's geometry, computed once per array.
