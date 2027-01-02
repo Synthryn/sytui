@@ -46,6 +46,42 @@ impl RegionStore {
         Arc::make_mut(chunk).get_mut(index % CHUNK)
     }
 
+    /// Replaces the region at each position given. A chunk whose every region follows in order is
+    /// built from them instead of copied first.
+    pub(super) fn replace_at(&mut self, updates: Vec<(usize, HitRegion)>) {
+        let mut rest = updates.into_iter();
+        while let Some((index, _)) = rest.as_slice().first() {
+            let index = *index;
+            let Some(chunk) = self.chunks.get_mut(index / CHUNK) else { return };
+            let whole = index.is_multiple_of(CHUNK)
+                && rest.as_slice().get(..chunk.len()).is_some_and(|next| {
+                    next.iter().zip(index..).all(|((position, _), expected)| *position == expected)
+                });
+            if whole {
+                let count = chunk.len();
+                *chunk = Arc::new(rest.by_ref().take(count).map(|(_, region)| region).collect());
+            } else if let Some((_, region)) = rest.next()
+                && let Some(slot) = Arc::make_mut(chunk).get_mut(index % CHUNK)
+            {
+                *slot = region;
+            }
+        }
+    }
+
+    /// Replaces the regions from `index` on, sharing the chunks before it.
+    pub(super) fn replace_from(&mut self, index: usize, regions: Vec<HitRegion>) {
+        let whole = index / CHUNK;
+        let mut rest = match self.chunks.get(whole) {
+            Some(chunk) => chunk[..index % CHUNK].to_vec(),
+            None => Vec::new(),
+        };
+        rest.extend(regions);
+        self.chunks.truncate(whole);
+        let Self { chunks, len } = Self::from_vec(rest);
+        self.chunks.extend(chunks);
+        self.len = whole * CHUNK + len;
+    }
+
     /// Keeps the regions `keep` accepts, in order; nothing is copied when it accepts all.
     pub(super) fn retain(&mut self, mut keep: impl FnMut(&HitRegion) -> bool) {
         if self.iter().all(&mut keep) {
@@ -93,10 +129,10 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_region_copies_only_its_chunk() {
+    fn a_replaced_region_copies_only_its_chunk() {
         let original = store(u64::try_from(CHUNK * 3).expect("count"));
         let mut edited = original.clone();
-        *edited.region_mut(CHUNK + 2).expect("region") = region(9_999);
+        edited.replace_at(vec![(CHUNK + 2, region(9_999))]);
         assert_eq!(edited.get(CHUNK + 2).map(|region| region.target.node().get()), Some(9_999));
         assert_eq!(original.get(CHUNK + 2).map(|region| region.target.node().get()), Some(131));
         let shared = original
@@ -106,6 +142,30 @@ mod tests {
             .map(|(before, after)| Arc::ptr_eq(before, after))
             .collect::<Vec<_>>();
         assert_eq!(shared, [true, false, true]);
+    }
+
+    #[test]
+    fn regions_replaced_in_any_order_stand_where_they_were_put() {
+        let count = CHUNK * 2 + 5;
+        let original = store(u64::try_from(count).expect("count"));
+        let named = |index: usize| region(10_000 + u64::try_from(index).expect("index"));
+        for positions in [
+            (0..count).collect::<Vec<_>>(),
+            (CHUNK - 3..count).chain([2, 1]).collect(),
+            (0..count).rev().collect(),
+            (CHUNK..CHUNK + 9).chain(CHUNK + 11..count).collect(),
+        ] {
+            let mut edited = original.clone();
+            edited.replace_at(positions.iter().map(|index| (*index, named(*index))).collect());
+            for index in 0..count {
+                let region = if positions.contains(&index) {
+                    Some(named(index))
+                } else {
+                    original.get(index).cloned()
+                };
+                assert_eq!(edited.get(index), region.as_ref());
+            }
+        }
     }
 
     #[test]

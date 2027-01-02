@@ -1,4 +1,3 @@
-import { accessibilityByNode } from "./accessibility-index.ts";
 import { normalizeKeyStroke } from "../core/interaction-commands-normalization.ts";
 import { type InteractionInput } from "../core/interaction-events.ts";
 import {
@@ -166,8 +165,8 @@ export function isFocusedTextInput(
   focusedNodeId: bigint | null,
 ): boolean {
   if (focusedNodeId === null || artifacts === null) return false;
-  const focused = accessibilityByNode(artifacts.accessibility.nodes).get(
-    focusedNodeId.toString(10),
+  const focused = artifacts.accessibility.nodes.find(
+    (node) => node.id === focusedNodeId.toString(10),
   );
   return focused?.role === "textbox";
 }

@@ -523,10 +523,7 @@ fn a_reversed_row_that_does_not_scroll_keeps_its_items_at_its_far_edge() {
     let page = scene.build();
     assert_eq!((page.rect(items[0]).0, page.rect(items[1]).0), (2, -6));
     assert_eq!((page.rect(label).0, page.rect(badge).0), (6, -2));
-    assert_eq!(
-        FocusGeometry::scroll_into_view(&page.layout.placements, label, None),
-        Ok(Vec::new())
-    );
+    assert_eq!(FocusGeometry::scroll_into_view(&page.layout.placements, label), Ok(Vec::new()));
 }
 
 #[test]

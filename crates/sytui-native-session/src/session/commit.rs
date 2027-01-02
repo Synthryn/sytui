@@ -2,8 +2,9 @@
 
 use super::types::{
     CommitContext, CompletedCommit, DEFAULT_RESIDENT_WORK_BYTES, NativePresentationCompletion,
-    PendingCommit, PendingWork, SessionState, ViewportSnapshot, kept_geometry_resident_bytes,
-    output_recovery_error, parse_binding_id, pending_commit_resident_bytes_for,
+    PendingCommit, PendingWork, SessionState, ViewportSnapshot,
+    native_interaction_geometry_resident_bytes, output_recovery_error, parse_binding_id,
+    pending_commit_resident_bytes_for,
 };
 use super::{
     Arc, BindingError, BindingResult, CommitAck, CompactNativeAppliedCommit, MutationBatch,
@@ -81,7 +82,7 @@ impl SessionState {
             .iter()
             .find(|frame| Arc::ptr_eq(&frame.applied.geometry, &applied.geometry))
             .map_or_else(
-                || kept_geometry_resident_bytes(&applied.geometry).unwrap_or(0),
+                || native_interaction_geometry_resident_bytes(&applied.geometry).unwrap_or(0),
                 |frame| frame.geometry_bytes,
             );
         self.host_frames.push_back(HostFrame { applied, resident_bytes, geometry_bytes });
@@ -101,7 +102,8 @@ impl SessionState {
         }) else {
             return;
         };
-        frame.geometry_bytes = kept_geometry_resident_bytes(&witness.applied.geometry).unwrap_or(0);
+        frame.geometry_bytes =
+            native_interaction_geometry_resident_bytes(&witness.applied.geometry).unwrap_or(0);
         frame.resident_bytes = witness.applied_resident_bytes;
         frame.applied = Arc::clone(&witness.applied);
     }

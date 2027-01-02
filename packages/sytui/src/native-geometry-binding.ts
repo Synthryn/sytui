@@ -1,4 +1,6 @@
 import type {
+  NativeGeometryHitRegion,
+  NativeGeometryPlacement,
   NativeGeometryTarget,
   NativeInteractionGeometry,
   NativeTargetBinding,
@@ -12,19 +14,16 @@ import {
   type ListEdit,
 } from "./runtime/list-edit.ts";
 import {
-  PlacementItems,
-  placedByNativeNode,
-  placedByNode,
-  type PlacementIdentity,
-  type PlacementRecord,
-} from "./host/placement-items.ts";
-import {
+  PlacementList,
   geometryOf,
   placementsOf,
-  regionsOf,
-  type HitRegionRecord,
+  type PlacementIdentity,
 } from "./host/placement-list.ts";
-import { incrementalIndex, type PositionIndex } from "./runtime/incremental-index.ts";
+import {
+  incrementalIndex,
+  positionIndex,
+  type PositionIndex,
+} from "./runtime/incremental-index.ts";
 
 const MAX_NATIVE_TARGET_BINDINGS = 65_536;
 
@@ -38,8 +37,19 @@ const bindingsByPublic = incrementalIndex(
   (binding) => binding,
   true,
 );
+const placementsByNativeNode = positionIndex(
+  (placements: PlacementList, position) => placements.identityAt(position),
+  (placement) => placement.nativeNode,
+  true,
+);
+
+export const placementsByNode = positionIndex(
+  (placements: PlacementList, position) => placements.identityAt(position),
+  (placement) => placement.node,
+  true,
+);
 const boundRegionsByKey = incrementalIndex(
-  (region: HitRegionRecord) => hitRegionKey(region),
+  (region: NativeGeometryHitRegion) => hitRegionKey(region),
   (region) => region,
   true,
 );
@@ -52,8 +62,8 @@ export const isPatch = (edit: ListEdit | undefined): edit is ListEdit =>
 
 interface BoundMemo {
   readonly bindings: readonly NativeTargetBinding[];
-  readonly placements: PlacementItems;
-  readonly hitRegions: readonly HitRegionRecord[] | undefined;
+  readonly placements: PlacementList;
+  readonly hitRegions: readonly NativeGeometryHitRegion[] | undefined;
   readonly bound: NativeInteractionGeometry;
 }
 
@@ -71,7 +81,7 @@ const sameFixedPlacement = (before: PlacementIdentity, after: PlacementIdentity)
  * list, does not hold as the same node and generation: what reads them by identity reads anew.
  */
 export function lostPlacements(
-  base: PlacementItems,
+  base: PlacementList,
   edit: ListEdit,
   index: PositionIndex<PlacementIdentity, string>,
   keyOf: (placement: PlacementIdentity) => string,
@@ -86,7 +96,7 @@ export function lostPlacements(
   return new Set([...gone, ...changed]);
 }
 
-const namesLost = (region: HitRegionRecord, lost: ReadonlySet<string>): boolean =>
+const namesLost = (region: NativeGeometryHitRegion, lost: ReadonlySet<string>): boolean =>
   lost.has(region.target.nativeNode) ||
   lost.has(region.owner.nativeNode) ||
   (region.modalScope !== undefined &&
@@ -125,13 +135,13 @@ function boundEdits(
   geometry: NativeInteractionGeometry,
   bindings: readonly NativeTargetBinding[],
 ): BoundEdits | undefined {
-  const placements = placementsOf(geometry).items;
+  const placements = placementsOf(geometry);
   const renames = fixedEdit(last.bindings, bindings, Object.isFrozen);
   // A placement that only moved keeps its binding, and only a patch of exactly the last list
   // names its moves.
   const moved = patchShifts(placements, last.placements) !== undefined;
   const replaced = listEdit(placements, last.placements, moved);
-  const regions = last.hitRegions && listEdit(regionsOf(geometry), last.hitRegions);
+  const regions = last.hitRegions && listEdit(geometry.hitRegions, last.hitRegions);
   return isPatch(renames) && isPatch(replaced) && isPatch(regions)
     ? { bindings: renames, placements: replaced, regions }
     : undefined;
@@ -154,9 +164,8 @@ function patchBoundGeometry(
   if (byNative.size !== bindings.length || bindingsByPublic(bindings).size !== bindings.length) {
     return undefined;
   }
-  const list = placementsOf(geometry);
-  const placements = list.items;
-  const placed = placedByNativeNode(placements);
+  const placements = placementsOf(geometry);
+  const placed = placementsByNativeNode(placements);
   if (placed.size !== placements.length) return undefined;
   const before = new Set(
     edits.placements.gone.map((position) => last.placements.identityAt(position)?.nativeNode),
@@ -178,7 +187,7 @@ function patchBoundGeometry(
       edits.bindings,
       (node) => added.has(node) || lost.has(node),
     ) ||
-    (lost.size > 0 && regionsOf(geometry).some((region) => namesLost(region, lost)))
+    (lost.size > 0 && geometry.hitRegions.some((region) => namesLost(region, lost)))
   ) {
     return undefined;
   }
@@ -191,29 +200,29 @@ function patchBoundGeometry(
   );
   if (boundPlacements === undefined) return undefined;
   const rebound = edits.regions.fresh.flatMap((position) => {
-    const region = regionsOf(geometry)[position];
+    const region = geometry.hitRegions[position];
     return region === undefined ? [] : boundGeometryHitRegion(region, position, byNative, placed);
   });
-  const hitRegions = patchedArray(regionsOf(last.bound), edits.regions, rebound);
+  const hitRegions = patchedArray(last.bound.hitRegions, edits.regions, rebound);
   if (boundRegionsByKey(hitRegions).size !== hitRegions.length) return undefined;
-  const bound = geometryOf(geometry, list.with(boundPlacements), hitRegions);
-  lastBound = { bindings, placements, hitRegions: regionsOf(geometry), bound };
+  const bound = geometryOf(geometry, boundPlacements, hitRegions);
+  lastBound = { bindings, placements, hitRegions: geometry.hitRegions, bound };
   return bound;
 }
 
 /** The bound form of `placements`, whose entries at the fresh positions of `edit` bind to `rebound`. */
 function patchBoundPlacements(
   last: BoundMemo,
-  placements: PlacementItems,
+  placements: PlacementList,
   edit: ListEdit,
-  rebound: readonly PlacementRecord[],
+  rebound: readonly NativeGeometryPlacement[],
   otherNodes: boolean,
-): PlacementItems | undefined {
-  const lastPlacements = placementsOf(last.bound).items;
+): PlacementList | undefined {
+  const lastPlacements = placementsOf(last.bound);
   const renamed = rebound.some((bound, at) => bound !== placements.at(edit.fresh[at] ?? -1));
   // Bindings that rename nothing leave the list as its own bound form.
   if (lastPlacements === last.placements && !renamed) {
-    return !otherNodes || placedByNode(placements).size === placements.length
+    return !otherNodes || placementsByNode(placements).size === placements.length
       ? placements
       : undefined;
   }
@@ -227,7 +236,7 @@ function patchBoundPlacements(
       });
 }
 
-const hitRegionKey = (region: HitRegionRecord): string =>
+const hitRegionKey = (region: NativeGeometryHitRegion): string =>
   `${region.target.node}:${region.target.generation}/${region.owner.node}:${region.owner.generation}`;
 
 export function boundGeometry(
@@ -238,8 +247,8 @@ export function boundGeometry(
   const patched = patchBoundGeometry(geometry, bindings);
   if (patched !== undefined) return patched;
   const bound = bindGeometryFully(geometry, bindings);
-  const placements = placementsOf(geometry).items;
-  lastBound = { bindings, placements, hitRegions: regionsOf(geometry), bound };
+  const placements = placementsOf(geometry);
+  lastBound = { bindings, placements, hitRegions: geometry.hitRegions, bound };
   return bound;
 }
 
@@ -254,28 +263,28 @@ function bindGeometryFully(
   if (byNative.size !== bindings.length || bindingsByPublic(bindings).size !== bindings.length) {
     throw new Error("native target binding map contains duplicate nodes");
   }
-  const list = placementsOf(geometry);
-  const source = list.items;
-  const placementsByNative = placedByNativeNode(source);
-  if (placementsByNative.size !== source.length) {
+  const placementsByNative = placementsByNativeNode(placementsOf(geometry));
+  if (placementsByNative.size !== geometry.placements.length) {
     throw new Error(
-      `native geometry contains duplicate native node ${repeated(source.identities(), (entry) => entry.nativeNode)}`,
+      `native geometry contains duplicate native node ${repeated(geometry.placements, (entry) => entry.nativeNode)}`,
     );
   }
   let renamed = false;
-  const placements = source.toArray().map((placement) => {
+  const placements = geometry.placements.map((placement) => {
     const bound = boundGeometryPlacement(placement, byNative);
     renamed ||= bound !== placement;
     return bound;
   });
-  const boundPlacements = renamed ? PlacementItems.of(Object.freeze(placements)) : source;
-  if (placedByNode(boundPlacements).size !== placements.length) {
+  const boundPlacements = renamed
+    ? PlacementList.of(Object.freeze(placements))
+    : placementsOf(geometry);
+  if (placementsByNode(boundPlacements).size !== placements.length) {
     throw new Error(
       `native geometry contains duplicate node ${repeated(placements, (entry) => entry.node)}`,
     );
   }
   const hitRegions = Object.freeze(
-    regionsOf(geometry).map((region, index) =>
+    geometry.hitRegions.map((region, index) =>
       boundGeometryHitRegion(region, index, byNative, placementsByNative),
     ),
   );
@@ -284,11 +293,11 @@ function bindGeometryFully(
       `native geometry contains duplicate hit region ${repeated(hitRegions, hitRegionKey)}`,
     );
   }
-  return geometryOf(geometry, list.with(boundPlacements), hitRegions);
+  return geometryOf(geometry, boundPlacements, hitRegions);
 }
 
 /** The first key two of `entries` share. */
-function repeated<Entry>(entries: Iterable<Entry>, keyOf: (entry: Entry) => string): string {
+function repeated<Entry>(entries: readonly Entry[], keyOf: (entry: Entry) => string): string {
   const seen = new Set<string>();
   for (const entry of entries) {
     const key = keyOf(entry);
@@ -304,15 +313,15 @@ interface BoundPlacementMemo {
   readonly owner: string | null;
   readonly modalNode: string | undefined;
   readonly modalGeneration: string | undefined;
-  readonly result: PlacementRecord;
+  readonly result: NativeGeometryPlacement;
 }
 
-const BOUND_PLACEMENTS = new WeakMap<PlacementRecord, BoundPlacementMemo>();
+const BOUND_PLACEMENTS = new WeakMap<NativeGeometryPlacement, BoundPlacementMemo>();
 
 function boundGeometryPlacement(
-  placement: PlacementRecord,
+  placement: NativeGeometryPlacement,
   bindings: ReadonlyMap<string, NativeTargetBinding>,
-): PlacementRecord {
+): NativeGeometryPlacement {
   const binding = bindings.get(placement.nativeNode);
   if (binding !== undefined && binding.generation !== placement.generation) {
     throw new Error(`native target binding generation mismatch for ${placement.nativeNode}`);
@@ -368,10 +377,10 @@ interface BoundHitRegionMemo {
   readonly targetBinding: NativeTargetBinding | undefined;
   readonly ownerBinding: NativeTargetBinding | undefined;
   readonly modalBinding: NativeTargetBinding | undefined;
-  readonly result: HitRegionRecord;
+  readonly result: NativeGeometryHitRegion;
 }
 
-const BOUND_HIT_REGIONS = new WeakMap<HitRegionRecord, BoundHitRegionMemo>();
+const BOUND_HIT_REGIONS = new WeakMap<NativeGeometryHitRegion, BoundHitRegionMemo>();
 
 const sameBinding = (
   left: NativeTargetBinding | undefined,
@@ -384,11 +393,11 @@ const sameBinding = (
     left.generation === right.generation);
 
 function boundGeometryHitRegion(
-  region: HitRegionRecord,
+  region: NativeGeometryHitRegion,
   index: number,
   bindings: ReadonlyMap<string, NativeTargetBinding>,
   placements: PositionIndex<PlacementIdentity, string>,
-): HitRegionRecord {
+): NativeGeometryHitRegion {
   const targetPlacement = placements.get(region.target.nativeNode);
   if (targetPlacement === undefined) {
     throw new Error(`native geometry is missing hit region ${index} target placement`);
@@ -427,12 +436,12 @@ function boundGeometryHitRegion(
 }
 
 function bindHitRegion(
-  region: HitRegionRecord,
+  region: NativeGeometryHitRegion,
   index: number,
   bindings: ReadonlyMap<string, NativeTargetBinding>,
   targetPlacement: PlacementIdentity,
   ownerPlacement: PlacementIdentity,
-): HitRegionRecord {
+): NativeGeometryHitRegion {
   const boundTarget = boundGeometryTarget(
     region.target,
     targetPlacement,
@@ -480,11 +489,11 @@ function boundOptionalGeometryScope(
 }
 
 function boundGeometryTarget(
-  geometryTarget: NativeGeometryTarget,
+  geometryTarget: NativeGeometryHitRegion["target"],
   placement: PlacementIdentity,
   binding: NativeTargetBinding | undefined,
   label: string,
-): NativeGeometryTarget {
+): NativeGeometryHitRegion["target"] {
   if (binding !== undefined && binding.generation !== geometryTarget.generation) {
     throw new Error(`native target binding generation mismatch for ${label}`);
   }
@@ -499,7 +508,10 @@ function boundGeometryTarget(
 }
 
 /** `record` itself when it keeps its node and nothing can change it, else a frozen renamed copy. */
-function renamedTarget(record: NativeGeometryTarget, node: string): NativeGeometryTarget {
+function renamedTarget(
+  record: NativeGeometryHitRegion["target"],
+  node: string,
+): NativeGeometryHitRegion["target"] {
   return node === record.node && Object.isFrozen(record)
     ? record
     : Object.freeze({ ...record, node });

@@ -3,7 +3,6 @@ import { type InteractionTarget } from "../../src/core/interaction-events.ts";
 import type {
   InputInteractionArtifactSnapshot,
   NativeInteractionEvidence,
-  NativeInteractionHitRegion,
   SemanticEvent,
   InputEvent,
   NativeInputRecord,
@@ -81,12 +80,7 @@ export function artifacts(): InputInteractionArtifactSnapshot {
   };
 }
 
-/** Evidence whose hit regions say where they are, as of a commit without native geometry. */
-export type BoxedEvidence = Omit<NativeInteractionEvidence, "hitRegions"> & {
-  readonly hitRegions: readonly NativeInteractionHitRegion[];
-};
-
-export function evidence(): BoxedEvidence {
+export function evidence(): NativeInteractionEvidence {
   return {
     sessionGeneration: "1",
     sceneRevision: "1",

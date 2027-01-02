@@ -227,14 +227,10 @@ impl EngineState {
             }
             if changed || scroll_intent.is_some() {
                 style_parameter_changed |= sets_style_parameter(operation);
-                if changed && scroll_intent.is_none() {
+                if changed {
                     self.invalidate_intrinsic_measurements(operation, &targets);
                 }
-                let mut flags = dirty_flags(operation);
-                if scroll_intent.is_some() {
-                    // Scrolling lays nothing out anew; the intent tells layout of it.
-                    flags = flags.difference(DirtyFlags::LAYOUT);
-                }
+                let flags = dirty_flags(operation);
                 for target in targets {
                     self.collect_dirty(target, flags, &mut pending_dirty);
                 }

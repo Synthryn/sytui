@@ -14,13 +14,13 @@ use crate::config::PixelSettings;
 use crate::session::worker::shape_at;
 use crate::session::{CommitContext, NativeTerminal};
 
-pub(super) const COLUMNS: u16 = 40;
-pub(super) const ROWS: u16 = 10;
+const COLUMNS: u16 = 40;
+const ROWS: u16 = 10;
 /// The cell of a 16 px font at a scale where no class of the spacing scale is whole cells.
-pub(super) const CELL: (u32, u32) = (10, 22);
+const CELL: (u32, u32) = (10, 22);
 
 /// A length as the class compiler lowers `pixels` CSS pixels.
-pub(super) fn px(pixels: u32) -> PropertyValue {
+fn px(pixels: u32) -> PropertyValue {
     PropertyValue::Text(text(&format!("sum({pixels},0,0,0,0,0)")))
 }
 
@@ -43,7 +43,7 @@ fn squares() -> Vec<Mutation> {
     operations
 }
 
-pub(super) fn terminal() -> NativeTerminal {
+fn terminal() -> NativeTerminal {
     terminal_with(true)
 }
 
@@ -78,7 +78,7 @@ fn context() -> CommitContext {
 }
 
 /// The node drawn at a pixel, as a mouse report in pixels asks for it.
-pub(super) fn node_at(engine: &Engine, x: u32, y: u32) -> Option<HostHandle> {
+fn node_at(engine: &Engine, x: u32, y: u32) -> Option<HostHandle> {
     let part = |at: u32, cell: u32| {
         let offset = u8::try_from((at % cell * 2 + 1) * 128 / cell).expect("offset in a cell");
         (i64::from(at / cell), offset)
@@ -104,14 +104,14 @@ fn a_pointer_hits_a_square_on_every_pixel_it_is_drawn_on() {
         &mut None,
     )
     .expect("scene");
-    let (_, _, authority, dispatcher, .., geometry) = applied;
+    let (event, _, authority, dispatcher, ..) = applied;
+    let geometry = Arc::new(event.applied.expect("applied").geometry);
     for (x, node) in
         [(71, None), (72, Some(4)), (93, Some(4)), (94, None), (95, None), (96, Some(5))]
     {
         assert_eq!(node_at(&engine, x, 30), node.map(handle), "at pixel {x}");
     }
-    let told = geometry.told();
-    let third = told.placements.iter().find(|placement| placement.native_node.0 == 4);
+    let third = geometry.placements.iter().find(|placement| placement.native_node.0 == 4);
     let third = third.expect("third square");
     let expected = NativeGeometryPixelBox {
         left: 72 - third.rect.column * 10,
@@ -181,7 +181,7 @@ fn a_menu_is_hit_where_it_is_drawn_beside_its_trigger() {
     for (x, node) in [(71, None), (72, Some(6)), (93, Some(6)), (94, None)] {
         assert_eq!(node_at(&engine, x, 60), node.map(handle), "at pixel {x}");
     }
-    let geometry = applied.7.told();
+    let geometry = applied.0.applied.expect("applied").geometry;
     let menu = geometry.placements.iter().find(|placement| placement.native_node.0 == 6);
     let menu = menu.expect("menu");
     let pixels = menu.pixel_box.expect("pixel box");
@@ -212,7 +212,8 @@ fn a_pointer_goes_by_cells_again_once_the_pictures_are_gone() {
         &mut None,
     )
     .expect("scene");
-    let (_, _, authority, dispatcher, .., geometry) = applied;
+    let (event, _, authority, dispatcher, ..) = applied;
+    let geometry = Arc::new(event.applied.expect("applied").geometry);
 
     terminal.drop_static_proof_for_test();
     let previous = PreviousReceipt {
@@ -320,11 +321,11 @@ fn a_box_centred_on_half_a_row_is_hit_where_it_is_drawn() {
     // The box beside it stands on its cells.
     assert_eq!([0, 65].map(|y| node_at(&engine, 5, y)), [Some(handle(2)); 2]);
 
-    let (_, _, authority, dispatcher, .., geometry) = applied;
+    let (event, _, authority, dispatcher, ..) = applied;
+    let geometry = Arc::new(event.applied.expect("applied").geometry);
     // By these the host tells whether a held button is still under the pointer.
-    let told = geometry.told();
     let top = |node: u64| {
-        let held = told.placements.iter().find(|held| held.native_node.get() == node);
+        let held = geometry.placements.iter().find(|held| held.native_node.get() == node);
         held.expect("box").pixel_box.map(|pixels| pixels.top)
     };
     assert_eq!([2, 3, 4].map(top), [None, Some(11), Some(11)]);

@@ -1,7 +1,7 @@
-import type { AbsoluteArtifactSnapshot } from "../src/host/absolute-artifacts.ts";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  type InputInteractionArtifactSnapshot,
   InputInteractionHost,
   type NativeAppliedCommit,
   type NativeInputAdmission,
@@ -38,7 +38,9 @@ function requireInputResult(
   return value;
 }
 
-function withButtonHitRegion(artifacts: AbsoluteArtifactSnapshot): AbsoluteArtifactSnapshot {
+function withButtonHitRegion(
+  artifacts: InputInteractionArtifactSnapshot,
+): InputInteractionArtifactSnapshot {
   const target = required(artifacts.targets[0], "rendered button target missing");
   if (artifacts.hitRegions.some((region) => region.targetId === target.nodeId)) return artifacts;
   return Object.freeze({

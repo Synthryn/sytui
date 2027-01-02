@@ -7,9 +7,6 @@ use super::super::limits::LayoutError;
 use super::convert::cells;
 use super::{Entry, LayoutTree, SolvedBox};
 
-/// A place in the runtime tree, from the origin of the last solve.
-pub(crate) type Origin = Point<f32>;
-
 /// The runtime's own rounding: halves go up, so a negative half rounds toward zero.
 pub(super) fn nearest(value: f32) -> f32 {
     (value + 0.5).floor()
@@ -165,13 +162,17 @@ impl LayoutTree {
 
     /// Where a mirrored node's border box sits from the origin of the last solve: the parent
     /// location every in-flow child of it is measured from.
-    pub(crate) fn origin(&self, id: u64) -> Result<Origin, LayoutError> {
+    pub(crate) fn origin(&self, id: u64) -> Result<Point<f32>, LayoutError> {
         self.cumulative(self.entry(id)?.node)
     }
 
     /// Solved box of a child that is located by its runtime parent (not absolutely positioned),
     /// given the parent's [`Self::origin`], which siblings share instead of each walking up.
-    pub(crate) fn solved_below(&self, id: u64, origin: Origin) -> Result<SolvedBox, LayoutError> {
+    pub(crate) fn solved_below(
+        &self,
+        id: u64,
+        origin: Point<f32>,
+    ) -> Result<SolvedBox, LayoutError> {
         let node = self.entry(id)?.node;
         let parent = if node == self.solved_root { Point::ZERO } else { origin };
         Ok(Self::box_of(self.layout_of(node), parent, self.frame_of(node)?))

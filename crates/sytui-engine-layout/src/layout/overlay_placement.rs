@@ -5,11 +5,8 @@ use super::work::LayoutShift;
 use std::collections::BTreeMap;
 
 use super::limits::LayoutError;
-use super::model::LayoutRect;
-use super::overlay::natural_box;
+use super::model::{LayoutPlacement, LayoutRect};
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
-use super::placements::frames::Standing;
-use super::placements::items::Item;
 use super::units::LayoutUnits;
 
 /// Side of its anchor an overlay is placed on.
@@ -112,29 +109,11 @@ impl From<LayoutRect> for Cells {
 
 type Origin = (i64, i64);
 
-/// A node where the tree has it, before any overlay is moved.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Natural {
-    cells: Cells,
-    /// Whether any of it is inside the clips around it.
-    shows: bool,
-}
-
-impl Natural {
-    /// The node of `item`, whose frame stands at `standing`.
-    pub(super) fn of(item: &Item, standing: &Standing) -> Self {
-        let cells = Cells::from(item.rect);
-        Self {
-            cells: Cells { x: cells.x + standing.at.0, y: cells.y + standing.at.1, ..cells },
-            shows: !natural_box(item).clipped(standing).is_nothing(),
-        }
-    }
-}
-
-/// The origin of every placed overlay root. `natural` finds the nodes of the tree.
-pub(super) fn placed_origins(
+/// The origin of every placed overlay root. `natural` gives the placement a node has before any
+/// overlay is moved.
+pub(super) fn placed_origins<'a>(
     overlays: &[LayoutOverlay],
-    natural: impl Fn(u64) -> Option<Natural>,
+    natural: impl Fn(u64) -> Option<&'a LayoutPlacement>,
     (viewport, units): (LayoutRect, LayoutUnits),
     shifts: &IdMap<u64, LayoutShift>,
 ) -> Result<BTreeMap<u64, (i32, i32)>, LayoutError> {
@@ -181,7 +160,7 @@ struct Solver<'a, F> {
     origins: BTreeMap<u64, Option<Origin>>,
 }
 
-impl<F: Fn(u64) -> Option<Natural>> Solver<'_, F> {
+impl<'a, F: Fn(u64) -> Option<&'a LayoutPlacement>> Solver<'_, F> {
     fn origin(&mut self, root: u64) -> Result<Origin, LayoutError> {
         match self.origins.get(&root) {
             Some(Some(origin)) => return Ok(*origin),
@@ -198,7 +177,7 @@ impl<F: Fn(u64) -> Option<Natural>> Solver<'_, F> {
 
     fn natural(&self, node: u64) -> Result<Cells, LayoutError> {
         (self.natural)(node)
-            .map(|natural| natural.cells)
+            .map(|placement| placement.rect.into())
             .ok_or_else(|| LayoutError::invalid(format!("overlay anchor {node} has no layout")))
     }
 
@@ -219,7 +198,7 @@ impl<F: Fn(u64) -> Option<Natural>> Solver<'_, F> {
     fn shown(&self, node: u64) -> bool {
         self.root_of.contains_key(&node)
             || self.shifts.get(&node).map_or_else(
-                || (self.natural)(node).is_none_or(|natural| natural.shows),
+                || (self.natural)(node).is_none_or(|placement| placement.visible),
                 |shift| shift.visible,
             )
     }

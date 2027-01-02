@@ -355,7 +355,7 @@ fn engine_reapplies_same_value_scroll_intent_after_failed_layout() {
     );
 
     let wide = reflow_scroll_engine(&mut engine, root, &children, 3, 120, &[2, 1, 1, 2, 4, 4]);
-    let focus = FocusGeometry::scroll_into_view(&wide.placements, 7, None)
+    let focus = FocusGeometry::scroll_into_view(&wide.placements, 7)
         .expect("focus scroll geometry")
         .into_iter()
         .find(|adjustment| adjustment.container_id == 1)

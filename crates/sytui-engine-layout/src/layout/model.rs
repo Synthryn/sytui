@@ -446,9 +446,6 @@ pub struct LayoutNode {
     /// An inline block, flex or grid box: in a block container it is one unbreakable piece of a
     /// line, as wide as its content unless it has a width.
     pub shrink_to_fit: bool,
-    /// Whether the box can be drawn elsewhere than where it is laid out, with all that is in it; see
-    /// [`super::LayoutPlacements::moved`].
-    pub translated: bool,
     /// Whether this retained node is admitted as an intrinsically sized overlay source.
     pub overlay: bool,
     /// Display-only out-of-flow child filling its immediate parent's content box.
@@ -562,7 +559,6 @@ impl LayoutNode {
             align_content: LayoutAlign::default(),
             align_self: None,
             shrink_to_fit: false,
-            translated: false,
             overlay: false,
             cell_fallback: false,
             overflow: LayoutOverflow::default(),
@@ -660,7 +656,7 @@ impl LayoutRequest {
 }
 
 /// An integer rectangle in terminal-cell coordinates.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct LayoutRect {
     /// Horizontal origin.
     pub x: i32,

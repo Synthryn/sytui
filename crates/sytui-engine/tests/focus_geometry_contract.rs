@@ -113,8 +113,7 @@ fn scroll_into_view_reports_nearest_owner_first_and_clamps() {
     inner.scroll_extent = LayoutSize { width: 10, height: 3 };
     let target = placement(12, 9, 0, 2, 2, Some(11));
     let placements = vec![outer, inner, target];
-    let adjustments =
-        FocusGeometry::scroll_into_view(&placements.into(), 12, None).expect("scroll geometry");
+    let adjustments = FocusGeometry::scroll_into_view(&placements, 12).expect("scroll geometry");
 
     assert_eq!(adjustments.len(), 2);
     assert_eq!(adjustments[0].container_id, 11);
@@ -135,7 +134,7 @@ fn scroll_into_view_skips_non_containing_outer_axis() {
     let target = placement(12, 9, 0, 2, 2, Some(11));
     let placements = vec![outer, inner, target];
 
-    let adjustments = FocusGeometry::scroll_into_view(&placements.into(), 12, None)
+    let adjustments = FocusGeometry::scroll_into_view(&placements, 12)
         .expect("non-containing outer axis should remain valid");
 
     assert_eq!(adjustments.len(), 1);
@@ -158,7 +157,7 @@ fn scroll_into_view_uses_padded_content_viewport_and_layout_accepts_offset() {
 
     let initial_request = LayoutRequest::new(LayoutViewport { columns: 12, rows: 3 }, root.clone());
     let initial = LayoutAdapter::new().solve(&initial_request).expect("padded layout should solve");
-    let adjustment = FocusGeometry::scroll_into_view(&initial.placements, 2, None)
+    let adjustment = FocusGeometry::scroll_into_view(&initial.placements, 2)
         .expect("padded focus geometry should solve")
         .into_iter()
         .next()
@@ -202,7 +201,7 @@ fn scroll_into_view_handles_partially_clipped_nested_scroll_parents() {
 
     let initial_request = LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root.clone());
     let initial = LayoutAdapter::new().solve(&initial_request).expect("nested layout should solve");
-    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3, None)
+    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3)
         .expect("nested focus geometry should solve");
 
     assert_eq!(adjustments.len(), 2);
@@ -252,7 +251,7 @@ fn scroll_into_view_continues_through_fully_clipped_nested_owner() {
     assert_eq!(placement_for(&initial, 2).clipped_rect, None);
     assert_eq!(placement_for(&initial, 3).clipped_rect, None);
 
-    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3, None)
+    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3)
         .expect("fully clipped nested focus geometry should solve");
     assert_eq!(adjustments.len(), 1);
     assert_eq!(adjustments[0].container_id, 1);
@@ -308,7 +307,7 @@ fn scroll_into_view_reveals_hidden_owner_before_existing_inner_scroll() {
     assert_eq!(placement_for(&initial, 2).clipped_rect, None);
     assert_eq!(placement_for(&initial, 3).clipped_rect, None);
 
-    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3, None)
+    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3)
         .expect("hidden nested focus geometry should solve");
     assert_eq!(adjustments.len(), 1);
     assert_eq!(adjustments[0].container_id, 1);
@@ -325,7 +324,7 @@ fn scroll_into_view_reveals_hidden_owner_before_existing_inner_scroll() {
     );
     assert_eq!(placement_for(&outer_revealed, 3).clipped_rect, None);
 
-    let inner_adjustments = FocusGeometry::scroll_into_view(&outer_revealed.placements, 3, None)
+    let inner_adjustments = FocusGeometry::scroll_into_view(&outer_revealed.placements, 3)
         .expect("visible owner should now report its inner adjustment");
     assert_eq!(inner_adjustments.len(), 1);
     assert_eq!(inner_adjustments[0].container_id, 2);
@@ -345,23 +344,16 @@ fn scroll_into_view_reveals_hidden_owner_before_existing_inner_scroll() {
     );
 }
 
-/// Why directional focus from the first placement is refused, which admits all of them.
-fn refusal(placements: &[LayoutPlacement]) -> Option<FocusGeometryErrorKind> {
-    let targets = [target(1)];
-    let query = FocusQuery::new(placements, &targets, 1, FocusDirection::Right);
-    FocusGeometry::candidates(&query).err().map(|error| error.kind())
-}
-
 #[test]
 fn malformed_focus_geometry_is_rejected_without_partial_results() {
     let duplicate = vec![placement(1, 0, 0, 4, 2, None), placement(1, 0, 0, 4, 2, None)];
-    assert_eq!(refusal(&duplicate), Some(FocusGeometryErrorKind::InvalidInput));
+    let error = FocusGeometry::scroll_into_view(&duplicate, 1).expect_err("duplicate IDs");
+    assert_eq!(error.kind(), FocusGeometryErrorKind::InvalidInput);
 
     let mut overflow = placement(2, 0, 0, 4, 2, None);
     overflow.rect.x = i32::MAX;
     overflow.rect.width = 2;
-    let error =
-        FocusGeometry::scroll_into_view(&vec![overflow].into(), 2, None).expect_err("overflow");
+    let error = FocusGeometry::scroll_into_view(&[overflow], 2).expect_err("overflow");
     assert_eq!(error.kind(), FocusGeometryErrorKind::ArithmeticOverflow);
 }
 
@@ -372,22 +364,18 @@ fn unrelated_owner_cycles_are_rejected_before_focus_queries() {
         placement(2, 6, 0, 4, 2, Some(3)),
         placement(3, 6, 0, 4, 2, Some(2)),
     ];
-    assert_eq!(
-        refusal(&placements),
-        Some(FocusGeometryErrorKind::InvalidInput),
-        "all admitted owner chains must be acyclic"
-    );
+    let error = FocusGeometry::scroll_into_view(&placements, 1)
+        .expect_err("all admitted owner chains must be acyclic");
+    assert_eq!(error.kind(), FocusGeometryErrorKind::InvalidInput);
 }
 
 #[test]
 fn clipped_focus_geometry_must_remain_inside_the_border_box() {
     let mut malformed = placement(1, 0, 0, 4, 2, None);
     malformed.clipped_rect = Some(LayoutRect { x: 3, y: 0, width: 4, height: 2 });
-    assert_eq!(
-        refusal(&[malformed]),
-        Some(FocusGeometryErrorKind::InvalidInput),
-        "clipped geometry outside its placement must be rejected"
-    );
+    let error = FocusGeometry::scroll_into_view(&[malformed], 1)
+        .expect_err("clipped geometry outside its placement must be rejected");
+    assert_eq!(error.kind(), FocusGeometryErrorKind::InvalidInput);
 }
 
 fn placement_for(result: &sytui_engine::LayoutResult, id: u64) -> LayoutPlacement {

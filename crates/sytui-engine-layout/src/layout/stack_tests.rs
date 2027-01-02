@@ -507,11 +507,13 @@ fn nodes_that_come_and_go_leave_what_a_fresh_solve_finds() {
             assert_same(&solved, &fresh, &label);
             let held = cache.snapshot.as_ref().expect("snapshot");
             let anew = fresh_cache.snapshot.as_ref().expect("snapshot");
-            let places = NodePlaces::of(&scene.request.root, held.result.placements.items());
+            let places = NodePlaces::of(&scene.request.root, &held.result.placements);
             assert_eq!(*held.places, places.expect("places"), "{label}");
             assert_eq!(held.fingerprints, anew.fingerprints, "{label}");
             assert_eq!(held.counts, anew.counts, "{label}");
-            assert_eq!(held.apart, anew.apart, "{label}");
+            assert_eq!(held.inherited_clips, anew.inherited_clips, "{label}");
+            assert_eq!(held.containing_blocks, anew.containing_blocks, "{label}");
+            assert_eq!(held.visible_scroll_anchors, anew.visible_scroll_anchors, "{label}");
             let mirrored = |cache: &LayoutCache| cache.tree.as_ref().expect("tree").mirrored();
             let (entries, whole) = mirrored(&cache);
             assert_eq!(entries, mirrored(&fresh_cache).0, "{label}");

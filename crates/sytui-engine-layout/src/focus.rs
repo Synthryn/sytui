@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::layout::intersect;
-use crate::{LayoutPlacement, LayoutPlacements, LayoutRect, LayoutScroll};
+use crate::{LayoutPlacement, LayoutRect, LayoutScroll};
 
 mod owner_validation;
 use owner_validation::{GeometryIndex, validate_placement};
@@ -261,49 +261,34 @@ impl FocusGeometry {
     }
 
     /// Returns the scroll adjustments that reveal a target, nearest scrollable owner first.
-    /// `overlay` names the root of the overlay that holds it: that is drawn from where it is
-    /// placed, so the page neither hides nor clips what is in it, and is not scrolled for it.
     ///
     /// # Errors
     ///
-    /// Returns an error when `target_id` is not present or the geometry of it and the boxes
-    /// around it is invalid.
+    /// Returns an error when `target_id` is not present or the geometry is invalid.
     pub fn scroll_into_view(
-        placements: &LayoutPlacements,
+        placements: &[LayoutPlacement],
         target_id: u64,
-        overlay: Option<u64>,
+        only_shown: bool,
     ) -> Result<Vec<FocusScrollAdjustment>, FocusGeometryError> {
         let admitted = |id: u64| {
-            let mut placement = placements
-                .of_node(id)
+            let placement = placements
+                .iter()
+                .find(|placement| placement.id == id)
                 .ok_or_else(|| GeometryFailure::invalid("focus geometry ID does not exist"))?;
-            if overlay.is_some() {
-                placement.visible = placement.rect.width > 0 && placement.rect.height > 0;
-                placement.clipped_rect = placement.visible.then_some(placement.rect);
-            }
-            validate_placement(&placement)?;
+            validate_placement(placement)?;
             Ok::<_, GeometryFailure>(placement)
-        };
-        let around = |placement: &LayoutPlacement| {
-            placement.owner_id.filter(|_| overlay != Some(placement.id))
         };
         let target = admitted(target_id)?;
         let mut target_rect = target.rect;
-        let mut owner_id = around(&target);
+        let mut owner_id = target.owner_id;
         let mut adjustments = Vec::new();
-        let mut depth = 0;
         while let Some(current_id) = owner_id {
-            depth += 1;
-            if depth > MAX_FOCUS_DEPTH {
-                return Err(GeometryFailure::limit("layout owner chain exceeds focus depth").into());
-            }
             let current = admitted(current_id)?;
-            owner_id = around(&current);
-            if !current.scroll_axes.columns && !current.scroll_axes.rows {
-                // What it holds can show where it does not itself, so it says nothing of the target.
+            owner_id = current.owner_id;
+            if only_shown && !current.scroll_axes.columns && !current.scroll_axes.rows {
                 continue;
             }
-            let Some(viewport) = effective_viewport(&current)? else {
+            let Some(viewport) = effective_viewport(current)? else {
                 // A clipped-away owner has no viewport to scroll: carry its own box upward, not
                 // the descendant already translated by its scroll offset.
                 target_rect = current.rect;
@@ -339,6 +324,9 @@ impl FocusGeometry {
                     target_rect,
                 });
                 target_rect = translate(target_rect, applied)?;
+            }
+            if only_shown && let Some(part) = intersect(Some(target_rect), current.content_rect) {
+                target_rect = part;
             }
         }
         Ok(adjustments)
@@ -391,7 +379,8 @@ fn visible_rect(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, Geome
 }
 
 fn effective_viewport(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, GeometryFailure> {
-    Ok(visible_rect(placement)?.and_then(|visible| intersect(placement.content_rect, visible)))
+    Ok(visible_rect(placement)?
+        .and_then(|visible| intersect(Some(placement.content_rect), visible)))
 }
 
 /// Primary and secondary distance to `candidate`, or `None` when it does not lie in `direction`.
@@ -435,14 +424,15 @@ fn axis_gap(first_origin: i32, first_extent: u32, second_origin: i32, second_ext
     u64::try_from(gap).unwrap_or(0)
 }
 
+/// How far the content of `viewport` scrolls to bring `target` into it, as `nearest` does in a
+/// browser: by the nearer edge, and not at all where the target is in view or covers the view.
 fn reveal_delta(target: LayoutRect, viewport: LayoutRect) -> FocusScrollDelta {
     let along = |start: i32, extent: u32, view_start: i32, view_extent: u32| {
-        if start < view_start {
-            i64::from(start) - i64::from(view_start)
-        } else {
-            let end = i64::from(start) + i64::from(extent);
-            (end - i64::from(view_start) - i64::from(view_extent)).max(0)
-        }
+        let to_start = i64::from(start) - i64::from(view_start);
+        let to_end = to_start + i64::from(extent) - i64::from(view_extent);
+        let (nearer, farther) = (to_start.min(to_end), to_start.max(to_end));
+        // Both edges lie on one side of the view; else it holds the target or is covered by it.
+        if nearer > 0 { nearer } else { farther.min(0) }
     };
     FocusScrollDelta {
         columns: along(target.x, target.width, viewport.x, viewport.width),

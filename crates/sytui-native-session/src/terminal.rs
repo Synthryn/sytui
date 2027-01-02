@@ -292,15 +292,13 @@ impl GraphicsRoute {
 pub(super) enum PendingFrame {
     /// No frame was painted yet.
     Unclaimed,
-    /// The first frame is being drawn and is not written yet.
-    Drawing,
-    /// The first frame was written at this runtime clock time.
+    /// The window opened with the first frame, at this runtime clock time.
     Open { since_ms: u64 },
     /// The window ended: later frames draw their fallbacks.
     Settled,
 }
 
-/// How long after the first frame was written the proof may still arrive before the fallbacks draw.
+/// How long after the first frame the proof may still arrive before the fallbacks draw.
 const PENDING_FRAME_WINDOW_MS: u64 = 100;
 
 /// The longest the first commit waits for the startup probes, so that the screen is painted once,

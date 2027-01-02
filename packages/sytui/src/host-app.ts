@@ -1,4 +1,3 @@
-import { accessibilityByNode } from "./host/accessibility-index.ts";
 import { containCallbacks } from "./handler-errors.ts";
 import { observeAcceptedRenderPublication } from "./host/render-publication-control.ts";
 import { CommandRegistry } from "./core/interaction-commands.ts";
@@ -123,9 +122,7 @@ function routedFocus<State>(
   // A node the visible frame lacks (a repaint still being written) takes no input yet.
   const artifacts = interactionState.current?.artifacts ?? recorded.artifacts;
   const id = focused.toString(10);
-  return artifacts !== null && accessibilityByNode(artifacts.accessibility.nodes).has(id)
-    ? focused
-    : published;
+  return artifacts?.accessibility.nodes.some((node) => node.id === id) ? focused : published;
 }
 
 /** Tells the direct React source about the running host: its focus, `ref.focus()` and presentation inputs. */

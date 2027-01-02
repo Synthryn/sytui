@@ -2,6 +2,7 @@ import { startTimer } from "./runtime/timers.ts";
 import { observeRejection } from "./runtime/promise-observation.ts";
 import { TerminalAppError } from "./host/app-error.ts";
 import type {
+  InputInteractionArtifactSnapshot,
   InputInteractionHost,
   InputInteractionLifecycle,
   InputEvent as InternalInputEvent,
@@ -44,7 +45,6 @@ import {
   type SytuiCapabilityInspection,
   type createNativeVectorGraphicsEvidenceSource,
 } from "./capabilities.ts";
-import { absoluteArtifacts, type AbsoluteArtifactSnapshot } from "./host/absolute-artifacts.ts";
 import { isCtrlCInterruptKey } from "./host/interrupt-key.ts";
 
 type NativeVectorGraphicsEvidenceSource = ReturnType<
@@ -376,8 +376,8 @@ export function createSytuiInteractionSurface(
       : afterKey(directKeys, event, await dispatch());
   };
   return Object.freeze({
-    get artifacts(): AbsoluteArtifactSnapshot | null {
-      return host.artifacts === null ? null : absoluteArtifacts(host.artifacts);
+    get artifacts(): InputInteractionArtifactSnapshot | null {
+      return host.artifacts;
     },
     get snapshot(): InputInteractionHost["snapshot"] {
       return host.snapshot;

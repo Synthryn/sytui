@@ -1,6 +1,7 @@
 import type {
   InputInteractionArtifactSnapshot,
   NativeCommitEvidence,
+  NativeGeometryHitRegion,
   NativeInteractionGeometry,
   NativeInteractionEvidence,
   NativeInteractionFocusCandidate,
@@ -26,21 +27,13 @@ import {
   fixedEdit,
   isPatch,
   lostPlacements,
+  placementsByNode,
 } from "./native-geometry-binding.ts";
-import type {
-  InteractionHitRecord,
-  PlacedInteractionHitRegion,
-} from "./host/native-interaction-evidence.ts";
-import {
-  placedByNode,
-  type PlacementIdentity,
-  type PlacementItems,
-} from "./host/placement-items.ts";
 import {
   geometryOf,
   placementsOf,
-  regionsOf,
-  type HitRegionRecord,
+  type PlacementIdentity,
+  type PlacementList,
 } from "./host/placement-list.ts";
 import { MAX_NATIVE_INPUT_ADMISSIONS } from "./host/native-input-publication-private.ts";
 
@@ -48,7 +41,7 @@ export { MAX_NATIVE_INPUT_ADMISSIONS };
 
 // Evidence building looks up every node: each source array is indexed from the previous one's index.
 const hitRegionsByNode = incrementalIndex(
-  (candidate: HitRegionRecord) => candidate.target.node,
+  (candidate: NativeInteractionGeometry["hitRegions"][number]) => candidate.target.node,
   (candidate) => candidate,
   true,
 );
@@ -63,7 +56,7 @@ function placementFor(
   node: bigint,
 ): PlacementIdentity | undefined {
   if (geometry === undefined) return undefined;
-  return placedByNode(placementsOf(geometry).items).get(node.toString(10));
+  return placementsByNode(placementsOf(geometry)).get(node.toString(10));
 }
 
 function generationFor(node: bigint, geometry: NativeInteractionGeometry | undefined): bigint {
@@ -114,16 +107,16 @@ interface EvidenceCore {
   readonly targets: InputInteractionArtifactSnapshot["targets"];
   readonly hitRegionSource: InputInteractionArtifactSnapshot["hitRegions"];
   readonly focusScopes: InputInteractionArtifactSnapshot["focusScopes"];
-  readonly placements: PlacementItems | undefined;
-  readonly geometryHitRegions: readonly HitRegionRecord[] | undefined;
+  readonly placements: PlacementList | undefined;
+  readonly geometryHitRegions: readonly NativeGeometryHitRegion[] | undefined;
   readonly bindings: readonly NativeTargetBinding[];
   readonly session: bigint;
-  readonly boundPlacements: PlacementItems | undefined;
-  readonly boundHitRegions: readonly HitRegionRecord[] | undefined;
+  readonly boundPlacements: PlacementList | undefined;
+  readonly boundHitRegions: readonly NativeGeometryHitRegion[] | undefined;
   readonly nativeTargets: readonly NativeInteractionTarget[];
   /** The positions of `targets` without a placement, which have no native target. */
   readonly unplaced: readonly number[];
-  readonly nativeHitRegions: readonly InteractionHitRecord[];
+  readonly nativeHitRegions: readonly NativeInteractionHitRegion[];
   readonly focusCandidates: readonly NativeInteractionFocusCandidate[];
 }
 
@@ -176,8 +169,8 @@ function evidenceCoreMatches(
   const bound = fixedEdit(core.bindings, bindings, Object.isFrozen);
   return (
     isSame(targets) &&
-    core.placements === placementsOf(geometry)?.items &&
-    core.geometryHitRegions === regionsOf(geometry) &&
+    core.placements === placementsOf(geometry) &&
+    core.geometryHitRegions === geometry?.hitRegions &&
     bound !== undefined &&
     isSame(bound)
   );
@@ -205,8 +198,8 @@ export function nativeEvidence(
         ? undefined
         : geometryOf(
             geometry,
-            placementsOf(geometry).with(reused.boundPlacements ?? placementsOf(geometry).items),
-            reused.boundHitRegions ?? regionsOf(geometry),
+            reused.boundPlacements ?? placementsOf(geometry),
+            reused.boundHitRegions ?? geometry.hitRegions,
           );
   if (nativeGeometry !== undefined && !geometryWitnessMatches(nativeGeometry.witness, commit)) {
     throw new Error("native geometry witness does not match its applied commit");
@@ -257,7 +250,7 @@ function deriveEvidenceCore(
     TARGETS.clear();
     for (const entry of targets) TARGETS.set(entry.node, entry);
   }
-  const hitRegions: readonly InteractionHitRecord[] = Object.freeze(
+  const hitRegions: readonly NativeInteractionHitRegion[] = Object.freeze(
     nativeHitRegions(commit, artifacts, nativeGeometry),
   );
   const focusCandidates: NativeInteractionFocusCandidate[] = [];
@@ -292,12 +285,12 @@ function deriveEvidenceCore(
     targets: artifacts.targets,
     hitRegionSource: artifacts.hitRegions,
     focusScopes: artifacts.focusScopes,
-    placements: placementsOf(geometry)?.items,
-    geometryHitRegions: regionsOf(geometry),
+    placements: placementsOf(geometry),
+    geometryHitRegions: geometry?.hitRegions,
     bindings,
     session,
-    boundPlacements: placementsOf(nativeGeometry)?.items,
-    boundHitRegions: regionsOf(nativeGeometry),
+    boundPlacements: placementsOf(nativeGeometry),
+    boundHitRegions: nativeGeometry?.hitRegions,
     nativeTargets: targets,
     unplaced,
     nativeHitRegions: hitRegions,
@@ -355,13 +348,12 @@ function patchEvidenceCore(
   if (nativeGeometry === undefined || boundPlacements === undefined || !isPatch(targets)) {
     return undefined;
   }
-  const placements = placementsOf(nativeGeometry).items;
-  // A hit region names its placements and not where they are, so one that only moved changes none.
+  const placements = placementsOf(nativeGeometry);
+  // Native hit regions carry their own rectangles, so a placement that only moved changes none.
   const placementEdit = listEdit(placements, boundPlacements, true);
-  const regions = regionsOf(nativeGeometry);
-  const regionEdit = boundHitRegions && listEdit(regions, boundHitRegions);
+  const regionEdit = boundHitRegions && listEdit(nativeGeometry.hitRegions, boundHitRegions);
   if (!isPatch(placementEdit) || !isPatch(regionEdit)) return undefined;
-  const placed = placedByNode(placements);
+  const placed = placementsByNode(placements);
   const lost = lostPlacements(boundPlacements, placementEdit, placed, ({ node }) => node);
   const before = new Set(
     placementEdit.gone.map((position) => boundPlacements.identityAt(position)?.node),
@@ -383,7 +375,9 @@ function patchEvidenceCore(
   if (
     (missing.size + joined.length > 0 && core.focusCandidates.length > 0) ||
     (missing.size > 0 &&
-      regions.some((region) => missing.has(region.target.node) || missing.has(region.owner.node)))
+      nativeGeometry.hitRegions.some(
+        (region) => missing.has(region.target.node) || missing.has(region.owner.node),
+      ))
   ) {
     return undefined;
   }
@@ -401,11 +395,11 @@ function patchEvidenceCore(
     targets: artifacts.targets,
     hitRegionSource: artifacts.hitRegions,
     focusScopes: artifacts.focusScopes,
-    placements: placementsOf(geometry)?.items,
-    geometryHitRegions: regionsOf(geometry),
+    placements: placementsOf(geometry),
+    geometryHitRegions: geometry.hitRegions,
     bindings,
     boundPlacements: placements,
-    boundHitRegions: regions,
+    boundHitRegions: nativeGeometry.hitRegions,
     nativeHitRegions: patchedRegions,
   };
 }
@@ -473,13 +467,13 @@ function patchGeometryRegions(
   { commit, artifacts }: EvidenceSources,
   nativeGeometry: NativeInteractionGeometry,
   edit: ListEdit,
-): readonly InteractionHitRecord[] | undefined {
+): readonly NativeInteractionHitRegion[] | undefined {
   if (core.nativeHitRegions.length !== core.boundHitRegions?.length) return undefined;
   return patchedArray(
     core.nativeHitRegions,
     edit,
     edit.fresh.flatMap((position) => {
-      const region = regionsOf(nativeGeometry)[position];
+      const region = nativeGeometry.hitRegions[position];
       return region === undefined
         ? []
         : nativeHitRegionForGeometry(commit, artifacts, nativeGeometry, region, core.session);
@@ -494,13 +488,13 @@ function patchArtifactRegions(
   nativeGeometry: NativeInteractionGeometry,
   placementEdit: ListEdit,
   regionEdit: ListEdit,
-): readonly InteractionHitRecord[] | undefined {
+): readonly NativeInteractionHitRegion[] | undefined {
   const regions = artifacts.hitRegions;
   if (core.nativeHitRegions.length !== regions.length || !isInPlace(regionEdit)) return undefined;
   const byNode = artifactRegionPositions(regions);
   const nodes = [
     ...placementEdit.fresh.map((at) => placementsOf(nativeGeometry).identityAt(at)?.node),
-    ...regionEdit.fresh.map((at) => regionsOf(nativeGeometry)[at]?.target.node),
+    ...regionEdit.fresh.map((at) => nativeGeometry.hitRegions[at]?.target.node),
   ];
   const changed = [
     ...new Set(nodes.flatMap((node) => (node === undefined ? [] : (byNode.get(node) ?? [])))),
@@ -519,14 +513,14 @@ function nativeHitRegions(
   commit: NativeCommitEvidence,
   artifacts: InputInteractionArtifactSnapshot,
   nativeGeometry: NativeInteractionGeometry | undefined,
-): readonly InteractionHitRecord[] {
+): readonly NativeInteractionHitRegion[] {
   if (nativeGeometry === undefined || artifacts.hitRegions.length > 0) {
     return artifacts.hitRegions.flatMap((region) =>
       nativeHitRegionForArtifact(commit, region, nativeGeometry),
     );
   }
   const session = BigInt(commit.sessionGeneration);
-  return regionsOf(nativeGeometry).map((region) =>
+  return nativeGeometry.hitRegions.map((region) =>
     nativeHitRegionForGeometry(commit, artifacts, nativeGeometry, region, session),
   );
 }
@@ -535,7 +529,7 @@ function nativeHitRegionForArtifact(
   commit: NativeCommitEvidence,
   region: InputInteractionArtifactSnapshot["hitRegions"][number],
   nativeGeometry: NativeInteractionGeometry | undefined,
-): readonly InteractionHitRecord[] {
+): readonly NativeInteractionHitRegion[] {
   if (
     !hasNativePlacement(nativeGeometry, region.targetId) ||
     !hasNativePlacement(nativeGeometry, region.ownerId)
@@ -547,19 +541,21 @@ function nativeHitRegionForArtifact(
   const nativeHitRegion =
     nativeGeometry === undefined
       ? undefined
-      : hitRegionsByNode(regionsOf(nativeGeometry)).get(region.targetId.toString(10));
+      : hitRegionsByNode(nativeGeometry.hitRegions).get(region.targetId.toString(10));
   if (nativeGeometry !== undefined && nativeHitRegion === undefined) {
     throw new Error(
       `native geometry is missing hit region for target ${region.targetId.toString(10)}`,
     );
   }
+  const values = nativeHitRegionValues(region, nativeHitRegion);
   return [
     Object.freeze({
       target: nativeTarget,
       owner: nativeOwner,
-      ...nativeHitRegionPlace(region, nativeHitRegion),
+      ...values,
       layer: region.layer,
       paintOrder: nativeHitRegion?.paintOrder ?? region.paintOrder,
+      visible: nativeHitRegion?.visible ?? region.visible,
       pointerEvents: nativeHitRegion?.pointerEvents ?? region.pointerEvents,
       ...(nativeHitRegion?.disabled === undefined && region.disabled === undefined
         ? {}
@@ -571,38 +567,21 @@ function nativeHitRegionForArtifact(
   ];
 }
 
-type RegionPlace =
-  | Pick<PlacedInteractionHitRegion, "place">
-  | Pick<
-      NativeInteractionHitRegion,
-      "rect" | "clipRect" | "ownerSpan" | "parts" | "scrollOffset" | "visible"
-    >;
-
-/** Where a semantic region is: in the places of the commit, if it has any, else where it says. */
-function nativeHitRegionPlace(region: ArtifactRegion, native?: HitRegionRecord): RegionPlace {
-  if (native !== undefined) return geometryRegionPlace(native);
-  if ("place" in region) return { place: region.place };
-  const { rect, clipRect, ownerSpan, parts, scrollOffset, visible } = region;
+function nativeHitRegionValues(
+  region: InputInteractionArtifactSnapshot["hitRegions"][number],
+  nativeHitRegion: NativeGeometryHitRegion | undefined,
+): Pick<NativeInteractionHitRegion, "rect" | "clipRect" | "ownerSpan" | "parts" | "scrollOffset"> {
+  const { rect, clipRect, ownerSpan, parts } = nativeHitRegion ?? region;
+  const scrollOffset =
+    nativeHitRegion === undefined
+      ? region.scrollOffset
+      : { column: nativeHitRegion.scrollOffset.columns, row: nativeHitRegion.scrollOffset.rows };
   return {
     rect: Object.freeze({ ...rect }),
     ...(clipRect === undefined ? {} : { clipRect }),
     ...(ownerSpan === undefined ? {} : { ownerSpan }),
     ...(parts === undefined ? {} : { parts }),
     ...(scrollOffset === undefined ? {} : { scrollOffset }),
-    visible,
-  };
-}
-
-function geometryRegionPlace(region: HitRegionRecord): RegionPlace {
-  if ("place" in region) return { place: region.place };
-  const { rect, clipRect, ownerSpan, parts, scrollOffset, visible } = region;
-  return {
-    rect: Object.freeze({ ...rect }),
-    clipRect,
-    ownerSpan,
-    ...(parts === undefined ? {} : { parts }),
-    scrollOffset: Object.freeze({ column: scrollOffset.columns, row: scrollOffset.rows }),
-    visible,
   };
 }
 
@@ -613,10 +592,10 @@ interface GeometryHitRegionMemo {
   readonly layer: NativeInteractionHitRegion["layer"];
   readonly pointerEvents: NativeInteractionHitRegion["pointerEvents"];
   readonly disabled: boolean;
-  readonly result: InteractionHitRecord;
+  readonly result: NativeInteractionHitRegion;
 }
 
-const GEOMETRY_HIT_REGIONS = new WeakMap<HitRegionRecord, GeometryHitRegionMemo>();
+const GEOMETRY_HIT_REGIONS = new WeakMap<NativeGeometryHitRegion, GeometryHitRegionMemo>();
 
 // Memoized on the placements' generations, not their records: a moved or rebound placement
 // yields the same targets.
@@ -624,10 +603,10 @@ function nativeHitRegionForGeometry(
   commit: NativeCommitEvidence,
   artifacts: InputInteractionArtifactSnapshot,
   nativeGeometry: NativeInteractionGeometry,
-  region: HitRegionRecord,
+  region: NativeGeometryHitRegion,
   session: bigint,
-): InteractionHitRecord {
-  const placements = placedByNode(placementsOf(nativeGeometry).items);
+): NativeInteractionHitRegion {
+  const placements = placementsByNode(placementsOf(nativeGeometry));
   const artifactTargets = targetsByNode(artifacts.targets);
   const targetPlacement = placements.get(region.target.node);
   const ownerPlacement = placements.get(region.owner.node);
@@ -671,8 +650,8 @@ function buildHitRegionForGeometry(
   commit: NativeCommitEvidence,
   artifacts: InputInteractionArtifactSnapshot,
   nativeGeometry: NativeInteractionGeometry,
-  region: HitRegionRecord,
-): InteractionHitRecord {
+  region: NativeGeometryHitRegion,
+): NativeInteractionHitRegion {
   const targetId = BigInt(region.target.node);
   const ownerId = BigInt(region.owner.node);
   const nativeTarget = target(commit, targetId, nativeGeometry);
@@ -685,9 +664,17 @@ function buildHitRegionForGeometry(
   return Object.freeze({
     target: nativeTarget,
     owner: nativeOwner,
-    ...geometryRegionPlace(region),
+    rect: Object.freeze({ ...region.rect }),
+    ...(region.clipRect === undefined ? {} : { clipRect: region.clipRect }),
+    ...(region.ownerSpan === undefined ? {} : { ownerSpan: region.ownerSpan }),
+    ...(region.parts === undefined ? {} : { parts: region.parts }),
+    scrollOffset: Object.freeze({
+      column: region.scrollOffset.columns,
+      row: region.scrollOffset.rows,
+    }),
     layer: targetArtifact.layer,
     paintOrder: region.paintOrder,
+    visible: region.visible,
     pointerEvents: targetArtifact.pointerEvents,
     disabled: targetArtifact.disabled,
     ...(region.roundedMask === undefined ? {} : { roundedMask: region.roundedMask }),

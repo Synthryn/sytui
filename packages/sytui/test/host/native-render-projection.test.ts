@@ -32,7 +32,6 @@ import { nativeEvidence } from "../../src/native-input-boundary.ts";
 import { render, type RenderResult } from "../../src/testing.ts";
 import { artifacts, evidence, identity, target } from "./native-interaction-fixtures.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
-import { hitRegionsOf } from "../support/hit-regions.ts";
 
 /** Whether each successful artifact replacement handed `host` the snapshot it had committed. */
 function watchReplacements(host: InputInteractionHost): boolean[] {
@@ -194,7 +193,7 @@ describe("publishing evidence its render already projected", () => {
     expect(regions).not.toHaveBeenCalled();
     expect(targets).not.toHaveBeenCalled();
     expect(host.artifacts?.hitRegions).toBe(committed.hitRegions);
-    expect(hitRegionsOf(committed)[0]?.rect).toEqual({ column: 1, row: 1, width: 5, height: 3 });
+    expect(committed.hitRegions[0]?.rect).toEqual({ column: 1, row: 1, width: 5, height: 3 });
     expect(bridge.evidenceRevision).toBe("1");
   });
 
@@ -235,7 +234,7 @@ describe("publishing evidence its render already projected", () => {
 
   it("projects evidence whose native arrays are not the ones the frame projected", async () => {
     const { host, bridge, published } = await renderedFrame();
-    const moved = evidence().hitRegions.map((region) => ({
+    const moved = evidence().hitRegions?.map((region) => ({
       ...region,
       rect: { ...region.rect, row: region.rect.row + 4 },
     }));
@@ -245,7 +244,7 @@ describe("publishing evidence its render already projected", () => {
       value: true,
     });
 
-    expect(hitRegionsOf(host.artifacts).map((region) => region.rect.row)).toEqual([5, 5]);
+    expect(host.artifacts?.hitRegions.map((region) => region.rect.row)).toEqual([5, 5]);
   });
 });
 
@@ -402,7 +401,7 @@ describe("evidence built again from the arrays its render projected", () => {
 
     expect(republished).toEqual([true, true]);
     expect(host.artifacts?.hitRegions).toBe(committed.hitRegions);
-    expect(hitRegionsOf(committed).map((region) => region.rect)).toEqual([at(1, 1), at(10, 1)]);
+    expect(committed.hitRegions.map((region) => region.rect)).toEqual([at(1, 1), at(10, 1)]);
   });
 
   type Change = (staged: NativeInteractionEvidence) => NativeInteractionEvidence;
@@ -468,7 +467,7 @@ describe("evidence built again from the arrays its render projected", () => {
     expect(bridge.publish(measuring)).toEqual(ACCEPTED);
 
     expect(republished).toEqual([true, false]);
-    expect(hitRegionsOf(host.artifacts).map((region) => region.rect.row)).toEqual([1, 1]);
+    expect(host.artifacts?.hitRegions.map((region) => region.rect.row)).toEqual([1, 1]);
   });
 
   it("drops the frame's regions for a commit that measured none", async () => {
@@ -593,7 +592,7 @@ describe("projecting a frame's committed snapshot a second time", () => {
     "rebuilds it from several regions of one target/owner pair %s",
     async (_name, stagedFor, rects) => {
       const frame = await renderedFrame(stagedFor, twoRegionsOfFirst);
-      expect(hitRegionsOf(frame.committed).map((region) => region.rect)).toEqual(rects);
+      expect(frame.committed.hitRegions.map((region) => region.rect)).toEqual(rects);
       expect(frame.committed.hitRegions.map((region) => region.targetId)).toEqual([1n, 1n, 2n]);
 
       projectAgain(frame);
