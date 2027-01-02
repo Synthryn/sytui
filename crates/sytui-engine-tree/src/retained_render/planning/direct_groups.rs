@@ -2,16 +2,18 @@
 
 use super::{
     BTreeMap, BTreeSet, DirectRasterGroup, FramePipelineError, PaintNode, PaintOrder, PaintRect,
-    SurfaceGrid, TextRaster, cell_filled_boxes, context_surface, direct_graphics_required,
-    effective_context_opacity, graphics_node_bounds, opacity_owner_context, opacity_path,
-    promotion_context_admitted, split_group, union_rect,
+    SurfaceGrid, TextRaster, cell_filled_boxes, contains_rect, context_surface,
+    direct_graphics_required, effective_context_opacity, graphics_node_bounds,
+    opacity_owner_context, opacity_path, paint_rect, promotion_context_admitted, split_group,
+    union_rect,
 };
 
 /// Direct raster groups, and the boxes (by placement order) whose insides cells fill.
 pub(super) type DirectGroups<'a> = (Vec<DirectRasterGroup<'a>>, Vec<(u64, crate::CellInterior)>);
 
 /// What the entries of one group share: the owner context, its z-index and order hint, and
-/// the placement order of a moved flat box or of a strip beside its cells, with which strip it is.
+/// the placement order of a flat box or a strip that is a surface of its own, with which strip it
+/// is.
 pub(super) type GroupKey = (crate::PaintContextId, i32, u64, Option<(u64, usize)>);
 
 /// What names a surface that holds only `entry`, or only the flat box it is a part of.
@@ -21,10 +23,19 @@ pub(super) type GroupKey = (crate::PaintContextId, i32, u64, Option<(u64, usize)
 /// surface, and cells draw it where layout put it. A strip beside cells is one too, so that what
 /// lies between the strips costs nothing; a strip beside a fill that is pixels itself, one of the
 /// placement orders `pictured`, goes where that fill goes.
+///
+/// The shade of a modal, a translucent fill over the whole `window`, is one as well. Shared with
+/// the dialog it would be a picture of the window with the page blended into it; by itself it is
+/// one colour, which takes next to nothing to send and keeps the pictures of the page.
 fn alone(
     entry: crate::PaintOrderEntry<'_>,
+    window: PaintRect,
     pictured: &std::cell::LazyCell<BTreeSet<u64>, impl FnOnce() -> BTreeSet<u64>>,
 ) -> Option<(u64, usize)> {
+    if let PaintNode::Rect(rect) = entry.node {
+        let shade = rect.fill.alpha != u8::MAX && contains_rect(rect.bounds, window);
+        return shade.then_some((rect.stacking.order, 0));
+    }
     let PaintNode::RoundedRect(rect) = entry.node else { return None };
     let order = rect.stacking.order;
     if rect.outline {
@@ -83,6 +94,7 @@ pub(super) fn direct_raster_groups<'a>(
             filled.raised.iter().filter_map(|&raised| order.entry_with_source_order(raised));
         entries.map(|entry| entry.node.stacking().order).collect::<BTreeSet<u64>>()
     });
+    let window = paint_rect(grid.geometry.device_bounds());
     let mut groups: Vec<(GroupKey, Vec<crate::PaintOrderEntry<'a>>)> = Vec::new();
     // The group of the last surface met in painter order; `None` after a
     // promoted context.
@@ -107,7 +119,7 @@ pub(super) fn direct_raster_groups<'a>(
             context.kind() == crate::PaintStackingContextKind::Opacity
                 && context.opacity() != u8::MAX
         });
-        let alone = if whole { None } else { alone(entry, &pictured) };
+        let alone = if whole { None } else { alone(entry, window, &pictured) };
         let key = (owner, z_index, order_hint, alone);
         let index = match last {
             Some(index) if groups[index].0 == key => index,

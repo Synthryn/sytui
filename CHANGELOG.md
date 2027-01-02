@@ -511,7 +511,9 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Drawing with pictures
 
-- Over SSH, a large window no longer turns to cells for up to a second when a dialog or palette opens, or with each letter typed or arrow key pressed in it. The page stays until the pictures of what is new are there, and a letter in such a palette sends about 20 kB, not 190.
+- Over SSH, a large window no longer turns to cells for up to a second when a dialog or palette opens, or with each letter typed or arrow key pressed in it. The page stays until the pictures of what is new are sent, for a second at most, and a letter in such a palette sends about 20 kB, not 190. Clicks and keys go to the page you see until then. A page that scrolls keeps moving and does not wait for its pictures.
+- Pictures that were still on their way when an update of the page failed now arrive. Before, they stayed away until the next change.
+- A dialog or palette opens faster over a page with a chart or with fixed-width text on a picture: the pictures of the page stay, and only the dialog is sent. In a window of 200 by 55 cells that is about 28 kB, not 160.
 - A page that asks for more pictures than a limit allows no longer flickers between pictures and cells. It stays in cells, and the change that makes it clearly smaller brings the pictures back at once.
 - A large terminal full of coloured code, and pages with thousands of small texts in a proportional font, keep their pictures. Before, they were over a limit and drawn in cells.
 - Text no longer disappears where a box moved by `translate` was laid out, such as code beside a sheet while it slides in or out.

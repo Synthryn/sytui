@@ -32,6 +32,7 @@ mod tint;
 mod uploads;
 use supported::push_frees;
 
+pub use ahead::KittyImagesAhead;
 pub use scrolled::KittyScrollGuard;
 pub use uploads::KittyPreparedUploads;
 #[cfg(test)]
