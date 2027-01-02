@@ -170,6 +170,7 @@ impl SolveContext<'_, '_> {
             // What a cut line dropped shows nothing, nor does anything in it.
             let around = self.around;
             self.around.hidden |= placed.is_some_and(|placed| !placed.shown);
+            self.around.origin = None;
             let clip = if self.around.hidden { Clip::NOTHING } else { clip };
             let done = self.place_or_reuse(node, rect, NodePlacement { clip, ..placement });
             self.around = around;
@@ -221,7 +222,9 @@ impl SolveContext<'_, '_> {
         } else {
             (VIEWPORT, Clip::NOTHING)
         };
+        let origin = self.around.origin.take();
         self.place_or_reuse(node, rect, NodePlacement { frame, clip, ..placement })?;
+        self.around.origin = origin;
         self.apart.note_rooted(rooted);
         Ok(())
     }

@@ -254,7 +254,9 @@ pub(super) fn digest(items: &Items) -> u64 {
     for (_, held, facts) in items.blocks() {
         let digest = facts.digest.get_or_init(|| {
             let mut hash = 14_695_981_039_346_656_037_u64;
-            held.iter().for_each(|item| fingerprint_u64(&mut hash, item.digest()));
+            for item in held {
+                fingerprint_u64(&mut hash, item.digest());
+            }
             hash
         });
         fingerprint_u64(&mut hash, *digest);

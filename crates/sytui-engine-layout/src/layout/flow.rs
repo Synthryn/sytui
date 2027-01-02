@@ -2,6 +2,8 @@
 
 use std::rc::Rc;
 
+use taffy::geometry::Point;
+
 use super::context::SolveContext;
 use super::geometry::rect_of;
 use super::helpers::{overflow_escapes, reversed_axes, scroll_axes};
@@ -28,6 +30,8 @@ pub(crate) struct ChildPlans {
     /// The ellipsis the container draws after a line of boxes, and the origin it is relative to.
     pub(crate) marker: Option<(InlineFragment, (i64, i64))>,
     stacked: Option<StackedChildren>,
+    /// The exact place of the container in the runtime tree, where it has one.
+    origin: Option<Point<f32>>,
     /// What the cell grid moved the in-flow children by, when they all moved alike.
     pub(crate) row_error: RowError,
     /// The `column_shift` of each text child that has one, by ascending child index.
@@ -181,10 +185,12 @@ impl SolveContext<'_, '_> {
             lines,
             marker,
             stacked,
+            origin,
             row_error,
             column_shifts,
             mut row_shifts,
         } = self.plan_children(node, inside, scrolls_absolute)?;
+        self.around.origin = origin;
         if !matches!(row_error, RowError::Mixed) {
             row_shifts.clear();
         }
@@ -333,6 +339,7 @@ impl SolveContext<'_, '_> {
             lines: LinePlans::default(),
             marker: None,
             stacked: None,
+            origin: None,
             row_error: RowError::None,
             column_shifts: Vec::new(),
             row_shifts: Vec::new(),
@@ -341,6 +348,7 @@ impl SolveContext<'_, '_> {
             return Ok(plans);
         }
         let origin = self.tree.origin(node.id)?;
+        plans.origin = Some(origin);
         if let Some(view) =
             self.tree.stack_view(node.id).filter(|view| view.layouts.len() == node.children.len())
         {

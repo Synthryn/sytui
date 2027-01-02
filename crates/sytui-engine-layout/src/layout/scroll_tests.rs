@@ -307,7 +307,7 @@ fn anchors_by_hand(root: &LayoutNode, told: &LayoutPlacements) -> Vec<LayoutVisi
                 && placed.visible
                 && placed.rect.height > 0
                 && top + i64::from(placed.rect.height) > 0
-                && top < i64::from(held.content_rect.height);
+                && top.max(0) < i64::from(held.content_rect.height);
             shows.then_some((top > 0, top.abs(), top, child))
         });
         // Children that stand alike are told apart by their order.

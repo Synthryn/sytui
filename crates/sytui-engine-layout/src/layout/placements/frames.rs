@@ -425,7 +425,9 @@ pub(crate) fn digest(frames: &Frames) -> u64 {
     for (_, held, facts) in frames.blocks() {
         let digest = facts.digest.get_or_init(|| {
             let mut hash = 14_695_981_039_346_656_037_u64;
-            held.iter().for_each(|frame| fingerprint_u64(&mut hash, frame.digest()));
+            for frame in held {
+                fingerprint_u64(&mut hash, frame.digest());
+            }
             hash
         });
         fingerprint_u64(&mut hash, *digest);

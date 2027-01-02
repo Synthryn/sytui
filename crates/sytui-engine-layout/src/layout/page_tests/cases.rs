@@ -1,8 +1,8 @@
 //! One small page for each fault found in what a solve keeps of the one before.
 
-use super::super::model::{LayoutAxis, LayoutInset, LayoutPosition};
-use super::super::style::{LayoutDisplay, LayoutText, LayoutTextPolicy};
-use super::{FINE, LayoutNode, LayoutUnits, Solves, Step, first_fault};
+use super::super::model::{LayoutAxis, LayoutInset, LayoutLength, LayoutPosition};
+use super::super::style::{LayoutDisplay, LayoutText, LayoutTextPolicy, LayoutWhiteSpace};
+use super::{FINE, LayoutNode, LayoutOverflow, LayoutUnits, Solves, Step, first_fault};
 
 fn element(id: u64, display: LayoutDisplay, children: Vec<LayoutNode>) -> LayoutNode {
     let mut node = LayoutNode::new(id);
@@ -50,4 +50,93 @@ fn a_box_placed_against_what_is_around_a_long_column_follows_its_rows() {
         };
         assert_fresh(vec![page("one"), page("one\ntwo"), page("one\ntwo\nthree"), page("one")]);
     }
+}
+
+#[test]
+fn boxes_below_a_part_of_a_row_are_rounded_where_they_come_to_stand() {
+    let share = |id, points| {
+        let mut node = element(id, LayoutDisplay::Block, vec![]);
+        node.height = LayoutLength::Percent(points);
+        node
+    };
+    let page = |first| {
+        let mut moved = element(4, LayoutDisplay::Block, vec![share(5, 3_300), share(6, 3_300)]);
+        moved.height = LayoutLength::Fixed(4);
+        let mut around = element(2, LayoutDisplay::Block, vec![share(3, first), moved]);
+        around.height = LayoutLength::Fixed(5);
+        element(1, LayoutDisplay::Block, vec![around])
+    };
+    assert_fresh(vec![page(3_300), page(5_000), page(2_500), page(4_700)]);
+}
+
+#[test]
+fn a_box_placed_against_what_is_around_a_kept_part_follows_it() {
+    let page = |second: &str| {
+        let mut mark = element(4, LayoutDisplay::Block, vec![text(5, "!")]);
+        mark.position = LayoutPosition::Absolute;
+        mark.inset.bottom = LayoutInset::Fixed(0);
+        let kept = element(3, LayoutDisplay::Block, vec![mark, text(6, "kept")]);
+        let changed = element(7, LayoutDisplay::Block, vec![text(8, second)]);
+        let mut around = element(2, LayoutDisplay::Block, vec![kept, changed]);
+        around.shrink_to_fit = true;
+        element(1, LayoutDisplay::Block, vec![around])
+    };
+    assert_fresh(vec![page("one"), page("one\ntwo"), page("one")]);
+}
+
+#[test]
+fn a_hidden_part_of_a_line_is_where_no_line_has_it() {
+    let page = |above: &str| {
+        let hidden = element(5, LayoutDisplay::None, vec![]);
+        let line = element(4, LayoutDisplay::Inline, vec![hidden]);
+        let held = element(6, LayoutDisplay::Block, vec![line]);
+        let mut moved = element(3, LayoutDisplay::Block, vec![held]);
+        moved.position = LayoutPosition::Relative;
+        let above = element(2, LayoutDisplay::Block, vec![text(7, above)]);
+        element(1, LayoutDisplay::Block, vec![above, moved])
+    };
+    assert_fresh(vec![page("one"), page("one\ntwo"), page("one")]);
+}
+
+#[test]
+fn a_text_follows_what_scrolls_sideways_around_it() {
+    let page = |overflow| {
+        let mut long = element(5, LayoutDisplay::Block, vec![]);
+        let policy =
+            LayoutTextPolicy { white_space: LayoutWhiteSpace::NoWrap, ..Default::default() };
+        let content = "a line longer than the page is wide".into();
+        long.text = Some(LayoutText { content, policy, size: 1, measure: None });
+        let kept = element(4, LayoutDisplay::Block, vec![long]);
+        let held = element(3, LayoutDisplay::Block, vec![kept]);
+        let mut port = element(2, LayoutDisplay::Block, vec![held]);
+        (port.overflow_x, port.overflow_y) = (Some(overflow), Some(overflow));
+        element(1, LayoutDisplay::Block, vec![port])
+    };
+    let (clip, scroll) = (LayoutOverflow::Clip, LayoutOverflow::Scroll);
+    assert_fresh(vec![page(clip), page(scroll), page(clip)]);
+}
+
+/// A box that gets a new parent in between is that parent's from then on, and no longer one of the
+/// children its old parent lists.
+#[test]
+fn a_box_wrapped_in_a_new_one_keeps_up_with_what_is_in_it() {
+    let inner = |content: Option<&str>| {
+        element(
+            4,
+            LayoutDisplay::Flex,
+            content.map(|content| text(5, content)).into_iter().collect(),
+        )
+    };
+    let beside = |wrapped| {
+        let outer = element(3, LayoutDisplay::Inline, vec![wrapped]);
+        element(1, LayoutDisplay::Block, vec![outer])
+    };
+    let apart = |content| {
+        let outer = element(3, LayoutDisplay::Inline, vec![]);
+        element(1, LayoutDisplay::Block, vec![outer, inner(content)])
+    };
+    assert_fresh(vec![apart(Some("a")), beside(inner(Some("a"))), beside(inner(None))]);
+    assert_fresh(vec![apart(None), beside(inner(None)), {
+        element(1, LayoutDisplay::Block, vec![element(3, LayoutDisplay::Inline, vec![])])
+    }]);
 }

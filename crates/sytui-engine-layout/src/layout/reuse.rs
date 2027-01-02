@@ -3,6 +3,8 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use taffy::geometry::Point;
+
 use super::context::SolveContext;
 use super::limits::LayoutError;
 use super::model::{LayoutNode, LayoutPosition};
@@ -144,12 +146,44 @@ impl SolveContext<'_, '_> {
             .is_none_or(|prior| frame(prior) != frame(node))
     }
 
-    /// The exact size of the box of `id` when it is no whole number of cells, as bits. Two such
-    /// sizes can round to the same cells and still break the text in the box differently.
-    pub(crate) fn fraction_of(&self, id: u64) -> Option<[u32; 2]> {
-        let size = self.tree.layout_by_id(id).ok().filter(|_| !self.around.hidden)?.size;
-        (size.width.fract() != 0.0 || size.height.fract() != 0.0)
-            .then(|| [size.width.to_bits(), size.height.to_bits()])
+    /// What the cells of the box of `node` do not tell of it; see
+    /// [`Fractions`](super::types::Fractions). Two exact sizes can round to the same cells and
+    /// still break the text in the box differently, and the same boxes round to other cells when
+    /// the one they are in starts at another part of a cell.
+    pub(crate) fn fraction_of(&self, node: &LayoutNode) -> Option<[u32; 4]> {
+        if self.around.hidden {
+            return None;
+        }
+        let layout = self.tree.layout_by_id(node.id).ok()?;
+        let in_flow = !node.cell_fallback
+            && !node.is_viewport_rooted()
+            && node.position != LayoutPosition::Absolute;
+        let Point { x, y } = match self.around.origin {
+            Some(around) if in_flow => {
+                Point { x: around.x + layout.location.x, y: around.y + layout.location.y }
+            }
+            _ => self.tree.origin(node.id).ok()?,
+        };
+        let size = layout.size;
+        let exact = [size.width, size.height, x - x.floor(), y - y.floor()];
+        exact.iter().any(|cells| cells.fract() != 0.0).then(|| exact.map(f32::to_bits))
+    }
+
+    /// Whether one of the boxes at `from` of the previous result has an edge inside a cell along an
+    /// axis that `shift` moves it on. The place of such an edge is a sum that is rounded at every
+    /// step, and can come out on the other side of half a cell elsewhere.
+    fn rounds_anew(previous: &LayoutSnapshot, from: &Range<u32>, shift: (i64, i64)) -> bool {
+        let inside = |bits: u32| f32::from_bits(bits).fract() != 0.0;
+        shift != (0, 0)
+            && !previous.fractions.is_empty()
+            && previous.result.placements.items().range(place(from.start)..place(from.end)).any(
+                |item| {
+                    previous.fractions.get(&item.id).is_some_and(|[width, height, x, y]| {
+                        shift.0 != 0 && (inside(*width) || inside(*x))
+                            || shift.1 != 0 && (inside(*height) || inside(*y))
+                    })
+                },
+            )
     }
 
     /// How the boxes at `from` of the previous result are boxes of this one after they move by
@@ -161,6 +195,9 @@ impl SolveContext<'_, '_> {
         shift: (i64, i64),
         placement: &NodePlacement,
     ) -> Option<Copied> {
+        if Self::rounds_anew(previous, &from, shift) {
+            return None;
+        }
         let old_frames = &**previous.result.placements.frames();
         let outer = (placed_in(&previous.result.placements, place(from.start))?.0, placement.frame);
         // Whether what stands in the frame `to` is drawn elsewhere with what is around these boxes.
@@ -202,7 +239,7 @@ impl SolveContext<'_, '_> {
                 || !drawn(VIEWPORT, VIEWPORT)
                 || rooted
                     .iter()
-                    .any(|held| held.stands == Stands::Solved && !self.stands(previous, held))
+                    .any(|held| held.stands == Stands::Solved && !self.stands(previous, **held))
             {
                 return None;
             }
@@ -237,7 +274,7 @@ impl SolveContext<'_, '_> {
 
     /// Whether a box laid out in the viewport is still where the previous solve had it, which is
     /// not told by what is around it in the tree.
-    fn stands(&self, previous: &LayoutSnapshot, held: &Rooted) -> bool {
+    fn stands(&self, previous: &LayoutSnapshot, held: Rooted) -> bool {
         let Some(item) = previous.result.placements.items().get(place(held.index)) else {
             return false;
         };
@@ -267,12 +304,12 @@ impl SolveContext<'_, '_> {
             self.frames.extend_from(frames, opened);
         } else {
             for old in frames.range(opened) {
-                let mut moved = old.moved(narrow(copied.shift_in(old.parent))?)?;
-                if let FrameKind::Escaped { from } = &mut moved.kind {
+                let mut frame = old.moved(narrow(copied.shift_in(old.parent))?)?;
+                if let FrameKind::Escaped { from } = &mut frame.kind {
                     *from = copied.frame(*from);
                 }
                 let (parent, opener) = (copied.frame(old.parent), copied.index(old.opener));
-                self.frames.push(Frame { parent, opener, ..moved });
+                self.frames.push(Frame { parent, opener, ..frame });
             }
         }
         for held in previous.apart.absolute_in(&copied.from) {
@@ -339,7 +376,10 @@ impl SolveContext<'_, '_> {
         if previous.result.placements.all_fragments().contains_key(&node.id) {
             return Ok(false);
         }
-        if self.child_dirty(node) || !self.is_unchanged(previous, prior, node) {
+        if self.tree.holds_apart(node)
+            || self.child_dirty(node)
+            || !self.is_unchanged(previous, prior, node)
+        {
             return Ok(false);
         }
         let key = (node.id, node.generation);
@@ -357,7 +397,7 @@ impl SolveContext<'_, '_> {
             || !same_box(old, &geometry, shift)
             || placed_in(&previous.result.placements, start)
                 .is_none_or(|(_, clip)| clip.moved(shift) != placement.clip)
-            || previous.fractions.get(&node.id).copied() != self.fraction_of(node.id)
+            || previous.fractions.get(&node.id).copied() != self.fraction_of(node)
         {
             return Ok(false);
         }

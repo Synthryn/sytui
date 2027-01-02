@@ -210,6 +210,14 @@ pub struct LayoutScrollAsk {
     pub named: LayoutScrollAxes,
 }
 
+/// What a scroll makes of its container.
+enum Settled {
+    /// The node has no content that scrolls.
+    Nothing,
+    /// The number of its frame, and that frame's port.
+    Port(u32, Port),
+}
+
 impl LayoutSnapshot {
     /// Whether boxes of this layout have places that follow a scroll container without standing
     /// in its frame.
@@ -223,13 +231,8 @@ impl LayoutSnapshot {
             })
     }
 
-    /// Where `ask` puts its container; `None` when it takes a solve, and the port alone when the
-    /// node scrolls nothing.
-    fn settle(
-        &self,
-        ask: &LayoutScrollAsk,
-        intents: &ScrollIntents,
-    ) -> Option<Option<(u32, Port)>> {
+    /// Where `ask` puts its container; `None` when it takes a solve.
+    fn settle(&self, ask: &LayoutScrollAsk, intents: &ScrollIntents) -> Option<Settled> {
         let placements = &self.result.placements;
         let node = self.places.node(&self.request.root, (ask.node_id, ask.generation))?;
         let (item, port) = stood_in(self, node)?;
@@ -238,7 +241,7 @@ impl LayoutSnapshot {
             return None;
         }
         if item.port == VIEWPORT {
-            return Some(None);
+            return Some(Settled::Nothing);
         }
         let standing = Standing { units: self.request.units, stood: Some(self), intents };
         let axes = scroll_axes(node);
@@ -273,7 +276,7 @@ impl LayoutSnapshot {
                 })
             })
             .ok()?;
-        Some(Some((item.port, Port { offset, ..port })))
+        Some(Settled::Port(item.port, Port { offset, ..port }))
     }
 }
 
@@ -305,8 +308,11 @@ impl LayoutCache {
         }
         let mut settled = Vec::with_capacity(asks.len());
         for ask in asks {
-            let Some(found) = snapshot.settle(ask, &intents) else { return Ok(None) };
-            settled.extend(found);
+            match snapshot.settle(ask, &intents) {
+                Some(Settled::Port(number, port)) => settled.push((number, port)),
+                Some(Settled::Nothing) => {}
+                None => return Ok(None),
+            }
         }
         let held = Arc::clone(snapshot.result.placements.frames());
         let mut frames = (*held).clone();

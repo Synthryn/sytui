@@ -146,10 +146,10 @@ impl SolveContext<'_, '_> {
         (parent, clip): (u32, Clip),
         kind: FrameKind,
     ) -> Result<(u32, Clip), LayoutError> {
-        let opened = number(self.frames.len())?;
+        let index = number(self.frames.len())?;
         let opener = number(self.items.len())?;
         self.frames.push(Frame { parent, opener, shift: (0, 0), clip, kind });
-        Ok((opened, if clip.is_nothing() { Clip::NOTHING } else { Clip::EVERYWHERE }))
+        Ok((index, if clip.is_nothing() { Clip::NOTHING } else { Clip::EVERYWHERE }))
     }
 
     /// The inside of the box at `index`, whose `outside` is what its children would be in if it
@@ -202,11 +202,12 @@ impl SolveContext<'_, '_> {
         Ok(())
     }
 
-    fn note_exact_size(&mut self, id: u64) {
+    fn note_fraction(&mut self, node: &LayoutNode) {
+        let id = node.id;
         if self.fragments.contains_key(&id) {
             Arc::make_mut(&mut self.fragments).remove(&id);
         }
-        let fraction = self.fraction_of(id);
+        let fraction = self.fraction_of(node);
         if self.fractions.get(&id).copied() != fraction {
             let fractions = Arc::make_mut(&mut self.fractions);
             match fraction {
@@ -228,7 +229,7 @@ impl SolveContext<'_, '_> {
         let geometry = self.node_geometry(node, node_box)?;
         let at = self.items.len();
         let index = number(at)?;
-        self.note_exact_size(node.id);
+        self.note_fraction(node);
         if let Some(block) = block.filter(|_| node.position == LayoutPosition::Absolute) {
             self.apart.absolute.push(Absolute { index, block });
         }
@@ -248,6 +249,7 @@ impl SolveContext<'_, '_> {
             // What has no containing block is laid out in the viewport, whatever it is in.
             hidden: node.display == LayoutDisplay::None || around.hidden && block.is_some(),
             reframed: self.reframes(node),
+            origin: None,
         };
         let axes = scroll_axes(node);
         let outside = Room {

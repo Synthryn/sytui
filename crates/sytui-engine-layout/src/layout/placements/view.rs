@@ -24,8 +24,8 @@ pub(super) fn in_view(placements: &LayoutPlacements) -> Box<[usize]> {
         });
         stretches += reach.len();
         let shows = |(frame, region): &(u32, Clip)| {
-            let standing = standing(frames, *frame);
-            !region.moved(standing.at).intersect(standing.clip).is_nothing()
+            let origin = standing(frames, *frame);
+            !region.moved(origin.at).intersect(origin.clip).is_nothing()
         };
         if !reach.iter().any(shows) {
             continue;
@@ -133,8 +133,8 @@ pub(super) fn scroll_anchors(placements: &LayoutPlacements) -> Box<[LayoutVisibl
         } else {
             continue;
         };
-        // A child can show in the owner's padding alone, below the rows that scroll.
-        if top >= i64::from(best.owner.content_rect.height) || rank >= best.rank {
+        // A child can show in the owner's padding alone, beside the rows that scroll.
+        if top.max(0) >= i64::from(best.owner.content_rect.height) || rank >= best.rank {
             continue;
         }
         let rows = |rows: i64| u32::try_from(rows.max(0)).unwrap_or(u32::MAX);

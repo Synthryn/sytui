@@ -22,8 +22,9 @@ pub(crate) struct SolveWork {
     pub(crate) result_copy_nodes: usize,
 }
 
-/// Exact sizes in cells as bits, width and height, by node.
-pub(crate) type Fractions = Arc<IdMap<u64, [u32; 2]>>;
+/// What of an exact box its cells do not tell, by node: the bits of its width and height, and those
+/// of what its left and top edge are past a whole number of cells.
+pub(crate) type Fractions = Arc<IdMap<u64, [u32; 4]>>;
 
 pub(crate) struct SolveOutput {
     pub(crate) items: Items,

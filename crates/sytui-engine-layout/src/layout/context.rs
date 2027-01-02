@@ -4,6 +4,8 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use taffy::geometry::Point;
+
 use super::helpers::{
     IdMap, IdSet, fingerprint_bool, fingerprint_hashed, fingerprint_i32, fingerprint_insets,
     fingerprint_layout_align, fingerprint_layout_axis, fingerprint_layout_justify,
@@ -110,6 +112,9 @@ pub(crate) struct Around {
     /// Whether the parent lays out its children in another way than in the previous solve; see
     /// [`SolveContext::reframes`].
     pub(crate) reframed: bool,
+    /// Where the runtime tree has the box the node is laid out in, exactly; `None` where the
+    /// node has to ask for its own place.
+    pub(crate) origin: Option<Point<f32>>,
 }
 
 pub(crate) struct SolveContext<'cache, 'previous> {

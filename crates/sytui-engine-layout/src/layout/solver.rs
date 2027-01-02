@@ -492,6 +492,16 @@ impl LayoutTree {
         Ok((!fallback).then_some(id))
     }
 
+    /// Whether a box in `node` is placed against one around `node`: it can move while `node` and
+    /// all that is in its flow stay where they are.
+    pub(crate) fn holds_apart(&self, node: &LayoutNode) -> bool {
+        node.position == LayoutPosition::Static
+            && self
+                .entries
+                .get(&node.id)
+                .is_some_and(|entry| entry.reaches_out || !entry.overlays.is_empty())
+    }
+
     /// Mirror a child that is solved as a root of its own: no column in it is stacked, and it holds
     /// every absolute box in it.
     fn sync_apart(

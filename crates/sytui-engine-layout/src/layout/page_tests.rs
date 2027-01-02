@@ -163,9 +163,7 @@ fn first_fault(steps: &[Step], units: LayoutUnits, solves: &Solves) -> Option<Fa
         if tree.mirrored().0 != other.mirrored().0 {
             return fault("mirrored nodes", String::new());
         }
-        if cache.visible_scroll_anchors_for_result(&kept)
-            != fresh_cache.visible_scroll_anchors_for_result(&fresh)
-        {
+        if kept.placements.scroll_anchors() != fresh.placements.scroll_anchors() {
             return fault("scroll anchors", String::new());
         }
         before = Some(&step.root);
