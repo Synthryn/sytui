@@ -19,9 +19,10 @@ its own process. This recipe was not run against this version.
 
 ## One process, many channels
 
-Use this only for sessions that all belong to the same person. To serve different people, use
-[one process per login](#one-process-per-login): one process for several people is not supported
-yet.
+Each session keeps its own drag and drop, focus, clipboard route and terminal loans, and uses neither
+the clipboard, tmux, browser and signals of the server nor its terminal settings. Sessions still share
+one process: its memory, its CPU, its file access and a crash. For people who do not trust each other,
+use [one process per login](#one-process-per-login).
 
 A server that accepts SSH itself (for example with the `ssh2` package) passes each channel to `run`.
 This draws character cells only: the pixel route needs a terminal the process owns. With
