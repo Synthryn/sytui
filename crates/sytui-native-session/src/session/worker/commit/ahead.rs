@@ -54,21 +54,15 @@ fn take_input(state: &mut SessionState) -> Result<Option<PendingInput>, ()> {
 impl CommitExecution<'_> {
     /// Send the pictures the frame is not shown without, as far as they need writes of their own.
     /// `false` after a failure was published.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "How long the screen may stand still is real time."
+    )]
     pub(super) fn send_pictures_first(
         &mut self,
         runtime: &mut WorkerRuntime,
         cancel: &AtomicBool,
     ) -> bool {
-        let sent = self.send_until_ready(runtime, cancel);
-        crate::lock::lock(self.reporter.state).frame_waits = false;
-        sent
-    }
-
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "How long the screen may stand still is real time."
-    )]
-    fn send_until_ready(&mut self, runtime: &mut WorkerRuntime, cancel: &AtomicBool) -> bool {
         let longest = LONGEST_WAIT;
         #[cfg(test)]
         let longest =
@@ -141,8 +135,6 @@ impl CommitExecution<'_> {
         );
         let (transaction, frame, root_epoch) = record;
         guard.output.push_back(OutputRecord { transaction, frame, root_epoch, bytes, offset: 0 });
-        // Told with the wake below: the host reads on, so that no click is left for the next frame.
-        guard.frame_waits = true;
         drop(guard);
         reporter.signal.notify_all();
         #[expect(

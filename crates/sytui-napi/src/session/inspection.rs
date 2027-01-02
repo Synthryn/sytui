@@ -187,8 +187,7 @@ impl NativeSession {
         self.inner.worker_has_work_handle().map_err(Into::into)
     }
 
-    /// Reports whether the next frame is held up while input goes on: a write waits for a terminal
-    /// that has stopped reading, or the frame waits for its pictures.
+    /// Reports whether a write waits for a terminal that has stopped reading.
     ///
     /// # Errors
     ///
