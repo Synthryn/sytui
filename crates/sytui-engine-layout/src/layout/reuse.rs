@@ -178,10 +178,7 @@ impl SolveContext<'_, '_> {
         }
         let rect = translated(old.rect, moved.shift)?;
         let content_rect = translated(old.content_rect, moved.shift)?;
-        let mut clipped_rect = intersect(clip.now, shown_rect(rect, content_rect));
-        if sytui_engine_core::has_fault(10) {
-            clipped_rect = old.clipped_rect.and_then(|shown| translated(shown, moved.shift));
-        }
+        let clipped_rect = intersect(clip.now, shown_rect(rect, content_rect));
         let source_order = self.placements.len();
         self.placements.push(LayoutPlacement {
             rect,
@@ -247,9 +244,7 @@ impl SolveContext<'_, '_> {
         {
             return false;
         }
-        let is_second = sytui_engine_core::has_fault(4)
-            && super::adapter::TWO_SCROLLS.load(std::sync::atomic::Ordering::Relaxed);
-        if shift != (0, 0) && !is_second {
+        if shift != (0, 0) {
             if !self.copy_translated(previous, previous_placements, nodes, clip, shift) {
                 return false;
             }

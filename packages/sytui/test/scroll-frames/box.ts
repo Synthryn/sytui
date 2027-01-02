@@ -179,17 +179,3 @@ export function elementOf(box: Box, mounting: Mounting): ReactElement {
     ...contentOf(box, mounting),
   );
 }
-
-/**
- * Whether a fixed box that no inset places on an axis is in an absolute or sticky one. Where such a
- * box is depended on how the page came to be as it is.
- */
-export function holdsLooseFixedBox(box: Box, isHeld = false): boolean {
-  const { top, bottom, left, right } = box.inset;
-  const isLoose =
-    (top === undefined && bottom === undefined) || (left === undefined && right === undefined);
-  if (isHeld && box.place === "fixed" && isLoose) return true;
-  const holds = isHeld || box.place === "absolute" || box.place === "sticky";
-  return box.children.some((child) => holdsLooseFixedBox(child, holds));
-}
-

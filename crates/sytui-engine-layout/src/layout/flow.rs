@@ -179,9 +179,7 @@ impl SolveContext<'_, '_> {
         }
         let scroll_geometry = self.scroll_geometry(node, &plans, content, bounds)?;
         let shift_x = scroll_geometry.leading_x + i64::from(scroll_geometry.offset.columns);
-        let is_inner = sytui_engine_core::has_fault(2) && self.scrollports.len() > 1;
-        let shift_y = scroll_geometry.leading_y
-            + if is_inner { 0 } else { i64::from(scroll_geometry.offset.rows) };
+        let shift_y = scroll_geometry.leading_y + i64::from(scroll_geometry.offset.rows);
         self.place_marker(node.id, node_box, marker, (shift_x, shift_y));
         let (block, block_clip) = absolute_containing_block;
         let child_containing_block =
@@ -231,9 +229,6 @@ impl SolveContext<'_, '_> {
             let empty = NodeBox { width: 0, height: 0, ..node_box };
             let planned = plans.get(index).copied().flatten().unwrap_or(empty);
             let mut placed = NodeBox { x: planned.x - shift_x, y: planned.y - shift_y, ..planned };
-            if sytui_engine_core::has_fault(1) && child.position == LayoutPosition::Sticky {
-                placed = planned;
-            }
             if child.position == LayoutPosition::Sticky {
                 placed = self.stick(child, placed, sticky_block(content, axes, &scroll_geometry));
             }
@@ -258,9 +253,6 @@ impl SolveContext<'_, '_> {
             if let Some(placement) = self.placements.get_mut(at) {
                 placement.column_shift = shift_of(&column_shifts, index);
                 placement.row_shift = shift_of(&row_shifts, index);
-                if sytui_engine_core::has_fault(9) && self.scrolled.1 != 0 {
-                    placement.row_shift = 0;
-                }
             }
             index += 1;
         }
@@ -302,9 +294,7 @@ impl SolveContext<'_, '_> {
         placed: NodeBox,
         (block, clip): ContainingBlock,
     ) -> (NodeBox, ContainingBlock) {
-        let Some(past) = self
-            .past_block
-            .filter(|_| !sytui_engine_core::has_fault(12) && child.position == LayoutPosition::Absolute)
+        let Some(past) = self.past_block.filter(|_| child.position == LayoutPosition::Absolute)
         else {
             return (placed, (block, clip));
         };

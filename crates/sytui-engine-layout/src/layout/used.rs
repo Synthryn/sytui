@@ -66,6 +66,12 @@ impl LayoutCache {
     pub fn placement_index(&self, id: u64) -> Option<usize> {
         Some(self.snapshot.as_ref()?.places.range(id)?.start)
     }
+
+    /// Where the placements of the node `id` and of everything in it stand, one after another.
+    #[must_use]
+    pub fn placement_range(&self, id: u64) -> Option<std::ops::Range<usize>> {
+        self.snapshot.as_ref()?.places.range(id)
+    }
 }
 
 impl LayoutUsedBox<'_> {

@@ -30,14 +30,3 @@ pub use visits::{StageVisits, VisitStage, count_visits, take_visits, uncounted};
 
 /// Result type returned by engine operations.
 pub type EngineResult<T> = Result<T, EngineError>;
-
-/// Which deliberate fault this process has.
-#[doc(hidden)]
-#[must_use]
-#[allow(clippy::disallowed_methods)]
-pub fn has_fault(number: u32) -> bool {
-    static FAULT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *FAULT.get_or_init(|| {
-        std::env::var("SYTUI_FAULT").ok().and_then(|value| value.parse().ok()).unwrap_or(0)
-    }) == number
-}

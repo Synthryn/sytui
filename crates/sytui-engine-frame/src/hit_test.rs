@@ -646,9 +646,6 @@ impl HitTestIndex {
             // A box that ends inside a cell is hit where it is drawn, when the pointer says so.
             let inside = match region.exact.filter(|_| in_cell) {
                 Some(exact) => exact.contains((column, offset_column), (row, offset_row)),
-                None if sytui_engine_core::has_fault(8) && visible_rect != region.rect => {
-                    contains(visible_rect, column, row + 1)
-                }
                 None => contains(visible_rect, column, row),
             };
             if !inside {

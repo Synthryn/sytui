@@ -133,6 +133,8 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) measurement_visits: usize,
     /// Content boxes of the scroll containers enclosing the node being placed, innermost last.
     pub(crate) scrollports: Vec<NodeBox>,
+    /// How many of them enclose the absolute containing block of the children of that node too.
+    pub(crate) block_ports: usize,
     /// Whether the innermost of them scrolls sideways, by hand or from a script.
     pub(crate) scrolls_columns: bool,
     /// Columns and rows the scroll containers around the node being placed have moved it by.
@@ -279,6 +281,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             work: SolveWork::default(),
             prior_node: None,
             scrollports: Vec::new(),
+            block_ports: 0,
             scrolls_columns: false,
             scrolled: (0, 0),
             past_block: None,

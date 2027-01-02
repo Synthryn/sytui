@@ -45,10 +45,6 @@ enum Topology {
     Anew,
 }
 
-/// Whether this solve has more than one scroll.
-pub(super) static TWO_SCROLLS: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
 impl Topology {
     /// Whether what the previous solve keeps per node still holds for the nodes of both.
     const fn follows(&self) -> bool {
@@ -266,10 +262,6 @@ impl LayoutAdapter {
             return Ok(result);
         }
         let requested_scroll_intents = requested_scroll_axes(scroll_intents)?;
-        TWO_SCROLLS.store(
-            requested_scroll_intents.len() > 1,
-            std::sync::atomic::Ordering::Relaxed,
-        );
         if requested_scroll_intents.len() > self.limits.max_nodes {
             return Err(LayoutError::limit(
                 "layout scroll intent count",
