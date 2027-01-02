@@ -123,7 +123,7 @@ fn hostile_text_is_drawn_on_the_rows_it_was_measured_for() {
             let mut engine = page(&hostile, columns, white_space);
             let viewport = LayoutViewport { columns: columns.into(), rows: ROWS };
             let layout = engine.layout(viewport).expect("layout");
-            let label = layout.placements.iter().find(|place| place.id == 3).expect("label");
+            let label = layout.placements.all().iter().find(|place| place.id == 3).expect("label");
             let measured = usize::try_from(label.rect.height).expect("height");
 
             let frame = engine.commit_frame(columns).expect("frame");

@@ -751,4 +751,44 @@ fn a_tab_laid_out_as_blanks_is_one_span_and_no_span_has_an_empty_source() {
         laid_out("a b", vec![(1, 0)]),
         [span(0, 1, "a", Some((0, 1))), span(1, 1, " ", None), span(2, 1, "b", Some((1, 2)))]
     );
+    // "ßa" in upper case.
+    assert_eq!(
+        laid_out("SSA", vec![(1, 0)]),
+        [span(0, 1, "S", Some((0, 1))), span(1, 1, "S", None), span(2, 1, "A", Some((1, 2)))]
+    );
+}
+
+#[test]
+fn a_shaped_text_larger_than_a_grid_is_cut() {
+    let mut each_a_cell = |_: &str, offsets: &[usize]| {
+        let carets = offsets.iter().map(|at| f32::from(u16::try_from(*at).expect("short")));
+        Some(super::proportional::RowShape::from(carets.collect::<Vec<_>>()))
+    };
+    let frame = |text: &str, columns| {
+        let buffer = TextRunBuffer::new(&[run(text, 1)], default_unicode_profile());
+        buffer.expect("buffer").layout(columns, TextLayoutOptions::default()).expect("frame")
+    };
+    let start = super::TextAlign::Start;
+
+    let wide = frame(&"x".repeat(40_000), 40_000);
+    let wide = wide.proportional(40_000, 1, start, false, &mut each_a_cell).expect("wide");
+    assert_eq!(wide.columns(), crate::MAX_LINE_COLUMNS);
+    assert!(wide.spans().iter().all(|span| span.width() == 1), "cut, not squeezed");
+
+    let tall = frame(&"a\n".repeat(9_000), 100);
+    let tall = tall.proportional(100, 2, start, false, &mut each_a_cell).expect("tall");
+    assert_eq!(tall.rows(), super::MAX_TEXT_CELLS / 100);
+
+    let seats: Vec<_> =
+        (0..9_000).map(|row| super::RowSeat { row, column: 1, lead: 0.0 }).collect();
+    let seated = frame(&"a\n".repeat(9_000), 100).seated((200, 9_000), 1, &seats, None);
+    assert_eq!(seated.expect("seated").rows(), super::MAX_TEXT_CELLS / 200);
+}
+
+#[test]
+fn the_longest_text_takes_a_line_break_after_each_character() {
+    let broken = "x\n".repeat(crate::MAX_UNICODE_INPUT_BYTES);
+    let buffer = TextRunBuffer::new(&[run(&broken, 1)], default_unicode_profile()).expect("buffer");
+    let frame = buffer.layout(1, TextLayoutOptions::default()).expect("frame");
+    assert_eq!(frame.rows(), crate::MAX_UNICODE_INPUT_BYTES + 1);
 }

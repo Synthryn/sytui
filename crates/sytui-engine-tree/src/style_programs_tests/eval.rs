@@ -90,7 +90,7 @@ fn unconditional_programs_project_styles_that_layout_executes() {
     );
 
     let layout = engine.layout(LayoutViewport { columns: 40, rows: 24 }).expect("layout");
-    let placement = layout.placements.iter().find(|p| p.id == 2).expect("placement");
+    let placement = layout.placements.all().iter().find(|p| p.id == 2).expect("placement");
     // 16px at the 8x16 fallback cell is 2 columns and 1 row.
     assert_eq!(placement.content_rect.x - placement.rect.x, 2);
     assert_eq!(placement.content_rect.y - placement.rect.y, 1);

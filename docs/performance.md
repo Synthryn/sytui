@@ -51,12 +51,34 @@ What the memory script found on Linux:
 
 ## Hard limits
 
-- At most 65,536 elements are mounted at once. Past it, mounting throws a `RangeError`.
-- Native work that has not yet reached the terminal is held in at most 64 MiB. Past it, the
-  commit is refused.
+Too much content is an error while React renders it, so the nearest error boundary shows its fallback
+and the rest of the app goes on. Without a boundary the app ends, and the message names the limit.
+Removed content frees its share.
 
-A short Markdown line is about 15 elements, so a long transcript mounted whole reaches these
-limits, and costs memory long before: window it.
+| For one app                            | At most | What reaches it                          |
+| -------------------------------------- | ------- | ---------------------------------------- |
+| Elements mounted at once               | 65,536  | a list of 70,000 rows of one `span` each |
+| Text mounted at once                   | 4 MiB   | 5,000 rows of 1,000 bytes                |
+| New content in one frame, encoded      | 16 MiB  | 28,000 text fields, mounted at once      |
+| Work that has not reached the terminal | 96 MiB  | 40,000 elements with two `data-*` each   |
+| Elements inside each other             | 256     | a component that nests itself            |
+
+The text of an element with a `role` counts about three times, because assistive output repeats it.
+The sizes are estimates on the safe side, so content can be refused a little before the limit. Each
+error boundary keeps 1/64 of the limits free for its fallback and for the rest of the app.
+
+The 96 MiB are a ceiling: nothing is reserved for it.
+
+`Markdown` does not fail. It shows the beginning of a text that is too long and a line that says how
+many lines are shown. Measured with nothing else in the app, it shows whole:
+
+| Document                                                       | Lines, blank ones included |
+| -------------------------------------------------------------- | -------------------------- |
+| One-line paragraphs with a bold word and a code word           | 18,400                     |
+| A reference guide with headings, lists, tables, links and code | 10,900                     |
+| One list of short items                                        | 10,000                     |
+
+A long transcript costs memory long before that: window it.
 
 ## Keep your app fast
 

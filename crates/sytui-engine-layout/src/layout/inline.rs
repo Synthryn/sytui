@@ -18,15 +18,13 @@ mod placing;
 mod share_tests;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod update_tests;
 mod visual;
 #[cfg(test)]
 mod visual_tests;
 
 pub(crate) use content::{Atom, InlineContent};
 pub(crate) use fragments::InlinePlaced;
-pub(crate) use placing::{LineFrame, LinePlans};
+pub(crate) use placing::{LineBasis, LineFrame, LinePlans, relative_offset};
 pub use visual::{holds_right_to_left, mirrored_mark, right_to_left_parts, turned_row};
 
 /// The side of the block each line of inline content is at, whatever the direction of the block.

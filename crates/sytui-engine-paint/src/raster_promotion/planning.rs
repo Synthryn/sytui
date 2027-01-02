@@ -130,9 +130,6 @@ impl RasterPromotionPlanner {
             }
             if anchor.policy.requires_native() {
                 budget.anchor()?;
-                if let Some(source) = &anchor.source {
-                    budget.source_bytes(source)?;
-                }
                 fallbacks.push(RasterPromotionFallback {
                     context: target,
                     source_order: entry.source_order,
@@ -151,7 +148,7 @@ impl RasterPromotionPlanner {
                 });
                 continue;
             };
-            budget.text(&source)?;
+            budget.anchor()?;
             requests.push(PromotionRequest {
                 context: target,
                 source_order: entry.source_order,

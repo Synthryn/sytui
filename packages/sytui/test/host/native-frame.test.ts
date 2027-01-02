@@ -71,20 +71,20 @@ describe("native frame validation", () => {
     expect(() => nativeFrameSnapshot(unknown, ARTIFACT_PATH)).toThrow(/profile/);
   });
 
-  it("enforces aggregate frame text and span budgets before publishing", () => {
+  it("takes a screen full of text, however many bytes that is", () => {
     const value = validFrame();
     value.columns = 32_768;
     value.rows = 3;
-    value.emptyRuns = [];
+    value.emptyRuns = [{ start: 65_537, count: 32_767, styleId: "0" }];
     value.spans = Array.from({ length: 65_537 }, (_, index) => ({
       id: String(index + 1),
       row: Math.floor(index / 32_768),
       column: index % 32_768,
       width: 1,
-      text: "a",
+      text: "あ",
       styleId: "0",
     }));
-    expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrow(/aggregate UTF-8/);
+    expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.spans).toHaveLength(65_537);
   });
 
   it("rejects empty runs that overlap spans, leave cells uncovered, or leave the viewport", () => {

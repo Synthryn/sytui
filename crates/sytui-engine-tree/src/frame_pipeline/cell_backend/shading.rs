@@ -38,17 +38,22 @@ impl Canvas {
     }
 }
 
-/// Draw the cells coloured by halves; text painted at or above them keeps its cell whole.
-pub(super) fn half_surfaces(
+/// Draw the cells coloured by halves at `at` in the order of `surfaces`; text painted at or above
+/// them keeps its cell whole. A page has thousands of them, so they get no list of their own.
+pub(super) fn insert_halves(
+    surfaces: &mut Vec<PaintSurface>,
+    at: usize,
     halves: Vec<Half>,
     texts: &[TextExtent],
     (sidecar, profile, depth): (&CellSidecar, UnicodeProfile, AnsiColorDepth),
-) -> Result<Vec<PaintSurface>, FramePipelineError> {
-    let mut surfaces = Vec::new();
+) -> Result<(), FramePipelineError> {
+    let end = surfaces.len();
     for half in halves {
-        half.surfaces(sidecar, profile, depth, half.below(texts), &mut surfaces)?;
+        half.surfaces(sidecar, profile, depth, half.below(texts), surfaces)?;
     }
-    Ok(surfaces)
+    let added = surfaces.len() - end;
+    surfaces[at..].rotate_right(added);
+    Ok(())
 }
 
 /// A cell coloured in two parts by a block glyph.
