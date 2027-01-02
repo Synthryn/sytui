@@ -193,16 +193,16 @@ export class StdioInputFraming {
     const now = this.#arrivalTime();
     const since = this.#handedOutAt;
     const busyMs = now === undefined || since === undefined ? 0 : now - since;
-    const closed = new Promise<NodeTerminalHandleReadResult>((resolve) => {
+    return new Promise((resolve) => {
       this.#takingIn = resolve;
+      void this.#intake.run(busyMs).then(() => {
+        if (this.#takingIn === resolve) {
+          this.#takingIn = null;
+          resolve(read());
+        }
+        return undefined;
+      });
     });
-    const ending = this.#takingIn;
-    const takenIn = this.#intake.run(busyMs).then(() => {
-      if (this.#takingIn !== ending) return closed;
-      this.#takingIn = null;
-      return read();
-    });
-    return Promise.race([closed, takenIn]);
   }
 
   read(state: StdioHandleState): Promise<NodeTerminalHandleReadResult> {

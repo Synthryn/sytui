@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createStdioTerminalHandle } from "../../src/host/stdio.ts";
 import { MAX_INPUT_CHUNK_BYTES, MAX_QUEUED_INPUT_BYTES } from "../../src/host/stdio-utils.ts";
+import { createHarness } from "./host-node-harness.ts";
 import {
   CLOSE_PLAN,
   FakeInput,
@@ -214,16 +215,19 @@ describe("what a busy app reads of a full terminal", () => {
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
   });
 
-  it("is nothing once the terminal closes, and the read ends with it", async () => {
-    const { handle, input } = openHandle();
-    const terminal = typeByTurns(input, WHEEL, 8);
-    const read = handle.read();
-    expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
-    // The host calls a read that is not over by then stuck, and the app would end with an error.
-    const nextTurn = new Promise((resolve) => setImmediate(resolve, "still reading"));
-    await expect(Promise.race([read, nextTurn])).resolves.toMatchObject({
-      outcome: "unavailable",
+  it("is nothing once the terminal closes, and the host does not call the read stuck", async () => {
+    const input = new FakeInput();
+    const handle = createStdioTerminalHandle({ input, output: new FakeOutput(), rawMode: false });
+    const { host } = createHarness({
+      handleOpen: () => handle.open(OPEN_PLAN),
+      handleRead: () => handle.read(),
+      handleClose: () => handle.close(CLOSE_PLAN),
     });
+    await host.open();
+    const terminal = typeByTurns(input, WHEEL, 8);
+    const read = host.read();
+    await expect(host.close()).resolves.toMatchObject({ outcome: "closed", issues: [] });
+    await expect(read).resolves.toMatchObject({ outcome: "unavailable" });
     terminal.stop();
   });
 });
