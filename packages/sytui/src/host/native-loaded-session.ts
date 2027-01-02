@@ -246,9 +246,15 @@ function installNativeLoadedSplitFooterMethods(
   }
   if (handle.writeAbove !== undefined) {
     defineProperty(target, "writeAbove", {
-      value: function (this: unknown, rows: readonly string[], ticket?: number) {
+      value: function (
+        this: unknown,
+        rows: readonly string[],
+        ticket?: number,
+        footerRows?: number,
+        transaction?: string,
+      ) {
         receiverGuard(this);
-        return handle.writeAbove?.(rows, ticket);
+        return handle.writeAbove?.(rows, ticket, footerRows, transaction);
       },
     });
   }
