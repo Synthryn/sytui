@@ -395,6 +395,20 @@ fn a_container_shows_the_part_of_the_target_that_the_inner_one_shows() {
     assert_eq!(revealed(&page, false), Some(vec![(1, 1)]));
 }
 
+#[test]
+fn a_hidden_box_with_room_in_one_direction_is_brought_back_in_that_one() {
+    let mut view = container(1, 5, 0, None);
+    (view.scroll_extent.width, view.scroll_offset.columns) = (20, 1);
+    // As wide as the view and longer, and the target in it wider than the view and as long.
+    let mut around = placement(2, -1, 6, 10, 7, Some(1));
+    around.scroll_axes = LayoutScrollAxes::default();
+    (around.visible, around.clipped_rect) = (false, None);
+    let page = vec![view, around, placement(9, -1, 6, 12, 5, Some(2))];
+    let moved = FocusGeometry::scroll_into_view(&page.into(), 9, None, false).expect("reveal");
+    let offsets: Vec<_> = moved.iter().map(|to| to.requested_offset).collect();
+    assert_eq!(offsets, [LayoutScroll { columns: 0, rows: 6 }]);
+}
+
 /// Why directional focus from the first placement is refused, which admits all of them.
 fn refusal(placements: &[LayoutPlacement]) -> Option<FocusGeometryErrorKind> {
     let targets = [target(1)];
