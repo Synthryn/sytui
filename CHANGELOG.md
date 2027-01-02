@@ -370,6 +370,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A menu that closes after the window got narrower no longer erases the last printed line.
 - An app stopped with Ctrl+Z right after a print under an open menu goes on with `fg`.
 - With `resizeScrollback: "rebuild"`, lines no longer appear twice after a tmux pane gets narrower while the footer stands above the bottom.
+- A reply that moves from the footer to `<Scrollback>` in one state update stays on the screen: it no longer disappears for a moment, up to a second under an open menu in Ghostty. The footer no longer goes blank for a moment when its height changes.
 - An invalid exit code in `<Scrollback mark>` no longer stops later items, and Kitty no longer erases messages marked as prompts on resize.
 
 #### tmux, Rex, Windows, SSH and other terminals
