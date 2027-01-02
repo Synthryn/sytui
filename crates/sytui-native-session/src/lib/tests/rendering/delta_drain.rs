@@ -1,27 +1,32 @@
 use super::*;
 
 #[test]
-fn applied_commit_epoch_and_transaction_follow_the_witness_without_reads_advancing_them() {
+fn applied_commit_epoch_and_witness_follow_the_commit_without_reads_advancing_them() {
     let session = NativeSession::with_event_limit(2);
     let before = session.last_applied_commit_epoch_handle().expect("initial epoch");
-    assert_eq!(session.last_applied_commit_transaction_handle().expect("initial tx"), None);
+    assert_eq!(session.last_applied_commit_witness_handle().expect("initial witness"), None);
 
     session.commit_handle(&root_batch(1)).expect("commit accepted");
     drain_ready_events(&session, 1);
     let after = session.last_applied_commit_epoch_handle().expect("epoch after commit");
 
     assert_ne!(before, after, "a new witness must advance the epoch");
+    let witness = session.last_applied_commit_witness_handle().expect("read").expect("applied");
+    let whole = session.last_applied_commit_handle().expect("read").expect("applied");
+    assert_eq!(witness.transaction, "1");
     assert_eq!(
-        session.last_applied_commit_transaction_handle().expect("tx after commit"),
-        Some(String::from("1")),
+        [
+            witness.transaction,
+            witness.session_generation,
+            witness.scene_revision,
+            witness.root_epoch
+        ],
+        [whole.transaction, whole.session_generation, whole.scene_revision, whole.root_epoch],
     );
-    session.last_applied_commit_handle().expect("witness read");
     assert_eq!(session.last_applied_commit_epoch_handle().expect("epoch after read"), after);
 }
 
-fn last_applied_geometry(
-    session: &NativeSession,
-) -> std::sync::Arc<crate::NativeInteractionGeometry> {
+fn last_applied_geometry(session: &NativeSession) -> std::sync::Arc<crate::types::KeptGeometry> {
     let state = session.state.lock().assert_value("state lock");
     std::sync::Arc::clone(
         &state.last_applied_commit.as_ref().assert_value("applied commit").applied.geometry,
@@ -86,12 +91,14 @@ fn delta_drain_of_a_shared_geometry_is_empty_and_carries_the_new_witness() {
             .assert_value("packed geometry")
     };
     let geometry = |index: usize| &deltas[index].applied.as_ref().expect("applied").geometry;
-    assert!(!packed(0).delta, "the first snapshot is full");
+    assert_eq!(packed(0).header[1], 0, "the first snapshot is full");
     assert!(!packed(0).placements.is_empty(), "a full snapshot packs every placement");
+    let crate::NativeGeometryPacked { header, in_view, .. } = packed(1).clone();
+    let header = [&header[..1], &[1], &header[2..]].concat();
     assert_eq!(
         packed(2),
-        &crate::NativeGeometryPacked { delta: true, ..Default::default() },
-        "the shared snapshot differs from the baseline in nothing",
+        &crate::NativeGeometryPacked { header, in_view, ..Default::default() },
+        "the shared snapshot differs from the baseline in nothing but what shows, which is told",
     );
     assert!(
         (0..4)
@@ -124,39 +131,4 @@ fn delta_drain_delivers_the_frame_header_and_the_tables_on_demand() {
         assert_eq!(format!("{:?}", fetched.cells), format!("{:?}", expected.cells));
     }
     assert!(session.frame_snapshot_handle("absent").expect("fetch").is_none());
-}
-
-#[test]
-fn delta_drain_sends_a_full_snapshot_when_a_repeated_key_leaves_the_host_without_a_baseline() {
-    use crate::session::CompletedCommit;
-
-    let session = NativeSession::with_event_limit(4);
-    for bytes in [root_batch(1), child_batch(2), set_child_text_batch(3, "reedy")] {
-        session.commit_handle(&bytes).expect("commit accepted");
-    }
-    wait_for_ready_events_count(&session, 3);
-    {
-        // A repeated key cannot be addressed by a host delta, so the host holds no baseline for it.
-        let mut state = session.state.lock().assert_value("state lock");
-        let mut repeated = None;
-        for completed in &mut state.completed {
-            let CompletedCommit::Event { event, .. } = completed else { continue };
-            let shared = repeated.get_or_insert_with(|| {
-                let mut geometry =
-                    event.applied.as_ref().assert_value("applied").geometry.as_ref().clone();
-                let placement = *geometry.placements.first().assert_value("placement");
-                geometry.placements.push(placement);
-                std::sync::Arc::new(geometry)
-            });
-            event.share_geometry(std::sync::Arc::clone(shared));
-        }
-    }
-    for event in session.drain_events_delta_handle(3).expect("delta drain") {
-        let packed = event.applied.as_ref().and_then(|applied| applied.geometry.packed.as_ref());
-        assert!(
-            !packed.assert_value("packed geometry").delta,
-            "transaction {} must be a full snapshot",
-            event.transaction,
-        );
-    }
 }

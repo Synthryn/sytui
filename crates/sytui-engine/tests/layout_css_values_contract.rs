@@ -48,7 +48,8 @@ fn solve(nodes: &[Node<'_>]) -> Vec<Cells> {
     (0..nodes.len())
         .map(|index| {
             let id = u64::try_from(index).expect("id") + 2;
-            let rect = layout.placements.iter().find(|entry| entry.id == id).expect("box").rect;
+            let rect =
+                layout.placements.all().iter().find(|entry| entry.id == id).expect("box").rect;
             (rect.x, rect.y, rect.width, rect.height)
         })
         .collect()
@@ -403,7 +404,8 @@ fn fixed_widths_keep_the_fraction_of_a_column_on_both_routes() {
         engine.set_cell_pixel_metrics(pixels);
         let layout = engine.layout(LayoutViewport { columns: 120, rows: 44 }).expect("layout");
         for (id, (width, columns)) in (2_u64..).zip(widths) {
-            let placed = layout.placements.iter().find(|entry| entry.id == id).expect("box").rect;
+            let placed =
+                layout.placements.all().iter().find(|entry| entry.id == id).expect("box").rect;
             assert_eq!(placed.width, columns, "{width}, pixels: {}", pixels.is_some());
         }
     }

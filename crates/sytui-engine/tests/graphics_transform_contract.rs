@@ -174,7 +174,8 @@ fn cell_frame(engine: &mut Engine) -> (CommittedFrame, LayoutResult) {
 }
 
 fn placed(layout: &LayoutResult, id: u64) -> (i32, i32, bool) {
-    let placement = layout.placements.iter().find(|placement| placement.id == id).expect("placed");
+    let placement =
+        layout.placements.all().iter().find(|placement| placement.id == id).expect("placed");
     (placement.rect.x, placement.rect.y, placement.visible)
 }
 

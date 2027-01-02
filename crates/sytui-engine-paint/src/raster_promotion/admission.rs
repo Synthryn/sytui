@@ -2,10 +2,10 @@
 
 use super::{
     MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_COMPARISONS, MAX_RASTER_PROMOTION_CONTEXTS,
-    MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_TEXT, MAX_RASTER_PROMOTION_TEXT_BYTES,
-    MAX_RASTER_PROMOTION_WORK, RasterPromotionError, RasterPromotionLimits,
+    MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_TEXT, MAX_RASTER_PROMOTION_WORK,
+    RasterPromotionError, RasterPromotionLimits,
 };
-use crate::{NativeTextSource, PaintContextId, PaintRect};
+use crate::{PaintContextId, PaintRect};
 
 impl RasterPromotionLimits {
     /// Validate plan-wide ceilings against the engine hard bounds.
@@ -20,9 +20,6 @@ impl RasterPromotionLimits {
         }
         if self.max_text == 0 || self.max_text > MAX_RASTER_PROMOTION_TEXT {
             return Err(RasterPromotionError::limit("invalid raster promotion text limit"));
-        }
-        if self.max_text_bytes == 0 || self.max_text_bytes > MAX_RASTER_PROMOTION_TEXT_BYTES {
-            return Err(RasterPromotionError::limit("invalid raster promotion text-byte limit"));
         }
         if self.max_pixels == 0 || self.max_pixels > MAX_RASTER_PROMOTION_PIXELS {
             return Err(RasterPromotionError::limit("invalid raster promotion pixel limit"));
@@ -89,7 +86,6 @@ pub(super) struct PlanBudget {
     limits: RasterPromotionLimits,
     contexts: usize,
     text: usize,
-    text_bytes: usize,
     pixels: usize,
     bytes: usize,
     work: usize,
@@ -98,16 +94,7 @@ pub(super) struct PlanBudget {
 
 impl PlanBudget {
     pub(super) const fn new(limits: RasterPromotionLimits) -> Self {
-        Self {
-            limits,
-            contexts: 0,
-            text: 0,
-            text_bytes: 0,
-            pixels: 0,
-            bytes: 0,
-            work: 0,
-            comparisons: 0,
-        }
+        Self { limits, contexts: 0, text: 0, pixels: 0, bytes: 0, work: 0, comparisons: 0 }
     }
 
     pub(super) fn work(&mut self, amount: usize) -> Result<(), RasterPromotionError> {
@@ -130,11 +117,6 @@ impl PlanBudget {
         self.work(1)
     }
 
-    pub(super) fn text(&mut self, source: &NativeTextSource) -> Result<(), RasterPromotionError> {
-        self.anchor()?;
-        self.source_bytes(source)
-    }
-
     pub(super) fn anchor(&mut self) -> Result<(), RasterPromotionError> {
         self.text = self.text.checked_add(1).ok_or_else(|| {
             RasterPromotionError::limit("raster promotion text counter overflowed")
@@ -143,36 +125,6 @@ impl PlanBudget {
             return Err(RasterPromotionError::limit("raster promotion text limit exceeded"));
         }
         self.work(1)
-    }
-
-    pub(super) fn source_bytes(
-        &mut self,
-        source: &NativeTextSource,
-    ) -> Result<(), RasterPromotionError> {
-        let bytes = [
-            source.display_text.len(),
-            source.semantic_text.len(),
-            source.copy_text.len(),
-            source.search_text.len(),
-        ]
-        .into_iter()
-        .try_fold(0_usize, usize::checked_add)
-        .and_then(|bytes| {
-            source
-                .source_ranges
-                .len()
-                .checked_mul(size_of::<crate::PaintTextRange>())
-                .and_then(|ranges| bytes.checked_add(ranges))
-        })
-        .ok_or_else(|| RasterPromotionError::limit("raster promotion text bytes overflowed"))?;
-        self.text_bytes = self
-            .text_bytes
-            .checked_add(bytes)
-            .ok_or_else(|| RasterPromotionError::limit("raster promotion text bytes overflowed"))?;
-        if self.text_bytes > self.limits.max_text_bytes {
-            return Err(RasterPromotionError::limit("raster promotion text-byte limit exceeded"));
-        }
-        Ok(())
     }
 
     pub(super) fn footprint(&mut self, bounds: PaintRect) -> Result<(), RasterPromotionError> {

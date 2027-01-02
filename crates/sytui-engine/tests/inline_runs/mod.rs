@@ -124,7 +124,13 @@ fn right(run: &LayoutPlacement) -> i64 {
 /// The cells a lone run of `label`, with the spaces at its ends, reserves: its advance rounded up.
 fn alone(label: &str) -> u32 {
     let mut engine = spaced(&[label], COLUMNS, "pre");
-    placements(&mut engine).iter().find(|placement| placement.id == 10).expect("run").rect.width
+    placements(&mut engine)
+        .all()
+        .iter()
+        .find(|placement| placement.id == 10)
+        .expect("run")
+        .rect
+        .width
 }
 
 const LINES: [&[Run]; 3] = [
@@ -140,8 +146,8 @@ fn a_line_of_runs_is_as_wide_as_the_same_text_in_one_run() {
         let single = alone(&joined);
         let mut engine = row(runs);
         let all = placements(&mut engine);
-        let first = text_of(&all, runs, 0);
-        let last = text_of(&all, runs, runs.len() - 1);
+        let first = text_of(all.all(), runs, 0);
+        let last = text_of(all.all(), runs, runs.len() - 1);
         let width = right(&last) - i64::from(first.rect.x);
         assert!(
             (width - i64::from(single)).abs() <= 1,
@@ -157,7 +163,8 @@ fn every_run_starts_where_the_text_before_it_ends() {
         let mut engine = row(runs);
         let all = placements(&mut engine);
         for (index, pair) in runs.windows(2).enumerate() {
-            let (this, next) = (text_of(&all, runs, index), text_of(&all, runs, index + 1));
+            let (this, next) =
+                (text_of(all.all(), runs, index), text_of(all.all(), runs, index + 1));
             // The exact advance of a run is within a cell of the cells it alone would reserve, so
             // the gap between a run's ink and the next run's is the shaped space and no rounding.
             let reserved = f64::from(alone(pair[0].label()));
@@ -182,11 +189,12 @@ fn the_boxes_of_a_line_tile_the_cells() {
         let mut engine = row(runs);
         let all = placements(&mut engine);
         for index in 1..runs.len() {
-            let (before, run) = (text_of(&all, runs, index - 1), text_of(&all, runs, index));
+            let (before, run) =
+                (text_of(all.all(), runs, index - 1), text_of(all.all(), runs, index));
             assert_eq!(right(&before), i64::from(run.rect.x), "run {index} touches the one before");
             assert!(run.rect.width >= 1, "every run keeps a cell to be hit in");
         }
-        assert_eq!(lead(&all, &text_of(&all, runs, 0)), 0, "a line starts on a cell");
+        assert_eq!(lead(&all, &text_of(all.all(), runs, 0)), 0, "a line starts on a cell");
     }
 }
 
@@ -201,13 +209,17 @@ fn a_code_chip_keeps_its_cells_and_ends_the_line_on_a_cell() {
     ];
     let mut engine = row(&runs);
     let all = placements(&mut engine);
-    let chip = text_of(&all, &runs, 2);
+    let chip = text_of(all.all(), &runs, 2);
     assert_eq!(lead(&all, &chip), 0, "a cell-only run is laid out on its cells");
     assert_eq!(chip.rect.width, 4, "a column per character");
-    let before = text_of(&all, &runs, 1);
+    let before = text_of(all.all(), &runs, 1);
     assert_eq!(right(&before), i64::from(chip.rect.x), "the line ends on the chip's cell");
-    assert_eq!(lead(&all, &text_of(&all, &runs, 3)), 0, "the text goes on from the chip's cell");
-    let (first, second) = (text_of(&all, &runs, 0), text_of(&all, &runs, 1));
+    assert_eq!(
+        lead(&all, &text_of(all.all(), &runs, 3)),
+        0,
+        "the text goes on from the chip's cell"
+    );
+    let (first, second) = (text_of(all.all(), &runs, 0), text_of(all.all(), &runs, 1));
     let reserved = f64::from(alone("Wi Wi "));
     assert!(
         start(&all, &second) - start(&all, &first) > reserved - 1.0,
@@ -266,7 +278,7 @@ fn editable_text_on_a_line_keeps_its_graphemes_and_its_caret() {
     mutations.push(Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") });
     let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
     engine.apply_batch(&batch).expect("batch applies");
-    let day = text_of(&placements(&mut engine), runs, 2);
+    let day = text_of(placements(&mut engine).all(), runs, 2);
     let drawn = frame(&mut engine);
     assert_eq!(row_cells(&drawn), plain);
     // The box ends with the text, so the caret after "10" stands on its last cell.
@@ -462,7 +474,7 @@ fn wrapped_lines_of_words_draw_as_the_same_lines_in_one_run_each() {
         let mut top = None;
         for at in 0..WORDS.len() {
             let id = 11 + 2 * u64::try_from(at).expect("index");
-            let run = all.iter().find(|placement| placement.id == id).expect("word");
+            let run = all.all().iter().find(|placement| placement.id == id).expect("word");
             if top != Some(run.rect.y) {
                 lines.push(Vec::new());
                 top = Some(run.rect.y);
@@ -487,7 +499,7 @@ fn a_code_chip_between_words_keeps_one_space_each_side() {
         ([Run::Sans("for ")], [Run::Mono("ab"), Run::Sans(" ")], [Run::Sans("a ")]);
     let mut engine = rich(&[&before, &chip, &after], 40, "pre");
     let all = placements(&mut engine);
-    let at = |id: u64| *all.iter().find(|placement| placement.id == id).expect("node");
+    let at = |id: u64| *all.all().iter().find(|placement| placement.id == id).expect("node");
     let (word, code, space, next) = (at(11), at(13), at(14), at(16));
     assert_eq!(right(&word), i64::from(code.rect.x), "the space ends the word before the chip");
     assert_eq!(right(&code), i64::from(space.rect.x), "the chip meets the space after it");
@@ -528,7 +540,7 @@ fn the_text_after_a_chip_is_one_line_with_the_words_that_follow() {
     let (next, last) = ([Run::Sans("Next ")], [Run::Sans("words")]);
     let mut engine = rich(&[&say, &word, &chip, &next, &last], 60, "pre");
     let all = placements(&mut engine);
-    let at = |id: u64| *all.iter().find(|placement| placement.id == id).expect("node");
+    let at = |id: u64| *all.all().iter().find(|placement| placement.id == id).expect("node");
     // Word `n` is a box, then its parts: `say` 10-11, `word` 12-13, `chip` 14-16, `next` 17-18.
     let (first, word, code, dot, next) = (at(11), at(13), at(15), at(16), at(18));
     assert_eq!(right(&word), i64::from(code.rect.x), "the chip starts where the words end");
@@ -560,7 +572,7 @@ fn a_chip_starts_one_shaped_space_and_a_cell_remainder_after_the_word_before_it(
     ];
     let mut engine = rich(&words, 60, "pre");
     let all = placements(&mut engine);
-    let at = |id: u64| *all.iter().find(|placement| placement.id == id).expect("node");
+    let at = |id: u64| *all.all().iter().find(|placement| placement.id == id).expect("node");
     // Word `n` is a box, then its parts: `with` 16-17, the chip word 18 with chip 19 and dot 20.
     let (with, chip) = (at(17), at(19));
     assert_eq!(right(&with), i64::from(chip.rect.x), "the chip starts where the line ends");

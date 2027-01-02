@@ -36,7 +36,12 @@ fn body_columns(engine: &mut Engine) -> Vec<i32> {
     (0_u64..)
         .zip(MARKERS)
         .map(|(index, _)| {
-            all.iter().find(|placement| placement.id == 102 + 10 * index).expect("body").rect.x
+            all.all()
+                .iter()
+                .find(|placement| placement.id == 102 + 10 * index)
+                .expect("body")
+                .rect
+                .x
         })
         .collect()
 }

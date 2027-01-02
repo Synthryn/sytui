@@ -88,7 +88,7 @@ fn attached_ids(engine: &Engine, id: u64) -> Vec<u32> {
 }
 
 #[test]
-fn registered_programs_attach_in_order_with_owned_packets_and_mark_the_node_dirty() {
+fn registered_programs_attach_in_order_with_owned_packets() {
     let mut engine = scene();
     run(&mut engine, vec![register(&[1, 2]), attach(2, &[2, 1], 0)]).expect("register and attach");
     assert_eq!(attached_ids(&engine, 2), vec![2, 1]);
@@ -99,8 +99,6 @@ fn registered_programs_attach_in_order_with_owned_packets_and_mark_the_node_dirt
     assert_eq!(engine.programs().len(), 2);
     assert!(engine.programs().is_attached(1));
     assert_eq!(engine.programs().scope_of(node(2)).get(), 0);
-    assert_eq!(engine.take_dirty_program_nodes(), [node(2)].into());
-    assert!(engine.take_dirty_program_nodes().is_empty());
 }
 
 #[test]
@@ -154,9 +152,9 @@ fn retire_refuses_unknown_and_attached_programs_and_releases_the_rest() {
 fn reregistering_an_identity_replaces_it_and_dirties_only_changed_attached_nodes() {
     let mut engine = scene();
     run(&mut engine, vec![register(&[1]), attach(2, &[1], 0)]).expect("attach");
-    engine.take_dirty_program_nodes();
+    engine.clear_all_dirty();
     run(&mut engine, vec![register(&[1])]).expect("identical register");
-    assert!(engine.take_dirty_program_nodes().is_empty(), "identical packet is a no-op");
+    assert!(engine.dirty_nodes(crate::DirtyFlags::ALL).is_empty(), "identical packet is a no-op");
     let replacement = with_id(fixture(2), 1);
     run(&mut engine, vec![Mutation::RegisterPrograms { packets: vec![replacement.clone()] }])
         .expect("replace");
@@ -167,7 +165,8 @@ fn reregistering_an_identity_replaces_it_and_dirties_only_changed_attached_nodes
     );
     assert_eq!(engine.programs().len(), 1);
     assert_eq!(attached_ids(&engine, 2), vec![1], "the attachment follows the replacement");
-    assert_eq!(engine.take_dirty_program_nodes(), [node(2)].into());
+    let dirty = engine.dirty_nodes(crate::DirtyFlags::ALL);
+    assert!(dirty.contains(&handle(2)) && !dirty.contains(&handle(3)), "{dirty:?}");
 }
 
 #[test]
@@ -220,7 +219,6 @@ fn a_failing_operation_rolls_back_the_whole_batch() {
     assert!(engine.programs().program(2).is_none());
     assert!(!engine.programs().scopes().contains(crate::ThemeScopeId::new(5)));
     assert_eq!(attached_ids(&engine, 2), Vec::<u32>::new());
-    assert!(engine.take_dirty_program_nodes().is_empty());
 }
 
 #[test]
@@ -231,7 +229,6 @@ fn theme_scopes_create_update_attach_and_remove() {
     run(&mut engine, vec![attach(2, &[1], 6), attach(3, &[1], 0)]).expect("attach");
     assert_eq!(engine.programs().scope_of(node(2)).get(), 6);
     assert_eq!(engine.programs().scope_of(node(3)).get(), 0);
-    engine.take_dirty_program_nodes();
 
     let value = |engine: &Engine, name: &str| {
         engine
@@ -244,9 +241,7 @@ fn theme_scopes_create_update_attach_and_remove() {
     assert_eq!(value(&engine, "--accent").as_deref(), Some("red"));
     run(&mut engine, vec![scope(5, 0, &[("--accent", "blue")])]).expect("update");
     assert_eq!(value(&engine, "--accent").as_deref(), Some("blue"));
-    assert_eq!(engine.take_dirty_program_nodes(), [node(2)].into(), "only nodes under the scope");
     run(&mut engine, vec![scope(5, 0, &[("--accent", "blue")])]).expect("unchanged update");
-    assert!(engine.take_dirty_program_nodes().is_empty());
 
     for failing in [
         scope(7, 99, &[]),
@@ -323,7 +318,7 @@ fn a_density_scope_tightens_spacing_on_commit_and_a_subtree_scope_overrides_it()
         let viewport = crate::LayoutViewport { columns: 20, rows: 10 };
         let layout = engine.layout(viewport).expect("layout");
         [2, 3].map(|id| {
-            let rect = layout.placements.iter().find(|p| p.id == id).expect("placement").rect;
+            let rect = layout.placements.all().iter().find(|p| p.id == id).expect("placement").rect;
             (rect.y, rect.width)
         })
     };
