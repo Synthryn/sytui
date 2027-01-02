@@ -141,7 +141,8 @@ pub use sytui_engine_text::{
 pub use sytui_engine_tree::StyleClassProducer;
 pub use sytui_engine_tree::{
     CacheCounters, ComputedLength, ComputedValue, DrawnHit, Engine, HalfRows, NodeKind,
-    NodeSnapshotRef, PaintLevels, PixelCacheStats, ScrollThumbEdit, StyleClassCapture, StyleStates,
+    NodeSnapshotRef, PaintLevels, PictureDemand, PixelCacheStats, ScrollThumbEdit,
+    StyleClassCapture, StyleStates,
 };
 
 pub use sytui_engine_css::style_css;

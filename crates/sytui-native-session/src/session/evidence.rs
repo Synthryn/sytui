@@ -709,10 +709,11 @@ pub(crate) fn native_vector_graphics_evidence_is_current(
     if state.disposed
         || state.worker_failure.is_some()
         || state.output_desynchronized
-        || state
-            .work
-            .iter()
-            .any(|work| matches!(work, PendingWork::Input(_) | PendingWork::Resize { .. }))
+        || state.work.iter().any(|work| match work {
+            PendingWork::Input(input) => input.may_answer(),
+            PendingWork::Resize { .. } => true,
+            _ => false,
+        })
     {
         return false;
     }

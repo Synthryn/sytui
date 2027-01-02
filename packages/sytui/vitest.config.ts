@@ -18,25 +18,12 @@ const AREAS = [
 ] as const;
 const TEST_FILES = ["test/**/*.test.ts", "test/**/*.test.tsx"];
 
-const controllersSuite = process.env.SYTUI_TEST_CONTROLLERS_SUITE;
-const controllersStress = process.env.SYTUI_TEST_CONTROLLERS_STRESS === "1";
-const controllersFull = controllersSuite === "all";
 const conformanceProfile = readConformanceProfile();
 
 function area(name: (typeof AREAS)[number]): {
   include: string[];
   exclude?: string[];
 } {
-  if (name === "controllers") {
-    return {
-      include: [
-        controllersStress && !controllersFull
-          ? "test/controllers/**/*.stress.test.ts"
-          : "test/controllers/**/*.test.ts",
-      ],
-      exclude: controllersStress || controllersFull ? [] : ["test/controllers/**/*.stress.test.ts"],
-    };
-  }
   if (name === "conformance") {
     return {
       include:

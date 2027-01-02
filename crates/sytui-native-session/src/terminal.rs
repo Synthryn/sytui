@@ -14,10 +14,12 @@ mod io;
 mod loss;
 mod margin;
 mod output;
+mod picture_limit;
 mod restoration;
 mod runtime;
 mod runtime_protocol;
 pub(crate) mod split_footer;
+pub(crate) use split_footer::FooterChange;
 pub use split_footer::SplitFooterSettings;
 mod status_queries;
 mod synchronized;
@@ -35,7 +37,9 @@ use std::sync::{Arc, Mutex};
 pub use sytui_terminal::{
     ChildPty, ChildPtyError, ChildPtyOptions, ChildPtyState, ChildScreenView, TerminalSize,
 };
-use sytui_terminal::{GeometryProbe, KittyFrameBridge, KittyGraphicsProbe, TransferRoute};
+use sytui_terminal::{
+    GeometryProbe, KittyFrameBridge, KittyGraphicsProbe, TransferRoute, WriteReceipt,
+};
 
 use crate::BindingError;
 use crate::config::{self, PixelSettings, Renderer};
@@ -64,7 +68,9 @@ const SLOWEST_KITTY_BYTES_PER_MS: u64 = 1_000;
 const REPLY_READ_GRACE_MS: u64 = 1_000;
 /// A worker that wakes this much later than it asked to was not running, so no time was given.
 const LATE_WAKE_MS: u64 = 250;
-const MAX_RUNTIME_KITTY_REPLIES: usize = 4_096;
+/// Replies waited for at once: one for the upload and one for the placement of each picture of the
+/// largest page, so its first frame is not taken for a terminal that is behind.
+const MAX_RUNTIME_KITTY_REPLIES: usize = 2 * sytui_terminal::MAX_TERMINAL_PLACEMENTS;
 /// Maximum bytes retained while parsing one runtime Kitty reply command.
 const MAX_RUNTIME_KITTY_COMMAND_BYTES: usize = 256;
 
@@ -444,6 +450,7 @@ pub(super) struct NativeTerminal {
     /// When the first commit was first held for the startup probes.
     first_frame_held_ms: std::cell::Cell<Option<u64>>,
     graphics_loss: loss::GraphicsLoss,
+    picture_limit: picture_limit::PictureLimit,
     /// The window in which the first frame may leave its cell fallbacks blank.
     pending_frame: std::cell::Cell<PendingFrame>,
     /// A frame of the window did leave fallbacks blank, so the host owes a repaint.
@@ -452,7 +459,7 @@ pub(super) struct NativeTerminal {
     frame_clears: std::cell::Cell<bool>,
     /// The frame whose pictures are still on their way.
     waiting_frame: Option<commit::WaitingFrame>,
-    /// The frame last composed left every picture out (see `loss.rs`).
+    /// The frame last composed left every picture out (see `picture_limit.rs`).
     frame_without_pictures: std::cell::Cell<Option<&'static str>>,
     graphics_evidence_closed: bool,
     #[cfg(test)]
@@ -475,11 +482,13 @@ pub(super) struct NativeTerminal {
 /// Failure while assembling or publishing one committed cell/graphics frame.
 ///
 /// Preparation only touches a cloned bridge and has not reached the terminal;
-/// output failures may have left a partial protocol frame that needs recovery.
+/// output failures may have left a partial protocol frame that needs recovery. One that is written
+/// is on the terminal as a whole, and what that answers to it cannot be followed.
 #[derive(Debug)]
 pub(super) enum CommittedFrameError {
     Preparation(BindingError),
     Output(BindingError),
+    Written(WriteReceipt, BindingError),
 }
 
 impl CommittedFrameError {

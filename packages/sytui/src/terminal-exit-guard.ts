@@ -4,6 +4,7 @@ import {
   releaseHeldOutput,
   RESET_CHANGES,
   RESTORE_MODES,
+  sessionChanges,
   terminalLent,
 } from "./host/held-output.ts";
 import { restoreNativeConsole } from "./host/native-loader.ts";
@@ -23,22 +24,25 @@ const DISPOSE_WINDOW_MS = 1_000;
  *
  * `ownedSession` returns the session that draws on this terminal, once there is one. Closing it
  * waits for the answers the terminal still owes, which would otherwise be typed into the shell.
+ * `output` is the stream the app draws on.
  */
 export function guardTerminalUntilExit(
   alternateScreen: boolean,
   ownedSession: () => { dispose(): void } | null = () => null,
+  output: object = process.stdout,
 ): () => void {
   const restore = (): void => {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, FRAME_SETTLE_MS);
     // A lent terminal already has its modes back, and belongs to whoever has it.
-    if (!terminalLent()) {
+    if (!terminalLent(output)) {
       // Before the session closes: some modes are kept per screen, and closing leaves this one.
       writeRestore(RESTORE_MODES);
       // The session leaves the screen it entered. Leaving a screen that was never entered would
       // move the cursor of an inline app.
       const session = ownedSession();
       if (session === null || !closeSession(session)) {
-        if (session !== null) writeRestore(RESET_CHANGES);
+        // First the settings' own values, then those that were there before.
+        if (session !== null) writeRestore(`${RESET_CHANGES}${sessionChanges()}`);
         if (alternateScreen) writeRestore(LEAVE_ALTERNATE_SCREEN);
       }
     }
