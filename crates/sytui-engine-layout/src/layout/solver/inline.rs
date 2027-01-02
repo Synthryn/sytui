@@ -240,11 +240,7 @@ impl LayoutTree {
         }
         let mut atoms: Vec<AtomKid> = Vec::with_capacity(boxes.len());
         for child in boxes {
-            // Its columns are solved apart from the frame, so they are never stacked.
-            self.no_stack += 1;
-            let synced = self.sync_node(child, Some(child), FRAME, depth + 1, None, visited);
-            self.no_stack -= 1;
-            synced?;
+            self.sync_apart(child, FRAME, depth, visited)?;
             if level(child) == Level::OutOfFlow {
                 continue;
             }

@@ -30,6 +30,15 @@ impl Known {
     }
 }
 
+/// `steps` with what each has in common with the one before in the same allocations.
+pub(super) fn handed_on(mut steps: Vec<Step>) -> Vec<Step> {
+    let mut known = Known::default();
+    for step in &mut steps {
+        step.root = LayoutNode::clone(&known.hand_on(step.root.clone()));
+    }
+    steps
+}
+
 /// `node` with what is in it changed by `edit`, which may drop a child or put others in its place.
 fn rebuilt(
     node: &LayoutNode,
@@ -114,11 +123,8 @@ struct Search {
 
 impl Search {
     /// Keep `steps` if they show the fault too.
-    fn take(&mut self, mut steps: Vec<Step>) -> bool {
-        let mut known = Known::default();
-        for step in &mut steps {
-            step.root = LayoutNode::clone(&known.hand_on(step.root.clone()));
-        }
+    fn take(&mut self, steps: Vec<Step>) -> bool {
+        let steps = handed_on(steps);
         match first_fault(&steps, self.units, &Solves::new(0)) {
             Some(fault) if fault.kind == self.fault.kind => {
                 self.steps = steps;
