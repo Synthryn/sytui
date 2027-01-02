@@ -538,6 +538,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Typing, hovering and focus moves in large apps do work only for what changed, keys are handled before the next frame, long code and diffs are highlighted once, large pictures are not decoded every frame, scrolling sends far fewer bytes, and program output without line breaks no longer grows memory.
 - A long text typed or pasted without bracketed paste onto a list, tab list or select no longer blocks the app for seconds.
 - Typing in a field stays fast on long pages that hold a button or a growing field, and a scrolled line no longer lays out the whole page again.
+- An open menu, popover or dialog no longer makes each key, click and scrolled line slower on a long page, and neither do several sessions in one process.
 - Scrolling a long document is faster: in 5,000 lines of Markdown, a line scrolled with the wheel showed after 109 ms and now shows after 83. An arrow key that scrolls took 103 ms and takes 79.
 - A Markdown document with code blocks shows its first picture sooner: a code block no longer waits until the grammars of other languages are ready. For 200 lines it took 1.34 seconds and takes 1.15.
 - In terminals with Kitty graphics, a very long page no longer lays itself out three times before its first finished picture. A page of 5,000 rows took about 1.8 to 2.8 seconds and takes about 0.9.

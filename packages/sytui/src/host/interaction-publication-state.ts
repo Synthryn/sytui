@@ -14,7 +14,11 @@ import {
   type InputInteractionArtifactSnapshot,
   type InputInteractionArtifacts,
 } from "./interaction-artifacts.ts";
-import { freezeArtifactSnapshot, freezeHitRegions } from "./interaction-artifact-sharing.ts";
+import {
+  artifactSharing,
+  freezeArtifactSnapshot,
+  freezeHitRegions,
+} from "./interaction-artifact-sharing.ts";
 import {
   InputInteractionPublicationLeaseManager,
   type InputInteractionPublicationLease,
@@ -49,6 +53,7 @@ export class InputInteractionPublicationState {
   readonly #preparations = new WeakSet<InputInteractionArtifactPreparation>();
   readonly #unchanged = new WeakSet<InputInteractionArtifactPreparation>();
   readonly #validated = new ArtifactValidationMemo();
+  readonly #sharing = artifactSharing();
   #focusRequest: FocusRequest | null = null;
   #fallbackFocus: bigint | null = null;
   #revealedFocus: bigint | null = null;
@@ -139,7 +144,7 @@ export class InputInteractionPublicationState {
     }
     let frozen: InputInteractionArtifactSnapshot;
     try {
-      frozen = freezeArtifactSnapshot(artifacts, this.#snapshot ?? undefined);
+      frozen = freezeArtifactSnapshot(artifacts, this.#snapshot ?? undefined, this.#sharing);
     } catch (cause: unknown) {
       return failure(
         artifactError(

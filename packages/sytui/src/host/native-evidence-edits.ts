@@ -128,6 +128,55 @@ export function evidenceEdits(
 }
 
 /**
+ * Whether what came stands in the same modal scopes, and there at the same level, as what went: the
+ * scopes, what is in each and which one is on top are then as they were.
+ */
+export function sameModalScopes(
+  base: EvidenceArrays,
+  next: EvidenceArrays,
+  { placements, geometryRegions }: EvidenceEdits,
+): boolean {
+  return (
+    sameNames(
+      scopedPlacements(base.placements, placements.gone),
+      scopedPlacements(next.placements, placements.fresh),
+    ) &&
+    sameNames(
+      scopedRegions(base.geometryHitRegions, geometryRegions.gone),
+      scopedRegions(next.geometryHitRegions, geometryRegions.fresh),
+    )
+  );
+}
+
+const sameNames = (left: ReadonlySet<string>, right: ReadonlySet<string>): boolean =>
+  left.size === right.size && [...left].every((name) => right.has(name));
+
+const scopedPlacements = (list: Placements, positions: readonly number[]): ReadonlySet<string> =>
+  new Set(
+    positions.flatMap((position) => {
+      const placement = list?.identityAt(position);
+      const scope = placement?.modalScope;
+      if (placement === undefined || scope === undefined || scope === null) return [];
+      const { node, zIndex, sourceOrder, isOverlay, backdrop = false } = placement;
+      const level = `${zIndex}/${sourceOrder}/${isOverlay && backdrop}`;
+      return `${node}/${scope.node}:${scope.generation}/${level}`;
+    }),
+  );
+
+const scopedRegions = (
+  regions: EvidenceArrays["geometryHitRegions"],
+  positions: readonly number[],
+): ReadonlySet<string> =>
+  new Set(
+    positions.flatMap((position) => {
+      const region = regions?.[position];
+      const scope = region?.modalScope;
+      if (region === undefined || scope === undefined || scope === null) return [];
+      return `${region.target.node}/${region.owner.node}/${scope.node}:${scope.generation}`;
+    }),
+  );
+
+/**
  * The nodes of the semantic targets an edit took out for good. `undefined` when `same` does not
  * hold for one that was replaced, or a node names two targets.
  */
