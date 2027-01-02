@@ -350,11 +350,7 @@ impl FocusGeometry {
             let reachable = (scrolls && overlay.is_none()).then_some(placements);
             let viewport = viewport_for(target_rect, viewport, reachable, &current)?;
             let [across, down] = hidden_box;
-            let (columns, rows) = (across.unwrap_or(sought), down.unwrap_or(sought));
-            let delta = reveal_delta(
-                cells(DrawnRegion { top: rows.top, bottom: rows.bottom, ..columns })?,
-                viewport,
-            );
+            let delta = delta_for(target_rect, hidden_box, viewport)?;
             let requested_offset = LayoutScroll {
                 columns: scrolled(current.scroll_offset.columns, delta.columns, max_columns),
                 rows: scrolled(current.scroll_offset.rows, delta.rows, max_rows),
@@ -591,6 +587,28 @@ fn reveal_delta(target: LayoutRect, viewport: LayoutRect) -> FocusScrollDelta {
         columns: along(target.x, target.width, viewport.x, viewport.width),
         rows: along(target.y, target.height, viewport.y, viewport.height),
     }
+}
+
+/// How far to scroll for `target` and the box around it that is out of view, where that has room
+/// across and down. With room in one direction alone it stays out of view for the other one: it is
+/// put in place there first, and where it is in place the target decides.
+fn delta_for(
+    target: LayoutRect,
+    [across, down]: [Option<DrawnRegion>; 2],
+    viewport: LayoutRect,
+) -> Result<FocusScrollDelta, GeometryFailure> {
+    let of_target = reveal_delta(target, viewport);
+    let has_room = across.is_some() && down.is_some();
+    let of_box = |held: Option<DrawnRegion>| {
+        held.map(|held| Ok(reveal_delta(cells(held)?, viewport))).transpose()
+    };
+    let decided = |of_box: Option<i64>, of_target: i64| {
+        of_box.filter(|delta| has_room || *delta != 0).unwrap_or(of_target)
+    };
+    Ok(FocusScrollDelta {
+        columns: decided(of_box(across)?.map(|delta| delta.columns), of_target.columns),
+        rows: decided(of_box(down)?.map(|delta| delta.rows), of_target.rows),
+    })
 }
 
 fn scrolled(current: u32, delta: i64, max: u32) -> u32 {

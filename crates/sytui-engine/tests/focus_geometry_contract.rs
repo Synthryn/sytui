@@ -410,6 +410,20 @@ fn a_hidden_box_with_room_in_one_direction_is_brought_back_in_that_one() {
 }
 
 #[test]
+fn a_hidden_box_with_room_in_one_direction_keeps_no_target_out_of_view() {
+    // As wide as the view and longer, below it: the target in it is beside the view.
+    let mut view = container(1, 3, 0, None);
+    view.scroll_extent.width = 31;
+    let mut around = placement(2, 0, 4, 10, 8, Some(1));
+    around.scroll_axes = LayoutScrollAxes::default();
+    (around.visible, around.clipped_rect) = (false, None);
+    let page = vec![view, around, placement(9, 21, 1, 10, 8, Some(2))];
+    let moved = FocusGeometry::scroll_into_view(&page.into(), 9, None, false).expect("reveal");
+    let offsets: Vec<_> = moved.iter().map(|to| to.requested_offset).collect();
+    assert_eq!(offsets, [LayoutScroll { columns: 21, rows: 1 }]);
+}
+
+#[test]
 fn a_target_longer_than_the_content_box_shows_in_the_padding_too() {
     let mut view = container(1, 5, 3, None);
     (view.content_rect.y, view.content_rect.height) = (1, 3);
