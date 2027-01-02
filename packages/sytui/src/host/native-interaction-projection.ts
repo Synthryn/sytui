@@ -13,6 +13,7 @@ import {
   evidenceArrays,
   evidenceEdits,
   goneArtifactTargets,
+  isProduced,
   matchingArtifactRegion,
   type EvidenceArrays,
   type EvidenceEdits,
@@ -52,7 +53,7 @@ interface Projected {
 const sameScreen = (left: ScreenSize | undefined, right: ScreenSize | undefined): boolean =>
   left?.columns === right?.columns && left?.rows === right?.rows;
 
-const recentProjections = new RecentMemo<NativeProjection>(4);
+const recentProjections = new RecentMemo<NativeProjection>(4, isProduced);
 
 export function projectNativeEvidence(
   artifacts: InputInteractionArtifactSnapshot,

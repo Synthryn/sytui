@@ -117,8 +117,19 @@ function composed(first: ListEdit, second: ListEdit): ListEdit {
 }
 
 /** Two sorted position lists as one, without repeats. */
-export const merged = (left: readonly number[], right: readonly number[]): readonly number[] =>
-  [...new Set([...left, ...right])].toSorted((a, b) => a - b);
+export function merged(left: readonly number[], right: readonly number[]): readonly number[] {
+  if (left.length === 0) return right;
+  if (right.length === 0) return left;
+  const all: number[] = [];
+  let [a, b] = [0, 0];
+  while (a < left.length || b < right.length) {
+    const position = Math.min(left[a] ?? Infinity, right[b] ?? Infinity);
+    all.push(position);
+    if (left[a] === position) a += 1;
+    if (right[b] === position) b += 1;
+  }
+  return all;
+}
 
 /**
  * Where the entries at `positions` of one list, all of them in both, sit in the other one. `here`

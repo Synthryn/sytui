@@ -9,6 +9,7 @@ import {
   evidenceArrays,
   evidenceEdits,
   goneArtifactTargets,
+  isProduced,
   matchingArtifactRegion,
   type EvidenceArrays,
 } from "./native-evidence-edits.ts";
@@ -138,7 +139,7 @@ interface ValidatedEvidence extends EvidenceArrays {
 
 // A text-only commit republishes the same target, hit-region and focus arrays against the same
 // semantic arrays, which already passed; only the commit scalars are checked again.
-const recentValidations = new RecentMemo<ValidatedEvidence>(4);
+const recentValidations = new RecentMemo<ValidatedEvidence>(4, isProduced);
 
 function validateCommitEvidence(
   evidence: NativeInteractionEvidence,

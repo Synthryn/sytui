@@ -22,6 +22,13 @@ export interface EvidenceArrays {
   readonly geometryHitRegions: NativeInteractionGeometry["hitRegions"] | undefined;
 }
 
+/**
+ * Whether the semantic snapshot is a producer's, which has no hit regions, or a projected one. What
+ * is read from one says nothing about the other.
+ */
+export const isProduced = ({ artifactHitRegions }: EvidenceArrays): boolean =>
+  artifactHitRegions.length === 0;
+
 export function evidenceArrays(
   artifacts: Artifacts,
   evidence: NativeInteractionEvidence,
@@ -63,6 +70,7 @@ export function evidenceEdits(
     base.hitRegions === undefined ||
     placements === undefined ||
     base.placements === undefined ||
+    isProduced(next) !== isProduced(base) ||
     (next.geometryHitRegions === undefined) !== (base.geometryHitRegions === undefined)
   ) {
     return undefined;
