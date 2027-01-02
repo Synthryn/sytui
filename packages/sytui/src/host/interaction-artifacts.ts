@@ -1,7 +1,7 @@
 import { CommandRegistry } from "../core/interaction-commands.ts";
 import { EventDispatcher, type InteractionTarget } from "../core/interaction-events.ts";
 import { FocusManager, type FocusScopeDefinition } from "../core/interaction-focus.ts";
-import { HitTester, type HitRegion } from "../core/interaction-pointer.ts";
+import { HitTester, type HitRegion, type HitRegionRecord } from "../core/interaction-pointer.ts";
 import {
   type CommandDefinition,
   type InteractionError,
@@ -12,6 +12,8 @@ import { DEEP_FROZEN } from "../core/interaction-prepared-private.ts";
 import { validateTargetReplacement } from "../core/interaction-reconciliation.ts";
 import { success, failure } from "../runtime/result.ts";
 import { isCanonicalUint64 } from "../runtime/guards.ts";
+import type { AbsoluteArtifactSnapshot } from "./absolute-artifacts.ts";
+import type { CommitPlaces } from "./commit-places.ts";
 import { incrementalIndex } from "../runtime/incremental-index.ts";
 import { departures, listEdit } from "../runtime/list-edit.ts";
 
@@ -22,7 +24,7 @@ export interface InputInteractionArtifactSource {
   readonly commandTargets?: readonly InputInteractionCommandTarget[];
   readonly focusOrder: readonly bigint[];
   readonly focusScopes: readonly FocusScopeDefinition[];
-  readonly hitRegions: readonly HitRegion[];
+  readonly hitRegions: readonly HitRegionRecord[];
   /** Opaque per-element hooks retained outside serialized scene props. */
   readonly lifecycleTargets?: readonly InputInteractionLifecycleTarget[];
   readonly parents: readonly InputInteractionParent[];
@@ -40,7 +42,12 @@ export interface InputInteractionCommandTarget {
 }
 
 export interface InputInteractionArtifacts {
-  readonly hitRegions: readonly HitRegion[];
+  readonly hitRegions: readonly HitRegionRecord[];
+  /**
+   * Internal: where the placements stood in the commit these regions were derived from, for those
+   * that name one in place of rectangles. A scroll changes this alone.
+   */
+  readonly places?: CommitPlaces;
 }
 
 export interface InputInteractionArtifactLimits {
@@ -98,9 +105,10 @@ export interface InputInteractionLifecycleTarget {
   readonly metadata: InputInteractionLifecycleMetadata;
 }
 
+/** A snapshot of `source`, whose hit regions say themselves where they are. */
 export function createInputInteractionArtifactSnapshot(
-  source: InputInteractionArtifactSource,
-): InputInteractionArtifactSnapshot {
+  source: InputInteractionArtifactSource & { readonly hitRegions: readonly HitRegion[] },
+): AbsoluteArtifactSnapshot {
   return Object.freeze({
     accessibility: source.accessibility,
     bindings: source.bindings,
@@ -155,7 +163,7 @@ export class ArtifactValidationMemo {
   /** The pair checked last: the next one mostly differs from it in a few records. */
   lastTopology: Topology | undefined;
   /** The regions, if any, whose targets and owners were checked last, and in which tree. */
-  lastHitReferences: (Topology & { readonly regions: readonly HitRegion[] }) | undefined;
+  lastHitReferences: (Topology & { readonly regions: readonly HitRegionRecord[] }) | undefined;
   /** Reference-checked array -> the `targets` array it was checked against. */
   readonly focusOrder = new WeakMap<object, object>();
   readonly focusScopes = new WeakMap<object, object>();
@@ -250,14 +258,14 @@ function validatedOnce(
 }
 
 /** The last hit region array each validated-regions set covered whole: every region in it is known. */
-const COVERED_REGIONS = new WeakMap<WeakSet<object>, readonly HitRegion[]>();
+const COVERED_REGIONS = new WeakMap<WeakSet<object>, readonly HitRegionRecord[]>();
 
 /**
  * Regions are independent, so only unvalidated ones reach the tester. An array patched from the last
  * covered one is diffed by position instead of by a lookup per region.
  */
 function validateHitRegions(
-  regions: readonly HitRegion[],
+  regions: readonly HitRegionRecord[],
   limits: InputInteractionArtifactLimits,
   known: WeakSet<object> | undefined,
 ): InteractionResult<boolean> {
@@ -267,7 +275,7 @@ function validateHitRegions(
   const edit = covered === undefined ? undefined : listEdit(regions, covered);
   const candidates = edit?.fresh.map((at) => regions[at]) ?? regions;
   const fresh = candidates.filter(
-    (region): region is HitRegion => region !== undefined && !known.has(region),
+    (region): region is HitRegionRecord => region !== undefined && !known.has(region),
   );
   const result = fresh.length === regions.length ? tester.replace(regions) : tester.replace(fresh);
   if (result.ok) {
@@ -473,9 +481,9 @@ function validateHitReferences(
  */
 function uncheckedRegions(
   topology: Topology,
-  regions: readonly HitRegion[],
+  regions: readonly HitRegionRecord[],
   last: NonNullable<ArtifactValidationMemo["lastHitReferences"]>,
-): readonly HitRegion[] {
+): readonly HitRegionRecord[] {
   const edit = listEdit(regions, last.regions);
   const moves = topologyDepartures(topology, last);
   if (edit === undefined || moves === undefined || moves.changed.length > 0) return regions;
@@ -627,7 +635,7 @@ function checkTopology(topology: Topology): InteractionResult<boolean> {
 }
 
 function validateHitOwnership(
-  regions: readonly HitRegion[],
+  regions: readonly HitRegionRecord[],
   parents: ReadonlyMap<bigint, bigint | null>,
 ): InteractionResult<boolean> {
   for (const region of regions) {

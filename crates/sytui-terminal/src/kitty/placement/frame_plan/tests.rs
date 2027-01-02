@@ -128,6 +128,7 @@ fn bridge_plan(destination: ClipRect, visible_destination: Option<ClipRect>) -> 
             text_layer: crate::PlacementTextLayer::BelowText,
         }],
         file_uploads: false,
+        may_wait: false,
     }
 }
 
@@ -138,6 +139,7 @@ fn redraw(pixels: &mut SharedPixels, draw: impl FnOnce(&mut Vec<u8>)) {
     *pixels = bytes.into();
 }
 
+mod ahead;
 mod bridge;
 mod caching;
 mod coverage;

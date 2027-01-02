@@ -3,8 +3,6 @@
 #[cfg(feature = "napi")]
 use napi_derive::napi;
 
-use super::ChunkedList;
-
 /// A bounded integer rectangle emitted by the native layout solver.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
@@ -77,20 +75,6 @@ pub enum NativePointerEvents {
     Auto,
     /// The region passes pointer input through.
     None,
-}
-
-impl NativeGeometryPlacement {
-    /// The cells a pointer finds the node in before clipping: its box, and its text past the right
-    /// edge of that.
-    pub(crate) fn hit_rect(&self) -> NativeGeometryRect {
-        let end = |rect: &NativeGeometryRect| i64::from(rect.column) + i64::from(rect.width);
-        let past = end(&self.content_rect) - end(&self.rect);
-        if self.content_rect.width == 0 || past <= 0 {
-            return self.rect;
-        }
-        let past = u32::try_from(past).unwrap_or(u32::MAX);
-        NativeGeometryRect { width: self.rect.width.saturating_add(past), ..self.rect }
-    }
 }
 
 impl NativePointerEvents {
@@ -279,7 +263,7 @@ pub struct NativeGeometryHitRegion {
     /// Whether the region is visible.
     pub visible: bool,
     /// Paint order used to resolve overlapping regions.
-    pub paint_order: u32,
+    pub paint_order: i64,
     /// Explicit stacking evidence identifying a passive backdrop.
     pub backdrop: bool,
     /// Generation-bound modal scope for this hit target, when present.
@@ -392,67 +376,76 @@ pub struct NativeInteractionGeometry {
     /// Conditions active when the geometry was solved.
     pub active_conditions: Vec<String>,
     /// Placements of retained nodes.
-    pub placements: ChunkedList<NativeGeometryPlacement>,
+    pub placements: Vec<NativeGeometryPlacement>,
     /// Hit regions for pointer routing.
-    pub hit_regions: ChunkedList<NativeGeometryHitRegion>,
+    pub hit_regions: Vec<NativeGeometryHitRegion>,
     /// Set by the host event drain only: the entries as packed records, with
     /// `placements` and `hit_regions` left empty.
     pub packed: Option<NativeGeometryPacked>,
 }
 
-/// The entries of one drained geometry as fixed-width `u32` records, so the host
-/// reads them from typed arrays instead of one object per entry.
+/// One drained geometry as fixed-width `u32` records, so that the host reads it from typed arrays
+/// instead of one object per entry.
 ///
-/// Identities are `u64` values split into a low and a high word, signed cells keep
-/// their two's-complement bits, and an absent optional field is zero with its flag
-/// bit clear. The host decoder in `native-geometry-packed.ts` mirrors both layouts.
+/// Identities are `u64` values split into a low and a high word, signed numbers keep their
+/// two's-complement bits, and an absent optional field is zero with its flag bit clear. The host
+/// decoder in `native-geometry-packed.ts` mirrors the layouts.
 ///
-/// A placement is 43 words: flags (bit 0 owner, 1 native owner, 2 clipped rect,
-/// 3 visible, 4 overlay, 5 backdrop, 6 modal scope, 7 visible child anchor), node,
-/// generation, owner, native node, native owner, rect, content rect, clipped rect
-/// (column, row, width, height each), scroll extent (width, height), scroll offset
-/// (columns, rows), z-index, source order, modal scope and anchor child (node,
-/// generation, native node each), intra-child row, viewport row. The few placements with scroll
-/// styles have a record in `scroll_styles` too, and those laid out in pixels one in `pixel_boxes`.
-///
-/// A hit region is 42 words: flags (bit 0 clip rect, 1 owner span, 2 visible,
-/// 3 backdrop, 4 modal scope, 5 `pointer-events: none`, 6 disabled, 7 rounded mask),
-/// target, owner, rect, clip rect, owner span, scroll offset, paint order, modal
-/// scope, mask bounds, mask depth, mask shape generation, mask byte count. Mask
-/// bytes follow each other in `masks` in record order.
+/// Boxes stand in frames: a scroll container opens one for its content, so that scrolling it
+/// changes the frame and none of the boxes in it. Rectangles of placements and frames are in the
+/// units of the header, counted from the frame the record names.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object, object_to_js = false))]
 pub struct NativeGeometryPacked {
-    /// True when the records patch the geometry last delivered to the host;
-    /// false replaces it.
-    pub delta: bool,
-    /// Packed placement records.
+    /// One record of seven words: the version of the format, whether the records change the
+    /// geometry last delivered to the host (1) or replace it (0), the columns and the rows of a
+    /// cell in units, the width and the height of a cell in pixels (0 when not known), and how
+    /// many frames there are.
+    pub header: Vec<u32>,
+    /// Placements, 37 words each: flags (bit 0 owner, 1 native owner, 2 the clip is a rectangle,
+    /// 3 it lets nothing through, 4 overlay, 5 backdrop, 6 modal scope, 7 opens a frame), node,
+    /// generation, owner, native node, native owner, frame, rect, content rect, clip (column, row,
+    /// width, height each), scroll extent (width, height), z-index, source order, modal scope
+    /// (node, generation, native node), the frame its content stands in, rank in the order of
+    /// painting, one zero word.
     pub placements: Vec<u32>,
-    /// Packed hit-region records.
+    /// Frames, 22 words each: number, number of the frame it stands in, native node that opened
+    /// it, flags (bit 0 the clip is a rectangle, 1 it lets nothing through, 2 visible child
+    /// anchor), shift (columns, rows), clip in the coordinates of the frame around it, scroll
+    /// offset in cells (columns, rows), anchor child (node, generation, native node), intra-child
+    /// row, viewport row, one zero word.
+    pub frames: Vec<u32>,
+    /// Hit regions, 34 words each: flags (bit 0 owner span, 1 backdrop, 2 modal scope,
+    /// 3 `pointer-events: none`, 4 disabled, 5 rounded mask), target, owner (node, generation,
+    /// native node each), native node of the placement it is over, native node of the placement
+    /// of its owner, rank in the order of painting, modal scope, mask bounds, mask depth, mask
+    /// shape generation, mask byte count, position of the placement it is over, which orders
+    /// regions of one rank, one zero word. Its rectangles are those of the two placements.
     pub hit_regions: Vec<u32>,
-    /// Mask bytes in record order.
+    /// Parts of the hit regions in view whose inline element is on several lines, seven words
+    /// each: native node of the placement the region is over, a rectangle in cells relative to
+    /// that of the region, one zero word. The parts of one region follow each other. Each message
+    /// has all of them.
+    pub hit_region_parts: Vec<u32>,
+    /// Placements in view that are drawn beside their cells by half rows, three words each:
+    /// native node, pixels below its cells. Each message has all of them.
+    pub half_rows: Vec<u32>,
+    /// Native nodes of the placements of which something shows, in their order. Each message has
+    /// all of them.
+    pub in_view: Vec<u32>,
+    /// Scroll styles of placements in this message, eleven words each: native node, flags (bit 0
+    /// columns locked, 1 rows locked), then scroll margin and scroll padding (top, right, bottom,
+    /// left each).
+    pub scroll_styles: Vec<u32>,
+    /// Bytes of the rounded masks in the order of their regions.
     pub masks: Vec<u8>,
     /// Native nodes of placements dropped since the baseline (delta only).
     pub removed_placements: Vec<u32>,
     /// Target and owner native nodes of hit regions dropped since the baseline (delta only).
     pub removed_hit_regions: Vec<u32>,
-    /// Runs of consecutive placements that moved whole since the baseline (delta only): four
-    /// words each, the position of the first placement in the host's list, the count, then the
-    /// column and row offset (`i32` bits). The host moves the rect, content rect and clipped
-    /// rect of those placements by the offset; they are not among the changed ones. A hit
-    /// region that is invisible in the baseline and now, and differs only in its rectangles, is
-    /// not among the changed ones either: its position is only sent once it can be hit.
+    /// Runs of consecutive placements that moved inside their frame since the baseline (delta
+    /// only), four words each: the position of the first in the list of the host, how many, and
+    /// the columns and rows in units that it moves their rect, content rect and clip by. They are
+    /// not among the placements above.
     pub shifts: Vec<u32>,
-    /// Scroll styles of placements in this message, ten words each: the position of the placement
-    /// among the records above, flags (bit 0 columns locked, 1 rows locked), then scroll margin
-    /// and scroll padding (top, right, bottom, left as `i32` bits each).
-    pub scroll_styles: Vec<u32>,
-    /// Parts of hit regions in this message, five words each: the position of the region among the
-    /// records above, then one rectangle relative to the region's. The parts of one region follow
-    /// each other.
-    pub hit_region_parts: Vec<u32>,
-    /// Pixel boxes of placements in this message, seven words each: the position of the placement
-    /// among the records above, then left, top (`i32` bits), width, height, cell width and cell
-    /// height.
-    pub pixel_boxes: Vec<u32>,
 }

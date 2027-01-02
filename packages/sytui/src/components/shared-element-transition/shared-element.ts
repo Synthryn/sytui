@@ -154,6 +154,12 @@ export function SharedElement(props: SharedElementProps): ReactElement {
     };
   }, [store, name, element, arrive, place, presented]);
   const onLayoutChange = useEvent((event: LayoutEvent): void => {
+    // An element on its way is told where it is drawn, and its place is where it is going.
+    const moving = move.current;
+    if (moving !== null && origin.current === null) {
+      const { releasedAt } = moving;
+      if (releasedAt === null || performance.now() - releasedAt < duration) return;
+    }
     place(event.rect);
   });
   // The engine has to see the offset by itself before the move back starts.

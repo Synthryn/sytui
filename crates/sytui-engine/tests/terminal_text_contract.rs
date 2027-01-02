@@ -85,7 +85,7 @@ fn with_pixel_text_off_a_display_label_in_a_rounded_box_is_cell_text() {
     );
     let layout =
         engine.layout(sytui_engine::LayoutViewport { columns: 20, rows: 5 }).expect("layout");
-    let label = layout.placements.iter().find(|placement| placement.id == 2).expect("card");
+    let label = layout.placements.all().iter().find(|placement| placement.id == 2).expect("card");
     assert_eq!((label.rect.width, label.rect.height), (12, 2));
     let [placement] = frame.graphics().placements() else { panic!("one surface") };
     assert_eq!(

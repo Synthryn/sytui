@@ -162,9 +162,13 @@ test(
       const text = Buffer.from(data).toString("latin1");
       queue = queue.then(() => consume(text)).catch(fail);
     });
-    terminal.onExit(({ exitCode }) =>
-      fail(new Error(`child exited ${exitCode} after ${compared} seeds: ${pending.slice(-600)}`)),
-    );
+    // The child writes why it ended before it exits: read all of that first.
+    const explain = async (exitCode) => {
+      await queue;
+      const output = withoutPixels(sent.join("") + pending).slice(-2_000);
+      fail(new Error(`child exited ${exitCode} after ${compared} seeds: ${output}`));
+    };
+    terminal.onExit(({ exitCode }) => void explain(exitCode));
     try {
       await finished;
       assert.deepEqual(failures, []);

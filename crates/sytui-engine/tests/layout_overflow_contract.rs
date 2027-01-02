@@ -3,10 +3,10 @@ use layout_common::*;
 use sytui_engine::SaturatingFrom;
 
 use sytui_engine::{
-    LayoutAdapter, LayoutAlign, LayoutAxis, LayoutCondition, LayoutErrorKind, LayoutInset,
-    LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow,
-    LayoutOverlay, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutScroll,
-    LayoutSize, LayoutViewport,
+    LayoutAdapter, LayoutAlign, LayoutAxis, LayoutCondition, LayoutDisplay, LayoutErrorKind,
+    LayoutInset, LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits, LayoutNode,
+    LayoutOverflow, LayoutOverlay, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest,
+    LayoutScroll, LayoutSize, LayoutViewport,
 };
 
 #[test]
@@ -96,6 +96,57 @@ fn sticky_box_leaves_with_its_containing_block_and_pins_to_the_bottom_edge() {
     below.push(sticky(2, LayoutInset::Unset, LayoutInset::Fixed(0)));
     let resting = solve_scrolled(column(1, below, 4), 0);
     assert_eq!(placement(&resting, 2).rect.y, 3, "a bottom inset pulls an offscreen box in");
+}
+
+#[test]
+fn a_sticky_box_keeps_to_no_scrollport_that_does_not_scroll_it() {
+    let scene = |position: LayoutPosition, rows: u32| {
+        let mut card =
+            column(10, vec![row(3), sticky(2, LayoutInset::Unset, LayoutInset::Fixed(0))], 2);
+        card.position = position;
+        card.inset.top = LayoutInset::Fixed(0);
+        let mut port = column(1, vec![row(4), row(5), card], 1);
+        port.overflow = LayoutOverflow::Scroll;
+        port.scroll.rows = rows;
+        let mut page = column(20, vec![port], 4);
+        page.position = LayoutPosition::Relative;
+        LayoutAdapter::new()
+            .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 4 }, page))
+            .expect("sticky scene should solve")
+    };
+    for position in [LayoutPosition::Absolute, LayoutPosition::Fixed] {
+        for rows in [0, 1] {
+            let solved = scene(position, rows);
+            assert_eq!(placement(&solved, 10).rect.y, 0);
+            assert_eq!(placement(&solved, 2).rect.y, 1, "{position:?} scrolled by {rows}");
+        }
+    }
+}
+
+#[test]
+fn a_fixed_box_without_insets_stays_with_the_absolute_box_that_holds_it() {
+    let scene = |rows: u32| {
+        let mut pinned = row(2);
+        pinned.position = LayoutPosition::Fixed;
+        let mut card = column(10, vec![row(3), pinned], 2);
+        // In a flex container it would stand where it is the only item.
+        card.display = LayoutDisplay::Block;
+        card.position = LayoutPosition::Absolute;
+        card.inset.top = LayoutInset::Fixed(1);
+        let mut port = column(1, vec![row(4), row(5), row(6), card], 2);
+        port.overflow = LayoutOverflow::Scroll;
+        port.scroll.rows = rows;
+        let mut page = column(20, vec![port], 4);
+        page.position = LayoutPosition::Relative;
+        LayoutAdapter::new()
+            .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 4 }, page))
+            .expect("scene should solve")
+    };
+    for rows in [0, 1] {
+        let solved = scene(rows);
+        assert_eq!(placement(&solved, 10).rect.y, 1, "scrolled by {rows}");
+        assert_eq!(placement(&solved, 2).rect.y, 2, "scrolled by {rows}");
+    }
 }
 
 #[test]

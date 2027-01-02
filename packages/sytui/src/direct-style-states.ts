@@ -1,3 +1,4 @@
+import { accessibilityByNode } from "./host/accessibility-index.ts";
 import { predictedInitialFocus } from "./host/initial-focus.ts";
 import type {
   InputInteractionArtifactSnapshot,
@@ -127,15 +128,6 @@ export function hoverChain(
   return chain;
 }
 
-type AccessibilityState =
-  InputInteractionArtifactSnapshot["accessibility"]["nodes"][number]["state"];
-
-const flagsByNode = incrementalIndex(
-  (node: AccessibilityNodes[number]) => node.id,
-  (node) => node.state,
-  false,
-);
-
 const bindingsByNode = positionIndex(
   (bindings: readonly NativeTargetBinding[], position) => bindings[position],
   (binding) => binding.nativeNode,
@@ -152,7 +144,7 @@ interface Pointed {
 
 /** What every node's style state reads besides the node's own binding and markers. */
 interface StyleBuild extends Pointed {
-  readonly flags: ReadonlyMap<string, AccessibilityState>;
+  readonly flags: ReadonlyMap<string, AccessibilityNodes[number]>;
   /** Every live node has an entry. */
   readonly alive: ReadonlyMap<bigint, bigint | null>;
   readonly bound: PositionIndex<NativeTargetBinding, string>;
@@ -170,7 +162,7 @@ function styleBuild(
     focused: nodes.focused?.toString(10) ?? null,
     hovered: hoverChain(nodes.hovered, artifacts),
     active: nodes.active?.toString(10),
-    flags: flagsByNode(artifacts.accessibility.nodes),
+    flags: accessibilityByNode(artifacts.accessibility.nodes),
     alive: parentsOf(artifacts.parents),
     bound: bindingsByNode(bindings),
   };
@@ -183,7 +175,7 @@ function boundState(
   markered: DirectStyleEvidence | undefined,
 ): NativeStyleStateEvidence {
   const { nodes, focused, hovered, active } = build;
-  const flags = build.flags.get(binding.publicNode);
+  const flags = build.flags.get(binding.publicNode)?.state;
   const within = nodes.focusWithin?.includes(BigInt(binding.nativeNode)) ?? false;
   return {
     node: binding.nativeNode,

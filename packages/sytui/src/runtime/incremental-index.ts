@@ -77,6 +77,8 @@ export interface PositionIndex<Item, Key> extends Iterable<readonly [Key, Item]>
   get(key: Key): Item | undefined;
   has(key: Key): boolean;
   positionOf(key: Key): number | undefined;
+  /** Where the records stand, in no order. */
+  positions(): Iterable<number>;
 }
 
 type ReadEntry<Items, Item> = (items: Items, position: number) => Item | undefined;
@@ -110,6 +112,10 @@ class Positions<Items, Item, Key> implements PositionIndex<Item, Key> {
 
   positionOf(key: Key): number | undefined {
     return this.at.get(key);
+  }
+
+  positions(): Iterable<number> {
+    return this.at.values();
   }
 
   *[Symbol.iterator](): Iterator<readonly [Key, Item]> {

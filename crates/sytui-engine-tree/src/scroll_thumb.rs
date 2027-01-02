@@ -9,7 +9,7 @@ use sytui_protocol::PropertyValue;
 
 use sytui_protocol::NodeId;
 
-use crate::{LayoutPlacement, node::RetainedNode};
+use crate::{LayoutPlacements, node::RetainedNode};
 
 /// Names a scroll container so thumbs can refer to it.
 pub(crate) const PROPERTY_SCROLL_ID: &str = "scrollId";
@@ -69,41 +69,34 @@ fn integer(node: &RetainedNode, name: &str) -> Option<u32> {
 pub(crate) fn thumb_edits(
     nodes: &crate::tree::NodeMap,
     linked: &BTreeSet<NodeId>,
-    placements: &[LayoutPlacement],
+    placements: &LayoutPlacements,
 ) -> Vec<ScrollThumbEdit> {
     let mut edits = Vec::new();
     for id in linked {
         let Some(node) = nodes.get(id) else { continue };
         let Some(name) = text(node, PROPERTY_SCROLL_THUMB_FOR) else { continue };
+        let Some(thumb) = placements.of_node(id.get()) else { continue };
+        let Some(track) = thumb.owner_id.and_then(|owner| placements.of_node(owner)) else {
+            continue;
+        };
         // The first container of that name in node order; names are meant to be unique.
-        let Some(container_id) = linked.iter().find(|other| {
-            nodes
-                .get(other)
-                .is_some_and(|candidate| text(candidate, PROPERTY_SCROLL_ID) == Some(name))
-        }) else {
-            continue;
-        };
-        let Some(thumb) = placements.iter().find(|p| p.id == id.get() && !p.is_overlay) else {
-            continue;
-        };
-        let Some(track) = thumb
-            .owner_id
-            .and_then(|owner| placements.iter().find(|p| p.id == owner && !p.is_overlay))
-        else {
-            continue;
-        };
-        let Some(container) = placements
+        let container = linked
             .iter()
-            .find(|p| p.id == container_id.get() && !p.is_overlay && p.scroll_axes.rows)
-        else {
-            continue;
-        };
-        let (top, size) = thumb_rows(
-            container.scroll_offset.rows,
-            container.scroll_extent.height,
-            container.content_rect.height,
-            track.content_rect.height,
-        );
+            .find(|other| {
+                nodes
+                    .get(other)
+                    .is_some_and(|candidate| text(candidate, PROPERTY_SCROLL_ID) == Some(name))
+            })
+            .and_then(|id| placements.of_node(id.get()).filter(|p| p.scroll_axes.rows));
+        // Without a list that scrolls there is no thumb, also where there was one before.
+        let (top, size) = container.map_or((0, 0), |container| {
+            thumb_rows(
+                container.scroll_offset.rows,
+                container.scroll_extent.height,
+                container.content_rect.height,
+                track.content_rect.height,
+            )
+        });
         if integer(node, PROPERTY_THUMB_TOP) == Some(top)
             && integer(node, PROPERTY_THUMB_SIZE) == Some(size)
         {
