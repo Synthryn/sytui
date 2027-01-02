@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use super::context::SolveContext;
-use super::helpers::{IdMap, overflow_escapes, reversed_axes, scroll_axes};
+use super::helpers::{overflow_escapes, reversed_axes, scroll_axes};
 use super::inline::{InlineFragment, LineFrame, LinePlans};
 use super::limits::LayoutError;
 use super::model::{
@@ -11,7 +11,7 @@ use super::model::{
     LayoutScrollAxes, LayoutVisibleChildAnchor, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use super::overlay::StaticPosition;
-use super::paths::node_at_path;
+use super::paths::NodePlaces;
 use super::reuse::{Run, translated_box};
 use super::solver::{LayoutTree, SolvedBox};
 use super::types::{
@@ -213,7 +213,7 @@ impl SolveContext<'_, '_> {
             if let Some(stacked) = reusable {
                 let run = Run {
                     node,
-                    prior: prior_children,
+                    prior: prior_children.as_ref(),
                     plans: &plans,
                     changed: stacked.changed.as_deref(),
                     shift: (shift_x, shift_y),
@@ -234,7 +234,7 @@ impl SolveContext<'_, '_> {
             }
             let child_block;
             (placed, child_block) = self.unscroll(child, placed, child_containing_block);
-            self.prior_node = prior_children.get(index).map(|prior| &**prior);
+            self.prior_node = prior_children.as_ref().and_then(|prior| prior.previous(index));
             let at = self.placements.len();
             self.place_or_reuse(
                 child,
@@ -482,8 +482,7 @@ impl SolveContext<'_, '_> {
             LayoutAxis::Column => scroll.rows,
         };
         let shown = self.stood.and_then(|stood| {
-            let path = stood.node_paths.get(&(node.id, node.generation))?;
-            let prior = node_at_path(&stood.request.root, path)?;
+            let prior = stood.places.node(&stood.request.root, (node.id, node.generation))?;
             let asked = self.units.scroll_from(stood.request.units, prior.scroll);
             Some((prior, asked, previous_placement(stood, prior)?))
         });
@@ -534,8 +533,8 @@ impl SolveContext<'_, '_> {
     fn previous_scroll_anchor(&self, node: &LayoutNode) -> Option<ScrollAnchor> {
         let previous = self.stood?;
         let units = previous.request.units;
-        let path = previous.node_paths.get(&(node.id, node.generation))?;
-        let previous_node = node_at_path(&previous.request.root, path)?;
+        let previous_node =
+            previous.places.node(&previous.request.root, (node.id, node.generation))?;
         let moved = self.units.scroll_from(units, previous_node.scroll).rows != node.scroll.rows
             && self.kept_scroll(node).rows == node.scroll.rows;
         if moved || !scroll_axes(node).rows {
@@ -582,18 +581,16 @@ impl SolveContext<'_, '_> {
 pub(super) fn committed_scroll_anchors(
     root: &LayoutNode,
     placements: &[LayoutPlacement],
-    ranges: &IdMap<u64, (usize, usize)>,
-    node_paths: &IdMap<(u64, u64), Vec<usize>>,
+    places: &NodePlaces,
     overlays: &[super::overlay_model::LayoutOverlay],
 ) -> Result<Vec<LayoutVisibleChildAnchor>, LayoutError> {
     if !placements.iter().any(|placement| !placement.is_overlay && placement.scroll_axes.rows) {
         return Ok(Vec::new());
     }
-    // Retained placements are in preorder, so `ranges` indexes them; only overlay projections
+    // Retained placements are in preorder, so `places` indexes them; only overlay projections
     // of retained roots replace their owner's placement.
     let retained = |id: u64| {
-        let (start, _) = ranges.get(&id)?;
-        placements.get(*start).filter(|placement| !placement.is_overlay).copied()
+        placements.get(places.range(id)?.start).filter(|placement| !placement.is_overlay).copied()
     };
     let mut projected_owners = BTreeMap::new();
     for (projected, overlay) in
@@ -622,9 +619,8 @@ pub(super) fn committed_scroll_anchors(
     for retained_owner in
         placements.iter().filter(|placement| !placement.is_overlay && placement.scroll_axes.rows)
     {
-        let node = node_paths
-            .get(&(retained_owner.id, retained_owner.generation))
-            .and_then(|path| node_at_path(root, path))
+        let node = places
+            .node(root, (retained_owner.id, retained_owner.generation))
             .ok_or_else(|| LayoutError::invalid("scroll anchor owner node is missing"))?;
         if scroll_axes(node).rows {
             let owner = placement_of(node.id)
@@ -717,8 +713,8 @@ fn previous_placement(
     snapshot: &super::work::LayoutSnapshot,
     node: &LayoutNode,
 ) -> Option<LayoutPlacement> {
-    let (start, _) = snapshot.placement_ranges.get(&node.id).copied()?;
-    let placement = snapshot.result.placements.get(start).copied()?;
+    let range = snapshot.places.range(node.id)?;
+    let placement = snapshot.result.placements.get(range.start).copied()?;
     (placement.id == node.id && placement.generation == node.generation && !placement.is_overlay)
         .then_some(placement)
 }

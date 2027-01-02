@@ -1,7 +1,9 @@
 //! Read-only traversal of the retained tree: roots, children, snapshots and subtree walks.
 
+use sytui_engine_core::IdSet;
+
 use super::{
-    BTreeSet, Engine, EngineError, EngineResult, EngineState, HostHandle, InvalidationRevision,
+    Engine, EngineError, EngineResult, EngineState, HostHandle, InvalidationRevision,
     LayoutScrollIntent, NodeId, NodeKind, NodeSnapshotRef, RetainedNode,
 };
 
@@ -46,15 +48,27 @@ impl Engine {
     /// reachable from a root.
     #[must_use]
     pub fn scene_handle(&self, id: u64, generation: u64) -> Option<HostHandle> {
+        let handle = self.scene_node(NodeId::new(id).ok()?)?.handle();
+        (handle.generation().get() == generation).then_some(handle)
+    }
+
+    /// The node `id`, in whatever generation, when it is reachable from a root.
+    #[must_use]
+    pub fn scene_node(&self, id: NodeId) -> Option<NodeSnapshotRef<'_>> {
         let nodes = &self.state.nodes;
-        let node = nodes.get(&NodeId::new(id).ok()?)?;
-        let handle = node.handle;
-        let mut top = node;
-        while let Some(parent) = top.parent {
-            top = nodes.get(&parent)?;
+        let node = nodes.get(&id)?;
+        let parent = match node.parent {
+            Some(parent) => Some(nodes.get(&parent)?),
+            None => None,
+        };
+        let mut top = parent.unwrap_or(node);
+        while let Some(above) = top.parent {
+            top = nodes.get(&above)?;
         }
-        (handle.generation().get() == generation && self.state.roots.contains(&top.handle.node()))
-            .then_some(handle)
+        self.state
+            .roots
+            .contains(&top.handle.node())
+            .then(|| NodeSnapshotRef::from_retained(node, parent.map(|parent| parent.handle)))
     }
 
     fn visit_scene_node<'a>(
@@ -96,7 +110,7 @@ impl EngineState {
     #[cfg(feature = "unsent-mutations")]
     pub(super) fn ancestor_ids(&self, mut current: Option<NodeId>) -> Vec<NodeId> {
         let mut ancestors = Vec::new();
-        let mut seen = BTreeSet::new();
+        let mut seen = std::collections::BTreeSet::new();
         while let Some(id) = current {
             if !seen.insert(id) || ancestors.len() >= crate::MAX_LAYOUT_DEPTH {
                 break;
@@ -476,8 +490,12 @@ impl EngineState {
     pub(super) fn walk_reachable(
         &self,
         id: NodeId,
-        reachable: &mut BTreeSet<NodeId>,
+        depth: usize,
+        reachable: &mut IdSet<NodeId>,
     ) -> EngineResult<()> {
+        if depth > usize::from(self.limits.max_nesting_depth()) {
+            return Err(EngineError::internal("retained tree nesting depth exceeded"));
+        }
         if !reachable.insert(id) {
             return Err(EngineError::internal("retained tree contains a cycle or duplicate child"));
         }
@@ -496,7 +514,7 @@ impl EngineState {
             if child_node.parent != Some(id) {
                 return Err(EngineError::internal("retained parent link is broken"));
             }
-            self.walk_reachable(*child, reachable)?;
+            self.walk_reachable(*child, depth.saturating_add(1), reachable)?;
         }
         Ok(())
     }

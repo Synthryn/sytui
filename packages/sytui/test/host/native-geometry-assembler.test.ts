@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { NativeGeometryAssembler } from "../../src/host/native-geometry-assembler.ts";
 import { parseNativeGeometry } from "../../src/host/native-geometry.ts";
-import { patchShifts, rewrittenPositions } from "../../src/runtime/array-patch.ts";
+import { PlacementList, placementsOf } from "../../src/host/placement-list.ts";
+import { patchShifts } from "../../src/runtime/array-patch.ts";
+import { listEdit } from "../../src/runtime/list-edit.ts";
 import { at } from "../../src/runtime/indexed.ts";
 import { packGeometry, type PackedGeometryWire } from "./native-geometry-packed-fixture.ts";
 
@@ -91,30 +93,34 @@ function hitRegion(native: number, owner: number, width: number): Wire {
   };
 }
 
-/** Mirrors the native `keyedDelta`: null means the host must receive a full snapshot. */
+/**
+ * Mirrors the native `keyed_delta`: what follows the first new or moved entry is sent again, and
+ * null means the host must receive a full snapshot.
+ */
 function keyedDelta(
   baseline: readonly Wire[],
   current: readonly Wire[],
   key: (entry: Wire) => string,
 ): { changed: Wire[]; removed: string[] } | null {
   const previous = new Map(baseline.map((entry, position) => [key(entry), { entry, position }]));
-  const kept = new Set<string>();
-  const changed: Wire[] = [];
   let last = -1;
-  let appended = false;
-  for (const entry of current) {
-    const known = previous.get(key(entry));
-    if (known === undefined) {
-      appended = true;
-      changed.push(entry);
-    } else {
-      if (appended || known.position <= last) return null;
-      last = known.position;
-      if (JSON.stringify(known.entry) !== JSON.stringify(entry)) changed.push(entry);
-    }
-    kept.add(key(entry));
-  }
-  return { changed, removed: [...previous.keys()].filter((entry) => !kept.has(entry)).toSorted() };
+  const moved = current.findIndex((entry) => {
+    const position = previous.get(key(entry))?.position ?? -1;
+    if (position <= last) return true;
+    last = position;
+    return false;
+  });
+  const kept = moved === -1 ? current : current.slice(0, moved);
+  const sent = moved === -1 ? [] : current.slice(moved);
+  if (sent.filter((entry) => previous.has(key(entry))).length * 2 > current.length) return null;
+  const keys = new Set(kept.map(key));
+  const changed = kept.filter(
+    (entry) => JSON.stringify(previous.get(key(entry))?.entry) !== JSON.stringify(entry),
+  );
+  return {
+    changed: [...changed, ...sent],
+    removed: [...previous.keys()].filter((entry) => !keys.has(entry)).toSorted(),
+  };
 }
 
 function witness(snapshot: Snapshot, transaction: number): Wire {
@@ -302,7 +308,7 @@ const shiftColumn = (count: number): Snapshot => ({
 });
 
 const listOf = (geometry: ReturnType<NativeGeometryAssembler["apply"]>) =>
-  geometry === null ? [] : geometry.placements;
+  geometry === null ? PlacementList.of([]) : placementsOf(geometry);
 
 describe("native geometry delta assembly", () => {
   it("rebuilds the object parser's snapshot across random geometry change sequences", () => {
@@ -469,7 +475,7 @@ describe("native geometry delta assembly", () => {
         { start: 0, count: 20, columns: 0, rows: -3 },
         { start: 21, count: 19, columns: 0, rows: -3 },
       ]);
-      expect(rewrittenPositions(listOf(after), listOf(before))).toEqual([20]);
+      expect(listEdit(listOf(after), listOf(before), true)).toEqual({ gone: [20], fresh: [20] });
       const again = {
         ...nativeWire(expected, expected, 3),
         packed: packGeometry({
@@ -486,6 +492,34 @@ describe("native geometry delta assembly", () => {
       expect(assembler.apply(again, "fixture", fail)).toStrictEqual(
         parseNativeGeometry(fullWire(moved, 3), "fixture", fail),
       );
+    });
+
+    it("moves runs of the list as it was before the same delta removes and adds", () => {
+      const first = shiftColumn(40);
+      const assembler = new NativeGeometryAssembler();
+      const before = assembler.apply(nativeWire(first, undefined, 1), "fixture", fail);
+      const moved = shiftedWith(first.placements, [0, 38], -2);
+      const added = placement(41, 7, true, 12);
+      const expected = {
+        ...first,
+        placements: [...moved.slice(0, 10), ...moved.slice(11, 38), added, ...moved.slice(38)],
+      };
+      const wire = {
+        ...nativeWire(first, first, 2),
+        packed: packGeometry({
+          delta: true,
+          placements: [added, ...moved.slice(38)],
+          hitRegions: [],
+          removedPlacements: ["11", "39", "40"],
+          shifts: [
+            { start: 0, count: 10, columns: 0, rows: -2 },
+            { start: 11, count: 27, columns: 0, rows: -2 },
+          ],
+        }),
+      };
+      const after = assembler.apply(wire, "fixture", fail);
+      expect(after).toStrictEqual(parseNativeGeometry(fullWire(expected, 2), "fixture", fail));
+      expect(after?.hitRegions).toBe(before?.hitRegions);
     });
 
     it("fails a run that reaches past the end of the baseline list", () => {

@@ -76,6 +76,18 @@ impl<T: Clone> ChunkedList<T> {
         chunk.get_mut(index & (CHUNK - 1))
     }
 
+    /// Keep the first `len` entries.
+    pub fn truncate(&mut self, len: usize) {
+        if len >= self.len {
+            return;
+        }
+        self.chunks.truncate(len.div_ceil(CHUNK));
+        if let Some(chunk) = self.chunks.last_mut().filter(|_| !len.is_multiple_of(CHUNK)) {
+            Arc::make_mut(chunk).truncate(len % CHUNK);
+        }
+        self.len = len;
+    }
+
     /// Append `value`.
     pub fn push(&mut self, value: T) {
         match self.chunks.last_mut().filter(|chunk| chunk.len() < CHUNK) {
@@ -83,6 +95,20 @@ impl<T: Clone> ChunkedList<T> {
             None => self.chunks.push(Arc::new(vec![value])),
         }
         self.len += 1;
+    }
+
+    /// Set the entry at `index`, at most one past the last; an equal one leaves its chunk shared.
+    pub fn put(&mut self, index: usize, value: T)
+    where
+        T: PartialEq,
+    {
+        if index >= self.len {
+            self.push(value);
+        } else if self.get(index) != Some(&value)
+            && let Some(slot) = self.get_mut(index)
+        {
+            *slot = value;
+        }
     }
 
     /// The entries as one vector.
@@ -196,6 +222,23 @@ mod tests {
         assert_ne!(edited, base);
         assert_eq!(edited.len(), CHUNK * 3 + 5);
         assert_eq!(edited.iter().count(), edited.len());
+    }
+
+    #[test]
+    fn a_shorter_or_longer_list_shares_the_chunks_before_the_change() {
+        let base = (0..CHUNK * 2 + 5).collect::<ChunkedList<usize>>();
+        for len in [0, 1, CHUNK, CHUNK + 1, CHUNK * 2, CHUNK * 2 + 9] {
+            let mut list = base.clone();
+            list.truncate(len);
+            for index in 0..len {
+                list.put(index, if index == CHUNK + 1 { 7 } else { index });
+            }
+            let expected = (0..len).map(|index| if index == CHUNK + 1 { 7 } else { index });
+            assert_eq!(list.to_vec(), expected.collect::<Vec<_>>());
+            assert_eq!(list, ChunkedList::from(list.to_vec()));
+            let first = list.chunks.first().filter(|_| len >= CHUNK);
+            assert!(first.is_none_or(|chunk| std::sync::Arc::ptr_eq(chunk, &base.chunks[0])));
+        }
     }
 
     #[test]

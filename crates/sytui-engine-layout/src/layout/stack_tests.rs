@@ -4,6 +4,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use super::paths::NodePlaces;
 use super::reuse::RUNS_REUSED;
 use super::solver::STACKS_OFF;
 use super::*;
@@ -438,6 +439,90 @@ fn scrolled_columns_solve_like_fresh_ones() {
         reused += cache.stats().reused_nodes;
     }
     assert!(reused > steps * 10, "{reused} nodes reused in {steps} steps");
+}
+
+/// Brings a child into a random box of `scene`, takes one out, moves one or gives one another
+/// generation. Returns the changed parents and whether nodes only came or went.
+fn restructure(scene: &mut Scene, rng: &mut Rng) -> (Vec<u64>, bool) {
+    let mut ids = scene.next_id;
+    let added = Rc::new(child(rng, &mut ids, scene.hostile));
+    scene.next_id = ids;
+    let mut target = scene.column();
+    let mut dirty = vec![1, COLUMN];
+    while rng.chance(30) {
+        let held = target.children.iter().position(|child| child.children.len() > 1);
+        let Some(inner) = held else { break };
+        target = Rc::make_mut(&mut target.children[inner]);
+        dirty.push(target.id);
+    }
+    let (from, to) = (rng.index(target.children.len()), rng.index(target.children.len()));
+    let mut follows = true;
+    match rng.below(5) {
+        0 if target.children.len() > 1 => {
+            target.children.remove(from);
+        }
+        1 => {
+            let moved = target.children.remove(from);
+            target.children.insert(to, moved);
+            follows = from == to;
+        }
+        2 => {
+            Rc::make_mut(&mut target.children[from]).generation += 1;
+            follows = false;
+        }
+        3 => target.children.push(added),
+        _ => target.children.insert(to, added),
+    }
+    dirty.sort_unstable();
+    (dirty, follows)
+}
+
+#[test]
+fn nodes_that_come_and_go_leave_what_a_fresh_solve_finds() {
+    let (mut steps, mut skipped) = (0_usize, 0_usize);
+    for seed in 1..=300_u64 {
+        // The scenes name other texts by the same ids, which measurements are kept by.
+        let adapter = LayoutAdapter::new();
+        let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let mut scene = build(&mut rng);
+        scene.column().reverse = false;
+        let mut cache = LayoutCache::new();
+        for step in 0..16 {
+            let (dirty, follows) =
+                if step == 0 { (Vec::new(), false) } else { restructure(&mut scene, &mut rng) };
+            let scrolled = scroll(&mut scene, &mut rng);
+            let solve = |cache: &mut LayoutCache, dirty: &[u64]| {
+                adapter.solve_incremental_with_scroll_intents(
+                    &scene.request,
+                    cache,
+                    dirty,
+                    &scrolled,
+                )
+            };
+            let mut fresh_cache = LayoutCache::new();
+            let (solved, fresh) = (solve(&mut cache, &dirty), solve(&mut fresh_cache, &[]));
+            let label = format!("seed {seed} step {step}");
+            assert_eq!(solved.is_ok(), fresh.is_ok(), "{label}");
+            let (Ok(solved), Ok(fresh)) = (solved, fresh) else { break };
+            assert_same(&solved, &fresh, &label);
+            let held = cache.snapshot.as_ref().expect("snapshot");
+            let anew = fresh_cache.snapshot.as_ref().expect("snapshot");
+            let places = NodePlaces::of(&scene.request.root, &held.result.placements);
+            assert_eq!(*held.places, places.expect("places"), "{label}");
+            assert_eq!(held.fingerprints, anew.fingerprints, "{label}");
+            assert_eq!(held.counts, anew.counts, "{label}");
+            assert_eq!(held.inherited_clips, anew.inherited_clips, "{label}");
+            assert_eq!(held.containing_blocks, anew.containing_blocks, "{label}");
+            assert_eq!(held.visible_scroll_anchors, anew.visible_scroll_anchors, "{label}");
+            let mirrored = |cache: &LayoutCache| cache.tree.as_ref().expect("tree").mirrored();
+            let (entries, whole) = mirrored(&cache);
+            assert_eq!(entries, mirrored(&fresh_cache).0, "{label}");
+            assert!(!(follows && whole), "{label} walked every node");
+            steps += 1;
+            skipped += usize::from(follows);
+        }
+    }
+    assert!(skipped * 2 > steps, "{skipped} of {steps} steps only brought or took nodes");
 }
 
 #[test]

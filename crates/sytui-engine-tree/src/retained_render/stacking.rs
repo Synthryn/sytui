@@ -16,8 +16,7 @@
 //! Clip and opacity wrappers of the paint IR are contexts of their own, so a `z-index` child
 //! of a rounded or clipped non-context parent cannot rise above that parent's later siblings.
 
-use std::collections::BTreeMap;
-
+use sytui_engine_core::IdMap;
 use sytui_protocol::{NodeId, PropertyValue};
 
 use super::model::PlacementPaint;
@@ -88,7 +87,7 @@ const ROOT: Scope = Scope { context: 0, real: 0, root: false };
 struct Stacking<'a> {
     state: &'a crate::EngineState,
     contexts: Vec<Context>,
-    scopes: BTreeMap<NodeId, Scope>,
+    scopes: IdMap<NodeId, Scope>,
     /// Whether any node can form a context or lift itself to a layer; when none can, every node
     /// stacks in the root context with no lift and no scope needs resolving.
     shaped: bool,
@@ -104,8 +103,16 @@ impl Stacking<'_> {
             return *scope;
         }
         let state = self.state;
-        let Some(node) = state.nodes.get(&id) else { return ROOT };
+        let Some((node, may_shape)) = state.nodes.get_shaping(&id) else { return ROOT };
         let outer = node.parent.map_or(ROOT, |parent| self.scope(parent, order));
+        if !may_shape {
+            let scope = Scope { root: false, ..outer };
+            // Nothing asks for the scope of a node without children again.
+            if !node.children.is_empty() {
+                self.scopes.insert(id, scope);
+            }
+            return scope;
+        }
         let is_positioned = keyword(node, "position").is_some_and(|word| word != "static");
         // Whether the parent lays its children out as flex or grid items matters only to a node
         // that carries a `z-index`, so the parent is looked up only then.
@@ -205,7 +212,7 @@ fn stack<'a, 'p>(
     let mut stacking = Stacking {
         state,
         contexts: vec![Context { floor: 0, items: Vec::new() }],
-        scopes: BTreeMap::new(),
+        scopes: IdMap::default(),
         shaped: state.nodes.shapes_stacking(),
     };
     for (index, node_id, placement) in placements {

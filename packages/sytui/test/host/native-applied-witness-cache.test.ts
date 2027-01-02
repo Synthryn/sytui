@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { appliedCommitOf } from "../../src/host/native-applied-witness-reader.ts";
 import { nativeOptionalSessionMethods } from "../../src/host/native-session-adapter.ts";
 import { nativeRequiredSessionMethods } from "../../src/host/native-required-session-methods.ts";
 import type { NativeSessionValue } from "../../src/host/native-session-types.ts";
@@ -75,5 +76,14 @@ describe("applied witness cache", () => {
     apply("2");
     expect(optional.lastAppliedCommit?.()).toBe(event?.applied);
     expect(counts.marshal).toBe(0);
+  });
+  it("reads a commit only when it is the one asked for", () => {
+    const { counts, session, apply } = fakeSession();
+    const handle = nativeOptionalSessionMethods(session, "x", () => {}, fail);
+    apply("2");
+    expect(appliedCommitOf(handle, "1")).toBeNull();
+    expect(counts.marshal).toBe(0);
+    expect(appliedCommitOf(handle, "2")).toBe(handle.lastAppliedCommit?.());
+    expect(counts.marshal).toBe(1);
   });
 });

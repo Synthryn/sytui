@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { numbers } from "./support/random.ts";
 import { DirectContextCache } from "../src/direct-style-states.ts";
 import type { DirectStyleEvidence } from "../src/react/index.ts";
 import { StyleEvidenceMap } from "../src/react/direct/style-evidence.ts";
@@ -45,15 +46,6 @@ function randomWrite(live: StyleEvidenceMap, next: () => number, label: string):
   const node = BigInt([1, 2, 3, 7, 40, 900, 901].at(Math.floor(next() * 7)) ?? 1);
   if (next() >= 0.35) live.set(node, evidenceOf(label));
   else live.delete(node);
-}
-
-/** Deterministic numbers in [0, 1), so a failing walk replays. */
-function numbers(start: number): () => number {
-  let seed = start;
-  return () => {
-    seed = (seed * 1_664_525 + 1_013_904_223) % 4_294_967_296;
-    return seed / 4_294_967_296;
-  };
 }
 
 type Scene = Omit<ReturnType<typeof scene>, "parents"> & {
@@ -153,6 +145,80 @@ function moveFocusIn(count: number) {
   const states = derive(cache, flat, pointed(flat, 3n, 4n, null), live);
   return { states, derived: reads.mock.calls.length };
 }
+
+type AccessibilityNode = Scene["accessibility"]["nodes"][number];
+
+interface Growing {
+  readonly id: bigint;
+  readonly target: Scene["targets"][number];
+  readonly parent: Scene["parents"][number];
+  readonly node: AccessibilityNode | undefined;
+  /** Live, but the snapshot names no target for it, so it has no binding. */
+  readonly loose: boolean;
+}
+
+/** Nodes that come and go anywhere in the tree, some without a binding, while focus and hover move. */
+function* grow(live: StyleEvidenceMap, next: () => number) {
+  const pick = (most: number): number => Math.floor(next() * most);
+  const [selected] = withSelected(treeScene(1, next), 1n).accessibility.nodes;
+  let nodes: readonly Growing[] = [];
+  let last = 0n;
+  const added = (): Growing => {
+    last += 1n;
+    return {
+      id: last,
+      target: target(last),
+      parent: { childId: last, parentId: nodes[pick(nodes.length)]?.id ?? null },
+      node: selected !== undefined && next() < 0.3 ? { ...selected, id: `${last}` } : undefined,
+      loose: next() < 0.1,
+    };
+  };
+  for (let step = 0; step < 300; step += 1) {
+    for (let edit = step === 0 ? COUNT : pick(3); edit > 0; edit -= 1) {
+      const at = pick(nodes.length + 1);
+      const gone = nodes[at]?.id;
+      const leaf = gone !== undefined && !nodes.some(({ parent }) => parent.parentId === gone);
+      nodes = leaf && next() < 0.5 ? nodes.toSpliced(at, 1) : nodes.toSpliced(at, 0, added());
+    }
+    // Evidence may name a node that the next commits only bring, and one that is gone.
+    const marked = BigInt(1 + pick(Number(last) + 2));
+    if (next() < 0.5) live.set(marked, evidenceOf(`v${step}`));
+    else live.delete(marked);
+    const bound = nodes.filter(({ loose }) => !loose);
+    const focusOrder = bound.map(({ id }) => id);
+    const base = scene();
+    const tree: Scene = {
+      ...base,
+      accessibility: { ...base.accessibility, nodes: nodes.flatMap(({ node }) => node ?? []) },
+      targets: bound.map((entry) => entry.target),
+      focusOrder,
+      focusScopes: [{ id: "root", nodeIds: focusOrder }],
+      parents: nodes.map(({ parent }) => parent),
+    };
+    const some = () => nodes[pick(nodes.length * 2)]?.id ?? null;
+    yield { step, tree, nodes: pointed(tree, some(), some(), some()) };
+  }
+}
+
+describe("nodes that come and go", () => {
+  it("have the states a fresh build derives, and reading few of them", () => {
+    let read = 0;
+    for (let seed = 1; seed <= 8; seed += 1) {
+      const live = evidenceMap();
+      const cache = new DirectContextCache();
+      const reads = vi.spyOn(live, "get");
+      for (const { step, tree, nodes } of grow(live, numbers(seed))) {
+        reads.mockClear();
+        const states = derive(cache, tree, nodes, live);
+        read += reads.mock.calls.length;
+        expect(states, `seed ${seed}, step ${step}`).toEqual(
+          derive(new DirectContextCache(), tree, nodes, evidenceMap(live)),
+        );
+      }
+    }
+    expect(read).toBeLessThan(8 * 300 * 20);
+  });
+});
 
 describe("moved focus, hover and press", () => {
   it("derives random trees exactly as a fresh build does", () => {

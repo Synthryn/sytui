@@ -1,5 +1,7 @@
 //! Small shared helpers: rectangle intersection and the hashers behind reuse fingerprints.
 
+pub(crate) use sytui_engine_core::{IdHasher, IdMap, IdSet};
+
 use super::model::{
     LayoutAlign, LayoutAxis, LayoutInset, LayoutInsets, LayoutJustify, LayoutLength, LayoutNode,
     LayoutOverflow, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutScrollAxes,
@@ -55,48 +57,6 @@ const MIX: u64 = 0x517c_c1b7_2722_0a95;
 pub(crate) fn fingerprint_u64(hash: &mut u64, value: u64) {
     *hash = (hash.rotate_left(5) ^ value).wrapping_mul(MIX);
 }
-
-/// Multiplicative hasher for engine-local integer keys, which no caller chooses adversarially.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct IdHasher(u64);
-
-impl std::hash::Hasher for IdHasher {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-
-    fn write(&mut self, bytes: &[u8]) {
-        for chunk in bytes.chunks(8) {
-            let mut word = [0_u8; 8];
-            word[..chunk.len()].copy_from_slice(chunk);
-            fingerprint_u64(&mut self.0, u64::from_le_bytes(word));
-        }
-    }
-
-    fn write_u8(&mut self, i: u8) {
-        fingerprint_u64(&mut self.0, u64::from(i));
-    }
-
-    fn write_u16(&mut self, i: u16) {
-        fingerprint_u64(&mut self.0, u64::from(i));
-    }
-
-    fn write_u32(&mut self, i: u32) {
-        fingerprint_u64(&mut self.0, u64::from(i));
-    }
-
-    fn write_u64(&mut self, i: u64) {
-        fingerprint_u64(&mut self.0, i);
-    }
-
-    fn write_usize(&mut self, i: usize) {
-        fingerprint_u64(&mut self.0, u64::try_from(i).unwrap_or(u64::MAX));
-    }
-}
-
-pub(crate) type IdMap<K, V> =
-    std::collections::HashMap<K, V, std::hash::BuildHasherDefault<IdHasher>>;
-pub(crate) type IdSet<K> = std::collections::HashSet<K, std::hash::BuildHasherDefault<IdHasher>>;
 
 pub(crate) fn fingerprint_bool(hash: &mut u64, value: bool) {
     fingerprint_u64(hash, u64::from(value));

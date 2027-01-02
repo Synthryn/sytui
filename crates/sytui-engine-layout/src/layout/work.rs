@@ -11,7 +11,7 @@ use super::model::{
     LayoutVisibleChildAnchor,
 };
 use super::overlay::{matches_presentation, presentation_result};
-use super::paths::node_at_path;
+use super::paths::NodePlaces;
 use super::solver::LayoutTree;
 use super::types::{ContainingBlock, Fractions, SolveWork};
 use super::units::LayoutUnits;
@@ -124,7 +124,7 @@ impl LayoutCache {
     /// The node of the retained request that a placement of `id` came from.
     pub fn node(&self, id: u64, generation: u64) -> Option<&LayoutNode> {
         let snapshot = self.snapshot.as_ref()?;
-        node_at_path(&snapshot.request.root, snapshot.node_paths.get(&(id, generation))?)
+        snapshot.places.node(&snapshot.request.root, (id, generation))
     }
 
     /// Construct an empty retained layout cache.
@@ -267,7 +267,7 @@ impl LayoutCache {
         let mut seen = std::collections::BTreeSet::new();
         let valid = dirty_ids
             .iter()
-            .all(|id| *id != 0 && snapshot.placement_ranges.contains_key(id) && seen.insert(*id));
+            .all(|id| *id != 0 && snapshot.places.contains(*id) && seen.insert(*id));
         if !valid || !dirty_text_fits(snapshot, &request.root, dirty_ids) {
             return None;
         }
@@ -332,8 +332,7 @@ impl LayoutCache {
         super::flow::committed_scroll_anchors(
             &snapshot.request.root,
             placements,
-            &snapshot.placement_ranges,
-            &snapshot.node_paths,
+            &snapshot.places,
             &snapshot.request.overlays,
         )
     }
@@ -364,8 +363,7 @@ pub(crate) struct LayoutSnapshot {
     pub(crate) unscrolled: IdSet<u64>,
     /// The exact sizes of the boxes that take no whole number of cells.
     pub(crate) fractions: Fractions,
-    pub(crate) node_paths: Arc<IdMap<(u64, u64), Vec<usize>>>,
-    pub(crate) placement_ranges: Arc<IdMap<u64, (usize, usize)>>,
+    pub(crate) places: Arc<NodePlaces>,
     pub(crate) visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,
     pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
     pub(crate) containing_blocks: IdMap<u64, Option<ContainingBlock>>,
@@ -382,16 +380,13 @@ impl LayoutSnapshot {
 /// intrinsic size, equal to the retained one, is inside the box, so no word wraps or clips.
 fn dirty_text_fits(snapshot: &LayoutSnapshot, root: &LayoutNode, dirty_ids: &[u64]) -> bool {
     dirty_ids.iter().all(|id| {
-        let Some((start, _)) = snapshot.placement_ranges.get(id).copied() else { return false };
-        let Some(placement) = snapshot.result.placements.get(start) else { return false };
+        let Some(range) = snapshot.places.range(*id) else { return false };
+        let Some(placement) = snapshot.result.placements.get(range.start) else { return false };
         // The words of a line move with any of them.
         if snapshot.result.placements.fragments(*id).is_some() {
             return false;
         }
-        let Some(path) = snapshot.node_paths.get(&(placement.id, placement.generation)) else {
-            return false;
-        };
-        match node_at_path(root, path) {
+        match snapshot.places.node(root, (placement.id, placement.generation)) {
             Some(node) if node.text.is_some() => node.intrinsic.is_some_and(|size| {
                 size.width <= placement.content_rect.width
                     && size.height <= placement.content_rect.height

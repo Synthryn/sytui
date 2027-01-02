@@ -563,14 +563,15 @@ fn translucent(styles: &BTreeMap<String, PropertyValue>) -> bool {
     )
 }
 
-/// Rebuilds the effective styles and reports whether what a pointer hits changed.
+/// Rebuilds the effective styles and reports whether what a pointer hits changed. A node the batch
+/// brings, which nothing has dirtied yet, was not hit before.
 pub(super) fn rebuild_styles(
     node: &mut RetainedNode,
     budget: &mut Option<&mut dyn RichStyleBudget>,
 ) -> EngineResult<bool> {
     let before = HitStyles::of(&node.styles);
     merge_styles(node, budget)?;
-    Ok(before.differ_from(&node.styles))
+    Ok(node.dirty.revision() > 0 && before.differ_from(&node.styles))
 }
 
 fn merge_styles(

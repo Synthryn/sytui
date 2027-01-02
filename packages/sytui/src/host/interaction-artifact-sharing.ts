@@ -4,6 +4,12 @@ import { DEEP_FROZEN } from "../core/interaction-prepared-private.ts";
 import { normalizeJsonValue } from "../spec/index.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import { isUnknownArray } from "../runtime/guards.ts";
+import { listEdit, patchedArray, sameEntries } from "../runtime/list-edit.ts";
+
+// A producer snapshot's empty array (hit regions before projection, say) is the same array in every
+// publication, so identity-keyed validation and projection results still match the next frame.
+const EMPTY: readonly unknown[] = Object.freeze([]);
+DEEP_FROZEN.add(EMPTY);
 
 const ARTIFACT_FIELDS: Readonly<Record<string, SharedField>> = {
   accessibility: shareObject(
@@ -107,57 +113,55 @@ function adoptFrozenJson<Value>(value: Value, seen: WeakMap<object, object>): Va
   return deepCloneAndFreeze(value, seen);
 }
 
-// A producer snapshot's empty array (hit regions before projection, say) is the same array in every
-// publication, so identity-keyed validation and projection results still match the next frame.
-const EMPTY: readonly unknown[] = Object.freeze([]);
-DEEP_FROZEN.add(EMPTY);
+interface SharedArray {
+  readonly items: readonly unknown[];
+  readonly shared: readonly unknown[];
+  /** Nothing can change an item any more, so one that stays is still what was shared for it. */
+  readonly fixed: boolean;
+}
 
 /**
  * Reuses the previous array's items that equal these, matched by `key`, else by position. Where the
  * projection hid some of the previous items, every frame differs from it in the same ones: it then
- * gives the same array again, so what was checked for that array holds.
+ * gives the same array again, so what was checked for that array holds. An array that differs in
+ * few items from the one shared last shares all others as that did, without a look at them.
  */
 function keyedArray(
   key: string | null,
   copy: (value: unknown, seen: WeakMap<object, object>) => unknown = deepCloneAndFreeze,
 ): SharedField {
   // One array, not one per base: a map from base to result would chain every result to the first base.
-  let last: readonly unknown[] = [];
+  let last: SharedArray = { items: EMPTY, shared: EMPTY, fixed: false };
   return (value, previous, seen) => {
     if (!Array.isArray(value) || !isUnknownArray(previous) || DEEP_FROZEN.has(value)) {
       return copy(value, seen);
     }
     const items = value as readonly unknown[];
     if (items.length === 0 && previous.length !== 0) return EMPTY;
+    const edit = last.fixed ? listEdit(items, last.items) : undefined;
+    const positions = edit?.fresh ?? items.keys();
+    // A new item can only repeat one that the edit took out.
+    const earlier = edit?.gone.map((position) => last.shared[position]) ?? previous;
     let byKey: Map<unknown, unknown> | undefined;
-    // Allocated at the first item that differs from the previous array's: an array that matches
-    // it item for item is the previous array itself.
-    let shared: unknown[] | null = items.length === previous.length ? null : [];
-    for (let index = 0; index < items.length; index += 1) {
-      const item = items[index];
-      let chosen: unknown;
-      let found = sameArtifactData(item, previous[index]);
-      if (found) chosen = previous[index];
-      else if (key !== null) {
-        byKey ??= new Map(previous.map((entry) => [ownValue(entry, key), entry]));
+    const share = (position: number): unknown => {
+      const item = items[position];
+      if (sameArtifactData(item, previous[position])) return previous[position];
+      if (key !== null) {
+        byKey ??= new Map(earlier.map((entry) => [ownValue(entry, key), entry]));
         const candidate = byKey.get(ownValue(item, key));
-        found = candidate !== undefined && sameArtifactData(item, candidate);
-        if (found) chosen = candidate;
+        if (candidate !== undefined && sameArtifactData(item, candidate)) return candidate;
       }
-      if (!found) chosen = copy(item, seen);
-      if (shared === null) {
-        if (chosen === previous[index]) continue;
-        shared = previous.slice(0, index);
-      }
-      shared.push(chosen);
-    }
-    if (shared === null) return previous;
-    if (shared.length === last.length && shared.every((item, index) => item === last[index])) {
-      return last;
-    }
-    DEEP_FROZEN.add(shared);
-    last = Object.freeze(shared);
-    return last;
+      return copy(item, seen);
+    };
+    const entries = Array.from(positions, share);
+    const next = edit === undefined ? entries : patchedArray(last.shared, edit, entries);
+    const fixed = Array.from(edit?.fresh ?? items.keys(), (position) => items[position]).every(
+      (item) => typeof item !== "object" || item === null || adoptFrozenData(item),
+    );
+    const shared = [previous, last.shared].find((known) => sameEntries(next, known)) ?? next;
+    DEEP_FROZEN.add(Object.freeze(shared));
+    last = { items, shared, fixed };
+    return shared;
   };
 }
 

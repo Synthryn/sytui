@@ -56,9 +56,13 @@ function outcome<Value>(run: () => Value): { value: Value } | { error: string } 
 
 function publish(snapshot: InputInteractionArtifactSnapshot, native: NativeInteractionEvidence) {
   const checked = validateNativeEvidence(snapshot, native, "1");
-  return checked.ok
-    ? { checked, projected: projectNativeEvidence(snapshot, native, "1", checked.value) }
-    : { checked };
+  if (!checked.ok) return { checked };
+  const { byNode, ...identities } = checked.value;
+  return {
+    checked: { ok: true, ...identities },
+    witnesses: native.targets.map(({ node }) => byNode.get(node.toString(10))),
+    projected: projectNativeEvidence(snapshot, native, "1", checked.value),
+  };
 }
 
 function runSequences() {

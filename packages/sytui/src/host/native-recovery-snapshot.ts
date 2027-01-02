@@ -2,6 +2,7 @@ import { types as nodeTypes } from "node:util";
 
 import type { NativeCommitContext, NativeCommitSubmission } from "./native.ts";
 import { isNonEmptyString } from "../runtime/guards.ts";
+import { patchedArray, type ListEdit } from "../runtime/list-edit.ts";
 
 // Match the native 16 MiB resident-work ceiling; inner batches retain their wire bounds.
 export const MAX_NATIVE_MUTATION_COMMIT_BYTES = 16 * 1024 * 1024;
@@ -287,31 +288,49 @@ export function cloneNativeSnapshotWithSize(value: unknown): NativeRecoverySnaps
   return { value: snapshot, graphBytes: budget.graphBytes };
 }
 
-/**
- * `cloneNativeSnapshot` of `base` with the entries at `changed` replaced. The other entries are
- * shared without a look at them when `base` and the new ones are such snapshots already.
- */
-export function replaceInNativeSnapshot<Entry extends object>(
-  base: readonly Entry[],
-  changed: ReadonlyMap<number, Entry>,
-): readonly Entry[] {
-  const list = [...base];
-  let graphBytes = FROZEN_SNAPSHOT_ROOTS.get(base);
-  for (const [position, entry] of changed) {
-    const old = list[position];
-    const gone = old === undefined ? undefined : FROZEN_SNAPSHOT_ROOTS.get(old);
-    const added = FROZEN_SNAPSHOT_ROOTS.get(entry);
-    list[position] = entry;
-    graphBytes =
-      graphBytes === undefined || gone === undefined || added === undefined
-        ? undefined
-        : graphBytes - gone + added;
+/** What the index keys of an array of `length` entries cost as a graph. */
+function indexKeyBytes(length: number): number {
+  let bytes = 0;
+  for (let from = 0, until = 10, digits = 1; from < length; from = until, until *= 10) {
+    bytes += (Math.min(length, until) - from) * digits * 2;
+    digits += 1;
   }
-  if (graphBytes === undefined || graphBytes > MAX_NATIVE_RECOVERY_GRAPH_BYTES) {
+  return bytes;
+}
+
+/**
+ * `cloneNativeSnapshot` of the list `edit` makes of `base` with `entries` at its fresh positions;
+ * `base` itself when they are those it has there. The other entries are shared without a look at
+ * them when `base` and the new ones are such snapshots already.
+ */
+export function editNativeSnapshot<Entry extends object>(
+  base: readonly Entry[],
+  edit: ListEdit,
+  entries: readonly Entry[],
+): readonly Entry[] {
+  const list = patchedArray(base, edit, entries);
+  const before = FROZEN_SNAPSHOT_ROOTS.get(base);
+  if (list === base) return before === undefined ? cloneNativeSnapshot(base) : base;
+  const costOf = (held: readonly (Entry | undefined)[]): number =>
+    held.reduce(
+      (bytes, entry) =>
+        bytes + ((entry === undefined ? undefined : FROZEN_SNAPSHOT_ROOTS.get(entry)) ?? NaN),
+      0,
+    );
+  const graphBytes =
+    (before ?? NaN) -
+    costOf(edit.gone.map((position) => base[position])) +
+    costOf(entries) +
+    indexKeyBytes(list.length) -
+    indexKeyBytes(base.length);
+  if (
+    !(graphBytes <= MAX_NATIVE_RECOVERY_GRAPH_BYTES) ||
+    list.length > MAX_NATIVE_RECOVERY_ARRAY_LENGTH
+  ) {
     return cloneNativeSnapshot(list);
   }
   FROZEN_SNAPSHOT_ROOTS.set(list, graphBytes);
-  return Object.freeze(list);
+  return list;
 }
 
 function readNativeRecoverySubmission(value: unknown): NativeRecoverySubmissionParts | null {

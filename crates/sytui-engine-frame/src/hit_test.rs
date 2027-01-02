@@ -418,12 +418,7 @@ impl HitTestIndex {
     ///
     /// Returns an error when a region is invalid or the region bound is exceeded.
     pub fn replace_owned(&mut self, regions: Vec<HitRegion>) -> EngineResult<bool> {
-        if regions.len() > self.max_regions {
-            return Err(EngineError::invalid_input(format!(
-                "hit region limit exceeded: at most {} regions",
-                self.max_regions
-            )));
-        }
+        self.ensure_region_limit(regions.len())?;
         for region in &regions {
             region.validate()?;
         }
@@ -444,27 +439,50 @@ impl HitTestIndex {
         self.regions.iter().any(|region| region.exact.is_some())
     }
 
-    /// Swaps the regions at the given retained positions, leaving every other region and its
-    /// position alone, after validating only the ones it takes.
+    /// Swaps the regions at the given retained positions, and all from the position of `tail` on,
+    /// leaving every other region and its position alone, after validating only the swapped ones.
     ///
     /// # Errors
     ///
-    /// Returns an error when a position is absent or a region is invalid; nothing changes.
-    pub fn replace_at(&mut self, updates: Vec<(usize, HitRegion)>) -> EngineResult<()> {
-        for (index, region) in &updates {
-            if *index >= self.regions.len() {
-                return Err(EngineError::invalid_input(
-                    "hit region replacement is absent from the retained index",
-                ));
-            }
+    /// Returns an error when a position is absent, a region is invalid or the region bound is
+    /// exceeded; nothing changes.
+    pub fn edit(
+        &mut self,
+        updates: Vec<(usize, HitRegion)>,
+        tail: Option<(usize, Vec<HitRegion>)>,
+    ) -> EngineResult<()> {
+        let replaces_tail = tail.is_some();
+        let kept = tail.as_ref().map_or(self.regions.len(), |(kept, _)| *kept);
+        if kept > self.regions.len() || updates.iter().any(|(index, _)| *index >= kept) {
+            return Err(EngineError::invalid_input(
+                "hit region replacement is absent from the retained index",
+            ));
+        }
+        for (_, region) in &updates {
             region.validate()?;
         }
-        for (index, region) in updates {
-            if let Some(slot) = self.regions.region_mut(index) {
-                *slot = region;
+        if let Some((kept, tail)) = tail {
+            self.ensure_region_limit(kept + tail.len())?;
+            for region in &tail {
+                region.validate()?;
             }
+            self.regions.replace_from(kept, tail);
+        }
+        self.regions.replace_at(updates);
+        if replaces_tail {
+            self.prune_captures();
         }
         Ok(())
+    }
+
+    fn ensure_region_limit(&self, count: usize) -> EngineResult<()> {
+        if count <= self.max_regions {
+            return Ok(());
+        }
+        Err(EngineError::invalid_input(format!(
+            "hit region limit exceeded: at most {} regions",
+            self.max_regions
+        )))
     }
 
     /// Replaces rounded masks for existing region indices in one bounded pass.

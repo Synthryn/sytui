@@ -13,7 +13,8 @@ import type {
   NativeIdentityIndex,
   NativeInteractionEvidence,
 } from "./native-interaction-evidence.ts";
-import { incrementalIndex } from "./incremental-index.ts";
+import { incrementalIndex } from "../runtime/incremental-index.ts";
+import { placementsOf } from "./placement-list.ts";
 import { success, failure } from "../runtime/result.ts";
 import { compareOrdinal } from "../runtime/text.ts";
 
@@ -204,10 +205,10 @@ export function validateNativeModalGeometry(
 }
 
 /**
- * [`validateNativeModalGeometry`] for geometry that only replaced the placements and hit regions
- * at the given positions of geometry that held no modal scope, under the same artifacts and
- * witnesses: the replaced entries are checked alone. `undefined` when a replaced entry names a
- * modal scope, which the caller must then check against the whole geometry.
+ * [`validateNativeModalGeometry`] for geometry that holds only the placements and hit regions at
+ * the given positions beside those of geometry that held no modal scope, which still have their
+ * targets: the new entries are checked alone. `undefined` when one names a modal scope, which the
+ * caller must then check against the whole geometry.
  */
 export function validateNativeModalGeometryDelta(
   artifacts: InputInteractionArtifactSnapshot,
@@ -216,7 +217,9 @@ export function validateNativeModalGeometryDelta(
   placementPositions: readonly number[],
   regionPositions: readonly number[],
 ): InteractionResult<boolean> | undefined {
-  const placements = placementPositions.flatMap((position) => geometry.placements[position] ?? []);
+  const placements = placementPositions.flatMap(
+    (position) => placementsOf(geometry).at(position) ?? [],
+  );
   const regions = regionPositions.flatMap((position) => geometry.hitRegions[position] ?? []);
   try {
     const scopeNodes = new Set<string>();
@@ -392,7 +395,7 @@ function nativeRegionVisible(region: NativeGeometryHitRegion): boolean {
 
 // Validation looks up every placement and hit region: each snapshot's targets are indexed from the
 // previous snapshot's index.
-const artifactTargetsByNode = incrementalIndex(
+export const artifactTargetsByNode = incrementalIndex(
   (target: InteractionTarget) => target.nodeId.toString(10),
   (target) => target,
   true,

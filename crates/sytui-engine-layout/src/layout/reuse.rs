@@ -1,6 +1,6 @@
 //! Reuse of the previous solve's placements for subtrees that did not change, moved or not.
 
-use std::rc::Rc;
+use std::ops::Range;
 use std::sync::Arc;
 
 use super::context::SolveContext;
@@ -8,7 +8,7 @@ use super::helpers::{intersect, is_visible, shown_rect};
 use super::inline::{Level, level};
 use super::limits::LayoutError;
 use super::model::{LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect};
-use super::paths::node_at_path;
+use super::paths::ChildPairs;
 use super::style::LayoutDisplay;
 use super::types::{ContainingBlock, NodeBox, NodeGeometry, NodePlacement};
 use super::work::LayoutSnapshot;
@@ -89,18 +89,13 @@ fn same_block(
 }
 
 impl<'previous> SolveContext<'_, 'previous> {
-    /// The previous solve's children of `node`, looked up once for a node with enough children
-    /// that matching each by position beats finding each by its path; empty for any other node.
-    // Behind an `Option`, the optimizer compares an index with the length before it looks whether
-    // there are children. The result is right, but memcheck reports a branch on uninitialised memory.
-    pub(crate) fn prior_children(&self, node: &LayoutNode) -> &'previous [std::rc::Rc<LayoutNode>] {
-        self.previous
-            .filter(|_| self.allow_reuse && node.children.len() >= 16)
-            .and_then(|previous| {
-                let path = previous.node_paths.get(&(node.id, node.generation))?;
-                node_at_path(&previous.request.root, path)
-            })
-            .map_or(&[], |prior| prior.children.as_slice())
+    /// What the children of `node` were in the previous solve, looked up once for a node with
+    /// enough children that matching each by position beats finding each by its place; `None` for
+    /// any other node.
+    pub(crate) fn prior_children(&self, node: &LayoutNode) -> Option<ChildPairs<'previous>> {
+        let previous = self.previous.filter(|_| self.allow_reuse && node.children.len() >= 16)?;
+        let prior = previous.places.node(&previous.request.root, (node.id, node.generation))?;
+        Some(ChildPairs::of(prior, node))
     }
 }
 
@@ -118,9 +113,8 @@ impl SolveContext<'_, '_> {
             (node.display, node.shrink_to_fit, node.direction, node.wrap, node.align)
         };
         previous
-            .node_paths
-            .get(&key)
-            .and_then(|path| node_at_path(&previous.request.root, path))
+            .places
+            .node(&previous.request.root, key)
             .is_none_or(|prior| frame(prior) != frame(node))
     }
 
@@ -320,10 +314,7 @@ impl SolveContext<'_, '_> {
         // The very allocation the previous solve placed at this position: unchanged by identity,
         // with the fingerprint it had.
         if !prior.is_some_and(|prior| std::ptr::eq(prior, node)) {
-            let Some(path) = previous.node_paths.get(&key) else {
-                return Ok(false);
-            };
-            let Some(previous_node) = node_at_path(&previous.request.root, path) else {
+            let Some(previous_node) = previous.places.node(&previous.request.root, key) else {
                 return Ok(false);
             };
             if !std::ptr::eq(previous_node, node) && previous_node != node {
@@ -337,7 +328,7 @@ impl SolveContext<'_, '_> {
             }
         }
         let geometry = self.node_geometry(node, node_box, placement.inherited_clip)?;
-        let Some((start, end)) = previous.placement_ranges.get(&node.id).copied() else {
+        let Some(Range { start, end }) = previous.places.range(node.id) else {
             return Ok(false);
         };
         let expected_count = self.subtree_counts.get(&key).copied().unwrap_or(0);
@@ -383,8 +374,8 @@ thread_local! {
 /// move together by the shift of the column.
 pub(crate) struct Run<'a> {
     pub(crate) node: &'a LayoutNode,
-    /// The previous solve's children of `node`.
-    pub(crate) prior: &'a [Rc<LayoutNode>],
+    /// What the children of `node` were in the previous solve.
+    pub(crate) prior: Option<&'a ChildPairs<'a>>,
     pub(crate) plans: &'a [Option<NodeBox>],
     /// The children whose layout was solved anew; `None` is every child.
     pub(crate) changed: Option<&'a [usize]>,
@@ -401,11 +392,15 @@ impl SolveContext<'_, '_> {
     /// The same identity, box and context checks as [`Self::try_reuse`], made once for the first
     /// child: the rest sit where the column's stack keeps them relative to it.
     pub(crate) fn reuse_run(&mut self, run: &Run<'_>, start: usize) -> Result<usize, LayoutError> {
-        let (Some(changed), Some(previous)) = (run.changed, self.previous) else { return Ok(0) };
+        let (Some(changed), Some(previous), Some(prior)) = (run.changed, self.previous, run.prior)
+        else {
+            return Ok(0);
+        };
         let children = &run.node.children;
         let clean = |index: usize| {
-            run.prior.get(index).zip(children.get(index)).is_some_and(|(prior, child)| {
-                Rc::ptr_eq(prior, child) && previous.result.placements.fragments(child.id).is_none()
+            prior.previous(index).zip(children.get(index)).is_some_and(|(prior, child)| {
+                std::ptr::eq(prior, &raw const **child)
+                    && previous.result.placements.fragments(child.id).is_none()
             }) && changed.binary_search(&index).is_err()
         };
         let mut end = start;
@@ -422,12 +417,12 @@ impl SolveContext<'_, '_> {
         }
         let placed = NodeBox { x: planned.x - run.shift.0, y: planned.y - run.shift.1, ..planned };
         let geometry = self.node_geometry(first, placed, run.clip)?;
-        let ranges = &previous.placement_ranges;
+        let range_of = |node: &LayoutNode| previous.places.range(node.id);
         let to = match children.get(end) {
-            Some(next) => ranges.get(&next.id).map(|range| range.0),
-            None => ranges.get(&run.node.id).map(|range| range.1),
+            Some(next) => range_of(next).map(|range| range.start),
+            None => range_of(run.node).map(|range| range.end),
         };
-        let (Some((from, _)), Some(to)) = (ranges.get(&first.id).copied(), to) else {
+        let (Some(Range { start: from, .. }), Some(to)) = (range_of(first), to) else {
             return Ok(0);
         };
         let Some(old) = previous.result.placements.get(from).copied() else { return Ok(0) };

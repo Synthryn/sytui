@@ -47,13 +47,13 @@ describe("native recovery snapshot byte detection", () => {
     expect(probes()).toBe(0);
   });
 
-  it("replaces entries of a list as a clone of the whole list would", async () => {
+  it("edits a list as a clone of the whole list would", async () => {
     const { snapshot } = await loadWithByteLengthProbe();
     const entry = (node: string, hover: boolean) => snapshot.cloneNativeSnapshot({ node, hover });
     const base = snapshot.cloneNativeSnapshot([entry("1", false), entry("2", false)]);
     const plain = { node: "another", hover: true };
     for (const added of [entry("longer than before", true), plain]) {
-      const list = snapshot.replaceInNativeSnapshot(base, new Map([[1, added]]));
+      const list = snapshot.editNativeSnapshot(base, { gone: [1], fresh: [1] }, [added]);
       const { value, graphBytes } = snapshot.cloneNativeSnapshotWithSize([base[0], added]);
 
       expect(list).toEqual(value);
@@ -61,6 +61,25 @@ describe("native recovery snapshot byte detection", () => {
       expect(snapshot.cloneNativeSnapshotWithSize(list)).toEqual({ value: list, graphBytes });
     }
     expect(base[1]).toEqual({ node: "2", hover: false });
+  });
+
+  it("counts what a list costs when entries come and go across another digit", async () => {
+    const { snapshot } = await loadWithByteLengthProbe();
+    const entry = (node: number) => snapshot.cloneNativeSnapshot({ node: String(node) });
+    const entries = Array.from({ length: 98 }, (_, at) => entry(at));
+    const added = [entry(200), entry(201), entry(202), entry(203)];
+    const longer = snapshot.editNativeSnapshot(
+      snapshot.cloneNativeSnapshot(entries),
+      { gone: [3], fresh: [50, 51, 52, 100] },
+      added,
+    );
+    const shorter = snapshot.editNativeSnapshot(longer, { gone: [0, 1, 2], fresh: [] }, []);
+    const lists = [longer, shorter];
+
+    expect(lists.map((list) => list.length)).toEqual([101, 98]);
+    expect(lists.map((list) => snapshot.cloneNativeSnapshotWithSize(list).graphBytes)).toEqual(
+      lists.map((list) => snapshot.cloneNativeSnapshotWithSize([...list]).graphBytes),
+    );
   });
 
   it("still clones real byte arrays defensively through the getter", async () => {

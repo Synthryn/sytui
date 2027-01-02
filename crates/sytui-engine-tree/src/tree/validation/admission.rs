@@ -1,7 +1,6 @@
 //! Admission of retained tree values: overlay owners, property and text limits and tree invariants.
 
-use std::collections::BTreeSet;
-
+use sytui_engine_core::IdSet;
 use sytui_protocol::{PropertyValue, ProtocolError};
 
 use super::{EngineError, EngineResult, EngineState, NodeId, NodeKind};
@@ -84,7 +83,7 @@ impl EngineState {
         count_visits(VisitStage::Invariants, self.nodes.len());
         self.validate_cell_fallbacks()?;
         self.validate_media_residency()?;
-        let mut reachable = BTreeSet::new();
+        let mut reachable = IdSet::with_capacity_and_hasher(self.nodes.len(), <_>::default());
         for root in &self.roots {
             let root_node = self
                 .nodes
@@ -93,8 +92,7 @@ impl EngineState {
             if root_node.parent.is_some() || root_node.kind != NodeKind::Root {
                 return Err(EngineError::internal("retained root invariant is broken"));
             }
-            self.walk_reachable(*root, &mut reachable)?;
-            self.validate_depth(*root, 1)?;
+            self.walk_reachable(*root, 1, &mut reachable)?;
         }
         for detached in &self.detached {
             let detached_node = self
@@ -104,8 +102,7 @@ impl EngineState {
             if detached_node.parent.is_some() || detached_node.kind == NodeKind::Root {
                 return Err(EngineError::internal("retained detached invariant is broken"));
             }
-            self.walk_reachable(*detached, &mut reachable)?;
-            self.validate_depth(*detached, 1)?;
+            self.walk_reachable(*detached, 1, &mut reachable)?;
         }
         if self.nodes.values().any(|node| {
             node.parent.is_none()
@@ -116,20 +113,6 @@ impl EngineState {
         }
         if reachable.len() != self.nodes.len() {
             return Err(EngineError::internal("retained tree contains an unreachable node"));
-        }
-        Ok(())
-    }
-
-    pub(in super::super) fn validate_depth(&self, id: NodeId, depth: usize) -> EngineResult<()> {
-        if depth > usize::from(self.limits.max_nesting_depth()) {
-            return Err(EngineError::internal("retained tree nesting depth exceeded"));
-        }
-        let node = self
-            .nodes
-            .get(&id)
-            .ok_or_else(|| EngineError::internal("retained node disappeared"))?;
-        for child in &node.children {
-            self.validate_depth(*child, depth.saturating_add(1))?;
         }
         Ok(())
     }

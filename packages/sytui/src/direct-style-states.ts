@@ -6,10 +6,16 @@ import type {
 } from "./host/index.ts";
 import {
   cloneNativeSnapshot,
-  replaceInNativeSnapshot,
+  editNativeSnapshot,
   sameNativeData,
 } from "./host/native-input-publication-private.ts";
+import {
+  incrementalIndex,
+  positionIndex,
+  type PositionIndex,
+} from "./runtime/incremental-index.ts";
 import type { DirectStyleEvidence, StyleEvidenceMap } from "./react/index.ts";
+import { alsoReplacing, isSame, listEdit, type ListEdit } from "./runtime/list-edit.ts";
 import type { DirectStyleNodes } from "./direct-event-types.ts";
 
 // One-entry memo keyed by the identity of its inputs, so it is correct for every app sharing it.
@@ -55,16 +61,12 @@ export function predictedFocus(
 
 type ParentEntries = InputInteractionArtifactSnapshot["parents"];
 
-const parentMaps = new WeakMap<ParentEntries, ReadonlyMap<bigint, bigint | null>>();
-
-/** The parent of every node, built once for each parent list; frames that keep the tree share it. */
-function parentsOf(entries: ParentEntries): ReadonlyMap<bigint, bigint | null> {
-  const known = parentMaps.get(entries);
-  if (known !== undefined) return known;
-  const parents = new Map(entries.map((entry) => [entry.childId, entry.parentId]));
-  parentMaps.set(entries, parents);
-  return parents;
-}
+/** The parent of every node: each parent list is indexed from the last one's index. */
+const parentsOf = incrementalIndex(
+  (entry: ParentEntries[number]) => entry.childId,
+  (entry) => entry.parentId,
+  false,
+);
 
 /**
  * Publication focuses the first focusable control when nothing is focused yet; the first tree is
@@ -128,18 +130,32 @@ export function hoverChain(
 type AccessibilityState =
   InputInteractionArtifactSnapshot["accessibility"]["nodes"][number]["state"];
 
-/** What every node's style state reads besides the node's own binding and markers. */
-interface StyleBuild {
+const flagsByNode = incrementalIndex(
+  (node: AccessibilityNodes[number]) => node.id,
+  (node) => node.state,
+  false,
+);
+
+const bindingsByNode = positionIndex(
+  (bindings: readonly NativeTargetBinding[], position) => bindings[position],
+  (binding) => binding.nativeNode,
+  true,
+);
+
+/** Who has focus, hover and the press in one frame. */
+interface Pointed {
   readonly nodes: DirectStyleNodes;
   readonly focused: string | null;
   readonly hovered: ReadonlySet<string>;
   readonly active: string | undefined;
-  readonly flags: Map<string, AccessibilityState>;
-  readonly bound: ReadonlySet<string>;
+}
+
+/** What every node's style state reads besides the node's own binding and markers. */
+interface StyleBuild extends Pointed {
+  readonly flags: ReadonlyMap<string, AccessibilityState>;
   /** Every live node has an entry. */
   readonly alive: ReadonlyMap<bigint, bigint | null>;
-  /** Position of each bound native node in the binding list. */
-  readonly index: ReadonlyMap<string, number>;
+  readonly bound: PositionIndex<NativeTargetBinding, string>;
 }
 
 function styleBuild(
@@ -154,10 +170,9 @@ function styleBuild(
     focused: nodes.focused?.toString(10) ?? null,
     hovered: hoverChain(nodes.hovered, artifacts),
     active: nodes.active?.toString(10),
-    flags: new Map(artifacts.accessibility.nodes.map((node) => [node.id, node.state])),
-    bound: new Set(bindings.map((binding) => binding.nativeNode)),
+    flags: flagsByNode(artifacts.accessibility.nodes),
     alive: parentsOf(artifacts.parents),
-    index: new Map(bindings.map((binding, position) => [binding.nativeNode, position])),
+    bound: bindingsByNode(bindings),
   };
 }
 
@@ -234,51 +249,48 @@ interface StyleInputs {
   readonly nodes: DirectStyleNodes;
 }
 
-/** Whether the tree, the bindings and what focus is predicted from are those of `previous`. */
-function sameTree(previous: StyleInputs, next: StyleInputs): boolean {
-  return (
-    previous.bindings === next.bindings &&
-    previous.focusOrder === next.focusOrder &&
-    previous.focusScopes === next.focusScopes &&
-    previous.parents === next.parents &&
-    previous.defaultFocusTarget === next.defaultFocusTarget
-  );
+/** How the lists the states are built from came from those of the last build. */
+interface StyleEdits {
+  readonly bindings: ListEdit;
+  readonly parents: ListEdit;
+  readonly flags: ListEdit;
 }
 
-/** Whether no node gained or lost hover, focus or a press. */
-function sameStates(before: DirectStyleNodes, after: DirectStyleNodes): boolean {
+function styleEdits(previous: StyleInputs, next: StyleInputs): StyleEdits | undefined {
+  const bindings = listEdit(next.bindings, previous.bindings);
+  const parents = listEdit(next.parents, previous.parents);
+  const flags = listEdit(next.accessibilityNodes, previous.accessibilityNodes);
+  return bindings === undefined || parents === undefined || flags === undefined
+    ? undefined
+    : { bindings, parents, flags };
+}
+
+/** Whether focus, hover and the press are where they were, and what predicts a first focus too. */
+function samePointed(before: StyleInputs, after: StyleInputs, { parents }: StyleEdits): boolean {
   return (
-    before.focused === after.focused &&
-    before.hovered === after.hovered &&
-    before.active === after.active &&
-    before.focusVisible === after.focusVisible &&
-    sameNodes(before.focusWithin, after.focusWithin)
+    isSame(parents) &&
+    before.focusOrder === after.focusOrder &&
+    before.focusScopes === after.focusScopes &&
+    before.defaultFocusTarget === after.defaultFocusTarget &&
+    before.nodes.focused === after.nodes.focused &&
+    before.nodes.hovered === after.nodes.hovered &&
+    before.nodes.active === after.nodes.active &&
+    before.nodes.focusVisible === after.nodes.focusVisible &&
+    sameNodes(before.nodes.focusWithin, after.nodes.focusWithin)
   );
 }
 
 type AccessibilityNodes = StyleInputs["accessibilityNodes"];
 
-/**
- * Writes the flags that differ between two accessibility lists of the same nodes and adds those
- * nodes to `moved`; false when the lists do not name the same nodes in the same places.
- */
-function moveFlags(
-  flags: Map<string, AccessibilityState>,
-  before: AccessibilityNodes,
-  after: AccessibilityNodes,
-  moved: Set<bigint>,
-): boolean {
-  if (before === after) return true;
-  if (before.length !== after.length) return false;
-  for (const [index, node] of after.entries()) {
-    const held = before[index];
-    if (held === node) continue;
-    if (held?.id !== node.id) return false;
-    flags.set(node.id, node.state);
-    moved.add(BigInt(node.id));
-  }
-  return true;
-}
+/** The entries an edit took out of `before` and put into `after`. */
+const editedEntries = <Entry>(
+  before: readonly Entry[],
+  after: readonly Entry[],
+  { gone, fresh }: ListEdit,
+): readonly Entry[] => [
+  ...gone.flatMap((position) => before[position] ?? []),
+  ...fresh.flatMap((position) => after[position] ?? []),
+];
 
 /** Adds the members only one of the two collections has. */
 function addMoved<T>(before: Iterable<T>, after: Iterable<T>, add: (member: T) => void): void {
@@ -288,29 +300,17 @@ function addMoved<T>(before: Iterable<T>, after: Iterable<T>, add: (member: T) =
   for (const member of right) if (!left.has(member)) add(member);
 }
 
-/** `build` with hover, focus and press moved to `styleNodes`; adds the nodes they moved between. */
-function moveStates(
-  build: StyleBuild,
-  artifacts: InputInteractionArtifactSnapshot,
-  styleNodes: DirectStyleNodes,
-  defaultFocusTarget: bigint | null,
-  moved: Set<bigint>,
-): StyleBuild {
-  const nodes = withInitialFocus(styleNodes, artifacts, defaultFocusTarget);
-  const next: StyleBuild = {
-    ...build,
-    nodes,
-    focused: nodes.focused?.toString(10) ?? null,
-    hovered: hoverChain(nodes.hovered, artifacts),
-    active: nodes.active?.toString(10),
-  };
-  const before = build.nodes;
-  for (const node of [before.focused, nodes.focused, before.active, nodes.active]) {
-    if (node !== null && node !== undefined) moved.add(node);
+/** Adds the nodes focus, hover and the press moved between. */
+function addPointedMoves(before: Pointed, after: Pointed, moved: Set<bigint>): void {
+  for (const { nodes } of [before, after]) {
+    for (const node of [nodes.focused, nodes.active]) {
+      if (node !== null && node !== undefined) moved.add(node);
+    }
   }
-  addMoved(build.hovered, next.hovered, (id) => moved.add(BigInt(id)));
-  addMoved(before.focusWithin ?? [], nodes.focusWithin ?? [], (node) => moved.add(node));
-  return next;
+  addMoved(before.hovered, after.hovered, (id) => moved.add(BigInt(id)));
+  addMoved(before.nodes.focusWithin ?? [], after.nodes.focusWithin ?? [], (node) =>
+    moved.add(node),
+  );
 }
 
 function sameNodes(
@@ -334,9 +334,8 @@ function sameNodes(
 export class DirectContextCache {
   #targets: InputInteractionArtifactSnapshot["targets"] | null = null;
   #bindings: readonly NativeTargetBinding[] = [];
-  #bindingByNode = new Map<string, NativeTargetBinding>();
   #inputs: StyleInputs | null = null;
-  #build: StyleBuild | null = null;
+  #pointed: Pointed | null = null;
   #styles: readonly NativeStyleStateEvidence[] = [];
   #styleByNode = new Map<string, NativeStyleStateEvidence>();
   /** The entries after the bound ones that come from evidence, in the evidence map's order. */
@@ -344,27 +343,38 @@ export class DirectContextCache {
   /** The entries after those: nodes that own focus and nothing else. */
   #focusOnly: readonly NativeStyleStateEvidence[] = [];
 
-  /** One binding per interaction target; a direct node's public and native ids coincide. */
+  /**
+   * One binding per interaction target; a direct node's public and native ids coincide, and its
+   * generation stays, so a target that stays keeps its binding.
+   */
   bindings(
     artifacts: InputInteractionArtifactSnapshot,
     generationOf: (node: bigint) => bigint,
   ): readonly NativeTargetBinding[] {
-    if (this.#targets === artifacts.targets) return this.#bindings;
-    const byNode = new Map<string, NativeTargetBinding>();
-    const list = artifacts.targets.map((target) => {
-      const node = target.nodeId.toString(10);
-      const generation = generationOf(target.nodeId).toString(10);
-      const known = this.#bindingByNode.get(node);
-      const binding =
-        known?.generation === generation
-          ? known
-          : cloneNativeSnapshot({ publicNode: node, nativeNode: node, generation });
-      byNode.set(node, binding);
-      return binding;
-    });
-    this.#bindings = cloneNativeSnapshot(list);
-    this.#bindingByNode = byNode;
-    this.#targets = artifacts.targets;
+    const { targets } = artifacts;
+    if (this.#targets === targets) return this.#bindings;
+    const known = bindingsByNode(this.#bindings);
+    const bindingOf = ({ nodeId }: (typeof targets)[number]): NativeTargetBinding => {
+      const node = nodeId.toString(10);
+      const generation = generationOf(nodeId).toString(10);
+      const held = known.get(node);
+      return held?.generation === generation
+        ? held
+        : cloneNativeSnapshot({ publicNode: node, nativeNode: node, generation });
+    };
+    const edit = this.#targets === null ? undefined : listEdit(targets, this.#targets);
+    this.#bindings =
+      edit === undefined
+        ? cloneNativeSnapshot(targets.map(bindingOf))
+        : editNativeSnapshot(
+            this.#bindings,
+            edit,
+            edit.fresh.flatMap((position) => {
+              const target = targets[position];
+              return target === undefined ? [] : bindingOf(target);
+            }),
+          );
+    this.#targets = targets;
     return this.#bindings;
   }
 
@@ -394,8 +404,7 @@ export class DirectContextCache {
       known !== null &&
       known.evidence === evidence &&
       changes !== null &&
-      sameTree(known, inputs) &&
-      this.#move(known, inputs, artifacts, this.#replay(changes), generationOf)
+      this.#patch(known, inputs, artifacts, this.#replay(changes), generationOf)
     ) {
       return this.#styles;
     }
@@ -437,7 +446,7 @@ export class DirectContextCache {
     this.#unbound = unbound;
     this.#focusOnly = focusOnly;
     // A binding list that names a node twice has no single position to patch.
-    this.#build = build.index.size === bindings.length ? build : null;
+    this.#pointed = build.bound.size === bindings.length ? pointedOf(build) : null;
   }
 
   /**
@@ -459,54 +468,94 @@ export class DirectContextCache {
   }
 
   /**
-   * Re-derives, on the last build, the entries of the nodes in `moved` (their evidence changed) and
-   * of those whose flags, hover, focus or press differ between the two inputs, which share
-   * one tree. False when a full rebuild is needed.
+   * Re-derives the entries of the nodes in `moved` (their evidence changed), of those that came,
+   * and of those whose flags, hover, focus or press differ between the two inputs, in the order a
+   * fresh build gives them. False when a full rebuild is needed.
    */
-  #move(
+  #patch(
     known: StyleInputs,
     next: StyleInputs,
     artifacts: InputInteractionArtifactSnapshot,
     moved: Set<bigint>,
     generationOf: (node: bigint) => bigint,
   ): boolean {
-    const build = this.#build;
-    if (build === null) return false;
-    if (!moveFlags(build.flags, known.accessibilityNodes, next.accessibilityNodes, moved)) {
-      return false;
+    const pointed = this.#pointed;
+    const edits = styleEdits(known, next);
+    if (pointed === null || edits === undefined) return false;
+    const build = styleBuild(next.bindings, artifacts, next.nodes, next.defaultFocusTarget);
+    const bound = next.bindings.length;
+    if (build.bound.size !== bound) return false;
+    for (const { id } of editedEntries(
+      known.accessibilityNodes,
+      next.accessibilityNodes,
+      edits.flags,
+    )) {
+      moved.add(BigInt(id));
     }
-    const current = sameStates(known.nodes, next.nodes)
-      ? build
-      : moveStates(build, artifacts, next.nodes, next.defaultFocusTarget, moved);
-    this.#build = current;
+    if (!samePointed(known, next, edits)) addPointedMoves(pointed, build, moved);
+    const resettled = new Set([
+      ...editedEntries(known.parents, next.parents, edits.parents).map(({ childId }) => childId),
+      ...editedEntries(known.bindings, next.bindings, edits.bindings).map(({ nativeNode }) =>
+        BigInt(nativeNode),
+      ),
+    ]);
+    // Evidence that only now belongs to a live node without a binding has its place among the
+    // others in the evidence map's order.
+    for (const node of resettled) {
+      const id = node.toString(10);
+      const loose = !build.bound.has(id) && build.alive.has(node) && next.evidence.has(node);
+      if (loose && !this.#unbound.has(id)) return false;
+      moved.add(node);
+    }
+    this.#pointed = pointedOf(build);
     if (moved.size === 0) return true;
-    return this.#patch(current, moved, next.bindings, next.evidence, generationOf);
+    if (moved.size * 4 > bound) return false;
+    const before = this.#styles;
+    const entries = this.#derive(build, moved, next, generationOf);
+    const tail = this.#deriveTail(build, generationOf);
+    // Entries are shared records, so a patch that changed none keeps the array the session has.
+    const replaced = [...entries.keys()].toSorted((a, b) => a - b);
+    const edit = alsoReplacing(edits.bindings, replaced);
+    const end = known.bindings.length;
+    const tailStays =
+      before.length === end + tail.length && tail.every((entry, at) => entry === before[end + at]);
+    const styled = edit.fresh.flatMap((position) => entries.get(position) ?? []);
+    this.#styles = editNativeSnapshot(
+      before,
+      tailStays
+        ? edit
+        : {
+            gone: [
+              ...edit.gone,
+              ...Array.from({ length: before.length - end }, (_, at) => end + at),
+            ],
+            fresh: [...edit.fresh, ...tail.map((_, at) => bound + at)],
+          },
+      tailStays ? styled : [...styled, ...tail],
+    );
+    return true;
   }
 
-  /** Replaces the entries of the `moved` nodes, in the order a fresh build gives them. */
-  #patch(
+  /** The new entries of the `moved` nodes by the position of their binding; the unbound are kept aside. */
+  #derive(
     build: StyleBuild,
     moved: ReadonlySet<bigint>,
-    bindings: readonly NativeTargetBinding[],
-    evidence: StyleEvidenceMap,
+    { bindings, evidence }: StyleInputs,
     generationOf: (node: bigint) => bigint,
-  ): boolean {
-    const bound = bindings.length;
-    if (moved.size * 4 > bound) return false;
-    const last = this.#styles;
-    const replaced = new Map<number, NativeStyleStateEvidence>();
+  ): ReadonlyMap<number, NativeStyleStateEvidence> {
+    const entries = new Map<number, NativeStyleStateEvidence>();
     for (const node of moved) {
       const id = node.toString(10);
-      const position = build.index.get(id);
-      if (position !== undefined) {
-        const binding = bindings[position];
-        if (binding === undefined) continue;
-        const entry = this.#entry(boundState(build, binding, evidence.get(node)));
+      const markered = evidence.get(node);
+      const position = build.bound.positionOf(id);
+      const binding = position === undefined ? undefined : bindings[position];
+      if (position !== undefined && binding !== undefined) {
+        const entry = this.#entry(boundState(build, binding, markered));
         this.#styleByNode.set(id, entry);
-        if (entry !== last[position]) replaced.set(position, entry);
+        this.#unbound.delete(id);
+        entries.set(position, entry);
         continue;
       }
-      const markered = evidence.get(node);
       const state = markered && unboundState(build, node, markered, generationOf);
       if (state) {
         const entry = this.#entry(state);
@@ -517,20 +566,30 @@ export class DirectContextCache {
         this.#unbound.delete(id);
       }
     }
-    for (const entry of this.#focusOnly) this.#styleByNode.delete(entry.node);
+    return entries;
+  }
+
+  /** The entries after the bound ones. */
+  #deriveTail(
+    build: StyleBuild,
+    generationOf: (node: bigint) => bigint,
+  ): readonly NativeStyleStateEvidence[] {
+    const last = this.#focusOnly;
     this.#focusOnly = focusOnlyStates(build, this.#unbound, generationOf).map((state) =>
       this.#entry(state),
     );
-    for (const entry of this.#focusOnly) this.#styleByNode.set(entry.node, entry);
-    const tail = [...this.#unbound.values(), ...this.#focusOnly];
-    // Entries are shared records, so a patch that changed none keeps the array the session has.
-    if (replaced.size > 0) this.#styles = replaceInNativeSnapshot(last, replaced);
-    if (
-      last.length !== bound + tail.length ||
-      tail.some((entry, at) => entry !== last[bound + at])
-    ) {
-      this.#styles = cloneNativeSnapshot(this.#styles.slice(0, bound).concat(tail));
+    for (const { node } of last) {
+      if (!build.bound.has(node) && !this.#unbound.has(node)) this.#styleByNode.delete(node);
     }
-    return true;
+    for (const entry of this.#focusOnly) this.#styleByNode.set(entry.node, entry);
+    return [...this.#unbound.values(), ...this.#focusOnly];
   }
 }
+
+/** What is kept of a build: its indexes belong to the lists they were built for. */
+const pointedOf = ({ nodes, focused, hovered, active }: Pointed): Pointed => ({
+  nodes,
+  focused,
+  hovered,
+  active,
+});

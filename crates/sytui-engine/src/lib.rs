@@ -4,10 +4,10 @@
 #[cfg(feature = "perf-spans")]
 pub use sytui_engine_core::perf_spans;
 pub use sytui_engine_core::{
-    BTREE_NODE_ALLOCATION_FLOOR, DirtyFlags, DirtyKind, EngineError, EngineErrorKind, EngineResult,
-    GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsResourceContentHash, InvalidationRevision,
-    MAX_INVALIDATION_REVISION, RichStyleBudget, SaturatingFrom, StageVisits, VisitStage,
-    count_visits, take_visits, uncounted,
+    BTREE_NODE_ALLOCATION_FLOOR, ChunkedMap, DirtyFlags, DirtyKind, EngineError, EngineErrorKind,
+    EngineResult, GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsResourceContentHash, IdMap, IdSet,
+    InvalidationRevision, MAX_INVALIDATION_REVISION, RichStyleBudget, SaturatingFrom, StageVisits,
+    VisitStage, count_visits, take_visits, uncounted,
 };
 pub use sytui_engine_frame::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiFrameSpan,

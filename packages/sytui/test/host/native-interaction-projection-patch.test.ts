@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InteractionTarget } from "../../src/core/interaction-events.ts";
-import { patchStep, recordArrayPatch } from "../../src/runtime/array-patch.ts";
+import { patchStep } from "../../src/runtime/array-patch.ts";
 import type {
   InputInteractionArtifactSnapshot,
   NativeInteractionEvidence,
@@ -10,6 +10,7 @@ import type {
   NativeGeometryPlacement,
 } from "../../src/host/native-geometry-model.ts";
 import { projectNativeEvidence } from "../../src/host/native-interaction-projection.ts";
+import { geometryOf, PlacementList } from "../../src/host/placement-list.ts";
 import { scrollRevealableNodeIds } from "../../src/host/native-interaction-reveal.ts";
 import {
   artifacts as baseArtifacts,
@@ -75,8 +76,13 @@ function scene(): InputInteractionArtifactSnapshot {
   };
 }
 
-const shownAfterFlips = (item: number): boolean =>
-  item < 20 ? item !== 2 && item !== 3 : item < 22;
+/** `placements` with those at `positions` shown where they were hidden, and the other way round. */
+const flipped = (placements: readonly NativeGeometryPlacement[], positions: readonly number[]) =>
+  Object.freeze(
+    placements.map((entry, at) =>
+      positions.includes(at) ? placement(entry.node, entry.owner, !entry.visible) : entry,
+    ),
+  );
 
 const byNode = (placements: readonly NativeGeometryPlacement[]) =>
   new Map(placements.map((item) => [item.node, item]));
@@ -118,9 +124,7 @@ const shownRows = (snapshot: InputInteractionArtifactSnapshot): number[] =>
 describe("projecting targets of placements that came into or left view", () => {
   it("projects the targets that flipped alone, to what a whole projection gives", () => {
     const before = listPlacements((item) => item < 20, 1);
-    const after = listPlacements(shownAfterFlips, 1);
-    const flipped = [3, 4, 21, 22];
-    recordArrayPatch(after, before, flipped);
+    const after = flipped(before, [3, 4, 21, 22]);
     const artifacts = scene();
     const sharedIndex = index();
 
@@ -139,7 +143,6 @@ describe("projecting targets of placements that came into or left view", () => {
   it("projects again from scratch when a scroll owner stops showing", () => {
     const before = listPlacements((item) => item < 20, 100);
     const after = Object.freeze([placement(OWNER, null, false, 100), ...before.slice(1)]);
-    recordArrayPatch(after, before, [0]);
     const artifacts = scene();
     const sharedIndex = index();
 
@@ -149,6 +152,87 @@ describe("projecting targets of placements that came into or left view", () => {
 
     expect(patched.targets).toEqual(whole.targets);
     expect(patchStep(patched.targets)).toBeUndefined();
+  });
+});
+
+/** A placement that shows nowhere at `row`, in an owner that scrolls nothing. */
+const hiddenAt = (node: string, row: number): NativeGeometryPlacement => {
+  const rect = Object.freeze({ column: 0, row, width: 4, height: 1 });
+  return Object.freeze({ ...placement(node, OWNER, false), rect, contentRect: rect });
+};
+
+const controls = (): InputInteractionArtifactSnapshot => ({
+  ...scene(),
+  targets: Array.from({ length: ITEMS }, (_, item) =>
+    Object.freeze({ ...target(BigInt(item + 1)), focusable: true }),
+  ),
+  focusOrder: Array.from({ length: ITEMS }, (_, item) => BigInt(item + 1)),
+});
+
+const column = (top: number): PlacementList =>
+  PlacementList.of(
+    Object.freeze([
+      placement(OWNER, null, true),
+      ...Array.from({ length: ITEMS }, (_, item) => hiddenAt(String(item + 1), top + item)),
+    ]),
+  );
+
+const moved = (list: PlacementList, rows: number, count = ITEMS): PlacementList =>
+  list.revised([{ start: 1, count, columns: 0, rows }], { replaced: new Map() });
+
+const replacedAt = (list: PlacementList, position: number, row: number): PlacementList =>
+  list.revised([], {
+    replaced: new Map([[position, hiddenAt(String(position), row)]]),
+  });
+
+const evidenceFrom = (list: PlacementList, rows = witness.rows): NativeInteractionEvidence => {
+  const base = evidenceOf([]);
+  const envelope = { geometryHash: "test", witness: { ...witness, rows } };
+  return {
+    ...base,
+    commit: { ...base.commit, geometry: geometryOf(envelope, list, geometryHitRegions) },
+  };
+};
+
+const offScreen = (list: PlacementList): readonly bigint[] =>
+  list
+    .toArray()
+    .filter(({ rect }) => rect.row >= witness.rows || rect.row < 0)
+    .map(({ node }) => BigInt(node));
+
+describe("hidden nodes that cross the edge of the screen", () => {
+  const start = column(0);
+  const cases: readonly (readonly [string, PlacementList])[] = [
+    ["move up onto it", moved(start, -12)],
+    ["move down off it", moved(start, 12)],
+    ["move in two steps", moved(moved(start, -5), -9)],
+    ["move in part", moved(start, 30, 20)],
+    ["are replaced, off it", replacedAt(start, 3, 40)],
+    ["are replaced, onto it", replacedAt(start, 40, 5)],
+    ["are replaced and then move", moved(replacedAt(start, 40, 30), -10)],
+  ];
+  it.each(cases)("may be focused only where they are off it, when they %s", (_, after) => {
+    const artifacts = controls();
+    const sharedIndex = index();
+    const first = projectNativeEvidence(artifacts, evidenceFrom(start), "1", sharedIndex);
+    const patched = projectNativeEvidence(artifacts, evidenceFrom(after), "1", sharedIndex);
+    const whole = projectNativeEvidence(controls(), evidenceFrom(after), "1", index());
+
+    expect(patchStep(patched.targets)?.base).toBe(first.targets);
+    expect(patched.targets).toEqual(whole.targets);
+    expect(patched.focusOrder).toEqual(whole.focusOrder);
+    expect(patched.focusOrder).toEqual(offScreen(after));
+  });
+
+  it("follow the edge when the screen grows over the same placements", () => {
+    const artifacts = controls();
+    const sharedIndex = index();
+    projectNativeEvidence(artifacts, evidenceFrom(start), "1", sharedIndex);
+    const grown = projectNativeEvidence(artifacts, evidenceFrom(start, 40), "1", sharedIndex);
+
+    expect(grown.focusOrder).toEqual(
+      Array.from({ length: ITEMS - 40 }, (_, at) => BigInt(at + 41)),
+    );
   });
 });
 

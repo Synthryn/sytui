@@ -102,12 +102,68 @@ pub(super) struct ShiftRun {
     pub(super) by: Shift,
 }
 
-/// What differs between two lists that hold the same keys in the same order.
+/// What differs between two lists, entry by entry.
 pub(super) struct PositionalDelta<'a, T> {
-    /// Entries of `current` that changed otherwise than by shifting, in order.
+    /// Entries of the current list that changed otherwise than by shifting.
     pub(super) changed: Vec<&'a T>,
-    /// Runs of entries of `current` that are their baseline's entry shifted.
+    /// Runs of entries that are the baseline's entries at these positions shifted.
     pub(super) runs: Vec<ShiftRun>,
+}
+
+/// Gathers a [`PositionalDelta`] from entries both lists hold, taken in order.
+pub(super) struct DeltaBuilder<'a, T> {
+    current: &'a ChunkedList<T>,
+    delta: PositionalDelta<'a, T>,
+    /// The run still growing, and where its first entry sits in `current`.
+    open: Option<(ShiftRun, usize)>,
+}
+
+impl<'a, T: Clone> DeltaBuilder<'a, T> {
+    pub(super) const fn new(current: &'a ChunkedList<T>) -> Self {
+        let delta = PositionalDelta { changed: Vec::new(), runs: Vec::new() };
+        Self { current, delta, open: None }
+    }
+
+    /// The next entry is the baseline's, untouched.
+    pub(super) fn unchanged(&mut self) {
+        self.close();
+    }
+
+    /// The entry `new` at `to` replaces the baseline's entry at `from`; `by` is the offset when
+    /// it only moved.
+    pub(super) fn replaced(&mut self, from: usize, (to, new): (usize, &'a T), by: Option<Shift>) {
+        let Some(by) = by else {
+            self.close();
+            self.delta.changed.push(new);
+            return;
+        };
+        if let Some((run, _)) = &mut self.open
+            && run.by == by
+            && run.start + run.count == from
+        {
+            run.count += 1;
+            return;
+        }
+        self.close();
+        self.open = Some((ShiftRun { start: from, count: 1, by }, to));
+    }
+
+    /// Records the open run as one, or sends its entries whole when it is too short to pay for a
+    /// record.
+    fn close(&mut self) {
+        let Some((run, at)) = self.open.take() else { return };
+        if run.count >= MIN_RUN {
+            self.delta.runs.push(run);
+        } else {
+            let current = self.current;
+            self.delta.changed.extend((at..at + run.count).filter_map(|at| current.get(at)));
+        }
+    }
+
+    pub(super) fn finish(mut self) -> PositionalDelta<'a, T> {
+        self.close();
+        self.delta
+    }
 }
 
 /// `current` against `baseline` position by position: the entries `same` rejects are changed,
@@ -123,12 +179,11 @@ pub(super) fn positional_delta<'a, T: Clone, K: PartialEq>(
     if baseline.len() != current.len() {
         return None;
     }
-    let mut delta = PositionalDelta { changed: Vec::new(), runs: Vec::new() };
-    let mut open: Option<ShiftRun> = None;
+    let mut delta = DeltaBuilder::new(current);
     let mut position = 0;
     for (old_chunk, new_chunk) in baseline.chunks().zip(current.chunks()) {
         if std::ptr::eq(old_chunk, new_chunk) {
-            close_run(&mut delta, open.take(), current);
+            delta.unchanged();
             position += new_chunk.len();
             continue;
         }
@@ -136,37 +191,15 @@ pub(super) fn positional_delta<'a, T: Clone, K: PartialEq>(
             if key(old) != key(new) {
                 return None;
             }
-            let unchanged = same(old, new);
-            let by = if unchanged { None } else { shift_of(old, new) };
-            match (&mut open, by) {
-                (Some(run), Some(by)) if run.by == by => run.count += 1,
-                _ => {
-                    close_run(&mut delta, open.take(), current);
-                    open = by.map(|by| ShiftRun { start: position, count: 1, by });
-                }
-            }
-            if by.is_none() && !unchanged {
-                delta.changed.push(new);
+            if same(old, new) {
+                delta.unchanged();
+            } else {
+                delta.replaced(position, (position, new), shift_of(old, new));
             }
             position += 1;
         }
     }
-    close_run(&mut delta, open, current);
-    Some(delta)
-}
-
-/// Records `run` as one, or sends its entries whole when it is too short to pay for a record.
-fn close_run<'a, T: Clone>(
-    delta: &mut PositionalDelta<'a, T>,
-    run: Option<ShiftRun>,
-    current: &'a ChunkedList<T>,
-) {
-    let Some(run) = run else { return };
-    if run.count >= MIN_RUN {
-        delta.runs.push(run);
-    } else {
-        delta.changed.extend((run.start..run.start + run.count).filter_map(|at| current.get(at)));
-    }
+    Some(delta.finish())
 }
 
 #[cfg(test)]
