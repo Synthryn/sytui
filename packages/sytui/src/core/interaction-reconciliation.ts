@@ -8,17 +8,18 @@ import {
 } from "./interaction-shared.ts";
 import type { InteractionTarget } from "./interaction-events.ts";
 import { DEEP_FROZEN, replacementValidations } from "./interaction-prepared-private.ts";
+import { nearest, type Entries } from "../runtime/array-patch.ts";
 import { incrementalIndex } from "../runtime/incremental-index.ts";
 import { departures, listEdit, patchedArray } from "../runtime/list-edit.ts";
 import { success, failure } from "../runtime/result.ts";
 
-const PREPARED_TARGETS = new WeakMap<
-  readonly InteractionTarget[],
-  {
-    readonly maxTargets: number;
-    readonly checked: InteractionResult<readonly InteractionTarget[]>;
-  }
->();
+interface CheckedTargets {
+  readonly targets: readonly InteractionTarget[];
+  readonly maxTargets: number;
+  readonly checked: readonly InteractionTarget[];
+}
+
+const CHECKED_TARGETS = new WeakMap<Entries<unknown>, CheckedTargets>();
 
 /**
  * The validated, frozen copy of `targets`. A deeply frozen array is validated once per limit: the
@@ -28,26 +29,16 @@ export function validateTargetReplacement(
   targets: readonly InteractionTarget[],
   maxTargets: number,
 ): InteractionResult<readonly InteractionTarget[]> {
-  const prepared = PREPARED_TARGETS.get(targets);
-  if (prepared?.maxTargets === maxTargets) return prepared.checked;
+  const known = CHECKED_TARGETS.get(targets);
+  if (known?.maxTargets === maxTargets) return success(known.checked);
   replacementValidations.targets += 1;
   const checked =
     recheckedTargets(targets, maxTargets) ?? checkTargetReplacement(targets, maxTargets);
   if (checked.ok && DEEP_FROZEN.has(targets)) {
-    PREPARED_TARGETS.set(targets, { maxTargets, checked });
-    lastChecked = { targets, maxTargets, checked: checked.value };
+    CHECKED_TARGETS.set(targets, { targets, maxTargets, checked: checked.value });
   }
   return checked;
 }
-
-interface CheckedTargets {
-  readonly targets: readonly InteractionTarget[];
-  readonly maxTargets: number;
-  readonly checked: readonly InteractionTarget[];
-}
-
-// The next frame's targets mostly are these: only what came, went or changed is checked then.
-let lastChecked: CheckedTargets | undefined;
 
 const targetsByNode = incrementalIndex(
   (target: InteractionTarget) => target.nodeId,
@@ -59,15 +50,15 @@ const normalizedTarget = (target: InteractionTarget): InteractionTarget =>
   Object.freeze({ ...target, parentId: target.parentId ?? null });
 
 /**
- * `checkTargetReplacement` of deeply frozen targets that differ in a few from the last checked ones:
- * those that stay keep their place under parents that stay. `undefined` when one may not, or when
- * a new one is not valid, which the whole check then says.
+ * `checkTargetReplacement` of deeply frozen targets that were patched from checked ones: only what
+ * came, went or changed is checked, and those that stay keep their place under parents that stay.
+ * `undefined` when one may not, or when a new one is not valid, which the whole check then says.
  */
 function recheckedTargets(
   targets: readonly InteractionTarget[],
   maxTargets: number,
 ): InteractionResult<readonly InteractionTarget[]> | undefined {
-  const last = lastChecked;
+  const last = nearest(targets, (list) => CHECKED_TARGETS.get(list));
   if (last?.maxTargets !== maxTargets || targets.length > maxTargets || !DEEP_FROZEN.has(targets)) {
     return undefined;
   }
