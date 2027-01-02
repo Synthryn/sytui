@@ -10,20 +10,20 @@ use super::placements::clip::Clip;
 use super::style::LayoutDisplay;
 
 /// The cells a box shows in where nothing clips it: its border box, and its text past a side of
-/// that: the right one, or the left one where the text runs from right to left.
+/// that: the bottom one, and the right one, or the left one where the text runs from right to left.
 pub(crate) fn shown_rect(rect: LayoutRect, content: LayoutRect) -> LayoutRect {
-    let past =
-        i64::from(content.x) + i64::from(content.width) - i64::from(rect.x) - i64::from(rect.width);
-    if content.width == 0 || (past <= 0 && content.x >= rect.x) {
+    if content.width == 0 || content.height == 0 {
         return rect;
     }
+    let past = |start: i32, size: u32, content: i32, content_size: u32| {
+        i64::from(content) + i64::from(content_size) - i64::from(start) - i64::from(size)
+    };
+    let right = past(rect.x, rect.width, content.x, content.width).max(0);
+    let below = past(rect.y, rect.height, content.y, content.height).max(0);
     let x = rect.x.min(content.x);
-    let more = past.max(0) + i64::from(rect.x) - i64::from(x);
-    LayoutRect {
-        x,
-        width: rect.width.saturating_add(u32::try_from(more).unwrap_or(u32::MAX)),
-        ..rect
-    }
+    let more = right + i64::from(rect.x) - i64::from(x);
+    let grown = |size: u32, more: i64| size.saturating_add(u32::try_from(more).unwrap_or(u32::MAX));
+    LayoutRect { x, width: grown(rect.width, more), height: grown(rect.height, below), ..rect }
 }
 
 pub(crate) fn intersect(left: LayoutRect, right: LayoutRect) -> Option<LayoutRect> {

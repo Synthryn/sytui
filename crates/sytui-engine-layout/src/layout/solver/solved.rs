@@ -218,6 +218,14 @@ impl LayoutTree {
         }))
     }
 
+    /// The rows the lines of a text leaf take where they reach past its bottom edge, else zero.
+    pub(crate) fn lines_height(&self, id: u64) -> Result<i64, LayoutError> {
+        let layout = self.layout_by_id(id)?;
+        let [_, _, below, _] = overhang(layout);
+        let bottom = layout.scrollable_overflow_rect.bottom();
+        Ok(if below > 0.0 { cells(bottom - layout.padding.top) } else { 0 })
+    }
+
     pub(super) fn entry(&self, id: u64) -> Result<&Entry, LayoutError> {
         self.entries.get(&id).ok_or_else(|| LayoutError::invalid("layout node is not mirrored"))
     }

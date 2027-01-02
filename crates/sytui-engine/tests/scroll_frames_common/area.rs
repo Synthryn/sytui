@@ -63,11 +63,16 @@ impl Area {
     }
 }
 
-/// Where a box shows when nothing cuts it: text can run past a side of its box.
+/// Where a box shows when nothing cuts it: text can run past the sides and the bottom of its box.
 pub(super) fn with_overflowing_text(rect: LayoutRect, content: LayoutRect) -> Area {
     let (own, inner) = (Area::from(rect), Area::from(content));
-    if content.width == 0 || (inner.right <= own.right && inner.left >= own.left) {
+    if content.width == 0 || content.height == 0 {
         return own;
     }
-    Area { left: own.left.min(inner.left), right: own.right.max(inner.right), ..own }
+    Area {
+        left: own.left.min(inner.left),
+        right: own.right.max(inner.right),
+        bottom: own.bottom.max(inner.bottom),
+        ..own
+    }
 }

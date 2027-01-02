@@ -6,6 +6,13 @@ import {
   type GeometryFrameStep,
   type StoredPlacement,
 } from "../../src/host/geometry-frames.ts";
+import { PlacementItems } from "../../src/host/placement-items.ts";
+import {
+  commitOf,
+  portFrame,
+  storedPlacement,
+  VIEWPORT as FULL_VIEWPORT,
+} from "./stored-geometry-fixtures.ts";
 
 const VIEWPORT: GeometryFrame = {
   parent: 0,
@@ -122,6 +129,28 @@ describe("geometry frames", () => {
       rect: { row: 10 },
       clippedRect: { row: 9, height: 1 },
     });
+  });
+
+  it("shows and clicks text that stands below its box", () => {
+    const list = storedPlacement(3, 0, {
+      rect: { column: 0, row: 0, width: 9, height: 2 },
+      portFrame: 1,
+    });
+    const text = (width: number, height: number) =>
+      storedPlacement(2, 0, { frame: 1, contentRect: { column: 0, row: 0, width, height } });
+    const clickedAfter = (scrolled: number, record: StoredPlacement) =>
+      commitOf(PlacementItems.of([list, record]), [
+        FULL_VIEWPORT,
+        portFrame(list, scrolled),
+      ]).places.boxOf({ placement: record.nativeNode, owner: null });
+    // The box is one row high and scrolled away; the last of its three lines shows.
+    expect(clickedAfter(2, text(9, 3))).toMatchObject({
+      rect: { row: -2, width: 9, height: 3 },
+      clipRect: { row: 0, height: 1 },
+      visible: true,
+    });
+    expect(clickedAfter(2, text(0, 3)).visible).toBe(false);
+    expect(clickedAfter(0, text(12, 0)).rect).toMatchObject({ width: 9, height: 1 });
   });
 
   it("refuses frames that do not lead to the viewport", () => {
