@@ -1,4 +1,5 @@
-import type { NativeGeometryPlacement, NativeGeometryRect } from "./native-geometry-model.ts";
+import { OPEN_SIZE, OPEN_START, type StoredClip, type StoredPlacement } from "./geometry-frames.ts";
+import type { NativeGeometryRect } from "./native-geometry-model.ts";
 
 function shiftRect(rect: NativeGeometryRect, columns: number, rows: number): NativeGeometryRect {
   return Object.freeze({
@@ -15,49 +16,27 @@ const sameRect = (left: NativeGeometryRect, right: NativeGeometryRect): boolean 
   left.width === right.width &&
   left.height === right.height;
 
-/** `placement` moved whole: its border and content rectangles and its clipped one. */
-export function shiftPlacement(
-  placement: NativeGeometryPlacement,
+/** `clip` moved, where it ends: an axis it leaves open has no place to move from. */
+function shiftClip(clip: StoredClip, columns: number, rows: number): StoredClip {
+  if (clip === null || clip === "everywhere") return clip;
+  const columnsOpen = clip.column === OPEN_START && clip.width === OPEN_SIZE;
+  const rowsOpen = clip.row === OPEN_START && clip.height === OPEN_SIZE;
+  return shiftRect(clip, columnsOpen ? 0 : columns, rowsOpen ? 0 : rows);
+}
+
+/** `placement` moved whole inside its frame, in units: its two boxes and what clips it there. */
+export function shiftStored(
+  placement: StoredPlacement,
   columns: number,
   rows: number,
-): NativeGeometryPlacement {
-  const { rect, contentRect, clippedRect } = placement;
+): StoredPlacement {
+  const { rect, contentRect } = placement;
   const moved = shiftRect(rect, columns, rows);
-  // A leaf's content box is its border box and an unclipped one is its own clip: the records
-  // are immutable, so one moved rectangle serves each box that equals another.
-  // Written field by field: a spread of this many fields is several times slower, and a wrap
-  // moves every placement of the tree.
-  const shifted: {
-    -readonly [Field in keyof NativeGeometryPlacement]: NativeGeometryPlacement[Field];
-  } = {
-    node: placement.node,
-    generation: placement.generation,
-    owner: placement.owner,
-    nativeNode: placement.nativeNode,
-    nativeOwner: placement.nativeOwner,
+  return Object.freeze({
+    ...placement,
     rect: moved,
+    // A leaf's content box is its border box; the records are immutable, so one serves both.
     contentRect: sameRect(contentRect, rect) ? moved : shiftRect(contentRect, columns, rows),
-    clippedRect:
-      clippedRect === null
-        ? null
-        : sameRect(clippedRect, rect)
-          ? moved
-          : shiftRect(clippedRect, columns, rows),
-    scrollExtent: placement.scrollExtent,
-    scrollOffset: placement.scrollOffset,
-    visible: placement.visible,
-    isOverlay: placement.isOverlay,
-    zIndex: placement.zIndex,
-    sourceOrder: placement.sourceOrder,
-  };
-  if (placement.backdrop !== undefined) shifted.backdrop = placement.backdrop;
-  if (placement.modalScope !== undefined) shifted.modalScope = placement.modalScope;
-  if (placement.visibleChildAnchor !== undefined) {
-    shifted.visibleChildAnchor = placement.visibleChildAnchor;
-  }
-  if (placement.scrollMargin !== undefined) shifted.scrollMargin = placement.scrollMargin;
-  if (placement.scrollPadding !== undefined) shifted.scrollPadding = placement.scrollPadding;
-  if (placement.scrollLocked !== undefined) shifted.scrollLocked = placement.scrollLocked;
-  if (placement.pixelBox !== undefined) shifted.pixelBox = placement.pixelBox;
-  return Object.freeze(shifted);
+    localClip: shiftClip(placement.localClip, columns, rows),
+  });
 }

@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use sytui_engine::{
-    Engine, EngineResult, RichStyleBudget, StageVisits, StyleLocalVariantContext, StyleStates,
-    take_visits,
+    Engine, EngineResult, RichStyleBudget, SHARED_BLOCK, StageVisits, StyleLocalVariantContext,
+    StyleStates, take_visits,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -12,13 +12,14 @@ use sytui_protocol::{
 };
 
 use super::{PreviousReceipt, apply_pending_commit};
-use crate::NativeInteractionGeometry;
 use crate::session::types::ViewportSnapshot;
 use crate::session::{
     AuthoritySnapshot, CommitContext, NativeInputDispatcher, NativeTerminal, PendingCommit,
 };
+use crate::types::KeptGeometry;
 
-const SMALL: u64 = 60;
+/// Both are past the first stretch of boxes, which the view is in.
+const SMALL: u64 = 150;
 const LARGE: u64 = 600;
 const COLUMNS: u16 = 40;
 const ROWS: u16 = 10;
@@ -90,7 +91,7 @@ struct Presented {
     terminal: NativeTerminal,
     transaction: u64,
     context: CommitContext,
-    geometry: Arc<NativeInteractionGeometry>,
+    geometry: Arc<KeptGeometry>,
     authority: AuthoritySnapshot,
     dispatcher: NativeInputDispatcher,
     focused: Option<HostHandle>,
@@ -185,13 +186,13 @@ impl Presented {
             &mut None,
         )
         .expect("scene");
-        let (event, _, authority, dispatcher, _, focused, _, _) = applied;
+        let (_, _, authority, dispatcher, _, focused, _, geometry) = applied;
         Self {
             engine,
             terminal,
             transaction: 1,
             context,
-            geometry: Arc::new(event.applied.expect("applied").geometry),
+            geometry,
             authority,
             dispatcher: dispatcher.expect("routes"),
             focused,
@@ -233,11 +234,10 @@ impl Presented {
         )
         .expect("commit");
         let visits = take_visits();
-        let (event, _, authority, dispatcher, _, focused, _, shared) = applied;
+        let (_, _, authority, dispatcher, _, focused, _, geometry) = applied;
         self.engine = candidate;
         self.context = context;
-        self.geometry =
-            shared.unwrap_or_else(|| Arc::new(event.applied.expect("applied").geometry));
+        self.geometry = geometry;
         self.authority = authority;
         self.dispatcher = dispatcher.unwrap_or_else(|| {
             NativeInputDispatcher::from_engine(&self.engine, &self.context.target_bindings)
@@ -263,7 +263,11 @@ fn assert_independent_of_size(
         change(&mut presented, rows, 0);
         change(&mut presented, rows, 1)
     });
-    assert_eq!(small, large, "visits at {SMALL} and {LARGE} rows");
+    let of_nodes = |visits| StageVisits { stretches: 0, ..visits };
+    assert_eq!(of_nodes(small), of_nodes(large), "visits at {SMALL} and {LARGE} rows");
+    // Two for each row, and the region of a stretch is looked at a few times in a commit.
+    let stretches = usize::try_from(LARGE * 2).expect("rows").div_ceil(SHARED_BLOCK) + 1;
+    assert!(large.stretches <= 4 * stretches, "{} of {stretches} stretches", large.stretches);
     small
 }
 
@@ -309,6 +313,35 @@ fn a_scrolled_line_visits_the_same_nodes_at_any_tree_size() {
         let offset = i64::try_from(round).expect("round") + 1;
         presented.commit(vec![property(1, "offsetRow", PropertyValue::Integer(offset))])
     });
+}
+
+#[test]
+fn a_row_that_comes_or_goes_builds_the_hit_regions_of_no_other() {
+    let [small, large] = [SMALL, LARGE].map(|rows| {
+        let mut presented = Presented::list(rows);
+        let added = |round: u64| {
+            let (view, label) = (900_000 + 2 * round, 900_001 + 2 * round);
+            vec![
+                Mutation::CreateView { handle: handle(view), parent: handle(1) },
+                style(view, "height", PropertyValue::Integer(1)),
+                Mutation::CreateText {
+                    handle: handle(label),
+                    parent: handle(view),
+                    text: text("new"),
+                },
+                Mutation::InsertBefore {
+                    parent: handle(1),
+                    child: handle(view),
+                    before: handle(ROW + 2),
+                },
+            ]
+        };
+        presented.commit(added(0));
+        let comes = presented.commit(added(1)).hit_regions;
+        let goes = presented.commit(vec![Mutation::Delete { handle: handle(900_000) }]);
+        [comes, goes.hit_regions]
+    });
+    assert_eq!(small, large, "hit regions built at {SMALL} and {LARGE} rows");
 }
 
 #[test]

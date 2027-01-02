@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import {
-  normalizeNativeOverlayGeometry,
-  type NativeOverlayGeometryHitRegion,
-  type NativeOverlayGeometryPlacement,
-  type NativeOverlayPlan,
-} from "../../src/jsx/native-overlay.ts";
+import type { NativeOverlayPlan } from "../../src/jsx/index.ts";
+import type {
+  NativeGeometryHitRegion,
+  NativeGeometryPlacement,
+} from "../../src/host/native-geometry-model.ts";
+import { normalizeNativeOverlayGeometry } from "../../src/host/native-overlay-geometry.ts";
 
 const syntheticRoot = "18446744073709551615";
 const projectionId = "18446744073709551614";
@@ -13,8 +13,8 @@ const rect = { column: 0, row: 0, width: 20, height: 24 };
 function placement(
   nativeNode: string,
   sourceOrder: number,
-  overrides: Partial<NativeOverlayGeometryPlacement> = {},
-): NativeOverlayGeometryPlacement {
+  overrides: Partial<NativeGeometryPlacement> = {},
+): NativeGeometryPlacement {
   return {
     node: nativeNode,
     generation: "4",
@@ -38,8 +38,8 @@ function placement(
 function hitRegion(
   nativeTarget: string,
   paintOrder: number,
-  overrides: Partial<NativeOverlayGeometryHitRegion> = {},
-): NativeOverlayGeometryHitRegion {
+  overrides: Partial<NativeGeometryHitRegion> = {},
+): NativeGeometryHitRegion {
   const target = { node: nativeTarget, nativeNode: nativeTarget, generation: "4" };
   return {
     target,

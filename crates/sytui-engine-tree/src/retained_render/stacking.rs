@@ -205,10 +205,10 @@ impl Stacking<'_> {
 }
 
 /// Stack `placements`, each with the index its levels are stored under.
-fn stack<'a, 'p>(
-    state: &'a crate::EngineState,
-    placements: impl Iterator<Item = (usize, NodeId, &'p crate::LayoutPlacement)>,
-) -> Stacking<'a> {
+fn stack<P: std::borrow::Borrow<crate::LayoutPlacement>>(
+    state: &crate::EngineState,
+    placements: impl Iterator<Item = (usize, NodeId, P)>,
+) -> Stacking<'_> {
     let mut stacking = Stacking {
         state,
         contexts: vec![Context { floor: 0, items: Vec::new() }],
@@ -216,6 +216,7 @@ fn stack<'a, 'p>(
         shaped: state.nodes.shapes_stacking(),
     };
     for (index, node_id, placement) in placements {
+        let placement = placement.borrow();
         let order = u64::try_from(placement.source_order).unwrap_or(u64::MAX);
         let scope = stacking.scope(node_id, order);
         if placement.is_overlay {
@@ -270,7 +271,8 @@ pub(crate) fn box_levels(state: &crate::EngineState, layout: &crate::LayoutResul
     let mut levels = vec![0; layout.placements.len()];
     let mut stacking = stack(
         state,
-        layout.placements.iter().enumerate().filter_map(|(index, placement)| {
+        (0..levels.len()).filter_map(|index| {
+            let placement = layout.placements.at(index)?;
             Some((index, NodeId::new(placement.paint_source_id()?).ok()?, placement))
         }),
     );

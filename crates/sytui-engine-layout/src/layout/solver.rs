@@ -23,7 +23,7 @@ use super::limits::LayoutError;
 use super::measurement::IntrinsicMeasurementCache;
 use super::model::{
     LayoutAlign, LayoutAxis, LayoutInset, LayoutJustify, LayoutLength, LayoutNode, LayoutOverflow,
-    LayoutSize, LayoutViewport, PERCENT_BASIS_POINTS_PER_HUNDRED,
+    LayoutPosition, LayoutSize, LayoutViewport, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use super::style::{
     LayoutAspectRatio, LayoutContentSize, LayoutDisplay, LayoutGridBound, LayoutGridLine,
@@ -44,6 +44,7 @@ use lower::lower_style;
 use measure::Measure;
 use refine::Refine;
 pub(crate) use refine::share;
+pub(crate) use solved::Origin;
 #[cfg(test)]
 pub(crate) use stack::STACKS_OFF;
 use stack::{Attach, Stack};
@@ -97,6 +98,10 @@ struct Entry {
     subtree: usize,
     /// The viewport-rooted nodes below this one, in the order a walk of it meets them.
     overlays: Vec<NodeId>,
+    /// See [`LayoutTree::reaches_out`].
+    reaches_out: bool,
+    /// Whether the runtime has the style of [`LayoutTree::compute_filling`] instead of `style`.
+    filled: bool,
     /// What the last walk of this node learned of its children, when it has many.
     kid_cache: Option<KidCache>,
     /// The solved children of this node, when it is a long plain column.
@@ -115,6 +120,15 @@ struct KidCache {
     subtrees: Vec<usize>,
     /// Whether a child or the parent's style keeps the children from being stacked.
     stack_blocked: bool,
+    /// Whether one of the children is or holds a box that is placed against one around the parent's
+    /// children. It moves with more than the child it is in, so the children are not stacked.
+    reaches_out: bool,
+}
+
+impl KidCache {
+    const fn keeps_from_stacking(&self) -> bool {
+        self.stack_blocked || self.reaches_out
+    }
 }
 
 /// The children of a node as one walk mirrored them.
@@ -195,6 +209,8 @@ pub(crate) struct LayoutTree {
     candidates: Vec<u64>,
     /// The column whose stack failed the last check.
     culprit: Option<u64>,
+    /// Whether the walk met an absolute box whose containing block is around the node it is at.
+    reaches_out: bool,
     /// Display fallback subtrees the walk is inside; they are solved apart and never stacked.
     no_stack: usize,
     /// The groups of inline-level children of each block container that has any.
@@ -242,6 +258,7 @@ impl LayoutTree {
             stacked: IdSet::default(),
             candidates: Vec::new(),
             culprit: None,
+            reaches_out: false,
             no_stack: 0,
             inline: IdMap::default(),
             atom_holders: IdSet::default(),
@@ -254,6 +271,20 @@ impl LayoutTree {
     #[cfg(test)]
     pub(crate) fn mirrored(&self) -> (usize, bool) {
         (self.entries.len(), self.full_walk)
+    }
+
+    /// The place, size, overflow and margins of the box of `id`, before any rounding.
+    #[cfg(test)]
+    pub(crate) fn exact_box(&self, id: u64) -> Option<[f32; 12]> {
+        let layout = self.layout_of(self.entries.get(&id)?.node);
+        let (at, size, reach) = (layout.location, layout.size, layout.scrollable_overflow_rect);
+        let margin = layout.margin;
+        Some([
+            [at.x, at.y, size.width, size.height],
+            [reach.left(), reach.top(), reach.right(), reach.bottom()],
+            [margin.left, margin.top, margin.right, margin.bottom],
+        ])
+        .map(|parts| std::array::from_fn(|index| parts[index / 4][index % 4]))
     }
 
     /// What the tree is solved in.
@@ -315,6 +346,7 @@ impl LayoutTree {
     fn walk(&mut self, root: &LayoutNode, viewport: LayoutViewport) -> Result<NodeId, LayoutError> {
         self.epoch = self.epoch.wrapping_add(1);
         self.overlays.clear();
+        self.reaches_out = false;
         let mut visited = 0_usize;
         let node = self.sync_node(root, None, FRAME, 0, Some(viewport), &mut visited)?;
         self.walk_visited = visited;
@@ -419,6 +451,11 @@ impl LayoutTree {
                 subtrees.push(*visited - before);
             }
         }
+        if let Some(cache) = cache.as_mut() {
+            // The children recognised by identity were not asked.
+            cache.reaches_out |= self.reaches_out;
+            self.reaches_out = cache.reaches_out;
+        }
         let kid_cache = if plain && self.overlays.len() == overlays_before {
             match cache {
                 Some(cache) => Some(cache),
@@ -427,6 +464,7 @@ impl LayoutTree {
                     sources: node.children.clone(),
                     subtrees,
                     stack_blocked: false,
+                    reaches_out: self.reaches_out,
                 }),
             }
         } else {
@@ -445,15 +483,42 @@ impl LayoutTree {
         visited: &mut usize,
     ) -> Result<Option<NodeId>, LayoutError> {
         let fallback = child.cell_fallback;
-        self.no_stack += usize::from(fallback);
-        let synced = self.sync_node(child, Some(child), own, depth + 1, None, visited);
-        self.no_stack -= usize::from(fallback);
-        let id = synced?;
+        let id = if fallback {
+            self.sync_apart(child, own, depth, visited)?
+        } else {
+            self.sync_node(child, Some(child), own, depth + 1, None, visited)?
+        };
         if child.is_viewport_rooted() {
             self.overlays.push(id);
             return Ok(None);
         }
         Ok((!fallback).then_some(id))
+    }
+
+    /// Whether a box in `node` is placed against one around `node`, or in the viewport: it can move
+    /// while `node` and all that is in its flow stay where they are.
+    pub(crate) fn holds_apart(&self, node: &LayoutNode) -> bool {
+        self.entries.get(&node.id).is_some_and(|entry| {
+            !entry.overlays.is_empty()
+                || entry.reaches_out && node.position == LayoutPosition::Static
+        })
+    }
+
+    /// Mirror a child that is solved as a root of its own: no column in it is stacked, and it holds
+    /// every absolute box in it.
+    fn sync_apart(
+        &mut self,
+        child: &Rc<LayoutNode>,
+        own: ParentContext,
+        depth: usize,
+        visited: &mut usize,
+    ) -> Result<NodeId, LayoutError> {
+        let around = self.reaches_out;
+        self.no_stack += 1;
+        let synced = self.sync_node(child, Some(child), own, depth + 1, None, visited);
+        self.no_stack -= 1;
+        self.reaches_out = around;
+        synced
     }
 
     #[expect(clippy::too_many_lines, reason = "one walk step mirrors a node whole")]
@@ -479,12 +544,20 @@ impl LayoutTree {
             entry.epoch = self.epoch;
             *visited += entry.subtree.saturating_sub(1);
             self.overlays.extend_from_slice(&entry.overlays);
+            self.reaches_out |= entry.reaches_out;
             return Ok(entry.node);
         }
         let overlays_before = self.overlays.len();
         let own = parent_context(node);
+        let around = std::mem::take(&mut self.reaches_out);
         let SyncedKids { kids, prior_kids, resynced, kid_cache } =
             self.sync_children(node, own, depth, overlays_before, visited)?;
+        let reaches_out = match node.position {
+            _ if node.overlay => false,
+            LayoutPosition::Static => self.reaches_out,
+            position => position == LayoutPosition::Absolute,
+        };
+        self.reaches_out = around || reaches_out;
         let style = lower_style(node, parent, root);
         // A node that leaves refinement still has its solved size in the runtime style. One that is
         // refined in another way can have the style it had, and has to be solved anew.
@@ -515,7 +588,7 @@ impl LayoutTree {
             }
             Self::runtime(self.tree.remove(replaced))?;
         }
-        let blocked = kid_cache.as_ref().map(|cache| cache.stack_blocked);
+        let blocked = kid_cache.as_ref().map(KidCache::keeps_from_stacking);
         let attach = if self.entries.contains_key(&node.id) {
             // The kids a cache run took out of the entry are the ones the stack compares.
             if let (Some(prior), Some(entry)) = (prior_kids, self.entries.get_mut(&node.id)) {
@@ -534,8 +607,11 @@ impl LayoutTree {
             entry.subtree = *visited - walked_before;
             entry.overlays.clear();
             entry.overlays.extend_from_slice(&self.overlays[overlays_before..]);
+            entry.reaches_out = reaches_out;
             entry.kid_cache = kid_cache;
-            if refines_anew || entry.style != style {
+            let emptied = entry.filled && !node.cell_fallback;
+            if refines_anew || emptied || entry.style != style {
+                entry.filled = false;
                 Self::runtime(self.tree.set_style(entry.node, style.clone()))?;
                 entry.style = style;
             }
@@ -551,11 +627,16 @@ impl LayoutTree {
             entry.kids = kids;
             return Ok(entry.node);
         }
-        let created = match &leaf {
-            Some(context) => {
-                Self::runtime(self.tree.new_leaf_with_context(style.clone(), context.clone()))?
+        let created = if let Some(context) = &leaf {
+            Self::runtime(self.tree.new_leaf_with_context(style.clone(), context.clone()))?
+        } else {
+            // The runtime would leave a child of another node listed there too.
+            for kid in &kids {
+                if let Some(held) = self.tree.parent(*kid) {
+                    Self::runtime(self.tree.remove_child(held, *kid))?;
+                }
             }
-            None => Self::runtime(self.tree.new_with_children(style.clone(), &kids))?,
+            Self::runtime(self.tree.new_with_children(style.clone(), &kids))?
         };
         self.entries.insert(
             node.id,
@@ -571,8 +652,10 @@ impl LayoutTree {
                 depth,
                 subtree: *visited - walked_before,
                 overlays: self.overlays[overlays_before..].to_vec(),
+                reaches_out,
                 kid_cache,
                 stack: None,
+                filled: false,
             },
         );
         Ok(created)
@@ -647,9 +730,10 @@ impl LayoutTree {
         height: u32,
         cache: &mut IntrinsicMeasurementCache,
     ) -> Result<usize, LayoutError> {
-        let Some(entry) = self.entries.get(&id) else {
+        let Some(entry) = self.entries.get_mut(&id) else {
             return Err(LayoutError::invalid("layout node is not mirrored"));
         };
+        entry.filled = true;
         let node = entry.node;
         let mut style = entry.style.clone();
         style.position = Position::Relative;

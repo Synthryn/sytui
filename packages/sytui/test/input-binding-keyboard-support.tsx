@@ -1,14 +1,10 @@
 /** @jsxImportSource @sytui-test/native-jsx */
+import type { AbsoluteArtifactSnapshot } from "../src/host/absolute-artifacts.ts";
 import { ACCESSIBILITY_REVISION } from "../src/spec/index.ts";
 
 import { createAccessibilitySnapshot } from "../src/core/accessibility.ts";
 
-import {
-  type InputInteractionArtifactSnapshot,
-  type InputKeyEvent,
-  type InputMouseEvent,
-  type InputModifier,
-} from "../src/host/index.ts";
+import { type InputKeyEvent, type InputMouseEvent, type InputModifier } from "../src/host/index.ts";
 
 import { isSytuiError, type SytuiError } from "../src/errors.ts";
 import {
@@ -80,7 +76,7 @@ export function pointerInvocation(
   };
 }
 
-function emptyAccessibility(): InputInteractionArtifactSnapshot["accessibility"] {
+function emptyAccessibility(): AbsoluteArtifactSnapshot["accessibility"] {
   return {
     spec: { contractId: "accessibility", revision: ACCESSIBILITY_REVISION },
     sessionGeneration: "0",
@@ -94,8 +90,8 @@ function emptyAccessibility(): InputInteractionArtifactSnapshot["accessibility"]
 }
 
 export function emptyArtifacts(
-  commandTargets: NonNullable<InputInteractionArtifactSnapshot["commandTargets"]>,
-): InputInteractionArtifactSnapshot {
+  commandTargets: NonNullable<AbsoluteArtifactSnapshot["commandTargets"]>,
+): AbsoluteArtifactSnapshot {
   return {
     accessibility: emptyAccessibility(),
     bindings: [],
@@ -110,7 +106,7 @@ export function emptyArtifacts(
   };
 }
 
-export function pointerArtifacts(firstColumn: number): InputInteractionArtifactSnapshot {
+export function pointerArtifacts(firstColumn: number): AbsoluteArtifactSnapshot {
   const accessibility = createAccessibilitySnapshot({
     focusedNodeId: null,
     fullResync: true,
@@ -163,7 +159,7 @@ export function pointerArtifacts(firstColumn: number): InputInteractionArtifactS
 
 export function bridge(
   binding: SytuiInputBinding,
-  artifacts: InputInteractionArtifactSnapshot,
+  artifacts: AbsoluteArtifactSnapshot,
 ): NonNullable<NonNullable<ReturnType<typeof createActionInteractionOptions>>["onKey"]> {
   const options = createActionInteractionOptions(
     undefined,
