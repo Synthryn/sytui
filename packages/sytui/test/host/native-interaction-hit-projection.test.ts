@@ -29,7 +29,9 @@ const nativeRegion = (row: number): NativeInteractionHitRegion =>
   });
 
 function project(region: NativeInteractionHitRegion, original?: HitRegion): HitRegion {
-  return projectedHitRegion(region, witness(2n), witness(1n), original, artifactTarget);
+  const result = projectedHitRegion(region, witness(2n), witness(1n), original, artifactTarget);
+  if ("place" in result) throw new Error("the region lost its rectangles");
+  return result;
 }
 
 describe("projected hit regions", () => {

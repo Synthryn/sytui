@@ -443,14 +443,16 @@ impl NativeSession {
         self.inner.last_applied_commit_handle().map_err(Into::into)
     }
 
-    /// Returns the transaction of the retained applied commit without marshalling its frame.
+    /// Returns which commit was applied last without marshalling its frame.
     ///
     /// # Errors
     ///
     /// Returns a binding error when the native session state cannot be read.
     #[napi(catch_unwind)]
-    pub fn last_applied_commit_transaction(&self) -> napi::Result<Option<String>> {
-        self.inner.last_applied_commit_transaction_handle().map_err(Into::into)
+    pub fn last_applied_commit_witness(
+        &self,
+    ) -> napi::Result<Option<core::NativeStyleInspectionWitness>> {
+        self.inner.last_applied_commit_witness_handle().map_err(Into::into)
     }
 
     /// Returns a counter that changes whenever the applied commit witness changes.

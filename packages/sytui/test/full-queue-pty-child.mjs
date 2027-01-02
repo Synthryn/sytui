@@ -30,7 +30,7 @@ const NEVER_REFUSED = new Set([
   "isDisposed",
   "lastAppliedCommit",
   "lastAppliedCommitEpoch",
-  "lastAppliedCommitTransaction",
+  "lastAppliedCommitWitness",
   "lastFrameRevision",
   "lastFrameWarnings",
   "motionWakeDelayMicros",

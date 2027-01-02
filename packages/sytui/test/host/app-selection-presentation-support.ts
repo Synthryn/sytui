@@ -41,7 +41,12 @@ import {
   retireTerminalPresentationLease,
   type RenderPublicationAttempt,
 } from "../../src/host/render-publication-private.ts";
-import { artifacts, evidence, identity } from "./native-interaction-fixtures.ts";
+import {
+  artifacts,
+  evidence,
+  identity,
+  type BoxedEvidence,
+} from "./native-interaction-fixtures.ts";
 
 import { createNativeOutputTransaction } from "../../src/host/native-frame-transaction.ts";
 import { acceptedPlatformRoute, resource } from "./app-fixture.ts";
@@ -72,7 +77,7 @@ export function currentRoute(owner: Readonly<{ active: boolean }>): () => string
   };
 }
 
-export function modalEvidence(transaction: string): NativeInteractionEvidence {
+export function modalEvidence(transaction: string): BoxedEvidence {
   const value = evidence();
   const placements = ["1", "2"].map((node, index) => {
     const rect = { column: index * 9 + 1, row: 1, width: 5, height: 3 };

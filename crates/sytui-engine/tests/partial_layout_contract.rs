@@ -282,19 +282,22 @@ fn measured_scroll_anchor_survives_20_80_120_reflow() {
     let narrow = adapter
         .solve_incremental(&narrow, &mut cache, &[1, 2, 3, 4, 5, 6, 7])
         .expect("20-column measured layout");
-    assert_eq!(narrow.placements.iter().find(|item| item.id == 4).expect("anchor").rect.y, -2);
+    assert_eq!(
+        narrow.placements.all().iter().find(|item| item.id == 4).expect("anchor").rect.y,
+        -2
+    );
 
     let medium = measured_scroll_request(80, 10, &[2, 1, 5, 2, 4, 3]);
     let medium =
         adapter.solve_incremental(&medium, &mut cache, &[]).expect("80-column measured reflow");
-    let anchor = medium.placements.iter().find(|item| item.id == 4).expect("anchor");
+    let anchor = medium.placements.all().iter().find(|item| item.id == 4).expect("anchor");
     assert_eq!(anchor.rect.y, -2);
-    assert_eq!(medium.placements[0].scroll_offset.rows, 5);
+    assert_eq!(medium.placements.all()[0].scroll_offset.rows, 5);
 
     let wide = measured_scroll_request(120, 10, &[2, 1, 1, 2, 2, 2]);
     let wide =
         adapter.solve_incremental(&wide, &mut cache, &[]).expect("120-column measured reflow");
-    let anchor = wide.placements.iter().find(|item| item.id == 4).expect("shrunken anchor");
+    let anchor = wide.placements.all().iter().find(|item| item.id == 4).expect("shrunken anchor");
     assert_eq!(anchor.rect.y, 0);
-    assert_eq!(wide.placements[0].scroll_offset.rows, 3);
+    assert_eq!(wide.placements.all()[0].scroll_offset.rows, 3);
 }

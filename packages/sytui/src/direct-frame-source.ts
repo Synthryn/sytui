@@ -1,6 +1,5 @@
 import type {
   InputInteractionArtifactSnapshot,
-  NativeGeometryPlacement,
   NativeMutationTransactionAllocator,
 } from "./host/index.ts";
 import type { DirectCommit, DirectRoot, NativeStyleProblem } from "./react/index.ts";
@@ -12,6 +11,7 @@ import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { TextSelectionSourceLookup } from "./controllers/text-selection-source.ts";
 import { testIdOf } from "./direct-interaction-props.ts";
 import type { DirectHostBindings, FrameSource } from "./host-source.ts";
+import { placementsOf, type PlacementList } from "./host/placement-list.ts";
 import type { RenderLayoutEffects } from "./host/render-layout-effects.ts";
 import type * as PublicTypes from "./public-types.ts";
 import type { FrameProfiler } from "./profile/index.ts";
@@ -80,7 +80,7 @@ export interface DirectFrameSourceOptions {
 
   /** Tells the elements that wait for their first place, each inside `batch`. */
   readonly tellArrivals: (
-    placements: () => readonly NativeGeometryPlacement[],
+    placements: () => PlacementList,
     batch: (run: () => void) => void,
   ) => void;
   /** Tells the elements whose picture did not decode, each inside `batch`. */
@@ -104,10 +104,12 @@ function layoutEffects({ root, env, tellArrivals }: DirectFrameSourceOptions): R
     let changed = false;
     const stop = root.subscribe(() => (changed = true));
     try {
-      tellArrivals(
-        () => geometry?.placements ?? [],
-        (run) => env.flushSync(run),
-      );
+      if (geometry !== undefined) {
+        tellArrivals(
+          () => placementsOf(geometry),
+          (run) => env.flushSync(run),
+        );
+      }
     } finally {
       stop();
     }

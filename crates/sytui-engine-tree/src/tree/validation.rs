@@ -46,8 +46,7 @@ impl EngineState {
         &mut self,
         states: &StyleStates,
     ) -> EngineResult<()> {
-        let maximum = usize::try_from(self.limits.max_records()).unwrap_or(usize::MAX);
-        if states.len() > maximum {
+        if states.len() > self.retained_node_limit() {
             return Err(EngineError::invalid_input(
                 "style state evidence exceeds the retained node limit",
             ));
