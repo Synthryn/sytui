@@ -210,6 +210,8 @@ Read this first when updating from 0.1.0-alpha.1:
 
 ### Changed
 
+- On macOS the package is 2.7 MB smaller: its native module no longer carries symbols that nothing uses.
+
 #### Development and speed
 
 - `sytui dev` keeps state across saves with Fast Refresh, stays up after an error or a native crash, and keeps the running app when an edit has a syntax error. It limits V8's young generation to use less memory.
@@ -324,7 +326,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Ctrl+C, `exit()`, SIGTERM and SIGHUP end an app at once, also while it animates, on a terminal that stopped reading, or while its terminal is lent. A pending style snapshot is kept when a signal ends the app.
 - Ctrl+C behind much unread input ends the app sooner, and it no longer hangs on a terminal that stops reading before the first page or while mouse modes switch.
 - An app gets keys, pastes, mouse events and resizes while its terminal has stopped reading, so one that turned the interrupt key off and handles Ctrl+C itself can end with `exit()`. Before, they waited until the terminal read again. Not on Windows.
-- A Ctrl+C that a busy app has not read for 5 s goes before the keys and text typed ahead of it, which are dropped. What the app does with the key stays the same. Ctrl+C also ends an app that stands still with more than 500 unread keys before it.
+- A Ctrl+C that a busy app has not read for 5 s goes before the keys and text typed ahead of it, which are dropped. What the app does with the key stays the same. Ctrl+C also ends an app that stands still with more than 500 unread keys before it. Behind megabytes of keys and mouse reports, a busy app now sees the key within seconds; before, it could stay in the terminal for a minute. An app under keys or mouse reports without end goes on drawing, and handles those that wait behind a frame faster.
 - While an app closes on a slow terminal, its timers and other work go on. Before, each try to close could hold them up for 100 ms or more.
 - A signal that ends an app whose close takes too long puts the shell's own line mode back.
 - An app started in a terminal that has stopped reading waits for it instead of ending with an error, and Ctrl+C ends it. One that ends while it starts leaves no answers of the terminal in the shell.
@@ -363,8 +365,13 @@ Read this first when updating from 0.1.0-alpha.1:
 - Console output appears complete, in order and at once; of more than 1 MiB waiting for the terminal the oldest lines are dropped and a line says how many. Rows not yet at the terminal are printed on exit.
 - Printed text takes the page's background, a filled footer row no longer colours the rows above it, the caret stays in its field while lines are printed, and C1 controls in captured output are treated as their escape forms.
 - Making a window smaller and back again at once no longer leaves a second footer in the scrollback.
+- A kept footer no longer disappears when the app ends while the window is being resized, and in Ghostty lines printed during a resize have no blank rows between them.
+- In Kitty from 0.43 on, a line printed while the window changes its size is no longer lost under the old footer or joined to one of its rows.
 - With mouse capture on, a click, wheel step or pointer above a split footer no longer ends the app, and presses nothing in the footer. A drag that leaves the footer upwards keeps its selection or slider.
 - A menu that closes, also a small one opened with a key or a click, leaves no blank rows above the prompt in WezTerm, in Ghostty and in tmux before 3.7. Lines printed while it is open no longer clear it, and keys are reported the same way meanwhile.
+- A menu that closes after the window got narrower no longer erases the last printed line.
+- An app stopped with Ctrl+Z right after a print under an open menu goes on with `fg`.
+- With `resizeScrollback: "rebuild"`, lines no longer appear twice after a tmux pane gets narrower while the footer stands above the bottom.
 - An invalid exit code in `<Scrollback mark>` no longer stops later items, and Kitty no longer erases messages marked as prompts on resize.
 
 #### tmux, Rex, Windows, SSH and other terminals
@@ -372,6 +379,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - On Windows, SyTUI starts only the `powershell.exe` and `rundll32.exe` of the Windows folder. Before, a program of that name in the folder an app was started in could be run instead.
 - Whether an app runs in tmux is decided by the terminal's name, not an inherited `TMUX`: pictures show again in windows opened from a tmux shell, copy on select works there, and `useEnvironment()` reports tmux only where it is (also over SSH).
 - In tmux, a split footer no longer loses a printed line, shows one twice or mixes its text into other rows when the pane changes size, and typing and printing go on while tmux answers slowly.
+- In tmux, a reply that streams while only the height of the pane changes leaves no old rows in the scrollback, but for some in rare cases. Where the width changes, the rows tmux has moved there stay, and they can be more than before.
 - In tmux: pictures no longer go missing or cut holes when sheets, palettes and dialogs open, a missing `tmux` program or failed copy no longer ends the app, and a selection is copied by default. A clipboard write also reaches `set-clipboard on` when `load-buffer` fails, and a write tmux would drop fails.
 - In tmux 3.4 as Ubuntu 24.04 builds it, the first pictures of a page no longer go missing: tmux read one of SyTUI's questions as a picture of its own and then dropped what followed.
 - In Rex: no coloured strip or old footer rows at the edge, a Kitty window opened from a pane is treated as Kitty, and older versions and VS Code keep synchronized frames.

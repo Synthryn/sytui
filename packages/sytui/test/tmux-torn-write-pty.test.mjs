@@ -174,11 +174,11 @@ for (const [what, sizes] of Object.entries(RESIZES)) {
       const notes = printed.filter((name) => name.startsWith("note")).length;
       const all = [...numbered("note", notes), ...numbered("reply", REPLY_ROWS)];
       assert.deepEqual(printed, ["prompt 0", ...all, "end 0"], shown.join("\n"));
-      // Rows of the footer that tmux had already put away can stay, at most one footer for each
-      // resize.
+      // A frame asks tmux for its size on every second row of this footer. Those the cursor was between can stay,
+      // which is less than one for each resize on average.
       const left = shown.filter((name) => /^(?:draft|input)/.test(name)).length - 1;
       t.diagnostic(`${left} rows of the footer stayed`);
-      assert.ok(left <= sizes.length * (REPLY_ROWS + 1), shown.join("\n"));
+      assert.ok(left <= sizes.length, shown.join("\n"));
     },
   );
 }

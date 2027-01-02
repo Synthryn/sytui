@@ -70,6 +70,11 @@ fn written_after(inline: &mut Inline, ms: u64) -> String {
     text(inline.terminal.take_output(usize::MAX).expect("output"))
 }
 
+/// Whether a frame asks for the size at both ends. Without, it has a probe behind it at most.
+fn asks(frame: &str) -> bool {
+    frame.starts_with("\x1b[18t") && frame.ends_with("\x1b[18t")
+}
+
 #[test]
 fn a_frame_without_lines_goes_out_in_time() {
     let mut inline = chat(Emulated::Tmux);
@@ -79,7 +84,7 @@ fn a_frame_without_lines_goes_out_in_time() {
         assert_eq!(made(&mut inline, &format!("second {turn}")), b"");
         // Three more: a newer frame waits no longer than the one before it would have.
         let output = written_after(&mut inline, 3);
-        assert_eq!(output.matches("\x1b[18t").count(), 2, "it asks: {output:?}");
+        assert!(asks(&output), "it asks: {output:?}");
         let rows = output.split_once(FOOTER).map(|(_, rows)| rows);
         assert!(rows.is_some_and(|rows| !rows.contains('\n')), "it scrolls nothing: {output:?}");
         inline.read(output.as_bytes());
@@ -91,14 +96,14 @@ fn a_frame_without_lines_goes_out_in_time() {
     let later = inline.terminal.runtime_now_ms() + 9;
     inline.terminal.runtime_kitty_clock.set_for_test(later);
     let output = text(made(&mut inline, "fourth"));
-    assert_eq!(output.matches("\x1b[18t").count(), 2, "it asks: {output:?}");
+    assert!(asks(&output), "it asks: {output:?}");
 }
 
 /// Lines and keys would wait for the answers.
 #[test]
 fn a_frame_without_lines_asks_nothing_of_a_tmux_that_answers_slowly() {
     let mut inline = chat(Emulated::Tmux);
-    for (answered_after, questions) in [(60, 0), (5, 2)] {
+    for (answered_after, asked) in [(60, false), (5, true)] {
         inline.pass(100);
         let probed = inline.frame(TALL, Some(1));
         assert!(probed.ends_with(b"\x1b[18t"));
@@ -107,7 +112,7 @@ fn a_frame_without_lines_asks_nothing_of_a_tmux_that_answers_slowly() {
         assert_eq!(made(&mut inline, "alone"), b"");
         let output = written_after(&mut inline, 8);
         assert!(output.contains("alone"));
-        assert_eq!(output.matches("\x1b[18t").count(), questions, "{answered_after} ms");
+        assert_eq!(asks(&output), asked, "{answered_after} ms");
         inline.read(output.as_bytes());
     }
 }

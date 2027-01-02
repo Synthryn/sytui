@@ -133,6 +133,22 @@ or 11 columns. Without a reported size a column is 8.
   above the new one. They are more with a footer that is taller than the window, and on a busy machine.
   Where the window changes its size again before the app has heard of the last change, a printed line can
   in rare cases be there twice.
+- **A reply that streams while a tmux pane changes its width.** tmux wraps the footer's rows itself and moves
+  those the pane has no room for into its scrollback, where no program can erase them, so rows of the unfinished
+  reply can stay above the finished one. With a reply as tall as the pane and 24 sizes, four widths again and
+  again, about 270 of 2,000 words were there twice, and about 890 from a plain script that draws the same reply.
+  Where only the height changes, a few rows can stay in rare cases. An app that is busy for up to 90 ms with each
+  frame can still leave more of them, a dozen or so, whenever the pane changes its size.
+- **A window that changes while Kitty reads.** If Kitty gets exactly as wide as the part it has read of a
+  printed line, or only another height right at the edge of the window, it puts the cursor on the last
+  character it has read, and the next one takes its place: the line has one character less. This happens to
+  every program. And where Kitty has wrapped a row of the old footer in front of a wide character, such as a
+  Chinese one or an emoji, and left the last column blank, the next printed line can be joined to that row.
+- **Kitty before 0.43.** If the window changes its size while Kitty reads, a printed line can be joined to a
+  row of the old footer, and such rows can stay between the lines. What keeps them apart needs a cursor move
+  that Kitty has from 0.43 on. Where Kitty does not say its version for certain, a print that it reads at that
+  moment can also lose a line or a part of one. Kitty before 0.40 can write over the first character of a row
+  it reads at that moment.
 - **Pictures in a shrinking Kitty window.** Kitty wraps its screen anew before the app can draw, so
   old pictures can lie over each other for a moment, until the app has drawn the new size.
 - **Rex.** Rex gets pictures from version 1.0.1 on, the oldest one seen to draw them right; an older
@@ -367,9 +383,11 @@ on the app.
 Keys keep their order, but a Ctrl+C that was not read for 5 s goes first. What was typed before it is
 dropped, as in a shell, and the key then does what it always does in the app. Marked pastes the app
 has begun to read, resizes and answers of the terminal are kept. A Ctrl+C inside a marked paste is
-text. The app holds up to 4 MiB of unread input, and a Ctrl+C behind more than that is still in the
-terminal, where the app cannot see it. Every other key waits its turn, so behind megabytes of input it
-can take minutes. SIGTERM ends the app without waiting for its input.
+text. The 5 s begin once the key has reached the app. A busy app takes in what its terminal holds
+whenever it has handled some input, up to 4 MiB: behind 2.5 to 3.8 MB of keys and mouse reports the
+key was there after 0.3 to 9 s. Behind more than 4 MiB it is still in the terminal, where the app
+cannot see it. Every other key waits its turn, so behind megabytes of input it can take minutes.
+SIGTERM ends the app without waiting for its input.
 
 ### Closing behind a terminal that paused
 

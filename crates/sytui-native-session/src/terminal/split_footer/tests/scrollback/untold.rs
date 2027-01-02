@@ -59,7 +59,7 @@ fn a_print_read_by_a_narrower_screen_keeps_every_line() {
                 inline.screen.resize(25, ROWS);
                 inline.write(count);
                 if prints_first {
-                    inline.tell_device(25, ROWS);
+                    tell_device(&inline.terminal, 25, ROWS);
                     inline.write(1);
                 }
                 inline.resize(25, ROWS);

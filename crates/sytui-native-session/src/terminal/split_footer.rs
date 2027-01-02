@@ -9,6 +9,8 @@ mod bytes;
 mod climb;
 mod cut;
 mod draw;
+mod hidden;
+mod kept;
 mod overlay;
 mod place;
 mod rewrite;
@@ -26,6 +28,7 @@ use sytui_terminal::{KittyFrameEnvelope, KittyScrollGuard};
 use self::asked::SizeCheck;
 use self::bytes::{Cell, PaintedRow, csi};
 use self::draw::{Together, Waiting};
+use self::hidden::Hidden;
 pub(super) use self::overlay::Keys;
 use self::overlay::{Overlay, Overlays};
 use self::place::{Reflow, Since};
@@ -123,17 +126,23 @@ pub(crate) struct SplitFooter {
     spare: u16,
     /// Rows of the footer, at least, that a shorter screen moved into the scrollback, right above the
     /// spare rows. A taller one shows them again. Kitty gives them back at once.
-    stale: u16,
+    stale: Hidden,
     /// The width of the narrowest Kitty screen since the lines were last written again, and the rows it
     /// had for them (see `note_joined_lines`).
     joined: Option<(u16, u16)>,
+    /// The widest and the narrowest tmux pane since the lines were last written again, where one got narrower
+    /// with its footer above the foot (see `note_wrapped_lines`).
+    wrapped: Option<(u16, u16)>,
     reflow: Reflow,
+    backspace: climb::Backspace,
     above: Above,
     drawing: FooterDrawing,
     overlays: Overlays,
     keys: Keys,
     /// The rows the footer had before the screen became too short for them, while it fills that.
     cut: u16,
+    /// The rows it was given last, without those the screen had no room for.
+    shown: u16,
     /// Set while the alternate screen is shown.
     overlay: Option<Overlay>,
     /// The last printed lines, where they may be shown there. Shared, because every write keeps a
@@ -144,7 +153,7 @@ pub(crate) struct SplitFooter {
 
 impl SplitFooter {
     fn new(settings: SplitFooterSettings) -> Self {
-        Self { settings, ..Self::default() }
+        Self { shown: settings.rows, settings, ..Self::default() }
     }
 
     /// Rows the footer occupies on a terminal of `terminal_rows`.
@@ -152,25 +161,9 @@ impl SplitFooter {
         self.settings.rows.min(terminal_rows).max(1)
     }
 
-    fn set_rows(&mut self, size: (u16, u16), rows: u16) -> Vec<u8> {
-        let mut out = Vec::new();
-        if self.overlays_at(size, rows) {
-            self.show_overlay(&mut out, size, rows);
-            return out;
-        }
-        let hidden = self.hide_overlay(&mut out, size).is_some();
-        out.extend_from_slice(&self.set_rows_on_main(size, rows));
-        if hidden { bytes::one_block(&out) } else { out }
-    }
-
     fn set_rows_on_main(&mut self, size: (u16, u16), rows: u16) -> Vec<u8> {
         let previous = std::mem::replace(&mut self.settings.rows, rows);
-        if rows >= size.1 {
-            self.cut = self.cut.max(previous);
-        } else if rows != previous {
-            // The height made for the shorter screen can come once more on the taller one.
-            self.cut = 0;
-        }
+        self.note_cut(size.1, rows, previous);
         let (before, after) = (previous.min(size.1).max(1), self.height(size.1));
         let mut out = Vec::new();
         // A footer not yet on screen is simply placed at its new height. One the terminal moved is
@@ -257,7 +250,7 @@ impl SplitFooter {
         self.settle(&mut out, size);
         // The lines go between those rows and the footer.
         self.pass_blank_rows();
-        if std::mem::take(&mut self.stale) > 0 {
+        if !std::mem::take(&mut self.stale).is_empty() {
             self.above = self.above.max(Above::LinesFurtherUp);
         }
         let height = self.height(size.1);
@@ -276,15 +269,12 @@ impl SplitFooter {
         let text = self.print_over_text(&mut out, size, (lines, inserted));
         let together = if text { None } else { self.frame_below_lines(size) };
         let tight = room == 0 || heights.iter().any(|&taken| taken > room);
-        let over = !text && together.is_none() && tight;
+        let over = !text && together.is_none() && (tight || self.is_kitty());
         if over {
-            // The footer fills the screen, or one line is taller than the area above: print over
-            // the footer and place it again below.
-            self.home(&mut out, size.1);
-            csi(&mut out, u32::from(self.spare), 'A');
-            out.extend_from_slice(b"\x1b[0m");
-            self.clear_below(&mut out);
-            bytes::print_lines(&mut out, lines, &self.background, false);
+            // The footer fills the screen, one line is taller than the area above, or Kitty is to read no line
+            // above rows it can wrap: print over the footer and place it again below.
+            self.clear_rows(&mut out, size.1);
+            self.print_lines(&mut out, size, lines);
             let bottom = self.at_bottom || !self.settings.anchor_cursor;
             self.make_rows(&mut out, height, bottom);
             self.check.note_new_rows();
@@ -425,9 +415,11 @@ impl NativeTerminal {
             && !self.identity.is_rex()
             && (reflow == Reflow::Ghostty || !self.renders_kitty_graphics());
         let keys = Keys::of(self.keys_disambiguated());
+        let backspace = climb::Backspace::of(reflow, &self.identity);
         let footer = self.split_footer.as_mut()?;
         footer.keys = keys;
         footer.reflow = reflow;
+        footer.backspace = backspace;
         footer.overlays.follow(overlays);
         Some(footer)
     }
@@ -519,7 +511,11 @@ impl NativeTerminal {
 
     /// The frame drawn on the footer, or `None` outside split-footer mode.
     pub(crate) fn split_footer_frame(&mut self, frame: &[u8]) -> Option<Vec<u8>> {
-        let size = self.terminal_dimensions();
+        self.footer_frame_for(self.terminal_dimensions(), frame)
+    }
+
+    /// As [`Self::split_footer_frame`], for a `frame` that is laid out for a terminal of `size`.
+    fn footer_frame_for(&mut self, size: (u16, u16), frame: &[u8]) -> Option<Vec<u8>> {
         let live = self.live_dimensions();
         let (told, now) = (self.told_dimensions(), self.runtime_now_ms());
         let looks = self.footer_looks();
@@ -553,17 +549,6 @@ impl NativeTerminal {
         })
     }
 
-    /// As `split_footer_frame`, for a footer that is to stay on the terminal.
-    fn last_footer_frame(&mut self, frame: &[u8]) -> Vec<u8> {
-        let size = self.live_dimensions();
-        let Some(footer) = self.footer_mut() else { return Vec::new() };
-        // Nobody is there any more to take the answers in.
-        footer.check.drop_questions();
-        let lead = footer.take_rest(size);
-        let lead = cut::joined(lead, footer.end_overlay(size));
-        cut::joined(lead, self.split_footer_frame(frame).unwrap_or_default())
-    }
-
     /// The cell bytes to write when they differ from `frame`: confined to the footer, or with a
     /// clear that spares the static proof's image. ED 2 frees every image on screen, while
     /// erasing from the home cell down blanks the same cells and keeps them.
@@ -582,40 +567,6 @@ impl NativeTerminal {
             usize::from(frame.starts_with(BEGIN_SYNCHRONIZED)) * BEGIN_SYNCHRONIZED.len();
         let rest = frame[synchronized..].strip_prefix(CLEAR_SCREEN)?;
         Some([&frame[..synchronized], b"\x1b[H", CLEAR_BELOW, rest].concat())
-    }
-
-    /// Whether a footer that is to stay on screen has to be drawn again to be readable there: it
-    /// was erased or moved and no frame has drawn it since, or it has pictures, which leave with the
-    /// app.
-    pub(crate) fn kept_footer_needs_redraw(&self, suspending: bool) -> bool {
-        !self.released
-            && self.split_footer.as_ref().is_some_and(|footer| {
-                (self.split_footer_needs_repaint()
-                    || self.has_graphics_state()
-                    || footer.together.waiting.is_some()
-                    || footer.overlay.is_some())
-                    && footer.placed.is_some()
-                    && (suspending || !footer.settings.clear_on_exit)
-            })
-    }
-
-    /// Draw `frame`, which holds no pictures, on the footer's rows now, ahead of leaving the
-    /// terminal.
-    pub(crate) fn redraw_split_footer(
-        &mut self,
-        frame: &[u8],
-        cancel: &AtomicBool,
-    ) -> BindingResult<()> {
-        self.end_footer_rest(|terminal| {
-            terminal.follow_footer_write(|terminal| {
-                let bytes = terminal.last_footer_frame(frame);
-                if !terminal.has_graphics_state() {
-                    return terminal.write_split_bytes(bytes, cancel);
-                }
-                terminal.graphics.invalidate_cell_cache();
-                terminal.replace_footer_graphics(&bytes, cancel)
-            })
-        })
     }
 
     /// Write a frame, which may be the footer's; see `follow_footer_write`.
@@ -725,9 +676,9 @@ impl NativeTerminal {
         self.footer_operation(cancel, |footer, size| {
             footer.together.looks = looks;
             footer.together.printed_ms = Some(now);
-            if looks == draw::Looks::Pictures {
-                // The frame alone does not draw those again.
-                footer.together.shown = None;
+            if looks == draw::Looks::Pictures && !footer.is_kitty() {
+                // The frame alone does not draw those again. In Kitty the guard does.
+                footer.together.show(None);
             }
             footer.write_above(size, rows, &guard)
         })
