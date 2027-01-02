@@ -306,7 +306,10 @@ function barBaseline(
   const { top, height } = plot;
   if (zero > 0 && zero < 1 && height > 1) {
     const above = Math.max(1, Math.min(height - 1, Math.round((1 - zero) * height)));
-    return { base: top + above, rowsPerRatio: Math.min(above / (1 - zero), (height - above) / zero) };
+    return {
+      base: top + above,
+      rowsPerRatio: Math.min(above / (1 - zero), (height - above) / zero),
+    };
   }
   const side = up ? 1 - zero : zero;
   return { base: up ? top + height : top, rowsPerRatio: side > 0 ? height / side : 0 };
