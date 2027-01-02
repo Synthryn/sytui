@@ -27,7 +27,7 @@ pub use drawn::{LayoutTransform, MovedClip, MovedClips};
 pub use local::{LocalClip, LocalFrame, LocalPlacement};
 
 use clip::Clip;
-use frames::{Frame, FrameKind, Frames, Port, VIEWPORT, standing};
+use frames::{Frame, FrameKind, Frames, Port, VIEWPORT, place, scrolls_between, standing};
 use items::{Item, Items};
 
 /// The parts of each inline box or text leaf, one per line it is on, by node.
@@ -262,6 +262,32 @@ impl LayoutPlacements {
         let container = self.index_of(id).and_then(item);
         self.units.is_cell()
             && item(index).zip(container).is_some_and(|(item, around)| item.frame == around.port)
+    }
+
+    /// Whether what the node `id` scrolls takes the box at `index` along, which one that is placed
+    /// by a box further out is not. Placements from elsewhere do not tell, and count as taken.
+    pub(crate) fn scrolled_by(&self, index: usize, id: u64) -> bool {
+        let item = |index: usize| self.items.get(index);
+        let Some((item, container)) = item(index).zip(self.index_of(id).and_then(item)) else {
+            return false;
+        };
+        let mut frame = item.frame;
+        while frame != container.port && frame != VIEWPORT {
+            frame = self.frames.get(place(frame)).map_or(VIEWPORT, |held| held.parent);
+        }
+        self.places.is_none() || frame == container.port
+    }
+
+    /// The placement at `index` as it shows once the scroll containers around it have all of it
+    /// in view.
+    pub(crate) fn revealed_at(&self, index: usize) -> Option<LayoutPlacement> {
+        let item = self.items.get(index)?;
+        let mut standing = standing(&self.frames, item.frame);
+        if scrolls_between(&self.frames, item.frame, VIEWPORT) {
+            standing.clip = Clip::EVERYWHERE;
+        }
+        let solved = item.told(index, &standing, item.offset(&self.frames));
+        Some(if self.units.is_cell() { solved } else { self.units.placement(&solved) })
     }
 
     /// Where the node `id` shows: in an overlay when that has a copy of it.

@@ -49,6 +49,66 @@ fn a_field_that_stands_far_below_its_box_is_shown() {
 }
 
 #[test]
+fn a_field_longer_than_the_visible_part_of_its_container_shows_whole() {
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::CreateView { handle: handle(3), parent: handle(2) },
+        Mutation::CreateView { handle: handle(FIELD), parent: handle(2) },
+        Mutation::CreateView { handle: handle(4), parent: handle(1) },
+        column(1),
+        scroll(1),
+        column(2),
+        scroll(2),
+        // Two of the four rows of the container are above the screen.
+        Mutation::SetProperty {
+            handle: handle(1),
+            name: text("offsetRow"),
+            value: PropertyValue::Integer(2),
+        },
+    ];
+    operations.extend(size(1, 10, 6));
+    operations.extend(rigid(2, 10, 4));
+    operations.extend(rigid(3, 10, 3));
+    operations.extend(rigid(FIELD, 4, 4));
+    operations.extend(rigid(4, 10, 5));
+    let revealed = revealed(&wire(1, operations));
+    assert_eq!(offset_rows(&revealed, 2), 3);
+    assert_eq!(offset_rows(&revealed, 1), 0);
+}
+
+#[test]
+fn a_scroll_box_that_does_not_hold_the_field_stays_where_it_is() {
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::CreateView { handle: handle(3), parent: handle(1) },
+        Mutation::CreateView { handle: handle(4), parent: handle(3) },
+        Mutation::CreateView { handle: handle(5), parent: handle(4) },
+        Mutation::CreateView { handle: handle(FIELD), parent: handle(4) },
+        column(1),
+        scroll(1),
+        scroll(4),
+        style(3, "position", PropertyValue::Text(text("relative"))),
+        style(FIELD, "position", PropertyValue::Text(text("absolute"))),
+        style(FIELD, "top", PropertyValue::Integer(0)),
+        style(FIELD, "left", PropertyValue::Integer(5)),
+    ];
+    operations.extend(size(1, 10, 6));
+    operations.extend(rigid(2, 10, 8));
+    operations.extend(rigid(3, 10, 4));
+    operations.extend(rigid(4, 4, 2));
+    operations.extend(rigid(5, 12, 1));
+    operations.extend(size(FIELD, 4, 4));
+    let revealed = revealed(&wire(1, operations));
+    // The field is rows 8 to 11, beside the box of two rows that it is written in.
+    assert_eq!(offset_rows(&revealed, 1), 6);
+    let node = "4".to_owned();
+    let beside = revealed.geometry.placements.iter().find(|placement| placement.node == node);
+    assert_eq!(beside.map(|placement| placement.scroll_offset.columns), Some(0));
+}
+
+#[test]
 fn a_field_longer_than_two_containers_shows_in_both() {
     let mut inside = vec![
         Mutation::CreateView { handle: handle(4), parent: handle(2) },
