@@ -1365,6 +1365,11 @@ near the viewport are mounted, and it follows the newest item while you are at t
 | `onVisibleRangeChange`                 |          | The items in view changed.                                            |
 | `className`, `id`, `aria-label`, `ref` |          | The ref has `jumpToTail`, `scrollToIndex`, `scrollBy` and `isAtTail`. |
 
+`jumpToTail()` goes to the end and keeps it in view while the newest items are still getting their
+heights; any other scroll, or a press on the feed, ends that at once. With `followTail={false}` it
+stays with the item that was newest until that has not grown for one second, for three seconds at
+most, and does not go on to later ones.
+
 ```tsx
 import { VirtualFeed } from "@synthryn/sytui";
 

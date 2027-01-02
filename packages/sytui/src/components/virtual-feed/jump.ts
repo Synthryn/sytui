@@ -1,48 +1,103 @@
-import type { RefObject } from "react";
-import type { DirectHandle } from "../../react/index.ts";
+import type { Key } from "react-stately";
 import type { VirtualFeedAlign } from "./types.ts";
 import type { FeedWindow } from "./window.ts";
 
-export interface Pending {
-  readonly kind: "tail" | "index";
-  readonly index: number;
-  readonly align: VirtualFeedAlign;
-  /** How far into the item, as a share of its height, the target lies past its aligned edge. */
-  readonly into?: number;
-}
+/*
+ * How a jump works.
+ *
+ * - Who moved the offset is never guessed from where it stands: the host announces every scroll as
+ *   it is asked for, and the engine names the containers it moved to show the focus. The feed marks
+ *   its own requests, so any other announcement ends the jump.
+ * - A jump is one object with one phase: its items are being mounted, it was asked for, or the end
+ *   it reached is held. No jump is null.
+ * - The end is asked for as the end and not as a row, so the engine takes it from the frame that
+ *   shows it. With `followTail` the engine keeps to it from there, in the same frame as any growth,
+ *   and the jump is over.
+ * - Without `followTail` a jump to the end is one to the item that was newest in the tick it was
+ *   asked in. That item's end is asked for again each time a layout moves it, until it has stood
+ *   still for `SETTLED_MS`, or `HELD_MS` after it was first shown.
+ * - Only layouts run a jump on: without them there is no request, no frame and no timer.
+ */
 
-/** Passes after a jump in which it is re-aimed while the window grows to hold its target. */
-const JUMP_VERIFY_PASSES = 8;
+/** Where a jump goes: the end of the feed whatever is newest there, or an item. */
+export type Target =
+  | { readonly kind: "tail" }
+  | {
+      readonly kind: "item";
+      readonly index: number;
+      /** Finds the item again when a page prepended meanwhile has moved it. */
+      readonly key: Key | undefined;
+      readonly align: VirtualFeedAlign;
+      /** How far into the item, as a share of its height, the target lies past its aligned edge. */
+      readonly into?: number;
+    };
 
-export const TAIL: Pending = { kind: "tail", index: 0, align: "end" };
-
-/** A jump whose scroll has been asked for and that no frame has confirmed yet. */
-export interface Check {
-  readonly target: Pending;
-  /** Passes an index jump has left. A tail jump has no limit: its items are measured when they are. */
+export interface Jump {
+  target: Target;
+  phase: "mount" | "asked" | "held";
+  /** It is for the end of a feed that does not follow it. */
+  readonly holds: boolean;
+  /** What had the focus when the jump was asked for: showing that is not a later move. */
+  readonly focused: object | undefined;
+  /** Passes left to aim at an item while the window grows around it. */
   passes: number;
-  /** The offset a tail jump last asked for, and how many items there were then. */
-  asked: number;
-  count: number;
-  /** The jump found its end on screen and asked for nothing, so no frame of its own will follow. */
-  readonly idle: boolean;
+  /** When a held end was first shown, and when it last moved. */
+  shownAt: number;
+  movedAt: number;
 }
 
-/** The feed's own requests; any other scroll of the feed ends a jump. */
-export type Scroller = Pick<DirectHandle, "getRect" | "scrollTo">;
+/** Passes after a jump to an item in which it is aimed again while the window grows to hold it. */
+const AIMED_PASSES = 8;
+/** An end that has not moved for this long has its items measured. */
+const SETTLED_MS = 1000;
+/** The longest an end is held, for a reply that never stops growing. */
+const HELD_MS = 3000;
+
+export const newJump = (target: Target, holds: boolean, focused: object | undefined): Jump => ({
+  target,
+  phase: "mount",
+  holds,
+  focused,
+  passes: AIMED_PASSES,
+  shownAt: 0,
+  movedAt: 0,
+});
 
 export interface Placed {
   readonly top: number;
   readonly height: number;
 }
 
+interface Geometry {
+  readonly viewport: number;
+  readonly offset: number;
+  readonly extent: number;
+}
+
+/** What the last accepted frame and the window of the last render say. */
+export interface Scene {
+  readonly view: Geometry;
+  readonly window: FeedWindow;
+  /** Items in the feed. */
+  readonly count: number;
+  readonly keyOf: (index: number) => Key | undefined;
+  readonly placed: (index: number) => Placed | null;
+  /** Scrolls the feed on its own behalf; `Infinity` is its end. */
+  readonly scrollTo: (row: number) => void;
+  readonly now: () => number;
+}
+
+/**
+ * What a pass does after the jump ran on: `done` has no jump left, `settled` goes on planning the
+ * window around it, and `moving` leaves that to the frame that shows what was asked for.
+ */
+export type Step = "done" | "settled" | "moving";
+
 function targetOffset(
   align: VirtualFeedAlign,
-  offset: number,
-  viewport: number,
-  placed: Placed,
+  { offset, viewport }: Geometry,
+  { top, height }: Placed,
 ): number {
-  const { top, height } = placed;
   if (align === "start") return offset + top;
   if (align === "end") return offset + top + height - viewport;
   if (align === "center") return offset + top - Math.floor((viewport - height) / 2);
@@ -50,141 +105,117 @@ function targetOffset(
   return top + height > viewport ? offset + top + height - viewport : offset;
 }
 
-/** The offset that shows the target as asked; below 0 when that takes items above the mounted ones. */
-const aim = (target: Pending, offset: number, viewport: number, placed: Placed): number =>
-  targetOffset(target.align, offset, viewport, placed) +
-  Math.round((target.into ?? 0) * placed.height);
-
-export interface Geometry {
-  readonly viewport: number;
-  readonly offset: number;
-  readonly extent: number;
-}
-
-/**
- * Scrolls to the end unless already there: a request lands on the next frame as given, so asking
- * for the current offset would pin it even if that frame shrinks the viewport. A jump asks all the
- * same: it replaces a scroll asked for before it that no frame shows yet. Returns the geometry
- * with the requested offset, so the next pass can tell whether the frame moved it.
- */
-export function scrollToTail(handle: Scroller, view: Geometry, always = false): Geometry {
-  const end = Math.max(0, view.extent - view.viewport);
-  if (always || end !== view.offset) handle.scrollTo(end);
-  return { ...view, offset: end };
-}
-
-/**
- * Asks for the end of the frame again until a frame shows it with every mounted item measured: items
- * measured late, over any number of frames, move the end past what was asked. A feed that does not
- * follow its tail is done at the end it asked for, unless items arrived since. Returns whether it
- * asked, so that this frame plans nothing.
- */
-function approachTail(
-  verifying: RefObject<Check | null>,
-  check: Check,
-  handle: Scroller,
-  { offset, extent, viewport }: Geometry,
-  measured: boolean,
-  count: number,
-  followTail: boolean,
-): boolean {
-  const end = Math.max(0, extent - viewport);
-  const reached = !followTail && count === check.count && offset >= check.asked;
-  if (reached || offset >= end) {
-    if (measured) verifying.current = null;
-    if (offset >= end || measured) return false;
+/** The index of the target among the items there are now; -1 when it is gone. */
+export function locate(jump: Jump, { count, keyOf }: Scene): number {
+  const { target } = jump;
+  if (target.kind === "tail") return count - 1;
+  const { index, key } = target;
+  if (key === undefined || (index < count && keyOf(index) === key)) return index;
+  for (let at = 0; at < count; at += 1) {
+    if (keyOf(at) !== key) continue;
+    jump.target = { ...target, index: at };
+    return at;
   }
-  check.asked = end;
-  check.count = count;
-  handle.scrollTo(end);
-  return true;
+  return -1;
 }
 
-/**
- * The host clamps a jump to the mounted content, so a target near the window's edge lands short
- * until the window grows. Re-aims at the target from its placement while the window settles; only
- * the ends of the list, not those of the window, may keep the target from where it was asked.
- */
-export function reaim(
-  verifying: RefObject<Check | null>,
-  handle: Scroller | null,
-  window: FeedWindow,
-  view: Geometry,
-  placement: (index: number, containerRow: number) => Placed | null,
-  count: number,
-  measured: boolean,
-  followTail: boolean,
-): boolean {
-  const check = verifying.current;
-  if (check === null || handle === null) return false;
-  if (check.target.kind === "tail") {
-    const complete = measured && window.end >= count;
-    return approachTail(verifying, check, handle, view, complete, count, followTail);
-  }
-  const { offset, viewport, extent } = view;
-  const { index } = check.target;
-  const placed = placement(index, handle.getRect()?.row ?? 0);
-  if (placed === null || index < window.start || index >= window.end || --check.passes < 0) {
-    verifying.current = null;
-    return false;
-  }
-  const wanted = aim(check.target, offset, viewport, placed);
-  const end = Math.max(0, extent - viewport);
-  const short = (wanted < 0 && window.start > 0) || (wanted > end && window.end < count);
-  const nearest = Math.max(0, Math.min(wanted, end));
-  if (nearest === offset && !short) verifying.current = null;
-  else if (wanted !== offset) handle.scrollTo(Math.max(0, wanted));
-  return false;
-}
+/** Whether the window of the last render has the items the jump needs. */
+export const isMounted = (index: number, { window, count }: Scene): boolean =>
+  index === count - 1 ? window.end >= count : index >= window.start && index < window.end;
 
 /**
  * Whether the frame laid out every item of the window. A frame that predates the window lacks some,
  * and its rect for a jump target would aim the jump where the item no longer sits.
  */
-function laidOut(
-  window: { start: number; end: number },
-  placed: (index: number) => boolean,
-): boolean {
-  for (let index = window.start; index < window.end; index += 1) if (!placed(index)) return false;
+function isLaidOut({ window, placed }: Scene): boolean {
+  for (let index = window.start; index < window.end; index += 1)
+    if (placed(index) === null) return false;
   return true;
 }
 
-interface Settle {
-  readonly pendingRef: RefObject<Pending | null>;
-  readonly verifyingRef: RefObject<Check | null>;
-  readonly lastRef: RefObject<Geometry>;
-  readonly handle: Scroller | null;
-  readonly window: FeedWindow;
-  readonly count: number;
-  /** A window change is on its way. */
-  readonly awaiting: boolean;
-  /** The caller has just jumped. */
-  readonly jumped: boolean;
-  readonly placement: (index: number, containerRow: number) => Placed | null;
+/** The row to ask for so that the target stands where the jump wants it; null while it has no place. */
+function wantedRow(target: Target, index: number, scene: Scene): number | null {
+  if (target.kind === "tail" || (target.align === "end" && index === scene.count - 1))
+    return Number.POSITIVE_INFINITY;
+  const placed = scene.placed(index);
+  if (placed === null) return null;
+  const into = Math.round((target.into ?? 0) * placed.height);
+  return targetOffset(target.align, scene.view, placed) + into;
 }
 
-/** Scrolls when the target is laid out; returns whether the pending jump is done. */
-export function settleJump(jump: Settle): boolean {
-  const { pendingRef, verifyingRef, lastRef, handle, window, count, placement } = jump;
-  const wanted = pendingRef.current;
-  if (wanted === null || handle === null) return true;
-  if (wanted.kind === "tail") {
-    if (window.end < count || jump.awaiting) return false;
-    const at = lastRef.current;
-    lastRef.current = scrollToTail(handle, at, jump.jumped);
-    const asked = lastRef.current.offset;
-    const idle = asked === at.offset;
-    verifyingRef.current = { target: wanted, passes: 0, asked, count, idle };
-    return true;
+const ask = (scene: Scene, row: number): void => scene.scrollTo(Math.max(0, row));
+
+/** Whether the last frame stands at `row`, or as near to it as what is mounted lets it come. */
+const standsAt = (row: number, { offset, viewport, extent }: Geometry): boolean =>
+  offset === Math.max(0, Math.min(row, extent - viewport));
+
+/** Asks for the target once what it needs is there. The end needs no frame, only the render. */
+function begin(jump: Jump, index: number, scene: Scene): Step {
+  if (!isMounted(index, scene)) return "moving";
+  const row = wantedRow(jump.target, index, scene);
+  const laidOut = isLaidOut(scene);
+  if (row === null || (row !== Number.POSITIVE_INFINITY && !laidOut)) return "moving";
+  ask(scene, row);
+  jump.phase = "asked";
+  if (!laidOut || !standsAt(row, scene.view)) return "moving";
+  // No frame tells of a place the feed stands at already. An offset asked for an item holds for
+  // what is mounted now, so only a target out of reach mounts more in this pass.
+  const step = approach(jump, index, scene);
+  return step === "done" && row !== Number.POSITIVE_INFINITY ? "moving" : step;
+}
+
+/** Asks for the end again until a frame shows it, and holds it if the feed does not follow it. */
+function approachEnd(jump: Jump, index: number, scene: Scene): Step {
+  const { view, window, count, now } = scene;
+  const row = wantedRow(jump.target, index, scene);
+  if (row === null) return "moving";
+  const mounted = row !== Number.POSITIVE_INFINITY || window.end >= count;
+  const at = now();
+  if (mounted && standsAt(row, view)) {
+    if (!jump.holds) return "done";
+    if (jump.phase === "held") return at - jump.movedAt > SETTLED_MS ? "done" : "settled";
+    jump.phase = "held";
+    jump.shownAt = at;
+    jump.movedAt = at;
+    return "settled";
   }
-  const containerRow = handle.getRect()?.row ?? 0;
-  if (!laidOut(window, (index) => placement(index, containerRow) !== null)) return false;
-  const { index } = wanted;
-  const placed = placement(index, containerRow);
-  if (placed === null || index < window.start || index >= window.end) return false;
-  const { viewport, offset } = lastRef.current;
-  handle.scrollTo(Math.max(0, aim(wanted, offset, viewport, placed)));
-  const check = { target: wanted, passes: JUMP_VERIFY_PASSES, asked: 0, count, idle: false };
-  verifyingRef.current = check;
-  return true;
+  const over = at - jump.movedAt > SETTLED_MS || at - jump.shownAt > HELD_MS;
+  if (jump.phase === "held" && over) return "done";
+  jump.movedAt = at;
+  ask(scene, row);
+  return "moving";
+}
+
+/**
+ * The host clamps a jump to the mounted content, so a target near the window's edge lands short
+ * until the window grows. Aims at it again from its placement while the window settles; only the
+ * ends of the list, not those of the window, may keep the target from where it was asked.
+ */
+function approachItem(jump: Jump, index: number, scene: Scene): Step {
+  const { view, window, count } = scene;
+  const row = wantedRow(jump.target, index, scene);
+  jump.passes -= 1;
+  if (row === null || !isMounted(index, scene) || jump.passes < 0) return "done";
+  const end = Math.max(0, view.extent - view.viewport);
+  const near = standsAt(row, view);
+  const short = (row < 0 && window.start > 0) || (row > end && window.end < count);
+  if (near && !short) return "done";
+  ask(scene, row);
+  // As near as the mounted items let it come, only more of them help. A frame farther off may be
+  // older than the jump: a window planned around it would drop the target.
+  return near ? "settled" : "moving";
+}
+
+const approach = (jump: Jump, index: number, scene: Scene): Step =>
+  jump.target.kind === "tail" || jump.holds
+    ? approachEnd(jump, index, scene)
+    : approachItem(jump, index, scene);
+
+/** Runs the jump on from what the last frame and the last render show. */
+export function advance(jump: Jump, scene: Scene): Step {
+  const index = locate(jump, scene);
+  if (index < 0) return "done";
+  if (jump.holds && jump.target.kind === "tail")
+    jump.target = { kind: "item", index, key: scene.keyOf(index), align: "end" };
+  return jump.phase === "mount" ? begin(jump, index, scene) : approach(jump, index, scene);
 }
