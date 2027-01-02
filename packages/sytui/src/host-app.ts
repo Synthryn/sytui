@@ -150,7 +150,7 @@ function bindDirectHost<State>(
     isInputBound: (node) => inputBindings.some((binding) => binding.nodeId === node),
     defaultFocusTarget: () => interactionOptions?.defaultFocusTarget?.() ?? null,
     focusedNode: () => interactionState.current?.focusedNodeId ?? null,
-    focus: (node) => {
+    focus: (node, atMount) => {
       const app = interactionState.app;
       if (app === undefined || app === null) throw new TypeError("the application has not started");
       // A node created in the commit being rendered is not published yet, and focus moves are
@@ -158,7 +158,7 @@ function bindDirectHost<State>(
       // publication, and the throw makes the graph retry it after publications that still lack
       // the node or were overtaken by other focus moves.
       if (app.interaction.focus(node).ok) return;
-      app.interaction.focusOnPublish(node);
+      interactionState.current?.requestFocusOnPublication(node, atMount);
       source.invalidate?.();
       throw new TypeError("focus is waiting for the next publication");
     },

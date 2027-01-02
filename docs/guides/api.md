@@ -414,8 +414,14 @@ next frame commits, if the target is visible, enabled and focusable and the
 user has not moved focus since the call; otherwise focus stays where it was.
 `ref.blur()` on the focused element leaves nothing focused until focus is given again.
 
+What moves the focus decides whether something scrolls. `ref.focus()` scrolls the containers of the
+element to it, as in a browser, unless you pass `{ preventScroll: true }`. `autoFocus` in an item that
+a `VirtualFeed` mounts out of view scrolls nothing. Nor does the focus that goes back when a dialog,
+popover or menu closes.
+
 `FocusScope` wraps a group of elements (a panel, a custom popup): `contain` keeps Tab inside it,
-`autoFocus` focuses its first element on mount and `restoreFocus` returns focus on unmount. Inside
+`autoFocus` focuses its first element on mount and `restoreFocus` returns focus on unmount, without
+scrolling to it. Inside
 it, `useFocusManager()` returns `focusNext`, `focusPrevious`, `focusFirst` and `focusLast`.
 
 Where the terminal reports window focus, `onFocus` is told of each change.
@@ -1331,7 +1337,7 @@ likely to meet:
 | Accessibility nodes           | 4,096                 |
 | Elements mounted in one app   | 65,536                |
 | Text mounted in one app       | 4 MiB of UTF-8        |
-| Markdown guide shown whole    | about 10,900 lines    |
+| Markdown guide shown whole    | about 9,300 lines     |
 
 A `span` whose text is over its limit draws a notice naming the limit instead, and the notice is
 logged; the rest of the screen draws.
@@ -1368,17 +1374,22 @@ different heights that grow while they stream, is a `VirtualFeed`.
 `VirtualFeed` is a scroll view of items with different heights, such as a conversation: only the items
 near the viewport are mounted, and it follows the newest item while you are at the end.
 
-| Prop                                   | Default  | What it does                                                          |
-| -------------------------------------- | -------- | --------------------------------------------------------------------- |
-| `items`, `getKey`, `renderItem`        | required | The whole list, oldest first; a stable key; one item's element.       |
-| `followTail`                           | `true`   | Keep following the end while the viewport is at it.                   |
-| `initialPosition`                      | `"tail"` | Open at the newest item (`"tail"`) or the oldest (`"head"`).          |
-| `overscan`                             | 1        | Pages kept mounted above and below the viewport.                      |
-| `estimatedItemHeight`, `initialItems`  | 4, 24    | Rows assumed, and items mounted, before the layout is known.          |
-| `onStartReached`                       |          | Near the oldest item: load an older page and prepend it.              |
-| `onTailChange`, `onLeaveTail`          |          | The viewport reached or left the end.                                 |
-| `onVisibleRangeChange`                 |          | The items in view changed.                                            |
-| `className`, `id`, `aria-label`, `ref` |          | The ref has `jumpToTail`, `scrollToIndex`, `scrollBy` and `isAtTail`. |
+| Prop                                   | Default  | What it does                                                           |
+| -------------------------------------- | -------- | ---------------------------------------------------------------------- |
+| `items`, `getKey`, `renderItem`        | required | The whole list, oldest first; a stable key; one item's element.        |
+| `followTail`                           | `true`   | Keep following the end while the viewport is at it.                    |
+| `initialPosition`                      | `"tail"` | Open at the newest item (`"tail"`) or the oldest (`"head"`).           |
+| `overscan`                             | 1        | Pages kept mounted above and below the viewport.                       |
+| `estimatedItemHeight`, `initialItems`  | 4, 24    | Rows assumed, and items mounted (one or more), before layout is known. |
+| `onStartReached`                       |          | Near the oldest item: load an older page and prepend it.               |
+| `onTailChange`, `onLeaveTail`          |          | The viewport reached or left the end.                                  |
+| `onVisibleRangeChange`                 |          | The items in view changed.                                             |
+| `className`, `id`, `aria-label`, `ref` |          | The ref has `jumpToTail`, `scrollToIndex`, `scrollBy` and `isAtTail`.  |
+
+`jumpToTail()` goes to the end and keeps it in view while the newest items are still getting their
+heights; any other scroll, or a press on the feed, ends that at once. With `followTail={false}` it
+stays with the item that was newest until that has not grown for one second, for three seconds at
+most, and does not go on to later ones.
 
 ```tsx
 import { VirtualFeed } from "@synthryn/sytui";

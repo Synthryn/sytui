@@ -8,6 +8,7 @@ import {
   type DirectHandle,
   type DirectInstance,
 } from "./react/index.ts";
+import { focusAtMount } from "./react/direct/public-instance.ts";
 import { isFocusable, isTabStop } from "./direct-interaction-props.ts";
 import { inPaintOrder, modalScopeId } from "./direct-overlay-order.ts";
 
@@ -155,19 +156,33 @@ function hostFor(root: FocusRoot | undefined): {
   return { host, instance };
 }
 
-function move(
+function find(
   root: FocusRoot | undefined,
   forward: boolean,
   from: "focused" | "end",
   options: DirectFocusMoveOptions = {},
-): DirectHandle | null {
+): { readonly handle: DirectHandle; readonly isFocused: boolean } | null {
   const where = hostFor(root);
   if (where === null) return null;
   const found = walk(where.host, where.instance, forward, from, options);
   if (found === null) return null;
-  const handle = publicInstanceOf(found);
-  if (where.host.focused() !== found) handle.focus();
-  return handle;
+  return { handle: publicInstanceOf(found), isFocused: where.host.focused() === found };
+}
+
+function move(...args: Parameters<typeof find>): DirectHandle | null {
+  const found = find(...args);
+  if (found?.isFocused === false) found.handle.focus();
+  return found?.handle ?? null;
+}
+
+/** `focusFirst` for `autoFocus`, as the element of `root` mounts: it takes no reader of a feed along. */
+export function focusFirstAtMount(
+  root: { readonly current: DirectHandle | null },
+  options?: DirectFocusMoveOptions,
+): void {
+  if (root.current === null) return;
+  const found = find(root.current, true, "end", options);
+  if (found?.isFocused === false) focusAtMount(found.handle);
 }
 
 export const focusNext: FocusWalker = (root, options) => move(root, true, "focused", options);

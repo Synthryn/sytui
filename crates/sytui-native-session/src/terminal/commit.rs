@@ -348,7 +348,7 @@ impl NativeTerminal {
         maximum_writes: usize,
         cancel: &AtomicBool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
-        self.write_footer_frame(|terminal| {
+        let written = self.write_footer_frame(|terminal| {
             terminal.write_graphics_frame(
                 FrameCells { bytes: frame.ansi().bytes(), change: Some(change) },
                 Some(frame.graphics()),
@@ -357,7 +357,18 @@ impl NativeTerminal {
                 cancel,
                 false,
             )
-        })
+        });
+        match written {
+            // The lines are printed: they must not be sent again.
+            Err(CommittedFrameError::Written(receipt, error)) => {
+                tracing::debug!(
+                    event = "sytui.terminal.frame-not-followed",
+                    reason = error.message()
+                );
+                Ok(receipt)
+            }
+            written => written,
+        }
     }
 
     fn write_graphics_frame(
@@ -502,7 +513,7 @@ impl NativeTerminal {
             }
             self.pictures_pending = deferred || self.graphics.owed_images() > 0;
             self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
-                .map_err(CommittedFrameError::Output)?;
+                .map_err(|error| CommittedFrameError::Written(receipt, error))?;
             Ok(receipt)
         })();
         self.release_graphics_upload();
@@ -587,7 +598,7 @@ impl NativeTerminal {
         self.graphics = candidate;
         self.waiting_frame = None;
         self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
-            .map_err(CommittedFrameError::Output)?;
+            .map_err(|error| CommittedFrameError::Written(receipt, error))?;
         Ok(receipt)
     }
 }

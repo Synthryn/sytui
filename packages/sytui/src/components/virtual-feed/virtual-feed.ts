@@ -66,11 +66,12 @@ export function VirtualFeed<T>(given: VirtualFeedProps<T>): ReactElement {
     renderItem,
     overscan = VIRTUAL_FEED_DEFAULTS.overscan,
     estimatedItemHeight = VIRTUAL_FEED_DEFAULTS.estimatedItemHeight,
-    initialItems = VIRTUAL_FEED_DEFAULTS.initialItems,
     initialPosition = VIRTUAL_FEED_DEFAULTS.initialPosition,
     followTail = VIRTUAL_FEED_DEFAULTS.followTail,
     ref,
   } = props;
+  // With none there is nothing to measure, and the feed would never mount another.
+  const initialItems = Math.max(1, props.initialItems ?? VIRTUAL_FEED_DEFAULTS.initialItems);
   const className = cn(VIRTUAL_FEED_DEFAULTS.className, props.className);
   const [win, setWin] = useState(() => edgeWindow(items, getKey, initialItems, initialPosition));
   const current = reconcileWindow(win, items, getKey);

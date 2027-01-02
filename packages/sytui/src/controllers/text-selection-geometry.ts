@@ -106,8 +106,12 @@ function rangeForUnits(
   const first = units[0];
   const last = units.at(-1);
   const row = first?.unit.row ?? 0;
-  const left = Math.min(...units.map(({ unit }) => unit.column));
-  const right = Math.max(...units.map(({ unit }) => unit.column + unit.width - 1));
+  let left = Infinity;
+  let right = -Infinity;
+  for (const { unit } of units) {
+    left = Math.min(left, unit.column);
+    right = Math.max(right, unit.column + unit.width - 1);
+  }
   const start =
     first !== undefined && range.start > first.start
       ? { textStart: range.start - first.start }
