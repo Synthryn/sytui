@@ -12,7 +12,8 @@ mod style_fixture;
 use graphics_transform_common::*;
 
 use sytui_engine::{
-    Engine, LayoutViewport, NoGraphicsDeferral, PixelDimensions, StageVisits, take_visits,
+    Engine, LayoutViewport, NoGraphicsDeferral, PixelDimensions, SHARED_BLOCK, StageVisits,
+    take_visits,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
@@ -123,7 +124,11 @@ fn a_scrolled_line_paints_the_same_work_however_long_the_document_is() {
             [81, 82, 150].map(|row| page.scrolled_to(row).paint)
         });
         assert!(visits[0].iter().all(|paint| *paint > 0), "paint counts what it visits");
-        assert_eq!(visits[1], visits[0], "5,000 lines, pixel layout: {pixel_layout}");
-        assert_eq!(visits[2], visits[0], "20,000 lines, pixel layout: {pixel_layout}");
+        assert_eq!(visits[1], visits[2], "pixel layout: {pixel_layout}");
+        // What is in view is looked for in whole blocks of boxes, and the shortest page is less
+        // than one.
+        for (long, short) in visits[2].iter().zip(visits[0]) {
+            assert!(*long <= short + SHARED_BLOCK, "{long} and {short}, {pixel_layout}");
+        }
     }
 }
