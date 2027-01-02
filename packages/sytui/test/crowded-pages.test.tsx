@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Dialog } from "../src/components/dialog/dialog.ts";
 import { Modal } from "../src/components/modal/modal.ts";
 import { ModalOverlay } from "../src/components/modal/modal-overlay.ts";
+import { MAX_DEPTH } from "../src/react/host-props.ts";
 import type { DirectHandle } from "../src/react/index.ts";
 import { render, type RenderOptions, type RenderResult } from "../src/testing.ts";
 
@@ -47,6 +48,28 @@ describe("a crowded page", () => {
     const view = await open(<>{nested(12, <span>first</span>)}</>, size);
     expect(view.ansi()).toBe(expected);
     await view.rerender(<>{nested(40, <span>second</span>)}</>);
+    expect(view.frame()).toContain("second");
+  });
+
+  it("draws, changes and clicks a button at the bottom of the deepest tree", async () => {
+    let presses = 0;
+    // Room for the button, its label and what the test renderer puts around a page.
+    const levels = MAX_DEPTH - 8;
+    const page = (label: string) => (
+      <>
+        {nested(
+          levels,
+          <button type="button" onClick={() => (presses += 1)}>
+            {label}
+          </button>,
+        )}
+      </>
+    );
+    const view = await open(page("first"), { columns: 20, rows: 6 });
+    expect(view.frame()).toContain("first");
+    await view.user.press(view.getByRole("button", { name: "first" }));
+    expect(presses).toBe(1);
+    await view.rerender(page("second"));
     expect(view.frame()).toContain("second");
   });
 

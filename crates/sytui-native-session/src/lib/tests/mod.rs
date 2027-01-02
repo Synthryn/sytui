@@ -2,6 +2,7 @@ mod authoring;
 mod basic;
 mod cell_translate;
 mod class_residency;
+mod deep_tree;
 mod deferred_uploads;
 mod document_bench;
 mod focus_reveal;
