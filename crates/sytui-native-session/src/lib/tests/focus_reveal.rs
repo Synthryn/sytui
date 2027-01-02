@@ -443,6 +443,23 @@ fn a_thumb_naming_no_container_is_not_placed() {
     session.dispose_handle().assert_value("dispose");
 }
 
+#[test]
+fn a_thumb_goes_with_its_container_and_comes_back() {
+    let named = |name: &str| Mutation::SetProperty {
+        handle: handle(2),
+        name: text("scrollId"),
+        value: PropertyValue::Text(text(name)),
+    };
+    let session = NativeSession::with_event_limit(4);
+    let first = commit(&session, &thumb_scene(false, "panel"), context(None, None));
+    assert_eq!(thumb(&first), (0, 1));
+    let renamed = commit(&session, &wire(2, vec![named("other")]), context(None, None));
+    assert_eq!(thumb(&renamed), (0, 0));
+    let back = commit(&session, &wire(3, vec![named("panel")]), context(None, None));
+    assert_eq!(thumb(&back), (0, 1));
+    session.dispose_handle().assert_value("dispose");
+}
+
 fn placed(applied: &crate::NativeAppliedCommit, node: u64) -> &crate::NativeGeometryPlacement {
     let node = node.to_string();
     let mut placements = applied.geometry.placements.iter();

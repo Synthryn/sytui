@@ -55,7 +55,7 @@ const PROPERTY_FOLLOW_END: &str = "followEnd";
 pub(crate) const PROPERTY_DETACHED: &str = "detached";
 /// A root that takes its height from its content, up to the viewport rows.
 const PROPERTY_FIT_HEIGHT: &str = "fitHeight";
-use crate::scroll_thumb::{PROPERTY_THUMB_SIZE, PROPERTY_THUMB_TOP};
+use crate::scroll_thumb::{PROPERTY_SCROLL_THUMB_FOR, PROPERTY_THUMB_SIZE, PROPERTY_THUMB_TOP};
 
 /// Whether a fixed size of this node overflows the screen instead of shrinking to it. A root and
 /// the root's own children stand for `<html>` and `<body>`, which are blocks on a page, although
@@ -509,7 +509,10 @@ impl LayoutMapper {
         retained: &RetainedNode,
         node: &mut LayoutNode,
     ) -> Result<(), LayoutMappingError> {
-        if retained.properties.contains_key(PROPERTY_THUMB_SIZE) {
+        // The rows outlive `scrollThumbFor` on a box that is no thumb any more.
+        if retained.properties.contains_key(PROPERTY_THUMB_SIZE)
+            && retained.properties.contains_key(PROPERTY_SCROLL_THUMB_FOR)
+        {
             let rows = |key| {
                 self.property_dimension(&retained.properties, (key, StyleUnitAxis::Height), 0)
             };
