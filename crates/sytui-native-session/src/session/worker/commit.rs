@@ -15,6 +15,7 @@ use super::presentation::PresentationDecision;
 use super::runtime::WorkerRuntime;
 use crate::BindingError;
 
+mod ahead;
 mod execution;
 mod output;
 mod publish;
@@ -96,11 +97,16 @@ fn draw_commit(
     runtime.wait_for_render_release();
 
     let completion = receipts_armed.then(|| FramePhaseTrace::start(FramePhase::Apply));
+    runtime.terminal.let_frames_wait(true);
     let Some(mut commit) =
         CommitExecution::render(reporter, runtime, pending, rich_budget, completion)
     else {
         return false;
     };
+    if !commit.send_pictures_first(runtime, cancel) {
+        commit.abandon(runtime);
+        return false;
+    }
     if !commit.reserve_event_room() {
         commit.abandon(runtime);
         return false;

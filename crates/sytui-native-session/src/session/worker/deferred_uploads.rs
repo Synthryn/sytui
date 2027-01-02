@@ -1,12 +1,10 @@
 //! Follow-up frames for graphics uploads the per-frame budget deferred.
 //!
-//! A commit uploads only as many image bytes as one frame admits. It paints the
-//! deferred surfaces with cells, or leaves the earlier frame on the screen.
-//! Nothing else wakes a static screen, so the worker goes on by itself until
-//! every image is resident: it sends more of a frame that waits, and renders
-//! the committed scene again otherwise. The follow-up is bounded, yields to any
-//! queued work, waits for the host to drain the previous frame, and ends with
-//! the session.
+//! A commit uploads only as many image bytes as one frame admits and paints the
+//! deferred surfaces with cells. Nothing else wakes a static screen, so the
+//! worker re-renders the committed scene on its own until every image is
+//! resident. The follow-up is bounded, yields to any queued work, waits for the
+//! host to drain the previous frame, and ends with the session.
 //!
 //! Lines printed under an open menu clear its rows, and nothing in the app may change after that, so
 //! the same frame draws the menu again.
@@ -110,6 +108,11 @@ impl DeferredUploads {
     )]
     pub(crate) fn wait(&self) -> Duration {
         self.due.saturating_duration_since(Instant::now())
+    }
+
+    /// What the frame is composed with.
+    pub(super) const fn context(&self) -> &CommitContext {
+        &self.context
     }
 
     /// What follows this frame, which left `deferred` visible surfaces on cells.
@@ -250,8 +253,8 @@ fn admit_frame(
     Ok(())
 }
 
-/// Draw the committed scene as `drawn` says, in one write with `change` if that is given, or send more of a
-/// frame that waits for its pictures. Returns how much it still lacks of them.
+/// Draw the committed scene as `drawn` says, in one write with `change` if that is given. Returns how much
+/// it still lacks of its pictures.
 pub(super) fn draw_committed_scene(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -262,18 +265,8 @@ pub(super) fn draw_committed_scene(
     change: Option<&FooterChange<'_>>,
 ) -> Result<usize, Undrawn> {
     admit_frame(state, runtime, drawn.viewport.columns, change)?;
-    // No frame waits above a footer, so there is none where that changes.
-    if change.is_none()
-        && let Some(written) = runtime.terminal.continue_waiting_frame(
-            DEFAULT_OUTPUT_BYTES,
-            cancel,
-            drawn.cursor_requires_physical_proof,
-        )
-    {
-        let output = written_output(state, runtime, written)?;
-        publish_output(state, signal, notifier, drawn, output, |_| ())?;
-        return Ok(runtime.terminal.owed_uploads(0));
-    }
+    // What is committed is on the screen but for its photographs.
+    runtime.terminal.let_frames_wait(runtime.terminal.owes_photographs());
     let mut rich_budget = RichExecutionBudget::new(state, 0);
     let Ok(mut candidate) = runtime.engine.try_fork_rich_for_commit(&mut rich_budget) else {
         return Err(Undrawn::Later);

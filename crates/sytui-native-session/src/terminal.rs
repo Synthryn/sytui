@@ -19,6 +19,7 @@ mod restoration;
 mod runtime;
 mod runtime_protocol;
 pub(crate) mod split_footer;
+pub(crate) use commit::PicturesAhead;
 pub(crate) use split_footer::FooterChange;
 pub use split_footer::SplitFooterSettings;
 mod status_queries;
@@ -453,8 +454,7 @@ pub(super) struct NativeTerminal {
     pending_hid_fallbacks: std::cell::Cell<bool>,
     /// The frame being composed clears the screen first, so nothing on it can stay.
     frame_clears: std::cell::Cell<bool>,
-    /// The frame whose pictures are still on their way.
-    waiting_frame: Option<commit::WaitingFrame>,
+    frames_wait: std::cell::Cell<bool>,
     /// The frame last composed left every picture out (see `picture_limit.rs`).
     frame_without_pictures: std::cell::Cell<Option<&'static str>>,
     graphics_evidence_closed: bool,

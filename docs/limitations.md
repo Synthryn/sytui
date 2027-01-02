@@ -188,7 +188,7 @@ or 11 columns. Without a reported size a column is 8.
   evidence listed there. Over SSH the first page, and the page after the
   window changed its size, show in cells first and their pictures follow over some frames, so that
   the words can be read at once and keys do not wait. After that a change that needs many pictures
-  appears once they are there: see [Slow links](guides/slow-links.md#what-sytui-does-on-its-own).
+  appears once they are sent, or in cells after a second: see [Slow links](guides/slow-links.md#what-sytui-does-on-its-own).
 - **Tailwind.** Official Tailwind v4 compiles the classes; the engine accepts what the table
   marks `works` or `partial`. Utilities the table marks `no effect` or `rejected`
   are not guaranteed.

@@ -174,8 +174,8 @@ pub use kitty_frame::{
 pub use kitty_frame_plan::{
     DEFAULT_KITTY_NEAR_VISIBLE_CELLS, KittyFrameBridge, KittyFrameGeometry, KittyFramePlacement,
     KittyFramePlan, KittyFramePlanError, KittyFramePlanErrorKind, KittyFrameResource,
-    KittyPictureFacts, KittyPreparedUploads, KittyScrollGuard, MAX_KITTY_ENCODED_BYTES,
-    MAX_KITTY_FRAME_OUTPUT_BYTES, MAX_KITTY_IN_FLIGHT_UPLOADS,
+    KittyImagesAhead, KittyPictureFacts, KittyPreparedUploads, KittyScrollGuard,
+    MAX_KITTY_ENCODED_BYTES, MAX_KITTY_FRAME_OUTPUT_BYTES, MAX_KITTY_IN_FLIGHT_UPLOADS,
 };
 pub use kitty_framing::{KittyFramingError, KittyTransferFrame, MAX_KITTY_BASE64_CHUNK_BYTES};
 pub use kitty_payload::{

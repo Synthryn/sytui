@@ -1,34 +1,39 @@
-//! A frame that waits for its pictures while the one before it stays on the screen.
+//! Pictures that go ahead of the frame they belong to, while the one before it stays on the screen.
 
-use std::borrow::Cow;
-use std::sync::{Arc, atomic::AtomicBool};
+use std::sync::atomic::AtomicBool;
 
-use sytui_terminal::{KittyFramePlan, WriteReceipt};
+use sytui_terminal::KittyImagesAhead;
 
-use super::{CommittedFrameError, FrameLimits, NativeTerminal};
+use super::{CommittedFrameError, NativeTerminal};
+use crate::BindingError;
 
-/// A frame some of whose pictures were sent, while the one before it stays on the screen.
-pub(in crate::terminal) struct WaitingFrame {
-    plan: Arc<KittyFramePlan>,
-    /// The cells to write once its pictures are there.
-    cells: Vec<u8>,
-    maximum_encoded_bytes: usize,
-}
-
-impl WaitingFrame {
-    pub(super) fn new(
-        plan: &Arc<KittyFramePlan>,
-        cells: &[u8],
-        maximum_encoded_bytes: usize,
-    ) -> Self {
-        Self { plan: Arc::clone(plan), cells: cells.to_vec(), maximum_encoded_bytes }
-    }
+/// What became of the pictures a composed frame is not shown without.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PicturesAhead {
+    /// The frame does not wait for them: it has cells for what is missing.
+    NotAwaited,
+    /// The frame can be written.
+    Ready,
+    /// Some were written, and the frame needs more.
+    Sent,
+    /// They do not fit beside those on the screen, so the frame has to be composed with cells.
+    NoRoom,
 }
 
 impl NativeTerminal {
-    /// Tells whether the frame composed next clears the screen.
+    /// The frame composed next clears the screen, or does not.
     pub(crate) fn note_frame_clears(&self, clears: bool) {
         self.frame_clears.set(clears);
+    }
+
+    /// Whether the frames composed from now on wait for their pictures where they may.
+    pub(crate) fn let_frames_wait(&self, wait: bool) {
+        self.frames_wait.set(wait);
+    }
+
+    /// Whether photographs the last frame was shown without are still to come.
+    pub(crate) const fn owes_photographs(&self) -> bool {
+        self.graphics.owed_images() > 0
     }
 
     /// What is still to come for the frame last written, of which `deferred` surfaces were
@@ -40,46 +45,41 @@ impl NativeTerminal {
     /// Whether the screen may keep its frame until the next one has its pictures.
     // shortcut: a footer moves between frames and its cells with it, so it does not wait.
     pub(super) fn may_keep_earlier_frame(&self) -> bool {
-        !self.behind_tmux && self.split_footer.is_none() && !self.frame_clears.get()
+        self.frames_wait.get()
+            && !self.behind_tmux
+            && self.split_footer.is_none()
+            && !self.frame_clears.get()
     }
 
-    /// The cells to write with `cells`: those of frames still waiting for their pictures go
-    /// first, unless the screen is cleared.
-    pub(super) fn with_waiting_cells<'a>(&self, cells: &'a [u8]) -> Cow<'a, [u8]> {
-        match &self.waiting_frame {
-            Some(waiting) if !cells.windows(4).any(|control| control == b"\x1b[2J") => {
-                Cow::Owned([&waiting.cells, cells].concat())
-            }
-            _ => Cow::Borrowed(cells),
-        }
-    }
-
-    /// Whether the last frame is still to be shown.
-    pub(crate) const fn has_waiting_frame(&self) -> bool {
-        self.waiting_frame.is_some()
-    }
-
-    /// Send more pictures of the frame that waits for them, and show it with the last. `None`
-    /// where it has to be composed again.
-    pub(crate) fn continue_waiting_frame(
+    /// Write some of the pictures the frame of `graphics` is not shown without, and nothing else.
+    pub(crate) fn send_pictures_ahead(
         &mut self,
+        graphics: &sytui_engine::GraphicsFramePlan,
         maximum_writes: usize,
         cancel: &AtomicBool,
-        cursor_requires_physical_proof: bool,
-    ) -> Option<Result<WriteReceipt, CommittedFrameError>> {
-        let evidence = self.trusted_graphics_evidence()?;
-        let waiting = self.waiting_frame.as_ref().filter(|waiting| {
-            waiting.plan.geometry.resize_generation == evidence.resize_generation
-                && self.graphics.continues_with(&waiting.plan)
-        })?;
-        let (cells, plan) = (waiting.cells.clone(), Arc::clone(&waiting.plan));
-        let encoded_bytes = waiting.maximum_encoded_bytes;
-        let limits =
-            self.begin_graphics_frame(maximum_writes, cancel, cursor_requires_physical_proof).map(
-                |output_bytes| FrameLimits { output_bytes, writes: maximum_writes, encoded_bytes },
-            );
-        Some(
-            limits.and_then(|limits| self.write_planned_frame(&cells, &plan, None, limits, cancel)),
-        )
+    ) -> Result<PicturesAhead, CommittedFrameError> {
+        let plan = self.committed_graphics_plan(graphics).filter(|plan| plan.may_wait);
+        let Some((plan, evidence)) = plan.zip(self.trusted_graphics_evidence()) else {
+            return Ok(PicturesAhead::NotAwaited);
+        };
+        let proof = evidence.graphics.clone();
+        let maximum_output = self.begin_graphics_frame(maximum_writes, cancel, false)?;
+        let ahead = self.graphics.prepare_images_ahead(&plan, &proof, maximum_output);
+        let (next, mut envelope) = match ahead {
+            Ok(KittyImagesAhead::Part(next, envelope)) => (*next, envelope),
+            Ok(KittyImagesAhead::NotAwaited) => return Ok(PicturesAhead::NotAwaited),
+            Ok(KittyImagesAhead::Ready) => return Ok(PicturesAhead::Ready),
+            Ok(KittyImagesAhead::NoRoom) => return Ok(PicturesAhead::NoRoom),
+            Err(error) => {
+                return Err(CommittedFrameError::Preparation(BindingError::invalid_input(
+                    format!("native graphics could not be sent ahead: {error}"),
+                )));
+            }
+        };
+        self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;
+        let written =
+            self.write_graphics_state(next, &mut envelope, maximum_output, maximum_writes, cancel);
+        self.release_graphics_upload();
+        written.map(|_| PicturesAhead::Sent)
     }
 }
