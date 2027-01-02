@@ -213,3 +213,39 @@ fn a_fixed_box_without_insets_follows_the_scrolling_around_the_part_it_is_in() {
     };
     assert_fresh(vec![page(0), page(3), page(1)]);
 }
+
+#[test]
+fn a_share_of_a_box_without_room_follows_what_the_box_was_given() {
+    let page = |columns| {
+        let mut offset = element(5, LayoutDisplay::Block, vec![text(6, "a")]);
+        offset.position = LayoutPosition::Relative;
+        offset.inset.left = LayoutInset::Percent(5_000);
+        let mut narrow = element(4, LayoutDisplay::Flex, vec![offset]);
+        (narrow.width, narrow.flex_shrink) = (LayoutLength::Fixed(8), 1);
+        narrow.min_width = Some(0);
+        (narrow.padding.left, narrow.padding.right) = (3, 3);
+        let mut wide = element(3, LayoutDisplay::Block, vec![]);
+        (wide.width, wide.flex_shrink) = (LayoutLength::Fixed(12), 0);
+        let mut row = element(2, LayoutDisplay::Flex, vec![wide, narrow]);
+        (row.direction, row.width) = (LayoutAxis::Row, LayoutLength::Fixed(columns));
+        element(1, LayoutDisplay::Block, vec![row])
+    };
+    assert_fresh(vec![page(12), page(16), page(12)]);
+}
+
+#[test]
+fn the_ellipsis_of_a_closed_popup_goes_with_it() {
+    let page = |open: bool| {
+        let boxes = [4, 6].map(|id| {
+            let mut held = element(id, LayoutDisplay::Block, vec![text(id + 1, "twelve cells")]);
+            held.shrink_to_fit = true;
+            held
+        });
+        let mut popup = element(3, LayoutDisplay::Block, boxes.into());
+        popup.overlay = true;
+        popup.inline_flow.policy.truncate = true;
+        let rest = element(2, LayoutDisplay::Block, if open { vec![popup] } else { vec![] });
+        element(1, LayoutDisplay::Block, vec![rest])
+    };
+    assert_fresh(vec![page(true), page(false)]);
+}
