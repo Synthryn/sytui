@@ -363,6 +363,22 @@ pub(super) struct Cell {
     pub(super) column: u16,
 }
 
+/// What a frame writes on every so many rows on its way over the footer.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Mark {
+    pub(super) text: &'static [u8],
+    /// Each row whose number this divides has it.
+    pub(super) every: u16,
+}
+
+impl Mark {
+    pub(super) const NONE: Self = Self { text: b"", every: 1 };
+
+    pub(super) const fn is_on(self, row: u16) -> bool {
+        !self.text.is_empty() && row.is_multiple_of(self.every)
+    }
+}
+
 /// Where [`relative`] left the cursor.
 pub(super) struct Placed {
     pub(super) cursor: Cell,
@@ -370,6 +386,8 @@ pub(super) struct Placed {
     pub(super) clipped: bool,
     /// The bytes of the frame's last move and the row it started on, where nothing is drawn after it.
     last_move: Option<(std::ops::Range<usize>, u16)>,
+    /// The rows `mark` was written on, in order.
+    pub(super) marked: Vec<u16>,
 }
 
 impl Placed {
@@ -393,13 +411,15 @@ impl Placed {
 /// `painted` holds one entry for each footer row: what is written on it so far. A frame laid
 /// out for a taller footer draws nothing below the last of them, where it would land on rows that
 /// are not the footer's. `feeds` goes down with line feeds, which also get to rows the screen has
-/// dropped.
+/// dropped. `mark` is written after each move to a row that has it, and after one that leads up again.
 pub(super) fn relative(
     out: &mut Vec<u8>,
     frame: &[u8],
     painted: &mut [PaintedRow],
     feeds: bool,
+    mark: Mark,
 ) -> Placed {
+    let mut marked = Vec::new();
     let mut cell = Cell::default();
     let mut column = 0_u16;
     let mut clipped = false;
@@ -435,6 +455,11 @@ pub(super) fn relative(
                     csi(out, u32::from(at) + 1, 'G');
                 }
                 last_move = Some((start..out.len(), cell.row));
+                let goes_up = row < cell.row && !mark.text.is_empty();
+                if (mark.is_on(row) || goes_up) && marked.last() != Some(&row) {
+                    out.extend_from_slice(mark.text);
+                    marked.push(row);
+                }
                 cell = Cell { row, column: at };
                 column = at;
                 continue;
@@ -465,7 +490,7 @@ pub(super) fn relative(
         }
         out.extend_from_slice(token);
     }
-    Placed { cursor: cell, clipped, last_move }
+    Placed { cursor: cell, clipped, last_move, marked }
 }
 
 /// Bytes of the control sequence, command string, or run of text that `rest` starts with.

@@ -538,8 +538,15 @@ impl Screen {
         self.column = self.columns - 1;
     }
 
-    /// In Ghostty no row wraps into the next any more where inserted or deleted lines moved it.
+    /// In Ghostty no row wraps into the next any more where inserted or deleted lines moved it. In tmux the
+    /// one above them does not, also if it is in the scrollback.
     fn end_moved_wraps(&mut self) {
+        if self.terminal == Emulated::Tmux {
+            let above = self.row.checked_sub(1).and_then(|row| self.lines.get_mut(row));
+            if let Some(above) = above.or(self.history.last_mut()) {
+                above.wrapped = false;
+            }
+        }
         if self.terminal == Emulated::Ghostty {
             self.lines[self.row..].iter_mut().for_each(|line| line.wrapped = false);
         }

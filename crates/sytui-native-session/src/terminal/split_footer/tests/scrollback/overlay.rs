@@ -388,3 +388,16 @@ fn lines_printed_under_a_menu_in_ghostty_wait_and_are_printed_together() {
     inline.drain();
     assert_eq!(names(&inline.screen), inline.written);
 }
+
+/// The app lays out for the taller pane of a moment ago, which has no room for that any more.
+#[test]
+fn a_height_made_for_a_taller_pane_that_is_gone_keeps_no_menu_off_the_alternate_screen() {
+    let mut inline = app(Emulated::Tmux);
+    inline.resize(COLUMNS, 5);
+    inline.set_rows(10);
+    show(&mut inline, 5);
+    inline.resize(COLUMNS, 14);
+    show(&mut inline, 10);
+    assert!(inline.screen.shows_alternate());
+    inline.check();
+}

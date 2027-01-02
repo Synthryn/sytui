@@ -149,11 +149,14 @@ impl SplitFooter {
             self.background = bytes::canvas(rest).to_vec();
         }
         let mut out = Vec::with_capacity(frame.len() + 64);
+        let stood = self.reflow == Reflow::Tmux && self.stands(size);
         self.settle(&mut out, size);
         if complete.is_some() && self.draw_text(&mut out, size, frame) {
             return out;
         }
         let before = self.text_extent();
+        let over = (complete.is_some() && stood)
+            .then(|| self.rows_on_screen(self.rows_below(self.height(size.1))));
         let height = self.height(size.1);
         let feeds = self.feeds_down(size.1);
         let wraps = complete.is_some() && self.reflow == Reflow::Tmux;
@@ -162,7 +165,7 @@ impl SplitFooter {
                 // With line feeds the frame itself brings back rows the screen has dropped.
                 self.bring_back_rows(&mut out, size.1);
             }
-            self.climb_untold(&mut out, size);
+            self.climb_asking(&mut out, size, over, feeds);
         } else {
             self.home(&mut out, size.1);
         }
@@ -211,7 +214,9 @@ impl SplitFooter {
             self.inserted = 0;
         }
         out.extend_from_slice(NO_AUTOWRAP);
-        let drawn = bytes::relative(out, body, &mut self.painted, feeds);
+        let mark = self.asks_on_rows(self.height(size.1), feeds);
+        let mut drawn = bytes::relative(out, body, &mut self.painted, feeds, mark);
+        self.check.note_rows_drawn(std::mem::take(&mut drawn.marked));
         self.cursor = drawn.cursor;
         for row in &mut self.painted {
             row.cut(size.0);
@@ -246,8 +251,9 @@ impl SplitFooter {
         } else {
             // A frame that does not touch the caret, such as an empty one, leaves it where it is.
             self.caret = self.caret.filter(|_| caret.is_none() && !complete);
-            if feeds {
-                self.park_from(out, height, true);
+            if feeds || self.reflow == Reflow::Tmux {
+                // Not over the top: see `park_from`, and a tmux pane that gets shorter drops the rows below.
+                self.park_from(out, height, feeds);
             } else {
                 bytes::to_top(out, self.cursor.row);
                 self.cursor = Cell::default();

@@ -133,6 +133,12 @@ or 11 columns. Without a reported size a column is 8.
   above the new one. They are more with a footer that is taller than the window, and on a busy machine.
   Where the window changes its size again before the app has heard of the last change, a printed line can
   in rare cases be there twice.
+- **A reply that streams while a tmux pane changes its width.** tmux wraps the footer's rows itself and moves
+  those the pane has no room for into its scrollback, where no program can erase them, so rows of the unfinished
+  reply can stay above the finished one. With a reply as tall as the pane and 24 sizes, four widths again and
+  again, about 270 of 2,000 words were there twice, and about 890 from a plain script that draws the same reply.
+  Where only the height changes, a few rows can stay in rare cases. An app that is busy for up to 90 ms with each
+  frame can still leave more of them, a dozen or so, whenever the pane changes its size.
 - **A window that changes while Kitty reads.** If Kitty gets exactly as wide as the part it has read of a
   printed line, or only another height right at the edge of the window, it puts the cursor on the last
   character it has read, and the next one takes its place: the line has one character less. This happens to

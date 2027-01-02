@@ -23,6 +23,7 @@ mod resizes;
 mod short_again;
 mod streams;
 mod together;
+mod torn;
 mod untold;
 
 const COLUMNS: u16 = 40;
