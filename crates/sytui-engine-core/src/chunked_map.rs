@@ -160,6 +160,26 @@ impl<V, C> ChunkedMap<V, C> {
         compared
     }
 
+    /// How many entries stand in memory that `base` does not share.
+    #[must_use]
+    pub fn unshared_with(&self, base: &Self) -> usize {
+        let mut unshared = 0;
+        for (key, group) in &self.groups {
+            let held = base.groups.get(key);
+            if held.is_some_and(|held| Arc::ptr_eq(held, group)) {
+                continue;
+            }
+            for (at, chunk) in group.iter().enumerate() {
+                let Some(chunk) = chunk else { continue };
+                let held = held.and_then(|held| held[at].as_ref());
+                if held.is_none_or(|held| !Arc::ptr_eq(held, chunk)) {
+                    unshared += chunk.entries().len();
+                }
+            }
+        }
+        unshared
+    }
+
     /// Remove every entry.
     pub fn clear(&mut self) {
         self.groups.clear();

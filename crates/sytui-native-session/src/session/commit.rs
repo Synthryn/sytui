@@ -275,7 +275,7 @@ impl NativeSession {
                 .checked_add(scan.legacy_queue_bytes())
                 .ok_or_else(|| BindingError::invalid_input("commit bytes overflow"))?;
         }
-        let resident_bytes = pending_commit_resident_bytes_for(legacy_bytes, &context)?;
+        let resident_bytes = pending_commit_resident_bytes_for(legacy_bytes, &context, &base)?;
         self.commit_admitted_with_context_handle(
             transaction,
             resident_bytes,

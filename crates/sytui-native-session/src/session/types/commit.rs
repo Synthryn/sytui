@@ -258,6 +258,13 @@ impl CommitContext {
         Ok((context, next_base))
     }
 
+    /// The memory of the bindings and states that `base` does not share.
+    pub(crate) fn evidence_bytes_beyond(&self, base: &ContextBase) -> usize {
+        self.target_bindings
+            .bytes_beyond(&base.target_bindings)
+            .saturating_add(self.style_states.bytes_beyond(&base.style_states))
+    }
+
     /// Forget the overlays a solve left out, so that the rest line up with its placements.
     pub(crate) fn keep_presented_overlays(&mut self, layout: &LayoutResult) {
         // Overlays stand behind the boxes of the page.

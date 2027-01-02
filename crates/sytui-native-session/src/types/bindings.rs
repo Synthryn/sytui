@@ -120,7 +120,16 @@ impl TargetBindings {
 
     /// The memory the bindings take, which other commits can share.
     pub(crate) fn resident_bytes(&self) -> usize {
-        self.len()
+        self.bytes_of(self.len())
+    }
+
+    /// The part of it that `base` does not share.
+    pub(crate) fn bytes_beyond(&self, base: &Self) -> usize {
+        self.bytes_of(self.by_native.unshared_with(&base.by_native))
+    }
+
+    fn bytes_of(&self, bindings: usize) -> usize {
+        bindings
             .saturating_mul(size_of::<(NodeId, TargetBinding)>())
             .saturating_add(self.renamed.capacity().saturating_mul(size_of::<(u64, u64)>()))
     }
