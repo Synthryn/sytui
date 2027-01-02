@@ -18,10 +18,16 @@ import type {
 const MAX_REPLACED = 256;
 const MAX_MOVES = 32;
 
-/** What a move leaves as it is. */
+/** What a scroll and a move leave as it is: everything that does not say where a placement shows. */
 export type PlacementIdentity = Omit<
   NativeGeometryPlacement,
-  "rect" | "contentRect" | "clippedRect" | "pixelBox"
+  | "rect"
+  | "contentRect"
+  | "clippedRect"
+  | "pixelBox"
+  | "visible"
+  | "scrollOffset"
+  | "visibleChildAnchor"
 >;
 
 type PlacementRevision = Pick<ListRevision<NativeGeometryPlacement>, "replaced"> &
@@ -82,11 +88,27 @@ export class PlacementList implements Entries<NativeGeometryPlacement> {
   }
 
   /**
-   * The placement at `position` with everything but its rectangles, which may be those from before
-   * it moved: for who reads which node it is, a moved one need not be built.
+   * The placement at `position` without where it shows: for who reads which node it is, a moved one
+   * need not be built.
    */
   identityAt(position: number): PlacementIdentity | undefined {
     return this.#replaced.get(position) ?? this.#settled[position];
+  }
+
+  /** Every placement in order, without where it shows. */
+  *identities(): Generator<PlacementIdentity> {
+    for (let position = 0; position < this.length; position += 1) {
+      const placement = this.identityAt(position);
+      if (placement !== undefined) yield placement;
+    }
+  }
+
+  /** Whether a placement names the modal scope it belongs to. */
+  hasModalScope(): boolean {
+    for (const { modalScope } of this.identities()) {
+      if (modalScope !== undefined && modalScope !== null) return true;
+    }
+    return false;
   }
 
   /**
@@ -265,7 +287,10 @@ function addedMoves(
   return moves;
 }
 
-/** The placements of `geometry`, without building those that only moved. */
+/**
+ * The placements of `geometry`, without building those nobody reads. A geometry belongs to one
+ * commit, and so does its list: a later scroll gives a new list and never changes this one.
+ */
 export function placementsOf(geometry: {
   readonly placements: readonly NativeGeometryPlacement[];
 }): PlacementList;
@@ -278,6 +303,19 @@ export function placementsOf(
   return geometry === undefined
     ? undefined
     : (LISTS.get(geometry) ?? PlacementList.of(geometry.placements));
+}
+
+/** The hit regions of `geometry`, in the order of the commit. */
+export function regionsOf(
+  geometry: Pick<NativeInteractionGeometry, "hitRegions">,
+): readonly NativeGeometryHitRegion[];
+export function regionsOf(
+  geometry: Pick<NativeInteractionGeometry, "hitRegions"> | undefined,
+): readonly NativeGeometryHitRegion[] | undefined;
+export function regionsOf(
+  geometry: Pick<NativeInteractionGeometry, "hitRegions"> | undefined,
+): readonly NativeGeometryHitRegion[] | undefined {
+  return geometry?.hitRegions;
 }
 
 /** The geometry of `envelope` with these entries; its `placements` are built when they are read. */

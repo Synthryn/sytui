@@ -32,6 +32,7 @@ import {
 import {
   geometryOf,
   placementsOf,
+  regionsOf,
   type PlacementIdentity,
   type PlacementList,
 } from "./host/placement-list.ts";
@@ -170,7 +171,7 @@ function evidenceCoreMatches(
   return (
     isSame(targets) &&
     core.placements === placementsOf(geometry) &&
-    core.geometryHitRegions === geometry?.hitRegions &&
+    core.geometryHitRegions === regionsOf(geometry) &&
     bound !== undefined &&
     isSame(bound)
   );
@@ -199,7 +200,7 @@ export function nativeEvidence(
         : geometryOf(
             geometry,
             reused.boundPlacements ?? placementsOf(geometry),
-            reused.boundHitRegions ?? geometry.hitRegions,
+            reused.boundHitRegions ?? regionsOf(geometry),
           );
   if (nativeGeometry !== undefined && !geometryWitnessMatches(nativeGeometry.witness, commit)) {
     throw new Error("native geometry witness does not match its applied commit");
@@ -286,11 +287,11 @@ function deriveEvidenceCore(
     hitRegionSource: artifacts.hitRegions,
     focusScopes: artifacts.focusScopes,
     placements: placementsOf(geometry),
-    geometryHitRegions: geometry?.hitRegions,
+    geometryHitRegions: regionsOf(geometry),
     bindings,
     session,
     boundPlacements: placementsOf(nativeGeometry),
-    boundHitRegions: nativeGeometry?.hitRegions,
+    boundHitRegions: regionsOf(nativeGeometry),
     nativeTargets: targets,
     unplaced,
     nativeHitRegions: hitRegions,
@@ -351,7 +352,8 @@ function patchEvidenceCore(
   const placements = placementsOf(nativeGeometry);
   // Native hit regions carry their own rectangles, so a placement that only moved changes none.
   const placementEdit = listEdit(placements, boundPlacements, true);
-  const regionEdit = boundHitRegions && listEdit(nativeGeometry.hitRegions, boundHitRegions);
+  const regions = regionsOf(nativeGeometry);
+  const regionEdit = boundHitRegions && listEdit(regions, boundHitRegions);
   if (!isPatch(placementEdit) || !isPatch(regionEdit)) return undefined;
   const placed = placementsByNode(placements);
   const lost = lostPlacements(boundPlacements, placementEdit, placed, ({ node }) => node);
@@ -375,9 +377,7 @@ function patchEvidenceCore(
   if (
     (missing.size + joined.length > 0 && core.focusCandidates.length > 0) ||
     (missing.size > 0 &&
-      nativeGeometry.hitRegions.some(
-        (region) => missing.has(region.target.node) || missing.has(region.owner.node),
-      ))
+      regions.some((region) => missing.has(region.target.node) || missing.has(region.owner.node)))
   ) {
     return undefined;
   }
@@ -396,10 +396,10 @@ function patchEvidenceCore(
     hitRegionSource: artifacts.hitRegions,
     focusScopes: artifacts.focusScopes,
     placements: placementsOf(geometry),
-    geometryHitRegions: geometry.hitRegions,
+    geometryHitRegions: regionsOf(geometry),
     bindings,
     boundPlacements: placements,
-    boundHitRegions: nativeGeometry.hitRegions,
+    boundHitRegions: regions,
     nativeHitRegions: patchedRegions,
   };
 }
@@ -473,7 +473,7 @@ function patchGeometryRegions(
     core.nativeHitRegions,
     edit,
     edit.fresh.flatMap((position) => {
-      const region = nativeGeometry.hitRegions[position];
+      const region = regionsOf(nativeGeometry)[position];
       return region === undefined
         ? []
         : nativeHitRegionForGeometry(commit, artifacts, nativeGeometry, region, core.session);
@@ -494,7 +494,7 @@ function patchArtifactRegions(
   const byNode = artifactRegionPositions(regions);
   const nodes = [
     ...placementEdit.fresh.map((at) => placementsOf(nativeGeometry).identityAt(at)?.node),
-    ...regionEdit.fresh.map((at) => nativeGeometry.hitRegions[at]?.target.node),
+    ...regionEdit.fresh.map((at) => regionsOf(nativeGeometry)[at]?.target.node),
   ];
   const changed = [
     ...new Set(nodes.flatMap((node) => (node === undefined ? [] : (byNode.get(node) ?? [])))),
@@ -520,7 +520,7 @@ function nativeHitRegions(
     );
   }
   const session = BigInt(commit.sessionGeneration);
-  return nativeGeometry.hitRegions.map((region) =>
+  return regionsOf(nativeGeometry).map((region) =>
     nativeHitRegionForGeometry(commit, artifacts, nativeGeometry, region, session),
   );
 }
@@ -541,7 +541,7 @@ function nativeHitRegionForArtifact(
   const nativeHitRegion =
     nativeGeometry === undefined
       ? undefined
-      : hitRegionsByNode(nativeGeometry.hitRegions).get(region.targetId.toString(10));
+      : hitRegionsByNode(regionsOf(nativeGeometry)).get(region.targetId.toString(10));
   if (nativeGeometry !== undefined && nativeHitRegion === undefined) {
     throw new Error(
       `native geometry is missing hit region for target ${region.targetId.toString(10)}`,

@@ -17,6 +17,7 @@ import {
   PlacementList,
   geometryOf,
   placementsOf,
+  regionsOf,
   type PlacementIdentity,
 } from "./host/placement-list.ts";
 import {
@@ -141,7 +142,7 @@ function boundEdits(
   // names its moves.
   const moved = patchShifts(placements, last.placements) !== undefined;
   const replaced = listEdit(placements, last.placements, moved);
-  const regions = last.hitRegions && listEdit(geometry.hitRegions, last.hitRegions);
+  const regions = last.hitRegions && listEdit(regionsOf(geometry), last.hitRegions);
   return isPatch(renames) && isPatch(replaced) && isPatch(regions)
     ? { bindings: renames, placements: replaced, regions }
     : undefined;
@@ -187,7 +188,7 @@ function patchBoundGeometry(
       edits.bindings,
       (node) => added.has(node) || lost.has(node),
     ) ||
-    (lost.size > 0 && geometry.hitRegions.some((region) => namesLost(region, lost)))
+    (lost.size > 0 && regionsOf(geometry).some((region) => namesLost(region, lost)))
   ) {
     return undefined;
   }
@@ -200,13 +201,13 @@ function patchBoundGeometry(
   );
   if (boundPlacements === undefined) return undefined;
   const rebound = edits.regions.fresh.flatMap((position) => {
-    const region = geometry.hitRegions[position];
+    const region = regionsOf(geometry)[position];
     return region === undefined ? [] : boundGeometryHitRegion(region, position, byNative, placed);
   });
-  const hitRegions = patchedArray(last.bound.hitRegions, edits.regions, rebound);
+  const hitRegions = patchedArray(regionsOf(last.bound), edits.regions, rebound);
   if (boundRegionsByKey(hitRegions).size !== hitRegions.length) return undefined;
   const bound = geometryOf(geometry, boundPlacements, hitRegions);
-  lastBound = { bindings, placements, hitRegions: geometry.hitRegions, bound };
+  lastBound = { bindings, placements, hitRegions: regionsOf(geometry), bound };
   return bound;
 }
 
@@ -248,7 +249,7 @@ export function boundGeometry(
   if (patched !== undefined) return patched;
   const bound = bindGeometryFully(geometry, bindings);
   const placements = placementsOf(geometry);
-  lastBound = { bindings, placements, hitRegions: geometry.hitRegions, bound };
+  lastBound = { bindings, placements, hitRegions: regionsOf(geometry), bound };
   return bound;
 }
 
@@ -263,28 +264,27 @@ function bindGeometryFully(
   if (byNative.size !== bindings.length || bindingsByPublic(bindings).size !== bindings.length) {
     throw new Error("native target binding map contains duplicate nodes");
   }
-  const placementsByNative = placementsByNativeNode(placementsOf(geometry));
-  if (placementsByNative.size !== geometry.placements.length) {
+  const source = placementsOf(geometry);
+  const placementsByNative = placementsByNativeNode(source);
+  if (placementsByNative.size !== source.length) {
     throw new Error(
-      `native geometry contains duplicate native node ${repeated(geometry.placements, (entry) => entry.nativeNode)}`,
+      `native geometry contains duplicate native node ${repeated(source.identities(), (entry) => entry.nativeNode)}`,
     );
   }
   let renamed = false;
-  const placements = geometry.placements.map((placement) => {
+  const placements = source.toArray().map((placement) => {
     const bound = boundGeometryPlacement(placement, byNative);
     renamed ||= bound !== placement;
     return bound;
   });
-  const boundPlacements = renamed
-    ? PlacementList.of(Object.freeze(placements))
-    : placementsOf(geometry);
+  const boundPlacements = renamed ? PlacementList.of(Object.freeze(placements)) : source;
   if (placementsByNode(boundPlacements).size !== placements.length) {
     throw new Error(
       `native geometry contains duplicate node ${repeated(placements, (entry) => entry.node)}`,
     );
   }
   const hitRegions = Object.freeze(
-    geometry.hitRegions.map((region, index) =>
+    regionsOf(geometry).map((region, index) =>
       boundGeometryHitRegion(region, index, byNative, placementsByNative),
     ),
   );
@@ -297,7 +297,7 @@ function bindGeometryFully(
 }
 
 /** The first key two of `entries` share. */
-function repeated<Entry>(entries: readonly Entry[], keyOf: (entry: Entry) => string): string {
+function repeated<Entry>(entries: Iterable<Entry>, keyOf: (entry: Entry) => string): string {
   const seen = new Set<string>();
   for (const entry of entries) {
     const key = keyOf(entry);

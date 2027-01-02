@@ -12,7 +12,7 @@ import type {
   NativeInteractionGeometry,
 } from "./native-geometry-model.ts";
 import { unpackNativeGeometry } from "./native-geometry-packed.ts";
-import { PlacementList, geometryOf, type PlacementIdentity } from "./placement-list.ts";
+import { PlacementList, geometryOf } from "./placement-list.ts";
 import { carried, patchedArray, revisionEdit } from "../runtime/list-edit.ts";
 import { validateNativeGeometryVisibleChildAnchors } from "./native-geometry-visible-anchor.ts";
 import { isRecord } from "../runtime/guards.ts";
@@ -187,7 +187,10 @@ export class NativeGeometryAssembler {
     });
   }
 
-  #noteAnchor(position: number, { visibleChildAnchor }: PlacementIdentity): void {
+  #noteAnchor(
+    position: number,
+    { visibleChildAnchor }: Pick<NativeGeometryPlacement, "visibleChildAnchor">,
+  ): void {
     if (visibleChildAnchor === undefined || visibleChildAnchor === null) {
       this.#anchored.delete(position);
     } else this.#anchored.add(position);
@@ -252,10 +255,12 @@ export class NativeGeometryAssembler {
       position < placements.length;
       position += 1
     ) {
-      const placement = placements.identityAt(position);
-      if (placement === undefined) continue;
-      this.#positions.set(placement.nativeNode, position);
-      if (position >= placements.length - added) this.#noteAnchor(position, placement);
+      const identity = placements.identityAt(position);
+      if (identity === undefined) continue;
+      this.#positions.set(identity.nativeNode, position);
+      if (position < placements.length - added) continue;
+      const placement = placements.at(position);
+      if (placement !== undefined) this.#noteAnchor(position, placement);
     }
   }
 

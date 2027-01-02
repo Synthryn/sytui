@@ -4,7 +4,7 @@ import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type { NativeInteractionEvidence } from "./native-interaction-evidence.ts";
 import { artifactTarget, artifactTargetsByNode } from "./native-modal-scope.ts";
 import type { NativeInteractionGeometry } from "./native.ts";
-import { placementsOf, type PlacementList } from "./placement-list.ts";
+import { placementsOf, regionsOf, type PlacementList } from "./placement-list.ts";
 
 type Artifacts = InputInteractionArtifactSnapshot;
 type ArtifactRegion = Artifacts["hitRegions"][number];
@@ -42,7 +42,7 @@ export function evidenceArrays(
     hitRegions: evidence.hitRegions,
     focusCandidates: evidence.focusCandidates,
     placements: placementsOf(geometry),
-    geometryHitRegions: geometry?.hitRegions,
+    geometryHitRegions: regionsOf(geometry),
   };
 }
 

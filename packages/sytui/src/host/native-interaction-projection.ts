@@ -27,7 +27,7 @@ import {
   type ScreenSize,
 } from "./native-interaction-reveal.ts";
 import { artifactTarget, projectNativeModalFocusScopes } from "./native-modal-scope.ts";
-import { PlacementList, placementsOf } from "./placement-list.ts";
+import { PlacementList, placementsOf, regionsOf } from "./placement-list.ts";
 import type { NativeGeometryWitness } from "./native-geometry-model.ts";
 import type { NativeInteractionGeometry } from "./native.ts";
 
@@ -311,15 +311,11 @@ function projectNativeParts(
     evidence.commit.geometry === undefined
       ? focus.focusScopes
       : projectNativeModalFocusScopes(focus.focusScopes, targets, evidence.commit.geometry);
-  const placements = evidence.commit.geometry?.placements;
+  const placements = placementsOf(evidence.commit.geometry);
   // Unchanged parts keep the published objects so a steady scene republishes in O(parts).
   return {
     enabledTargetIds,
-    noModalScope:
-      placements !== undefined &&
-      !placements.some(
-        (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
-      ),
+    noModalScope: placements?.hasModalScope() === false,
     parts: {
       targets: sharedIfSame(targets, artifacts.targets),
       focusOrder: sharedIfSame(focus.focusOrder, artifacts.focusOrder),
@@ -390,7 +386,7 @@ export function isRenderProjection(
     staged.evidence.focusCandidates === evidence.focusCandidates &&
     placementsOf(known) === placementsOf(geometry) &&
     sameScreen(known?.witness, geometry?.witness) &&
-    known?.hitRegions === geometry?.hitRegions
+    regionsOf(known) === regionsOf(geometry)
   );
 }
 

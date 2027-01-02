@@ -22,6 +22,7 @@ import {
   validateNativeModalGeometry,
   validateNativeModalGeometryDelta,
 } from "./native-modal-scope.ts";
+import { placementsOf, regionsOf } from "./placement-list.ts";
 import { success, failure } from "../runtime/result.ts";
 
 const MAX_UINT64 = (1n << 64n) - 1n;
@@ -121,13 +122,12 @@ export function hasNativeModalGeometry(
   geometry: NativeInteractionEvidence["commit"]["geometry"],
 ): boolean {
   return (
-    geometry?.placements.some(
-      (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
-    ) === true ||
-    geometry?.hitRegions.some(
-      (region) =>
-        (region.modalScope !== undefined && region.modalScope !== null) || region.backdrop === true,
-    ) === true
+    geometry !== undefined &&
+    (placementsOf(geometry).hasModalScope() ||
+      regionsOf(geometry).some(
+        ({ modalScope, backdrop }) =>
+          (modalScope !== undefined && modalScope !== null) || backdrop === true,
+      ))
   );
 }
 
