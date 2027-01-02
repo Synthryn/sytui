@@ -190,7 +190,7 @@ impl TerminalImageResidencyLedger {
     /// Drop the generation record of `id` once no residency of it is left, so the record does
     /// not grow with every picture ever shown.
     pub(super) fn forget_generation(&mut self, id: GraphicsResourceId) {
-        if self.keys_of(id).next().is_none() {
+        if !self.entries.keys().any(|key| key.resource_id() == id) {
             self.active_resources.remove(&id);
         }
     }
@@ -215,8 +215,12 @@ impl TerminalImageResidencyLedger {
     }
 
     fn stale_keys(&self, resource: GraphicsResourceKey) -> Vec<TerminalImageResidencyKey> {
-        self.keys_of(resource.id())
-            .filter(|key| key.generation() != resource.generation())
+        self.entries
+            .keys()
+            .filter(|key| {
+                key.resource_id() == resource.id() && key.generation() != resource.generation()
+            })
+            .copied()
             .collect()
     }
 }

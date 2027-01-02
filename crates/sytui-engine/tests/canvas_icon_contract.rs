@@ -195,8 +195,7 @@ fn icon_glyph_label_unknown_and_author_precedence_preserve_layout() {
             .layout(LayoutViewport { columns: 20, rows: 8 })
             .expect("layout")
             .placements
-            .all()
-            .iter()
+            .into_iter()
             .find(|p| p.id == 2)
             .expect("icon")
             .rect;

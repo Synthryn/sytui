@@ -1,4 +1,3 @@
-import { accessibilityByNode } from "./host/accessibility-index.ts";
 import { containCallbacks } from "./handler-errors.ts";
 import { observeAcceptedRenderPublication } from "./host/render-publication-control.ts";
 import { CommandRegistry } from "./core/interaction-commands.ts";
@@ -47,7 +46,6 @@ import {
   resolvePublicTerminalPolicy,
   type PublicAppAssemblyRequest,
 } from "./app-assembly.ts";
-import { onProcessTerminal } from "./host/process-terminal.ts";
 import { bindRenderLayoutEffects } from "./host/render-layout-effects.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import { withDefaultNativeSession, type CapturedRowsSink } from "./native-public-bridge.ts";
@@ -124,9 +122,7 @@ function routedFocus<State>(
   // A node the visible frame lacks (a repaint still being written) takes no input yet.
   const artifacts = interactionState.current?.artifacts ?? recorded.artifacts;
   const id = focused.toString(10);
-  return artifacts !== null && accessibilityByNode(artifacts.accessibility.nodes).has(id)
-    ? focused
-    : published;
+  return artifacts?.accessibility.nodes.some((node) => node.id === id) ? focused : published;
 }
 
 /** Tells the direct React source about the running host: its focus, `ref.focus()` and presentation inputs. */
@@ -153,7 +149,7 @@ function bindDirectHost<State>(
     isInputBound: (node) => inputBindings.some((binding) => binding.nodeId === node),
     defaultFocusTarget: () => interactionOptions?.defaultFocusTarget?.() ?? null,
     focusedNode: () => interactionState.current?.focusedNodeId ?? null,
-    focus: (node, atMount) => {
+    focus: (node) => {
       const app = interactionState.app;
       if (app === undefined || app === null) throw new TypeError("the application has not started");
       // A node created in the commit being rendered is not published yet, and focus moves are
@@ -161,7 +157,7 @@ function bindDirectHost<State>(
       // publication, and the throw makes the graph retry it after publications that still lack
       // the node or were overtaken by other focus moves.
       if (app.interaction.focus(node).ok) return;
-      interactionState.current?.requestFocusOnPublication(node, atMount);
+      app.interaction.focusOnPublish(node);
       source.invalidate?.();
       throw new TypeError("focus is waiting for the next publication");
     },
@@ -285,11 +281,7 @@ function linkInline<State>(
       clearOnExit: advanced.exitFooter === "clear",
     });
   }
-  options.inline?.link({
-    screen: assembled.inline,
-    session,
-    elsewhere: !onProcessTerminal(advanced),
-  });
+  options.inline?.link({ screen: assembled.inline, session });
 }
 
 /** Releasing the source also cancels the compositions of the explicitly bound inputs. */

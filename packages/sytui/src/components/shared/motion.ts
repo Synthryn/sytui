@@ -1,48 +1,46 @@
-import {
-  createElement,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  type ReactElement,
-} from "react";
-import { FocusHostContext } from "../../direct-focus.ts";
+import { createElement, useCallback, useEffect, useState, type ReactElement } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import type { TerminalFocus } from "../../runtime/terminal-focus.ts";
+import { onTerminalFocusChange, terminalFocus } from "../../runtime/terminal-focus.ts";
 import { awaitingProcessIdle, startInterval, type Timer } from "../../runtime/timers.ts";
 
 const FRAME_MS = 80;
 /** While the window has lost the focus only every fourth frame is drawn: about three a second. */
 const BACKGROUND_DIVISOR = 4;
 
-/** Everything that moves, with the focus of its app's window, steps together: one frame draws it all however many there are. */
-const moving = new Map<() => void, TerminalFocus | undefined>();
+/** Everything that moves steps together, so one frame draws it all however many there are. */
+const moving = new Set<() => void>();
 let clock: Timer | undefined;
 let ticks = 0;
 
+function advanceAll(): void {
+  for (const advance of moving) advance();
+}
+
 function startClock(): Timer {
-  return startInterval(
+  const timer = startInterval(
     () => {
       if (awaitingProcessIdle()) return;
       ticks += 1;
-      const everyone = ticks % BACKGROUND_DIVISOR === 0;
-      for (const [advance, focus] of moving) {
-        if (everyone || focus?.focused !== false) advance();
-      }
+      if (terminalFocus() !== false || ticks % BACKGROUND_DIVISOR === 0) advanceAll();
     },
     FRAME_MS,
     { unref: true },
   );
+  const off = onTerminalFocusChange((focused) => {
+    if (focused) advanceAll();
+  });
+  return {
+    cancel: () => {
+      timer.cancel();
+      off();
+    },
+  };
 }
 
-function joinClock(advance: () => void, focus: TerminalFocus | undefined): () => void {
-  moving.set(advance, focus);
-  const off = focus?.onChange((focused) => {
-    if (focused) advance();
-  });
+function joinClock(advance: () => void): () => void {
+  moving.add(advance);
   clock ??= startClock();
   return () => {
-    off?.();
     moving.delete(advance);
     if (moving.size > 0) return;
     clock?.cancel();
@@ -60,13 +58,12 @@ export function useMotionFrame(active: boolean): {
   readonly probe: ReactElement | null;
 } {
   const [frame, setFrame] = useState(0);
-  const focus = useContext(FocusHostContext)?.terminalFocus;
   const [allowed, setAllowed] = useState(false);
   const [node, setNode] = useState<DirectHandle | null>(null);
   useEffect(() => {
     if (!active || !allowed) return undefined;
-    return joinClock(() => setFrame((previous) => previous + 1), focus);
-  }, [active, allowed, focus]);
+    return joinClock(() => setFrame((previous) => previous + 1));
+  }, [active, allowed]);
   const measure = useCallback(() => setAllowed((node?.getRect()?.width ?? 0) > 0), [node]);
   // Every prop is this file's own, so none needs filtering.
   const probe = active

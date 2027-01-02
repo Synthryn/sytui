@@ -6,7 +6,6 @@ import type {
   SytuiTerminalProgressReceipt,
 } from "../capabilities.ts";
 import { passthroughFor, wrapForMultiplexer } from "./sequences.ts";
-import { noteProgress } from "../host/held-output.ts";
 import { writeSequence, type SequenceSessionSource } from "./send.ts";
 
 type Refusal = Extract<SytuiTerminalProgressReceipt, { readonly set: false }>;
@@ -76,7 +75,6 @@ export function nativeTerminalProgress(
   };
   const setShown = (value: boolean): void => {
     shown = value;
-    noteProgress(value ? new TextDecoder().decode(bytes(REMOVE)) : "");
     process.removeListener("exit", atExit);
     if (value) process.on("exit", atExit);
   };

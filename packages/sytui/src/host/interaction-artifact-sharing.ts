@@ -11,10 +11,7 @@ import { listEdit, patchedArray, sameEntries } from "../runtime/list-edit.ts";
 const EMPTY: readonly unknown[] = Object.freeze([]);
 DEEP_FROZEN.add(EMPTY);
 
-export type ArtifactSharing = Readonly<Record<string, SharedField>>;
-
-/** What one host shared last of each field: the next publication mostly differs from it in little. */
-export const artifactSharing = (): ArtifactSharing => ({
+const ARTIFACT_FIELDS: Readonly<Record<string, SharedField>> = {
   accessibility: shareObject(
     Object.freeze({
       liveUpdates: keyedArray("nodeId", adoptFrozenJson),
@@ -32,10 +29,8 @@ export const artifactSharing = (): ArtifactSharing => ({
       ? previous
       : freezeLifecycleTargets(value),
   parents: keyedArray("childId"),
-  // It never changes, and a copy of it would be that of another commit.
-  places: (value) => value,
   targets: keyedArray("nodeId"),
-});
+};
 
 /**
  * An immutable copy of `artifacts` that reuses `base`, the previously frozen publication, by
@@ -44,13 +39,12 @@ export const artifactSharing = (): ArtifactSharing => ({
 export function freezeArtifactSnapshot(
   artifacts: InputInteractionArtifactSnapshot,
   base?: InputInteractionArtifactSnapshot,
-  sharing = artifactSharing(),
 ): InputInteractionArtifactSnapshot {
   const seen = new WeakMap<object, object>();
   if (typeof artifacts !== "object" || artifacts === null || DEEP_FROZEN.has(artifacts)) {
     return deepCloneAndFreeze(artifacts, seen);
   }
-  return freezeShared(artifacts, base, sharing, seen);
+  return freezeShared(artifacts, base, ARTIFACT_FIELDS, seen);
 }
 
 type SharedField = (value: unknown, previous: unknown, seen: WeakMap<object, object>) => unknown;

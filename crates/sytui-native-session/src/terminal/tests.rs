@@ -19,4 +19,3 @@ mod status_queries;
 mod support;
 mod tmux_losses;
 mod tmux_name;
-mod waiting_frames;

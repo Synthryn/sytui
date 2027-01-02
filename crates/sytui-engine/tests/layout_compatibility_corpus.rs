@@ -30,7 +30,6 @@ fn placement_records(request: &LayoutRequest) -> Vec<PlacementRecord> {
     let result = LayoutAdapter::new().solve(request).expect("compatibility fixture should solve");
     result
         .placements
-        .all()
         .iter()
         .map(|placement| PlacementRecord {
             id: placement.id,
@@ -50,7 +49,6 @@ fn placement(request: &LayoutRequest, id: u64) -> sytui_engine::LayoutPlacement 
         .solve(request)
         .expect("compatibility fixture should solve")
         .placements
-        .all()
         .iter()
         .copied()
         .find(|placement| placement.id == id)
@@ -221,7 +219,7 @@ fn focus_and_hit_testing_follow_layout_geometry() {
     let result = LayoutAdapter::new().solve(&request).expect("focus corpus should solve");
     let placements = result.placements;
     let targets = [FocusTarget::new(2), FocusTarget::new(3), FocusTarget::new(4)];
-    let query = FocusQuery::new(placements.all(), &targets, 2, FocusDirection::Right);
+    let query = FocusQuery::new(&placements, &targets, 2, FocusDirection::Right);
     let candidates = FocusGeometry::candidates(&query).expect("focus corpus should resolve");
     assert_eq!(candidates.iter().map(|candidate| candidate.id).collect::<Vec<_>>(), vec![3, 4]);
     assert_eq!(candidates[0].visible_rect, LayoutRect { x: 8, y: 1, width: 5, height: 2 });
@@ -310,13 +308,7 @@ fn retained_styles_and_text_lower_to_native_geometry() {
     assert_eq!(first, second, "retained layout corpus must be deterministic");
     assert_eq!(first.geometry_hash(), second.geometry_hash());
     assert_eq!(
-        first
-            .placements
-            .all()
-            .iter()
-            .find(|placement| placement.id == 2)
-            .expect("text placement")
-            .rect,
+        first.placements.iter().find(|placement| placement.id == 2).expect("text placement").rect,
         LayoutRect { x: 1, y: 1, width: 5, height: 1 }
     );
 }

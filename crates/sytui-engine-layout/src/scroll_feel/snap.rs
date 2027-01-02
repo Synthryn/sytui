@@ -1,11 +1,8 @@
 //! Where a container that snaps comes to rest (CSS Scroll Snap).
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
-
 use super::axis::clamp_offset;
-use super::{Port, ScrollAxis};
-use crate::{LayoutPlacement, LayoutPlacements, LayoutSnapAlign, MAX_FOCUS_DEPTH};
+use super::{Index, ScrollAxis};
+use crate::{LayoutPlacement, LayoutSnapAlign, MAX_FOCUS_DEPTH};
 
 /// `scroll-snap-type: proximity` reaches this share of the container, as in Chrome.
 const PROXIMITY_SHARE: i64 = 3;
@@ -27,7 +24,6 @@ impl Heading {
 }
 
 /// One box a container snaps to, as offsets of the container.
-#[derive(Clone, Debug)]
 pub(super) struct Rest {
     pub(super) id: u64,
     pub(super) offset: u32,
@@ -35,51 +31,40 @@ pub(super) struct Rest {
     fills: Option<(i64, i64)>,
 }
 
-/// The boxes each container snaps to, kept while the same layout is only scrolled.
-#[derive(Clone, Debug, Default)]
-pub(super) struct Rests {
-    layout: LayoutPlacements,
-    held: BTreeMap<Port, Arc<[Rest]>>,
+/// `wanted`, or the offset at which `container` comes to rest near it.
+pub(super) fn snapped(
+    placements: &[LayoutPlacement],
+    index: &Index<'_>,
+    container: &LayoutPlacement,
+    axis: ScrollAxis,
+    wanted: u32,
+    heading: Heading,
+) -> u32 {
+    if !axis.snaps(container) {
+        return wanted;
+    }
+    nearest(&rests(placements, index, container, axis), container, axis, wanted, heading)
 }
 
-impl Rests {
-    /// The boxes `container` snaps to along `axis`.
-    pub(super) fn of(
-        &mut self,
-        placements: &LayoutPlacements,
-        container: &LayoutPlacement,
-        axis: ScrollAxis,
-    ) -> Arc<[Rest]> {
-        if !placements.same_items(&self.layout) {
-            self.held.clear();
-        }
-        self.layout.clone_from(placements);
-        if let Some(rests) = self.held.get(&(container.id, axis)) {
-            return Arc::clone(rests);
-        }
-        let mut keeps = true;
-        let rests: Arc<[Rest]> = placements
-            .snapping(Some(container.id))
-            .filter_map(|(index, snap)| {
-                let align = match axis {
-                    ScrollAxis::Rows => snap.block,
-                    ScrollAxis::Columns => snap.inline,
-                }?;
-                let placement = placements.at(index)?;
-                if !snaps_in(placements, &placement, container.id) {
-                    return None;
-                }
-                keeps &= placements.scrolls_with(index, container.id);
-                Some(rest(container, &placement, axis, align))
-            })
-            .collect();
-        // A box that sticks or is drawn elsewhere has another offset after each scroll, and off
-        // the cells rounding moves them.
-        if keeps {
-            self.held.insert((container.id, axis), Arc::clone(&rests));
-        }
-        rests
-    }
+/// The boxes `container` snaps to along `axis`.
+pub(super) fn rests(
+    placements: &[LayoutPlacement],
+    index: &Index<'_>,
+    container: &LayoutPlacement,
+    axis: ScrollAxis,
+) -> Vec<Rest> {
+    placements
+        .iter()
+        .filter(|placement| !placement.is_overlay)
+        .filter_map(|placement| {
+            let align = match axis {
+                ScrollAxis::Rows => placement.scroll_style.snap.block,
+                ScrollAxis::Columns => placement.scroll_style.snap.inline,
+            }?;
+            snaps_in(index, placement, container.id)
+                .then(|| rest(container, placement, axis, align))
+        })
+        .collect()
 }
 
 /// `wanted`, or the offset of the box in `rests` that wins from there.
@@ -116,10 +101,10 @@ pub(super) fn nearest(
 }
 
 /// Whether the scroll container nearest around `placement` is `container`.
-fn snaps_in(placements: &LayoutPlacements, placement: &LayoutPlacement, container: u64) -> bool {
+fn snaps_in(index: &Index<'_>, placement: &LayoutPlacement, container: u64) -> bool {
     let mut at = placement.owner_id;
     for _ in 0..MAX_FOCUS_DEPTH {
-        let Some(owner) = at.and_then(|owner| placements.of_node(owner)) else { return false };
+        let Some(owner) = at.and_then(|owner| index.get(&owner)) else { return false };
         if owner.id == container {
             return true;
         }

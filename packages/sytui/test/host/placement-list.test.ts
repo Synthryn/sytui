@@ -1,124 +1,179 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { absoluteArtifacts } from "../../src/host/absolute-artifacts.ts";
-import type { GeometryFrame, StoredPlacement } from "../../src/host/geometry-frames.ts";
-import { PlacementItems } from "../../src/host/placement-items.ts";
+import { shiftPlacement } from "../../src/host/geometry-translation.ts";
+import type { NativeGeometryPlacement } from "../../src/host/native-geometry-model.ts";
 import { PlacementList, geometryOf, placementsOf } from "../../src/host/placement-list.ts";
-import { artifacts } from "./native-interaction-fixtures.ts";
-import {
-  VIEWPORT,
-  WITNESS,
-  commitOf,
-  portFrame,
-  storedPlacement,
-} from "./stored-geometry-fixtures.ts";
+import { patchShifts, type PositionShift } from "../../src/runtime/array-patch.ts";
+import { listEdit } from "../../src/runtime/list-edit.ts";
 
-const LINES = 30;
-const ENVELOPE = { geometryHash: "1", witness: WITNESS };
-
-const box = (column: number, row: number, height: number) =>
-  Object.freeze({ column, row, width: 9, height });
-
-const OUTER = storedPlacement(1, 0, { rect: box(0, 2, 10), portFrame: 1 });
-const INNER = storedPlacement(2, 0, { rect: box(0, 3, 4), frame: 1, portFrame: 2 });
-const lines = Array.from({ length: LINES }, (_, at) => storedPlacement(at + 3, at, { frame: 2 }));
-const ITEMS = PlacementItems.of(Object.freeze<StoredPlacement[]>([OUTER, INNER, ...lines]));
-const LINE = 2 + 5;
-
-/** The frames of both boxes, scrolled by these rows. */
-const scrolled = (outer: number, inner: number): readonly GeometryFrame[] => [
-  VIEWPORT,
-  portFrame(OUTER, outer),
-  portFrame(INNER, inner),
-];
-
-/** Each commit scrolls one of the two boxes, and holds the very same records. */
-const SCROLLS = [
-  [0, 0],
-  [0, 3],
-  [2, 3],
-  [2, 5],
-  [1, 5],
-] as const;
-
-function commits(): readonly PlacementList[] {
-  const lists: PlacementList[] = [];
-  for (const [outer, inner] of SCROLLS) {
-    lists.push(commitOf(ITEMS, scrolled(outer, inner), lists.at(-1)?.places));
-  }
-  return lists;
-}
-
-const rowOf = ([outer, inner]: readonly [number, number]): number => 2 - outer + 3 - inner + 5;
-
-const regions = lines.map(({ nativeNode }) =>
-  Object.freeze({
-    targetId: BigInt(nativeNode),
-    ownerId: BigInt(nativeNode),
-    place: Object.freeze({ placement: nativeNode, owner: nativeNode }),
-    layer: "content" as const,
-    paintOrder: Number(nativeNode),
-    pointerEvents: "auto" as const,
-  }),
-);
-
-const snapshotOf = ({ places }: PlacementList) => ({
-  ...artifacts(),
-  hitRegions: regions,
-  places,
+vi.mock(import("../../src/host/geometry-translation.ts"), async (original) => {
+  const actual = await original();
+  return { ...actual, shiftPlacement: vi.fn<typeof actual.shiftPlacement>(actual.shiftPlacement) };
 });
 
-describe("the placements of a commit", () => {
-  it("are the same records after a scroll, each where its own commit had it", () => {
-    const lists = commits();
-    // First read after every later scroll, from the last commit back to the first.
-    for (const [at, scroll] of [...SCROLLS.entries()].toReversed()) {
-      const list = lists[at];
-      expect(list?.items).toBe(ITEMS);
-      expect(list?.at(LINE)?.rect.row).toBe(rowOf(scroll));
-      expect(list?.toArray()[LINE]).toBe(list?.at(LINE));
-      expect(list?.at(1)?.scrollOffset.rows).toBe(scroll[1]);
+function placement(position: number, row: number): NativeGeometryPlacement {
+  const rect = Object.freeze({ column: 1, row, width: 8, height: 1 });
+  return Object.freeze({
+    node: String(position + 1),
+    generation: "1",
+    owner: null,
+    nativeNode: String(position + 101),
+    nativeOwner: null,
+    rect,
+    contentRect: rect,
+    clippedRect: null,
+    scrollExtent: Object.freeze({ width: 8, height: 1 }),
+    scrollOffset: Object.freeze({ columns: 0, rows: 0 }),
+    visible: false,
+    isOverlay: false,
+    zIndex: 0,
+    sourceOrder: position,
+  });
+}
+
+const column = (count: number): readonly NativeGeometryPlacement[] =>
+  Object.freeze(Array.from({ length: count }, (_, position) => placement(position, position)));
+
+function random(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296;
+    return state / 4_294_967_296;
+  };
+}
+
+/** A few ordered runs that do not touch, as native sends them. */
+function randomRuns(next: () => number, length: number) {
+  const ends = Array.from({ length: 2 * Math.floor(next() * 4) }, () =>
+    Math.floor(next() * (length + 1)),
+  ).toSorted((a, b) => a - b);
+  return ends.flatMap((start, at) => {
+    const count = (ends[at + 1] ?? start) - start;
+    return at % 2 === 0 && count > 0
+      ? [{ start, count, columns: Math.floor(next() * 3) - 1, rows: Math.floor(next() * 7) - 3 }]
+      : [];
+  });
+}
+
+interface Entry {
+  readonly placement: NativeGeometryPlacement;
+  /** The run that moved it, or how it came into the list. */
+  readonly from: PositionShift | "stays" | "replaced" | "added";
+}
+
+/** `placements` with every one of `runs` moved at once, and then the others put in, out and behind. */
+function movedEagerly(
+  placements: readonly NativeGeometryPlacement[],
+  runs: readonly PositionShift[],
+  replaced: ReadonlyMap<number, NativeGeometryPlacement>,
+  removed: readonly number[],
+  added: readonly NativeGeometryPlacement[],
+): readonly Entry[] {
+  const kept = placements.flatMap((entry, position): Entry[] => {
+    if (removed.includes(position)) return [];
+    const replacement = replaced.get(position);
+    if (replacement !== undefined) return [{ placement: replacement, from: "replaced" }];
+    const run = runs.find(({ start, count }) => position >= start && position < start + count);
+    return [
+      run === undefined
+        ? { placement: entry, from: "stays" }
+        : { placement: shiftPlacement(entry, run.columns, run.rows), from: run },
+    ];
+  });
+  return [...kept, ...added.map((entry): Entry => ({ placement: entry, from: "added" }))];
+}
+
+const shiftedPositions = (next: PlacementList, base: PlacementList): readonly number[] =>
+  (patchShifts(next, base) ?? []).flatMap(({ start, count }) =>
+    Array.from({ length: count }, (_, at) => start + at),
+  );
+
+const positionsOf = (entries: readonly Entry[], ...from: readonly Entry["from"][]) =>
+  entries.flatMap((entry, at) => (from.includes(entry.from) ? [at] : []));
+
+describe("PlacementList", () => {
+  afterEach(() => vi.mocked(shiftPlacement).mockClear());
+
+  it("holds what moving every placement at once gives, read in part, whole or not at all", () => {
+    const next = random(11);
+    let list = PlacementList.of(column(60));
+    let eager = list.toArray();
+    const read = [
+      () => undefined,
+      () => expect(list.at(7)).toEqual(eager[7]),
+      () => expect(list.toArray()).toEqual(eager),
+    ];
+    for (let step = 0; step < 2_000; step += 1) {
+      const runs = randomRuns(next, list.length);
+      const some = (most: number) =>
+        Array.from({ length: Math.floor(next() * most) }, () => Math.floor(next() * list.length));
+      // Every other step only moves and replaces, as a scroll does.
+      const removed = [...new Set(some(4 * (step % 2)))].toSorted((a, b) => a - b);
+      const added = some(4 * (step % 2)).map((position) => placement(position, step));
+      const replaced = new Map(
+        some(4)
+          .filter((position) => !removed.includes(position))
+          .map((position) => [position, placement(position, step)] as const),
+      );
+      const before = list;
+      list = list.revised(runs, { replaced, removed, added });
+      const entries = movedEagerly(eager, runs, replaced, removed, added);
+      eager = entries.map((entry) => entry.placement);
+      read[Math.floor(next() * 3)]?.();
+      expect(
+        shiftedPositions(list, before).filter((at) => entries[at]?.from !== "replaced"),
+      ).toEqual(positionsOf(entries, ...runs));
+      expect(listEdit(list, before, true)).toEqual({
+        gone: [...replaced.keys(), ...removed].toSorted((a, b) => a - b),
+        fresh: positionsOf(entries, "replaced", "added"),
+      });
     }
+    expect(Array.from({ length: list.length }, (_, at) => list.at(at))).toEqual(eager);
   });
 
-  it("keep what was read before a scroll as it was read", () => {
-    const [first, second] = commits();
-    const before = first?.at(LINE);
-    expect(second?.at(LINE)?.rect.row).toBe(7);
-    expect(before?.rect.row).toBe(10);
-    expect(first?.at(LINE)).toBe(before);
+  it("builds only the moved placements somebody reads, each once", () => {
+    let list = PlacementList.of(column(10_000));
+    for (let step = 0; step < 50; step += 1) {
+      list = list.revised([{ start: 10, count: 9_990, columns: 0, rows: -1 }], {
+        replaced: new Map(),
+      });
+    }
+    expect(shiftPlacement).not.toHaveBeenCalled();
+    expect(list.at(9_000)?.rect.row).toBe(8_950);
+    expect(list.at(9_000)).toBe(list.at(9_000));
+    expect(shiftPlacement).toHaveBeenCalledTimes(1);
   });
 
-  it("are read from a geometry that later scrolls do not reach", () => {
-    const lists = commits();
-    const geometries = lists.map((list) => geometryOf(ENVELOPE, list, []));
-    expect(geometries.map((geometry) => placementsOf(geometry))).toEqual(lists);
-    expect(geometries.map(({ placements }) => placements[LINE]?.rect.row)).toEqual(
-      SCROLLS.map(rowOf),
+  it("keeps a placement the same object while it stays where it is", () => {
+    const moved = PlacementList.of(column(20)).revised(
+      [{ start: 0, count: 20, columns: 0, rows: 2 }],
+      { replaced: new Map() },
     );
+    const seen = moved.at(5);
+    const replaced = moved.revised([], { replaced: new Map([[6, placement(6, 40)]]) });
+    expect(replaced.at(5)).toBe(seen);
+    expect(replaced.toArray()[5]).toBe(seen);
+    expect(moved.toArray()[5]).toBe(seen);
+    expect(moved.at(6)?.rect.row).toBe(8);
   });
 
-  it("give the regions of a kept artifact snapshot the place they had in it", () => {
-    const snapshots = commits().map(snapshotOf);
-    const rows = snapshots.map((snapshot) => absoluteArtifacts(snapshot).hitRegions[5]?.rect.row);
-    expect(rows).toEqual(SCROLLS.map(rowOf));
-  });
-
-  it("are read from a snapshot as one object, without the places it was made of", () => {
-    const snapshot = snapshotOf(commitOf(ITEMS, scrolled(0, 3)));
-    const absolute = absoluteArtifacts(snapshot);
-    expect(absoluteArtifacts(snapshot)).toBe(absolute);
-    expect(absolute).not.toHaveProperty("places");
-    const { hitRegions } = absolute;
-    expect(hitRegions[5]?.rect.row).toBe(7);
-    expect(absolute.hitRegions).toBe(hitRegions);
-  });
-
-  it("are one list for the array a commit without records was read as", () => {
-    const placements = Object.freeze([...commitOf(ITEMS, scrolled(0, 3)).toArray()]);
-    const list = PlacementList.of(placements);
-    expect(PlacementList.of(placements)).toBe(list);
-    expect(list.toArray()).toBe(placements);
-    expect(list.at(LINE)).toBe(placements[LINE]);
+  it("is found from a geometry without building its placements", () => {
+    const moved = PlacementList.of(column(20)).revised(
+      [{ start: 0, count: 20, columns: 0, rows: 2 }],
+      { replaced: new Map() },
+    );
+    const witness = {
+      transaction: "1",
+      sessionGeneration: "1",
+      sceneRevision: "1",
+      rootEpoch: "1",
+      columns: 80,
+      rows: 24,
+    };
+    const geometry = geometryOf({ geometryHash: "1", witness }, moved, []);
+    expect(placementsOf(geometry)).toBe(moved);
+    expect(shiftPlacement).not.toHaveBeenCalled();
+    expect(geometry.placements).toBe(moved.toArray());
+    expect(geometry.placements[3]?.rect.row).toBe(5);
   });
 });

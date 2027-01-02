@@ -92,8 +92,6 @@ pub struct KittyFramePlan {
     pub placements: Vec<KittyFramePlacement>,
     /// Whether the terminal reads uploads from temporary files, which widens the per-frame budget.
     pub file_uploads: bool,
-    /// Whether the frame on the screen may stay until every image of this one is there.
-    pub may_wait: bool,
 }
 
 /// What reading the pixels of a large picture told, for as long as frames show it: a frame that
@@ -299,22 +297,11 @@ pub(super) const MAX_FRAME_TRANSFER_BYTES: usize = 512 * 1024;
 /// once it costs more: a pixel like the one left of it or above it is nearly free, any other
 /// takes about four bytes.
 pub(super) fn transfer_estimate(resource: &KittyFrameResource, limit: usize) -> usize {
-    area_estimate(resource, (0, 0, resource.width, resource.height), limit)
-}
-
-/// [`transfer_estimate`] for the rectangle `(x, y, width, height)` of the image alone.
-pub(super) fn area_estimate(
-    resource: &KittyFrameResource,
-    (x, y, width, height): (u32, u32, u32, u32),
-    limit: usize,
-) -> usize {
     let (pixels, _) = resource.rgba.as_chunks::<4>();
-    let (x, width) = (x as usize, width as usize);
+    let width = (resource.width as usize).max(1);
     let mut above: &[[u8; 4]] = &[];
     let mut estimate = 0;
-    let rows = pixels.chunks((resource.width as usize).max(1));
-    for row in rows.skip(y as usize).take(height as usize) {
-        let row = row.get(x..x + width).unwrap_or_default();
+    for row in pixels.chunks(width) {
         let lefts = std::iter::once(None).chain(row.iter().map(Some));
         let aboves = above.iter().map(Some).chain(std::iter::repeat(None));
         let new = row

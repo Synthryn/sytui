@@ -274,6 +274,22 @@ describe("TextSelectionController", () => {
         new TextSelectionController({
           frame: {
             unicodeProfile: "sytui-unicode-17-narrow-v1",
+            columns: 1,
+            rows: 65_537,
+            spans: Array.from({ length: 65_537 }, (_, row) => ({
+              row,
+              column: 0,
+              width: 1,
+              text: "a",
+            })),
+          },
+        }),
+    ).toThrow(/text limit/);
+    expect(
+      () =>
+        new TextSelectionController({
+          frame: {
+            unicodeProfile: "sytui-unicode-17-narrow-v1",
             columns: 2,
             rows: 1,
             spans: [

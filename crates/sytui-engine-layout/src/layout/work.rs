@@ -4,11 +4,16 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::context::ScratchSlot;
-use super::helpers::IdMap;
-use super::model::{LayoutNode, LayoutRequest, LayoutResult, LayoutViewport};
+use super::helpers::{IdMap, IdSet};
+use super::limits::LayoutError;
+use super::model::{
+    LayoutNode, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport,
+    LayoutVisibleChildAnchor,
+};
+use super::overlay::{matches_presentation, presentation_result};
 use super::paths::NodePlaces;
 use super::solver::LayoutTree;
-use super::types::{Apart, Fractions, SolveWork};
+use super::types::{ContainingBlock, Fractions, SolveWork};
 use super::units::LayoutUnits;
 
 /// The previous mapping of a retained tree and the nodes that changed since it was made.
@@ -91,9 +96,9 @@ pub struct LayoutCache {
 /// How far a box is drawn from where layout puts it, and whether it then shows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LayoutShift {
-    /// Units of the solve to the right.
+    /// Columns to the right.
     pub columns: i32,
-    /// Units of the solve down.
+    /// Rows down.
     pub rows: i32,
     /// Whether any of the moved box is inside its clip.
     pub visible: bool,
@@ -181,8 +186,10 @@ impl LayoutCache {
     pub fn result_for_columns(&self, columns: u16) -> Option<LayoutResult> {
         self.snapshot
             .as_ref()
-            .filter(|snapshot| snapshot.result.viewport.columns == u32::from(columns))
-            .map(|snapshot| snapshot.result.clone())
+            .filter(|snapshot| snapshot.shown().viewport.columns == u32::from(columns))
+            .map(|snapshot| {
+                presentation_result(snapshot.shown().clone(), &snapshot.request.overlays)
+            })
     }
 
     /// Remove the retained result while retaining cumulative counters.
@@ -207,7 +214,9 @@ impl LayoutCache {
                     && snapshot.request.units == units
                     && snapshot.request.overlays.is_empty()
             })
-            .map(|snapshot| snapshot.result.clone())?;
+            .map(|snapshot| {
+                presentation_result(snapshot.shown().clone(), &snapshot.request.overlays)
+            })?;
         self.stats.solves = self.stats.solves.saturating_add(1);
         self.stats.no_op_solves = self.stats.no_op_solves.saturating_add(1);
         self.stats.result_copy_nodes =
@@ -221,11 +230,10 @@ impl LayoutCache {
         validated_nodes: usize,
     ) -> Option<LayoutResult> {
         let fresh = !self.shifts_changed;
-        let result = self
-            .snapshot
-            .as_ref()
-            .filter(|s| fresh && s.request == *request)
-            .map(|snapshot| snapshot.result.clone())?;
+        let result =
+            self.snapshot.as_ref().filter(|s| fresh && s.request == *request).map(|snapshot| {
+                presentation_result(snapshot.shown().clone(), &snapshot.request.overlays)
+            })?;
         self.stats.solves = self.stats.solves.saturating_add(1);
         self.stats.no_op_solves = self.stats.no_op_solves.saturating_add(1);
         self.stats.validated_nodes = self.stats.validated_nodes.saturating_add(validated_nodes);
@@ -266,7 +274,7 @@ impl LayoutCache {
         // Later incremental mappings reuse this root; a stale `content_revision` would key
         // measurements of the old text to the new one. Fingerprints stay: they only fail closed.
         snapshot.request.root.clone_from(&request.root);
-        let result = snapshot.result.clone();
+        let result = presentation_result(snapshot.shown().clone(), &snapshot.request.overlays);
         self.stats.solves = self.stats.solves.saturating_add(1);
         self.stats.no_op_solves = self.stats.no_op_solves.saturating_add(1);
         // Every placement, the dirty leaves' included, is the retained one: nothing was solved.
@@ -295,20 +303,77 @@ impl LayoutCache {
     pub fn record_mapped_nodes(&mut self, mapped_nodes: usize) {
         self.stats.mapped_nodes = self.stats.mapped_nodes.saturating_add(mapped_nodes);
     }
+
+    /// Return the scroll anchors recorded for a result, if it is the retained one.
+    pub fn visible_scroll_anchors_for_result(
+        &self,
+        result: &LayoutResult,
+    ) -> Option<&[LayoutVisibleChildAnchor]> {
+        let snapshot = self.snapshot.as_ref()?;
+        let anchors = snapshot
+            .cells
+            .as_ref()
+            .map_or(&snapshot.visible_scroll_anchors, |cells| &cells.anchors);
+        matches_presentation(snapshot.shown(), result, &snapshot.request.overlays)
+            .then_some(anchors.as_slice())
+    }
+
+    /// Return the scroll anchors of the retained solve as read off `placements`: the same
+    /// boxes in the same order, moved after layout.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `placements` do not belong to the retained solve.
+    pub fn visible_scroll_anchors_for_moved(
+        &self,
+        placements: &[LayoutPlacement],
+    ) -> Result<Vec<LayoutVisibleChildAnchor>, LayoutError> {
+        let Some(snapshot) = self.snapshot.as_ref() else { return Ok(Vec::new()) };
+        super::flow::committed_scroll_anchors(
+            &snapshot.request.root,
+            placements,
+            &snapshot.places,
+            &snapshot.request.overlays,
+        )
+    }
+}
+
+/// A result solved in units finer than a cell, as cells.
+#[derive(Clone, Debug)]
+pub(crate) struct CellView {
+    pub(crate) result: LayoutResult,
+    pub(crate) anchors: Vec<LayoutVisibleChildAnchor>,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct LayoutSnapshot {
     pub(crate) request: LayoutRequest,
+    /// The result in the units of the request.
     pub(crate) result: LayoutResult,
+    /// The same in cells, when those units are finer.
+    pub(crate) cells: Option<CellView>,
     pub(crate) fingerprints: IdMap<(u64, u64), u64>,
     /// Admitted nodes under each node, itself included.
     pub(crate) counts: IdMap<(u64, u64), usize>,
+    /// Nodes with a sticky box at or below them: their placement depends on a scrollport, so
+    /// they are never copied from an earlier solve.
+    pub(crate) sticky: IdSet<(u64, u64)>,
+    /// Absolute boxes that do not move with a scroll container around them: a subtree that holds
+    /// one is never copied from an earlier solve.
+    pub(crate) unscrolled: IdSet<u64>,
     /// The exact sizes of the boxes that take no whole number of cells.
     pub(crate) fractions: Fractions,
     pub(crate) places: Arc<NodePlaces>,
-    /// The boxes whose place is not that of what is around them.
-    pub(crate) apart: Apart,
+    pub(crate) visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,
+    pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
+    pub(crate) containing_blocks: IdMap<u64, Option<ContainingBlock>>,
+}
+
+impl LayoutSnapshot {
+    /// The result as it is handed out.
+    fn shown(&self) -> &LayoutResult {
+        self.cells.as_ref().map_or(&self.result, |cells| &cells.result)
+    }
 }
 
 /// Whether every dirty text leaf still fits its retained content box on one measured extent: its
@@ -316,11 +381,9 @@ pub(crate) struct LayoutSnapshot {
 fn dirty_text_fits(snapshot: &LayoutSnapshot, root: &LayoutNode, dirty_ids: &[u64]) -> bool {
     dirty_ids.iter().all(|id| {
         let Some(range) = snapshot.places.range(*id) else { return false };
-        let Some(placement) = snapshot.result.placements.items().get(range.start) else {
-            return false;
-        };
+        let Some(placement) = snapshot.result.placements.get(range.start) else { return false };
         // The words of a line move with any of them.
-        if snapshot.result.placements.all_fragments().contains(*id) {
+        if snapshot.result.placements.fragments(*id).is_some() {
             return false;
         }
         match snapshot.places.node(root, (placement.id, placement.generation)) {

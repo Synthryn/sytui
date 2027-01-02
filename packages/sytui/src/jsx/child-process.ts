@@ -40,7 +40,6 @@ export interface ChildScreenStyle {
   readonly dim: boolean;
   readonly italic: boolean;
   readonly underline: boolean;
-  readonly strikethrough?: boolean;
   readonly inverse: boolean;
 }
 

@@ -14,7 +14,7 @@ import {
 } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import type { DateFieldState, DateSegmentType } from "react-stately/useDateFieldState";
-import { focusFirst, focusFirstAtMount } from "../../direct-focus.ts";
+import { focusFirst } from "../../direct-focus.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
 import { FormStateContext, useFormField, type ValidationBehavior } from "../form/form-context.ts";
 import { useFieldGroup } from "../shared/field-group.ts";
@@ -124,7 +124,8 @@ export function DateFieldFrame(input: DateFieldFrameInput): ReactElement {
   const { isDisabled, isInvalid } = state;
   const group = useFieldGroup({ ...props, isDisabled, isInvalid, ref: frameRef });
   const autoFocus = React.useEffectEvent(() => {
-    if (props.autoFocus === true && !isDisabled) focusFirstAtMount(group.root);
+    if (props.autoFocus === true && !isDisabled && group.root.current !== null)
+      focusFirst(group.root.current);
   });
   // Focus on mount only; a later change of the prop does not steal focus.
   useLayoutEffect(() => autoFocus(), []);

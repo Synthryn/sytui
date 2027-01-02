@@ -423,11 +423,7 @@ function createNativeMouseModeLease<State>(
     context.nativeInputCallbacks.setPointerRecordAdmission(() => false);
     context.setNativePointerInputAdmission(false, true);
     // A lent terminal had its modes restored when it was lent, and takes no write until it is back.
-    if (
-      restorationConfirmed ||
-      terminalLent(process.stdout) ||
-      nativeMouseModeRestoreConfirmed(session)
-    ) {
+    if (restorationConfirmed || terminalLent() || nativeMouseModeRestoreConfirmed(session)) {
       confirmRestoration();
       return Promise.resolve();
     }

@@ -1,6 +1,7 @@
 import { invalidNativeArtifact } from "./native-loader-error.ts";
 import { isUnicodeProfileId, type UnicodeProfileId } from "../core/unicode-profile.ts";
 import { isRecord, isSafeCount } from "../runtime/guards.ts";
+import { utf8ByteLength } from "../runtime/text.ts";
 
 export interface NativeFrameSpan {
   readonly id: string;
@@ -66,11 +67,15 @@ export interface NativeFrameSnapshot {
 const MAX_NATIVE_FRAME_DIMENSION = 32_768;
 const MAX_NATIVE_FRAME_CELLS = 1_000_000;
 const MAX_NATIVE_FRAME_SPAN_TEXT = 1_000_000;
+const MAX_NATIVE_FRAME_TEXT_UNITS = MAX_NATIVE_FRAME_SPAN_TEXT;
+const MAX_NATIVE_FRAME_TEXT_BYTES = 65_536;
 const MAX_NATIVE_FRAME_SPANS = MAX_NATIVE_FRAME_CELLS;
 const MAX_NATIVE_FRAME_SOURCE_OFFSET = 65_536;
 const MAX_NATIVE_UINT64 = (1n << 64n) - 1n;
 
 interface NativeFrameBudget {
+  textBytes: number;
+  textUnits: number;
   spanCells: number;
 }
 
@@ -159,7 +164,7 @@ export function nativeFrameSnapshot(
   if (spansValue.length > MAX_NATIVE_FRAME_SPANS) {
     throw invalidNativeArtifact("the artifact returned too many native frame spans", artifactPath);
   }
-  const budget: NativeFrameBudget = { spanCells: 0 };
+  const budget: NativeFrameBudget = { textBytes: 0, textUnits: 0, spanCells: 0 };
   const spanIds = new Set<string>();
   const spans = spansValue.map((entry: unknown, index: number) =>
     nativeFrameSpan(entry, index, columns, rows, spanIds, budget, artifactPath),
@@ -449,7 +454,7 @@ function nativeCoveredSpans(
   if (!Array.isArray(value) || value.length > MAX_NATIVE_FRAME_SPANS) {
     throw invalidNativeArtifact("native covered spans are not a bounded list", artifactPath);
   }
-  const budget: NativeFrameBudget = { spanCells: 0 };
+  const budget: NativeFrameBudget = { textBytes: 0, textUnits: 0, spanCells: 0 };
   const ids = new Set<string>();
   const spans = value.map((entry: unknown, index: number): NativeCoveredSpan => {
     if (!isRecord(entry)) {
@@ -489,17 +494,28 @@ function validateNativeFrameSpanText(
   budget: NativeFrameBudget,
   artifactPath: string,
 ): void {
-  // The engine alone decides how wide a span is: the runtime's grapheme rules disagree on unusual
-  // sequences and would reject a valid frame.
-  if (!text.isWellFormed()) {
+  const textUnits = text.length;
+  const textBytes = spanTextUtf8Bytes(text);
+  if (textBytes === null) {
     throw invalidNativeArtifact(
       `native frame span ${index} text contains malformed UTF-16`,
+      artifactPath,
+    );
+  }
+  if (budget.textUnits > MAX_NATIVE_FRAME_TEXT_UNITS - textUnits) {
+    throw invalidNativeArtifact("native frame exceeds its aggregate text-unit limit", artifactPath);
+  }
+  if (budget.textBytes > MAX_NATIVE_FRAME_TEXT_BYTES - textBytes) {
+    throw invalidNativeArtifact(
+      "native frame exceeds its aggregate UTF-8 text limit",
       artifactPath,
     );
   }
   if (budget.spanCells > MAX_NATIVE_FRAME_CELLS - width) {
     throw invalidNativeArtifact("native frame exceeds its aggregate span-cell limit", artifactPath);
   }
+  budget.textUnits += textUnits;
+  budget.textBytes += textBytes;
   budget.spanCells += width;
 }
 
@@ -574,4 +590,26 @@ function nativeFrameCoordinate(
     throw invalidNativeArtifact(`${label} is outside the frame viewport`, artifactPath);
   }
   return value;
+}
+
+// Identical span text recurs across frames, so it is measured once.
+const MAX_SPAN_TEXT_MEMO_CODE_UNITS = 262_144;
+const spanTextBytes = new Map<string, number>();
+let spanTextMemoCodeUnits = 0;
+
+/** The UTF-8 size of `text`, or null when it is not well-formed UTF-16. */
+function spanTextUtf8Bytes(text: string): number | null {
+  const known = spanTextBytes.get(text);
+  if (known !== undefined) return known;
+  if (!text.isWellFormed()) return null;
+  // The engine alone decides how wide a span is: the runtime's grapheme rules disagree on unusual
+  // sequences and would reject a valid frame.
+  const bytes = utf8ByteLength(text);
+  if (spanTextMemoCodeUnits + text.length > MAX_SPAN_TEXT_MEMO_CODE_UNITS) {
+    spanTextBytes.clear();
+    spanTextMemoCodeUnits = 0;
+  }
+  spanTextBytes.set(text, bytes);
+  spanTextMemoCodeUnits += text.length;
+  return bytes;
 }

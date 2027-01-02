@@ -8,7 +8,6 @@ import type { StyleTheme } from "./core/style-types.ts";
 import { NativeMutationTransactionAllocator } from "./host/native-motion-transaction.ts";
 import { UIActionRegistry, type SliceHandle } from "./jsx/index.ts";
 import {
-  type DirectFocusHost,
   createDirectRoot,
   type AppServices,
   type DirectRoot,
@@ -27,7 +26,6 @@ import { DirectFramePublisher } from "./direct-frame-publisher.ts";
 
 import { DirectFrameSignals, createDirectFrameSource } from "./direct-frame-source.ts";
 import { createDirectEvents } from "./direct-events.ts";
-import { FocusHostContext } from "./direct-focus.ts";
 import { createInputNotice } from "./input-notice.ts";
 import type { DirectInputHooks } from "./direct-event-types.ts";
 import type { ScrollFeel } from "./direct-scroll.ts";
@@ -189,9 +187,9 @@ function createHostLink(onHandlerError: HandlerErrorReporter | undefined) {
   const graph = createDirectInteractionGraph({
     focusedNode,
     onFocusRequest: () => wake(),
-    requestFocus: (node, atMount) => {
+    requestFocus: (node) => {
       if (host === null) throw new TypeError("this host does not accept focus requests");
-      host.focus(node, atMount);
+      host.focus(node);
     },
     releaseFocus: () => host?.blur(),
     ...(onHandlerError === undefined ? {} : { onHandlerError }),
@@ -274,15 +272,8 @@ function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
       return active().stats;
     },
   };
-  let stopped = false;
-  let unsubscribe: (() => void) | undefined;
   return {
     compiler,
-    /** The default compiler outlives the app: it stops telling the app of changes. */
-    stop: (): void => {
-      stopped = true;
-      unsubscribe?.();
-    },
     isReady: () => current !== undefined,
     ready: (): Promise<void> => {
       if (building === undefined) {
@@ -291,8 +282,7 @@ function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
             tailwind === undefined
               ? await defaultTailwindCompiler()
               : await createTailwindCompiler(withComponentTheme(tailwind));
-          if (stopped) return;
-          unsubscribe = current.onChange(() => {
+          current.onChange(() => {
             for (const listener of listeners) listener();
           });
         })();
@@ -310,7 +300,6 @@ function createUnmount(parts: {
   readonly signals: { readonly listeners: { clear(): void } };
   readonly root: { unmount(): void; release(): void };
   readonly env: { dispose(): void };
-  readonly compilers: { stop(): void };
 }): () => void {
   let unmounted = false;
   return (): void => {
@@ -323,7 +312,6 @@ function createUnmount(parts: {
     } finally {
       parts.root.release();
       parts.env.dispose();
-      parts.compilers.stop();
       runExitSaves();
     }
   };
@@ -406,14 +394,12 @@ const isStrictRoot = (element: ReactNode): boolean =>
 function createDeferredRenderer({
   env,
   root,
-  graph,
   theme,
   profiler,
   compilers,
 }: {
   readonly env: ReturnType<typeof createDirectEnvironment>;
   readonly root: ReturnType<typeof createDirectRoot>;
-  readonly graph: DirectFocusHost;
   readonly theme: ReturnType<typeof themeScopesOn>;
   readonly profiler: FrameProfiler | undefined;
   readonly compilers: ReturnType<typeof createCompilerSlot>;
@@ -426,12 +412,13 @@ function createDeferredRenderer({
     env.store.runRender("eager", () => {
       // Under `sytui dev` a throw shows on screen instead of ending the app.
       const shownElement = environmentValue("SYTUI_DEV") === "1" ? devRoot(element) : element;
-      const themed = createElement(
-        ThemeScopeHostContext.Provider,
-        { value: theme.host },
-        createElement(ThemeColorContext.Provider, { value: theme.scheme }, shownElement),
+      const tree = env.wrap(
+        createElement(
+          ThemeScopeHostContext.Provider,
+          { value: theme.host },
+          createElement(ThemeColorContext.Provider, { value: theme.scheme }, shownElement),
+        ),
       );
-      const tree = createElement(FocusHostContext.Provider, { value: graph }, env.wrap(themed));
       const shown = profiler === undefined ? tree : profiledTree(tree, profiler, root);
       root.render(strict ? createElement(StrictMode, null, shown) : shown);
     });
@@ -701,7 +688,10 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
       (names) => theme.scheme.declare(names),
     ),
     interactionGraph: graph,
-    gate: { active: () => signals.listeners.size > 0, requestFrame: signals.requestFrame },
+    gate: {
+      active: () => signals.listeners.size > 0,
+      requestFrame: signals.requestFrame,
+    },
   });
   env.attach(root);
   const theme = themeScopesOn(root, options, themed, compilers.compiler);
@@ -726,14 +716,13 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     profiler,
     overlays: () => source.direct.overlays(),
     requestFrame: signals.requestFrameSoon,
-    counter: root,
   });
   const renderRoot: SytuiRenderRoot = (_element, context) => {
     assertStyleTheme(style());
     return publisher.publish(context);
   };
-  const renderer = createDeferredRenderer({ env, root, graph, theme, profiler, compilers });
-  const unmount = createUnmount({ renderer, signals, root, env, compilers });
+  const renderer = createDeferredRenderer({ env, root, theme, profiler, compilers });
+  const unmount = createUnmount({ renderer, signals, root, env });
   const source = createDirectFrameSource({
     focusTarget: (target) => graph.focusTarget(target),
     root,
@@ -741,7 +730,6 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     signals,
     publisher,
     events,
-    terminalFocus: graph.terminalFocus,
     transactionAllocator,
     focusedNode,
     defaultFocusTarget,

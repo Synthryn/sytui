@@ -302,7 +302,6 @@ function parseProfileSelectionInput(value: unknown): ProfileSelectionEvidence | 
     "noColor",
     "outputIsTTY",
     "platform",
-    "processTerminal",
     "rawModeAvailable",
     "remote",
     "route",

@@ -1,17 +1,7 @@
 import { Buffer } from "node:buffer";
 import { SLICE_MAX_TEXT_BYTES } from "../jsx/mutation-slice.ts";
 export const MAX_CHILDREN = 65_536;
-/** The native nodes of one app, the root among them: the engine refuses the next one. */
-export const MAX_ELEMENTS: number = 65_536;
-/** The text all mounted elements hold together: the engine's snapshot for assistive output. */
-export const MAX_TEXT_BYTES: number = 4 * 1024 * 1024;
-/** One encoded commit; `encodeSliceMutationCommit` refuses a larger one. */
-export const MAX_FRAME_BYTES = 16 * 1024 * 1024;
-/** What the engine holds of a frame it has not drawn; `DEFAULT_RESIDENT_WORK_BYTES` there. */
-export const MAX_WAITING_BYTES = 96 * 1024 * 1024;
-/** Content inside an error boundary leaves one part in this many of each limit for what stands outside. */
-export const ELEMENT_RESERVES = 64;
-export const MAX_DEPTH = 256;
+export const MAX_DEPTH = 48;
 export const MAX_PROPS = 256;
 export const MAX_STRING_LENGTH = 1_048_576;
 

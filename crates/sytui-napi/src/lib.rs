@@ -77,15 +77,15 @@ pub fn wrap_window(request: NativeWrapWindowRequest) -> napi::Result<NativeWrapW
 ///
 /// Returns the operating-system error when the holder cannot be started.
 #[napi(catch_unwind)]
-pub fn hold_stderr(restore: String, draws: bool) -> napi::Result<bool> {
+pub fn hold_stderr(restore: String) -> napi::Result<bool> {
     #[cfg(unix)]
     {
-        core::held_stderr::hold_stderr(restore, draws)
+        core::held_stderr::hold_stderr(restore)
             .map_err(|error| napi::Error::from_reason(error.to_string()))
     }
     #[cfg(not(unix))]
     {
-        let _ = (restore, draws);
+        drop(restore);
         Ok(false)
     }
 }
@@ -105,29 +105,6 @@ pub fn release_stderr() -> napi::Result<Option<String>> {
     #[cfg(not(unix))]
     {
         Ok(None)
-    }
-}
-
-/// Has `remove` take the progress off the terminal's tab if the process dies; empty for none shown.
-#[napi(catch_unwind)]
-pub fn note_progress(remove: String) {
-    #[cfg(unix)]
-    core::held_stderr::note_progress(remove);
-    #[cfg(not(unix))]
-    drop(remove);
-}
-
-/// The controls that undo what the session has changed on the terminal and not put back.
-#[napi(catch_unwind)]
-#[must_use]
-pub fn session_changes() -> String {
-    #[cfg(unix)]
-    {
-        core::held_stderr::session_changes()
-    }
-    #[cfg(not(unix))]
-    {
-        String::new()
     }
 }
 

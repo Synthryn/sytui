@@ -126,14 +126,12 @@ fn alignment_classes_parse_lower_and_render_at_supported_viewports() {
                 .expect("alignment classes render");
             let first_rect = result
                 .placements
-                .all()
                 .iter()
                 .find(|placement| placement.id == 2)
                 .expect("first child placement")
                 .rect;
             let second_rect = result
                 .placements
-                .all()
                 .iter()
                 .find(|placement| placement.id == 3)
                 .expect("second child placement")
@@ -201,7 +199,6 @@ fn resolves_contextual_class_widths_before_building_the_layout_request() {
     assert_eq!(
         result
             .placements
-            .all()
             .iter()
             .find(|placement| placement.id == 1)
             .expect("root placement")
@@ -652,7 +649,6 @@ fn mapped_explicit_zero_axis_gaps_override_shorthand_in_wrapped_rows() {
     let placement = |id| {
         result
             .placements
-            .all()
             .iter()
             .find(|placement| placement.id == id)
             .map(|placement| placement.rect)
@@ -687,8 +683,7 @@ fn inherited_text_alignment_places_the_inline_boxes_of_a_block_and_no_flex_item(
             .layout_request(LayoutViewport { columns: 40, rows: 8 })
             .expect("flow styles map");
         let result = LayoutAdapter::new().solve(&request).expect("flow styles solve");
-        let words =
-            result.placements.all().iter().find(|placement| placement.id == 3).expect("words");
+        let words = result.placements.iter().find(|placement| placement.id == 3).expect("words");
         assert_eq!(words.rect, LayoutRect { x: column, y: 0, width: 6, height: 1 }, "{display}");
     }
 }

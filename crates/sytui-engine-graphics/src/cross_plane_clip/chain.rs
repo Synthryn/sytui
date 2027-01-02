@@ -263,7 +263,12 @@ impl CrossPlaneClipChain {
         layout: &LayoutResult,
         placement: &LayoutPlacement,
     ) -> Result<CrossPlaneLogicalVisibility, CrossPlaneClipError> {
-        if layout.placements.at(placement.source_order).as_ref() != Some(placement) {
+        let Some(candidate) = layout.placements.get(placement.source_order) else {
+            return Err(CrossPlaneClipError::invalid(
+                "cross-plane visibility placement is not in the current layout",
+            ));
+        };
+        if candidate != placement {
             return Err(CrossPlaneClipError::invalid(
                 "cross-plane visibility placement is not in the current layout",
             ));
@@ -271,33 +276,33 @@ impl CrossPlaneClipChain {
         self.resolve_placement_with_hash(layout.geometry_hash(), placement)
     }
 
-    /// Resolve the placements of one layout that are in view, in the order of
-    /// [`in_view`](sytui_engine_layout::LayoutPlacements::in_view), using one geometry snapshot.
+    /// Resolve every placement in one layout using one geometry snapshot.
     ///
     /// Checks `source_order` once, so no entry rescans the layout or rehashes it.
     ///
     /// # Errors
     ///
     /// Returns an error when a placement is out of order or its geometry is invalid.
-    pub fn resolve_in_view(
+    pub fn resolve_placements(
         &self,
         layout: &LayoutResult,
     ) -> Result<Vec<Option<CrossPlaneLogicalVisibility>>, CrossPlaneClipError> {
         let mut layout_geometry_hash = None;
-        let mut visibilities = Vec::with_capacity(layout.placements.in_view().len());
-        for (index, placement) in layout.placements.shown() {
+        let mut visibilities = Vec::with_capacity(layout.placements.len());
+        for (index, placement) in layout.placements.iter().enumerate() {
             if placement.source_order != index {
                 return Err(CrossPlaneClipError::invalid(
                     "cross-plane layout placement source order is not its index",
                 ));
             }
-            // A placement without a visible cell reports no visibility.
+            // A placement without a visible cell reports no visibility; most of a long scroller
+            // is clipped away, so resolving it would only be discarded.
             if !placement.visible {
                 visibilities.push(None);
                 continue;
             }
             let hash = *layout_geometry_hash.get_or_insert_with(|| layout.geometry_hash());
-            let visibility = self.resolve_placement_with_hash(hash, &placement)?;
+            let visibility = self.resolve_placement_with_hash(hash, placement)?;
             visibilities.push(visibility.is_visible().then_some(visibility));
         }
         Ok(visibilities)

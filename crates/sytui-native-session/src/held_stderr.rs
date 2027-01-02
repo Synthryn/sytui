@@ -69,8 +69,6 @@ tail -c "$HELD_LIMIT" <&2 2>/dev/null | sed "s/\$/$(printf '\r')/"
 
 struct Held {
     watcher: Child,
-    /// Whether the session draws on the terminal, so that what it changes there is to be undone.
-    draws: bool,
     /// `None` when standard error goes elsewhere, so nothing was moved.
     stderr: Option<Moved>,
 }
@@ -85,44 +83,17 @@ struct Moved {
 
 static HELD: Mutex<Option<Held>> = Mutex::new(None);
 
-/// The controls that undo what is changed on the terminal. Locked before `HELD`.
-static CHANGES: Mutex<Changes> =
-    Mutex::new(Changes { session: String::new(), progress: String::new() });
-
-struct Changes {
-    /// For what the session changed.
-    session: String,
-    /// For the progress shown on the terminal's tab.
-    progress: String,
-}
+/// The controls that undo what the session has changed on the terminal. Locked before `HELD`.
+static CHANGES: Mutex<String> = Mutex::new(String::new());
 
 /// Has `bytes`, which are controls without a line feed, written after the restore bytes should the
 /// process die, in place of the ones given before.
 pub(crate) fn note_changes(bytes: &[u8]) {
     let mut changes = lock(&CHANGES);
-    changes.session = String::from_utf8_lossy(bytes).into_owned();
-    tell_watcher(&changes);
-}
-
-/// Has `remove`, as [`note_changes`] has its bytes, take shown progress away; empty for none shown.
-pub fn note_progress(remove: String) {
-    let mut changes = lock(&CHANGES);
-    changes.progress = remove;
-    tell_watcher(&changes);
-}
-
-/// The controls that undo what the session has changed on the terminal and not put back.
-#[must_use]
-pub fn session_changes() -> String {
-    lock(&CHANGES).session.clone()
-}
-
-fn tell_watcher(Changes { session, progress }: &Changes) {
-    let mut held = lock(&HELD);
-    let drawing = held.as_mut().filter(|held| held.draws);
-    if let Some(pipe) = drawing.and_then(|held| held.watcher.stdin.as_mut()) {
+    *changes = String::from_utf8_lossy(bytes).into_owned();
+    if let Some(pipe) = lock(&HELD).as_mut().and_then(|held| held.watcher.stdin.as_mut()) {
         // A watcher that is gone writes nothing either way.
-        drop(pipe.write_all(format!("{session}{progress}\n").as_bytes()));
+        drop(pipe.write_all(format!("{changes}\n").as_bytes()));
     }
 }
 
@@ -130,15 +101,14 @@ fn tell_watcher(Changes { session, progress }: &Changes) {
 /// at a file when it is that same terminal.
 ///
 /// `restore` is written to the terminal if the process dies while watched, before any held bytes.
-/// Without `draws` it only watches: the session's own output goes nowhere.
 /// Returns whether descriptor 2 is held.
 ///
 /// # Errors
 ///
 /// Returns the operating-system error when the file or the watcher cannot be started or the
 /// descriptor moved.
-pub fn hold_stderr(restore: String, draws: bool) -> io::Result<bool> {
-    let noted = lock(&CHANGES);
+pub fn hold_stderr(restore: String) -> io::Result<bool> {
+    let changes = lock(&CHANGES);
     let mut held = lock(&HELD);
     if let Some(held) = held.as_ref() {
         return Ok(held.stderr.is_some());
@@ -147,11 +117,9 @@ pub fn hold_stderr(restore: String, draws: bool) -> io::Result<bool> {
         return Ok(false);
     }
     let terminal = rustix::io::fcntl_dupfd_cloexec(rustix::stdio::stdout(), 3)?;
-    let changes =
-        if draws { format!("{}{}", noted.session, noted.progress) } else { String::new() };
-    if !draws || !stderr_is_output_terminal()? {
+    if !stderr_is_output_terminal()? {
         let watcher = watch(restore, &changes, terminal, Stdio::null())?;
-        *held = Some(Held { watcher, draws, stderr: None });
+        *held = Some(Held { watcher, stderr: None });
         return Ok(false);
     }
     let (file, reader) = unlinked_file()?;
@@ -168,7 +136,7 @@ pub fn hold_stderr(restore: String, draws: bool) -> io::Result<bool> {
         stop(&mut watcher);
         return Err(error.into());
     }
-    *held = Some(Held { watcher, draws, stderr: Some(Moved { terminal, file, trimmer, holding }) });
+    *held = Some(Held { watcher, stderr: Some(Moved { terminal, file, trimmer, holding }) });
     Ok(true)
 }
 
@@ -214,7 +182,7 @@ fn stop(watcher: &mut Child) {
 ///
 /// Returns the operating-system error when the descriptor cannot be restored or the file read.
 pub fn release_stderr() -> io::Result<Option<String>> {
-    let Some(Held { mut watcher, stderr, .. }) = lock(&HELD).take() else {
+    let Some(Held { mut watcher, stderr }) = lock(&HELD).take() else {
         return Ok(None);
     };
     let Some(Moved { terminal, file, trimmer, holding }) = stderr else {

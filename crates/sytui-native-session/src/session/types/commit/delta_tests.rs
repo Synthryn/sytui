@@ -92,7 +92,7 @@ fn delta(
 }
 
 fn sorted(context: &CommitContext) -> (Vec<TargetBinding>, Vec<(u64, StyleLocalVariantContext)>) {
-    let mut targets = context.target_bindings.iter().copied().collect::<Vec<_>>();
+    let mut targets = context.target_bindings.to_vec();
     targets.sort_by_key(|binding| binding.public_node);
     let styles = context
         .style_states
@@ -239,32 +239,6 @@ fn an_empty_delta_shares_the_base_lists_and_a_change_does_not() {
     assert_eq!(changed.target_bindings.len(), 3);
     assert_eq!(changed.style_states.len(), 2);
     assert_eq!(base.target_bindings.len(), 2, "the base is left as it was");
-}
-
-#[test]
-fn a_waiting_commit_counts_only_the_evidence_that_is_its_own() {
-    let plain = StyleSpec { focus: false, hover: false, data: None };
-    let whole = context(
-        (1..=4_000).map(|node| binding(node, node, 1)).collect(),
-        (1..=4_000).map(|node| style(node, &plain)).collect(),
-        Some(delta(1, None, &[], &[])),
-    );
-    let (all, base) =
-        CommitContext::from_context(whole, &ContextBase::default()).expect("whole context");
-    let whole_bytes = all.evidence_bytes_beyond(&ContextBase::default());
-    assert_eq!(
-        whole_bytes,
-        all.target_bindings.resident_bytes() + all.style_states.resident_bytes()
-    );
-    let beyond = |targets, styles| {
-        let sent = context(targets, styles, Some(delta(2, Some(1), &[], &[])));
-        let (next, _) = CommitContext::from_context(sent, &base).expect("delta");
-        next.evidence_bytes_beyond(&base)
-    };
-    assert_eq!(beyond(vec![], vec![]), 0);
-    let hovered = StyleSpec { hover: true, ..plain };
-    let one = beyond(vec![binding(9, 9, 2)], vec![style(9, &hovered)]);
-    assert!(one > 0 && one * 100 < whole_bytes, "{one} of {whole_bytes} bytes");
 }
 
 #[test]

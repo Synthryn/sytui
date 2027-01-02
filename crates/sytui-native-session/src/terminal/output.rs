@@ -352,7 +352,7 @@ impl NativeTerminal {
         };
         let owned = intent.alternate_screen
             && self.footer_region().is_none()
-            && !self.draws_pictures()
+            && !self.renders_kitty_graphics()
             && !self.has_graphics_state()
             && !self.static_probe_image_resident();
         owned.then(|| {

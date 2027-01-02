@@ -1,7 +1,5 @@
 //! Read-only traversal of the retained tree: roots, children, snapshots and subtree walks.
 
-use std::collections::BTreeSet;
-
 use sytui_engine_core::IdSet;
 
 use super::{
@@ -137,29 +135,6 @@ impl EngineState {
             .filter(|node| !self.is_detached_node(node.handle.node()))
             .map(|node| node.handle.node().get())
             .collect()
-    }
-
-    /// The nodes waiting to be scrolled, without those that have gone from the tree.
-    pub(super) fn scrolled_nodes(&self) -> BTreeSet<u64> {
-        let here = |intent: &&LayoutScrollIntent| {
-            NodeId::new(intent.node_id).is_ok_and(|id| {
-                let generation = self.nodes.get(&id).map(|node| node.handle.generation().get());
-                generation == Some(intent.generation) && !self.is_detached_node(id)
-            })
-        };
-        self.pending_scroll_intents.iter().filter(here).map(|intent| intent.node_id).collect()
-    }
-
-    /// The root of the innermost overlay that holds `node`; `None` in the page.
-    pub(super) fn overlay_around(&self, node: NodeId) -> Option<NodeId> {
-        let mut current = self.nodes.get(&node);
-        while let Some(node) = current {
-            if crate::layout_mapping::is_overlay_root(node).unwrap_or(false) {
-                return Some(node.handle.node());
-            }
-            current = node.parent.and_then(|parent| self.nodes.get(&parent));
-        }
-        None
     }
 
     pub(super) fn is_detached_node(&self, id: NodeId) -> bool {

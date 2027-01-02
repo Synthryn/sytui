@@ -119,11 +119,7 @@ The engine builds one layout and one `PaintList` and derives output from it.
   64 MiB image quota is exceeded the larger visible images are the ones left to
   cells. Where the terminal keeps an image with no visible placement, the image of
   content that left the frame stays within that quota, after live images, so that
-  reopening it uploads nothing. Only a frame where nothing fits falls back to cells as a whole,
-  and the page then stays in cells until a commit makes it clearly smaller: that commit draws
-  pictures again. Where images travel in the output stream and the screen already stands in
-  pictures, it keeps its frame until the images of the next one are there
-  (`frame_plan/bridge/ahead.rs`). Copy,
+  reopening it uploads nothing. Only a frame where nothing fits falls back to cells as a whole. Copy,
   search and the accessibility text always read source text, never pixels.
 
 ## Motion clock

@@ -279,6 +279,13 @@ pub enum ScreenBufferError {
         /// Span width in cells.
         width: usize,
     },
+    /// A glyph's UTF-8 text exceeds the retained screen budget.
+    GlyphBytesExceeded {
+        /// Glyph text bytes required.
+        actual: usize,
+        /// Retained glyph byte budget.
+        maximum: usize,
+    },
     /// A screen would retain more distinct glyphs than the native bound.
     GlyphLimitExceeded {
         /// Distinct glyphs required.
@@ -316,6 +323,9 @@ impl fmt::Display for ScreenBufferError {
             }
             Self::InvalidSpan { row, column, width } => {
                 write!(f, "screen span at ({row},{column}) has invalid width {width}")
+            }
+            Self::GlyphBytesExceeded { actual, maximum } => {
+                write!(f, "screen glyphs exceed {maximum} bytes (got {actual})")
             }
             Self::GlyphLimitExceeded { actual, maximum } => {
                 write!(f, "screen exceeds {maximum} glyphs (got {actual})")

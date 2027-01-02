@@ -52,7 +52,7 @@ fn viewport() -> LayoutViewport {
 fn cell_route(rows: i64) -> (usize, (i64, u32)) {
     let mut engine = centred(rows);
     let layout = engine.layout(viewport()).expect("layout");
-    let card = layout.placements.all().iter().find(|placement| placement.id == 3).expect("card");
+    let card = layout.placements.iter().find(|placement| placement.id == 3).expect("card");
     let rect = (i64::from(card.rect.y), card.rect.height);
     let frame = engine.commit_frame(COLUMNS).expect("cell frame");
     let row = (0..usize::from(ROWS))
@@ -126,8 +126,7 @@ fn pixels_centre_words_inside_a_stretched_wrapper() {
         ],
     );
     let layout = engine.layout(viewport()).expect("layout");
-    let lift =
-        |id| layout.placements.all().iter().find(|p| p.id == id).expect("placement").paint_lift;
+    let lift = |id| layout.placements.iter().find(|p| p.id == id).expect("placement").paint_lift;
     assert_eq!((lift(3), lift(5)), (-32, -32));
     // The cell route paints the same cells with or without the lift: the line is on row 2.
     let cells = engine.commit_frame(COLUMNS).expect("cell frame");
@@ -204,7 +203,7 @@ fn pixels_move_the_words_of_a_box_inside_an_overlay() {
     let overlays =
         [(90, 3), (91, 4)].map(|(id, owner)| LayoutOverlay::retained(id, owner, 3, 10, 3, 1));
     let layout = engine.layout_with_overlays(viewport(), overlays.to_vec()).expect("layout");
-    assert!(layout.placements.all().iter().any(|placement| placement.is_overlay));
+    assert!(layout.placements.iter().any(|placement| placement.is_overlay));
     // Cells are 8x16: the glyph's picture stands where it does in flow, from the overlay's column 10.
     assert_eq!(
         surfaces(&kitty_frame_of(&mut engine, &layout, CELL, &NoGraphicsDeferral)),
@@ -288,7 +287,7 @@ fn a_dialog_layer_keeps_its_boxes_on_whole_rows() {
     let overlays = [(90, 3), (91, 5), (92, 4)]
         .map(|(id, owner)| LayoutOverlay::retained(id, owner, 3, 0, 0, 1));
     let layout = engine.layout_with_overlays(viewport(), overlays.to_vec()).expect("layout");
-    let button = layout.placements.all().iter().find(|p| p.id == 91).expect("button").rect;
+    let button = layout.placements.iter().find(|p| p.id == 91).expect("button").rect;
     let drawn = surfaces(&kitty_frame_of(&mut engine, &layout, CELL, &NoGraphicsDeferral));
     // Only the word needs a picture: the button stays cells, and the word sits in its middle.
     assert_eq!(drawn.len(), 1, "{drawn:?}");
@@ -336,8 +335,7 @@ fn beside(extra: Vec<Mutation>) -> Engine {
 fn a_one_row_box_beside_a_two_row_one_is_in_its_middle() {
     let mut engine = beside(vec![]);
     let layout = engine.layout(viewport()).expect("layout");
-    let shift =
-        |id| layout.placements.all().iter().find(|p| p.id == id).expect("placement").row_shift;
+    let shift = |id| layout.placements.iter().find(|p| p.id == id).expect("placement").row_shift;
     assert_eq!((shift(3), shift(5), shift(6)), (0, 0, 32));
     // The box is at 8..24 of the line's 0..32, and so is its word; the button has whole free
     // rows and stays cells.

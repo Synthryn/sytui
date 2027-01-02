@@ -7,8 +7,6 @@ import {
   type DirectRect,
   type DirectScrollInfo,
 } from "./react/index.ts";
-import { append } from "./runtime/append.ts";
-import { isWidthWatch } from "./runtime/width-watch.ts";
 
 /** Fires `onLayoutChange`, `onScroll` and `onExitSettled` on the elements that watch for them. */
 export class LayoutWatch {
@@ -21,8 +19,6 @@ export class LayoutWatch {
   readonly #seenOffsets = new Map<bigint, string>();
   /** The exits settled by the commits not yet told; null when there is no such commit. */
   #settled: string[] | null = null;
-  /** Whether none of those commits changed a width. */
-  #keptWidths = true;
 
   constructor(
     graph: DirectInteractionGraph,
@@ -36,8 +32,7 @@ export class LayoutWatch {
 
   /** Takes in an accepted commit; `settled` names the nodes the engine has nothing left to play on. */
   accept(settled: readonly string[] = []): void {
-    append((this.#settled ??= []), settled);
-    this.#keptWidths &&= this.#scroll.keptWidths();
+    (this.#settled ??= []).push(...settled);
   }
 
   /**
@@ -48,8 +43,6 @@ export class LayoutWatch {
     const settled = this.#settled;
     if (settled === null) return;
     this.#settled = null;
-    const keptWidths = this.#keptWidths;
-    this.#keptWidths = true;
     for (const node of settled) this.#finishExit(BigInt(node));
     const watchers = this.#graph.layoutWatchers();
     for (const seen of [this.#seenLayouts, this.#seenOffsets]) {
@@ -58,10 +51,6 @@ export class LayoutWatch {
       }
     }
     for (const [node, instance] of watchers) {
-      const handler = propFunction(instance, "onLayoutChange");
-      const isOfWidth =
-        handler !== null && isWidthWatch(handler) && propFunction(instance, "onScroll") === null;
-      if (isOfWidth && keptWidths && this.#seenLayouts.has(node)) continue;
       const rect = this.#scroll.rect(node);
       const contentRect = this.#scroll.contentRect(node);
       const scroll = this.#scroll.scrollInfo(node);
@@ -71,11 +60,10 @@ export class LayoutWatch {
         continue;
       }
       const { offset, extent } = scroll;
-      const seen = isOfWidth
-        ? String(contentRect.width)
-        : JSON.stringify([rect, contentRect, offset, extent]);
+      const seen = JSON.stringify([rect, contentRect, offset, extent]);
       if (this.#seenLayouts.get(node) !== seen) {
         this.#seenLayouts.set(node, seen);
+        const handler = propFunction(instance, "onLayoutChange");
         if (handler !== null && !isDisabled(instance)) {
           const event = Object.freeze({
             type: "layoutchange",

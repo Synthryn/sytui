@@ -1,12 +1,10 @@
-use super::super::ViewportSnapshot;
 use super::super::accounting::{commit_context_allocated_bytes, pending_input_resident_bytes};
-use super::super::work::{PendingCommit, PendingInput};
+use super::super::work::PendingInput;
 use super::{
-    CommitContext, CompletedInput, DEFAULT_PENDING_WORK_BYTES, InFlightWork, PendingWork,
-    QUEUE_FULL_REFUSAL, RESIDENT_LIMIT_REFUSAL, SessionState,
+    CommitContext, CompletedInput, DEFAULT_PENDING_WORK_BYTES, PendingWork, QUEUE_FULL_REFUSAL,
+    RESIDENT_LIMIT_REFUSAL, SessionState,
 };
 use std::sync::Arc;
-use sytui_protocol::{CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, TransactionId};
 use sytui_terminal::{InputEvent, TerminalInputEvent};
 
 fn pending_input(context: &Arc<CommitContext>, context_bytes: usize) -> PendingInput {
@@ -104,48 +102,11 @@ fn an_oversized_context_is_refused_at_admission_by_the_resident_limit() {
     assert!(!error.message().contains(QUEUE_FULL_REFUSAL), "the resident limit never drains");
     assert_eq!(state.pending_work_bytes, 0);
 }
-
-#[test]
-fn input_keeps_its_room_beside_a_commit_that_exceeds_the_queue_alone() {
-    let context = Arc::new(CommitContext::default());
-    let own = pending_input(&context, 0).resident_bytes;
-    let bound = 2 * own;
-    let transaction = TransactionId::new(1).expect("transaction");
-    let batch =
-        MutationBatch::new(CURRENT_PROTOCOL_REVISION, vec![Mutation::Commit { transaction }]);
-    let commit = PendingCommit {
-        batch: batch.expect("batch"),
-        context: CommitContext::default(),
-        viewport: ViewportSnapshot { columns: 4, rows: 1 },
-        transaction: 1,
-        recovery_for: None,
-        resident_bytes: bound + 1,
-        rich_resident_bytes: 0,
-    };
-    let in_flight =
-        InFlightWork::Commit { transaction: 1, resident_bytes: bound + 1, published: false };
-    let mut queued = SessionState::default();
-    queued.work.push_back(PendingWork::Commit(commit));
-    let executing = SessionState { in_flight_work: Some(in_flight), ..SessionState::default() };
-    for mut state in [queued, executing] {
-        state.maximum_pending_work_bytes = bound;
-        state.pending_work_bytes = bound + 1;
-        for _ in 0..2 {
-            state.pending_work_bytes = state
-                .checked_pending_input_total(own, &context, 0)
-                .expect("the answers to the start questions reach the first commit");
-        }
-        let refused = state.checked_pending_input_total(own, &context, 0).expect_err("bounded");
-        assert!(refused.message().contains(QUEUE_FULL_REFUSAL));
-        state.checked_pending_work_total(1).expect_err("a second commit waits for the first");
-    }
-}
-
 #[test]
 fn rich_owners_share_the_resident_ceiling_and_the_queue_keeps_its_own_bound() {
     let mut state = SessionState::default();
     let quarter = 1024 * 1024;
-    assert_eq!(state.maximum_resident_work_bytes, 24 * state.maximum_pending_work_bytes);
+    assert_eq!(state.maximum_resident_work_bytes, 16 * state.maximum_pending_work_bytes);
     state.maximum_resident_work_bytes = 4 * quarter;
     state.pending_work_bytes = quarter - 1;
     state.rich_queued_bytes = quarter;

@@ -11,6 +11,8 @@ use crate::{
 pub const MAX_RASTER_PROMOTION_CONTEXTS: usize = MAX_PAINT_CONTEXTS;
 /// Maximum promoted text anchors retained by one plan.
 pub const MAX_RASTER_PROMOTION_TEXT: usize = MAX_PAINT_NODES;
+/// Maximum source-text bytes retained by one promotion plan.
+pub const MAX_RASTER_PROMOTION_TEXT_BYTES: usize = crate::MAX_PAINT_TEXT_LIST_BYTES;
 /// Maximum pixel work described by one promotion plan.
 pub const MAX_RASTER_PROMOTION_PIXELS: usize = crate::MAX_RGBA_SURFACE_PIXELS;
 /// Maximum RGBA byte work described by one promotion plan.
@@ -178,6 +180,8 @@ pub struct RasterPromotionLimits {
     pub max_contexts: usize,
     /// Maximum retained text anchors.
     pub max_text: usize,
+    /// Maximum retained source-text bytes.
+    pub max_text_bytes: usize,
     /// Maximum described raster pixels across all promoted contexts.
     pub max_pixels: usize,
     /// Maximum described RGBA bytes across all promoted contexts.
@@ -195,6 +199,7 @@ impl RasterPromotionLimits {
         Self {
             max_contexts: MAX_RASTER_PROMOTION_CONTEXTS,
             max_text: MAX_RASTER_PROMOTION_TEXT,
+            max_text_bytes: MAX_RASTER_PROMOTION_TEXT_BYTES,
             max_pixels: MAX_RASTER_PROMOTION_PIXELS,
             max_bytes: MAX_RASTER_PROMOTION_BYTES,
             max_work: MAX_RASTER_PROMOTION_WORK,

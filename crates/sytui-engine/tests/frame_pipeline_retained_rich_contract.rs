@@ -34,7 +34,7 @@ fn native_pipeline_handles_text_root_with_child_text() {
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
     let layout = engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("layout");
-    let placement = layout.placements.all().iter().find(|placement| placement.id == 2).copied();
+    let placement = layout.placements.iter().find(|placement| placement.id == 2).copied();
     assert_eq!(placement.map(|placement| placement.rect.width), Some(6));
     assert_eq!(placement.map(|placement| placement.visible), Some(true));
     let frame = engine.commit_frame(20).expect("frame");
@@ -160,7 +160,6 @@ fn blurred_empty_input_has_no_caret_and_nonempty_input_keeps_one_row() {
         engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("blurred empty input layout");
     let empty_height = empty_layout
         .placements
-        .all()
         .iter()
         .find(|placement| placement.id == input.node().get())
         .expect("blurred empty input placement")
@@ -186,7 +185,6 @@ fn blurred_empty_input_has_no_caret_and_nonempty_input_keeps_one_row() {
         engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("nonempty input layout");
     let nonempty_height = nonempty_layout
         .placements
-        .all()
         .iter()
         .find(|placement| placement.id == input.node().get())
         .expect("nonempty input placement")

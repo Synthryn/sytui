@@ -118,7 +118,7 @@ function begun(source: string, block: MarkdownNode): boolean {
 }
 
 /** A lone carriage return ends a line too, as the parser reads it. */
-export function lineStart(source: string, offset: number): number {
+function lineStart(source: string, offset: number): number {
   let at = offset;
   while (at > 0 && source[at - 1] !== "\n" && source[at - 1] !== "\r") at -= 1;
   return at;

@@ -105,8 +105,6 @@ export interface NodeTerminalEnvironment {
   readonly rawModeAvailable?: boolean;
   /** Custom streams are remote by default and do not inherit local env hints. */
   readonly remote?: boolean;
-  /** Set by the host: `false` when the app is not on the terminal of this process. */
-  readonly processTerminal?: boolean;
   /** Optional controlling-terminal resize source used when stdout is proxied. */
   readonly resizeSource?: StdioResizeSource;
   readonly term?: string;
@@ -433,8 +431,6 @@ function resolveResizeSource<State, Root>(
 ): StdioResizeSource | undefined {
   if (options.resizeSource !== undefined) return options.resizeSource;
   if (environment.resizeSource !== undefined) return environment.resizeSource;
-  // The signal is about the terminal of this process.
-  if (environment.processTerminal === false) return undefined;
   return defaultResizeSource(
     environment.platform,
     output,
@@ -511,7 +507,6 @@ function createStandardTerminalBoundary<State, Root>(
       onStalledInterrupt: options.onStalledInterrupt,
       output,
       outputIsTTY: environment.outputIsTTY,
-      processTerminal: environment.processTerminal !== false,
       screenMode: options.screenMode,
       footerHeight: options.footerHeight,
       externalOutputMode: options.externalOutputMode,

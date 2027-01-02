@@ -14,9 +14,8 @@ import {
 } from "react";
 import { instanceOfHandle, type DirectHandle, type DirectInstance } from "../../react/index.ts";
 import {
-  FocusHostContext,
+  DirectFocusContext,
   focusFirst,
-  focusFirstAtMount,
   focusLast,
   focusNext,
   focusPrevious,
@@ -37,7 +36,7 @@ export interface FocusManager {
   focusPrevious(options?: FocusManagerOptions): DirectHandle | null;
   focusFirst(options?: FocusManagerOptions): DirectHandle | null;
   focusLast(options?: FocusManagerOptions): DirectHandle | null;
-  /** Read it before a sheet opens to give focus back on close: `getFocused()?.focus({ preventScroll: true })`. */
+  /** Read it before a sheet opens to give focus back on close: `getFocused()?.focus()`. */
   getFocused(): DirectHandle | null;
 }
 
@@ -60,15 +59,15 @@ export function hasTabStop(root: DirectHandle | null): boolean {
 /** The nearest `FocusScope`'s manager, else one over the whole application. */
 export function useFocusManager(): FocusManager {
   const scoped = useContext(FocusManagerContext);
-  const app = useContext(FocusHostContext);
+  const app = useContext(DirectFocusContext);
   return useMemo(
     () =>
       scoped ?? {
-        focusNext: (options) => focusNext(app, options),
-        focusPrevious: (options) => focusPrevious(app, options),
-        focusFirst: (options) => focusFirst(app, options),
-        focusLast: (options) => focusLast(app, options),
-        getFocused: () => getFocused(app),
+        focusNext: (options) => app.focusNext(undefined, options),
+        focusPrevious: (options) => app.focusPrevious(undefined, options),
+        focusFirst: (options) => app.focusFirst(undefined, options),
+        focusLast: (options) => app.focusLast(undefined, options),
+        getFocused: () => app.getFocused(),
       },
     [scoped, app],
   );
@@ -76,7 +75,6 @@ export function useFocusManager(): FocusManager {
 
 /** A manager over the subtree of `root`; every walker returns null until it is attached. */
 export function useFocusManagerRef(root: { readonly current: DirectHandle | null }): FocusManager {
-  const app = useContext(FocusHostContext);
   return useMemo<FocusManager>(() => {
     const within = <Result>(walk: (handle: DirectHandle) => Result | null): Result | null =>
       root.current === null ? null : walk(root.current);
@@ -85,9 +83,9 @@ export function useFocusManagerRef(root: { readonly current: DirectHandle | null
       focusPrevious: (options) => within((handle) => focusPrevious(handle, options)),
       focusFirst: (options) => within((handle) => focusFirst(handle, options)),
       focusLast: (options) => within((handle) => focusLast(handle, options)),
-      getFocused: () => getFocused(app),
+      getFocused,
     };
-  }, [root, app]);
+  }, [root]);
 }
 
 export interface FocusScopeProps {
@@ -116,11 +114,10 @@ export function useFocusScope(
 ): { onKeyDownCapture?: (event: DirectKeyEvent) => void } {
   const { contain = false, restoreFocus = false, autoFocus = false } = options;
   // Read during the first render: a child's `autoFocus` runs before this component's layout effect.
-  const app = useContext(FocusHostContext);
-  const [restoreTo] = useState(() => (restoreFocus ? getFocused(app) : null));
+  const [restoreTo] = useState(() => (restoreFocus ? getFocused() : null));
   const manager = useFocusManagerRef(root);
   const focusOnMount = React.useEffectEvent(() => {
-    if (autoFocus) focusFirstAtMount(root);
+    if (autoFocus) manager.focusFirst();
   });
   // Mount only: a later change of the prop does not steal focus.
   useLayoutEffect(() => focusOnMount(), []);
@@ -128,12 +125,11 @@ export function useFocusScope(
     () => () => {
       if (restoreTo === null) return;
       // A non-modal scope lets focus leave: a press that took it elsewhere keeps it.
-      const focused = getFocused(app);
+      const focused = getFocused();
       if (!contain && focused !== null && !isWithin(focused, root.current)) return;
-      // Whoever scrolled or followed a feed meanwhile stays there, as when a browser closes a `<dialog>`.
-      restoreTo.focus({ preventScroll: true });
+      restoreTo.focus();
     },
-    [restoreTo, contain, root, app],
+    [restoreTo, contain, root],
   );
   const onKeyDownCapture = (event: DirectKeyEvent): void => {
     const shift = event.modifiers.includes("shift");

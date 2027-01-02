@@ -39,7 +39,7 @@ fn retained(id: u64, owner: u64, x: i32, y: i32) -> LayoutOverlay {
 }
 
 fn placement(result: &sytui_engine::LayoutResult, id: u64) -> LayoutPlacement {
-    let found = result.placements.all().iter().find(|entry| entry.id == id).copied();
+    let found = result.placements.iter().find(|entry| entry.id == id).copied();
     assert!(found.is_some(), "fixture placement must exist");
     found.unwrap_or_default()
 }

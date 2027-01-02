@@ -119,7 +119,7 @@ impl KittyFrameBridge {
     }
 }
 
-pub(super) fn decoded_bytes(image: TerminalImageResidency) -> usize {
+fn decoded_bytes(image: TerminalImageResidency) -> usize {
     let dimensions = image.dimensions();
     let bytes = u64::from(dimensions.width) * u64::from(dimensions.height) * 4;
     usize::try_from(bytes).unwrap_or(usize::MAX)

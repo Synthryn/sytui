@@ -70,7 +70,7 @@ pub struct NativeHitTestReceipt {
     /// Paint layer of the target.
     pub layer: String,
     /// Paint order of the target.
-    pub paint_order: i64,
+    pub paint_order: u32,
     /// Whether the pointer is captured by the target.
     pub captured: bool,
     /// Rust-owned selection policy: false when the hit lies inside an
@@ -113,8 +113,6 @@ pub struct NativeAppliedCommit {
     /// The nodes marked `data-exiting` whose transitions are over or never started, as decimal
     /// identifiers.
     pub settled_exits: Vec<String>,
-    /// The containers this commit scrolled to show the focused node, as decimal identifiers.
-    pub revealed: Vec<String>,
 }
 
 /// A bounded byte range from one commit-framed native output record.

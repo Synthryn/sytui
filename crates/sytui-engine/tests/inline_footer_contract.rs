@@ -151,7 +151,7 @@ fn a_detached_subtree_paints_to_styled_rows() {
 fn a_detached_node_takes_no_part_in_the_live_frame() {
     let mut engine = detached_scene();
     let result = engine.layout(LayoutViewport { columns: 10, rows: 10 }).expect("layout");
-    let detached = result.placements.all().iter().find(|placement| placement.id == 10);
+    let detached = result.placements.iter().find(|placement| placement.id == 10);
     assert!(
         detached.is_none_or(|placement| placement.rect.width == 0 && placement.rect.height == 0)
     );

@@ -11,7 +11,8 @@ use super::model::{
 };
 use super::validation::{
     KittyFramePlanError, KittyFramePlanErrorKind, bounded_output_budget, ensure_output_budget,
-    failure_cleanup_commands, proof_matches, validate_encoded_budget, validate_plan,
+    failure_cleanup_commands, preflight_cleanup_budget, preflight_output_budget, proof_matches,
+    validate_encoded_budget, validate_plan,
 };
 use crate::kitty::transfer::temp_file::sweep_stale_kitty_temp_files;
 use crate::kitty_crop::KittyCropResult;
@@ -21,7 +22,6 @@ use crate::{
     TerminalPlacementLedger, TerminalTextGeometryCapabilities,
 };
 
-mod ahead;
 mod budget;
 mod coverage;
 mod kept;
@@ -49,9 +49,6 @@ pub(super) use uploads::PAYLOADS_BUILT;
 /// placements leave the caller's cell fallback intact and retry on later frames.
 /// A 64 MiB decoded-image quota retains visible resources, smallest first, ahead of LRU overscan;
 /// eviction deletes placements before freeing their terminal image.
-///
-/// Where the plan may wait and the screen stands in pictures, no surface is left to cells: the
-/// images go ahead over several frames, and the earlier frame stays until the last one is there.
 #[derive(Clone, Debug)]
 pub struct KittyFrameBridge {
     pub(super) generation: Option<(u64, String)>,
@@ -67,8 +64,6 @@ pub struct KittyFrameBridge {
     pub(in crate::kitty::placement::frame_plan) resource_budget: budget::KittyResourceBudget,
     /// Images of closed content the terminal still holds, oldest first.
     kept: Vec<kept::KeptImage>,
-    /// What is on the screen and what it waits for.
-    progress: ahead::Progress,
     placement_mode: KittyPlacementMode,
     tmux_passthrough: bool,
     virtual_placements_on_upload: bool,
@@ -136,7 +131,6 @@ impl KittyFrameBridge {
             last_cell_bytes: None,
             resource_budget: budget::KittyResourceBudget::default(),
             kept: Vec::new(),
-            progress: ahead::Progress::default(),
             placement_mode: KittyPlacementMode::Direct,
             tmux_passthrough: false,
             virtual_placements_on_upload: false,
@@ -244,14 +238,15 @@ impl KittyFrameBridge {
         self.prepare_with_budget(cell_bytes, plan, geometry, graphics, MAX_KITTY_FRAME_OUTPUT_BYTES)
     }
 
-    /// Prepare one frame of at most `maximum_output` bytes.
+    /// Prepare one frame after checking the caller's terminal output budget.
     ///
-    /// Unsupported/stale evidence returns changed cell bytes and shares the
-    /// immutable resident resource ledger.
+    /// The byte preflight runs before candidate cloning, resource reservation,
+    /// or transfer framing. Unsupported/stale evidence returns changed cell
+    /// bytes and shares the immutable resident resource ledger.
     ///
     /// # Errors
     ///
-    /// Returns an error when the plan is invalid or the frame is over the budget.
+    /// Returns an error when the plan or conservative output bound is invalid.
     pub fn prepare_with_budget(
         &self,
         cell_bytes: &[u8],
@@ -364,6 +359,7 @@ impl KittyFrameBridge {
         if !proof_matches(plan, geometry, graphics) {
             return Ok(self.prepare_without_proof(cell_bytes, plan));
         }
+        preflight_output_budget(self, cell_bytes, plan, maximum_output)?;
         let stale_cleanup = self
             .generation
             .as_ref()
@@ -415,13 +411,17 @@ impl KittyFrameBridge {
         if self.resources.is_empty() && self.images.is_empty() && self.placement_tokens.is_empty() {
             return Ok(self.prepare_cell_only(cell_bytes));
         }
+        preflight_cleanup_budget(cell_bytes, self, maximum_output)?;
         let mut candidate = self.clone();
         let cells_changed = candidate.last_cell_bytes.as_deref() != Some(cell_bytes);
         let mut envelope = candidate.envelope(Vec::new());
         let mut deletes = Vec::new();
-        candidate.progress = ahead::Progress::default();
-        let retired =
-            candidate.retire_missing_resources(&|_| false, &BTreeSet::new(), None, &mut deletes)?;
+        let retired = candidate.retire_missing_resources(
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+            None,
+            &mut deletes,
+        )?;
         push_frees(&deletes, &mut envelope)?;
         push_frees(&retired, &mut envelope)?;
         candidate.cleanup_all_images(&mut envelope)?;
@@ -652,7 +652,6 @@ impl KittyFrameBridge {
         self.placement_tokens.clear();
         self.placement_geometry.clear();
         self.kept.clear();
-        self.progress = ahead::Progress::default();
         self.placeholder_tints.clear();
         self.last_cell_bytes = None;
         self.resource_budget = self.resource_budget.cleared();
@@ -681,7 +680,6 @@ impl KittyFrameBridge {
             last_cell_bytes: None,
             resource_budget: self.resource_budget.cleared(),
             kept: Vec::new(),
-            progress: ahead::Progress::default(),
             placement_mode: self.placement_mode,
             tmux_passthrough: self.tmux_passthrough,
             virtual_placements_on_upload: self.virtual_placements_on_upload,

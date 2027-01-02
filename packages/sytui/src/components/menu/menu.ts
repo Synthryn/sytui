@@ -53,7 +53,6 @@ import type { SubmenuItemProps } from "./submenu-trigger.ts";
 import { inNestedOverlay } from "../shared/focus-scope.ts";
 import { useRowClassName } from "../shared/lost-fills.ts";
 import { useAscii } from "../../react/root-context.ts";
-import { createParent } from "../shared/create-parent.ts";
 
 export interface MenuRenderProps extends RenderValues {
   /** The menu has no items. */
@@ -447,7 +446,7 @@ function OwnedMenu<T>(props: {
   }
   if (isEmpty) nodes.push(...emptyRow(content(merged.renderEmptyState?.(values))));
   const { children: _children, ...rest } = resolved;
-  return createParent(
+  return createElement(
     "div",
     toIntrinsicProps({
       id: merged.id,
@@ -461,7 +460,7 @@ function OwnedMenu<T>(props: {
       role: "menu",
       ref: behavior.rootRef,
     }),
-    nodes,
+    ...nodes,
   );
 }
 

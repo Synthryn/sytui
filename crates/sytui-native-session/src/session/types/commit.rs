@@ -4,16 +4,16 @@ use super::super::{
     AnsiColorDepth, BTreeSet, BindingError, BindingResult, DEFAULT_COLUMNS, DEFAULT_ROWS,
     LayoutOverlay, LayoutResult, LayoutViewport, MAX_STYLE_DATA_STATE_ENTRIES, NativeAnsiSpan,
     NativeAppliedCommit, NativeCapabilitySnapshot, NativeCommitContext, NativeFrameSnapshot,
-    NativeOutputProfile, NativeStyleStateEvidence, NativeTerminalModes, NativeTextSelection,
-    ScreenPoint, ScreenSelection, StyleLocalStateKey, StyleLocalVariantContext, TargetBinding,
-    TargetBindings, UnicodeProfile, default_unicode_profile, unicode_profile,
+    NativeInteractionGeometry, NativeOutputProfile, NativeStyleStateEvidence, NativeTerminalModes,
+    NativeTextSelection, ScreenPoint, ScreenSelection, StyleLocalStateKey,
+    StyleLocalVariantContext, TargetBinding, UnicodeProfile, default_unicode_profile,
+    unicode_profile,
 };
 use super::{
     MAX_CAPABILITY_EVIDENCE, MAX_CAPABILITY_FIELD_BYTES, MAX_PROFILE_NAME_BYTES,
     MAX_TARGET_BINDINGS,
 };
 use crate::NativeGeometryWitness;
-use crate::types::KeptGeometry;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use sytui_engine::{ContrastPreference, LayoutOverlayRule, StyleStates};
@@ -47,7 +47,7 @@ pub struct CommitContext {
     pub(crate) columns: u16,
     pub(crate) rows: u16,
     pub(crate) frame: Option<String>,
-    pub(crate) target_bindings: Arc<TargetBindings>,
+    pub(crate) target_bindings: Arc<Vec<TargetBinding>>,
     pub(crate) overlays: Vec<LayoutOverlay>,
     pub(crate) overlay_backdrops: BTreeSet<u64>,
     pub(crate) color_depth: Option<AnsiColorDepth>,
@@ -157,6 +157,10 @@ impl CommitContext {
         if let Some(frame) = self.frame.as_mut() {
             frame.shrink_to_fit();
         }
+        // Lists shared with the context base are charged as they are.
+        if let Some(bindings) = Arc::get_mut(&mut self.target_bindings) {
+            bindings.shrink_to_fit();
+        }
         self.overlays.shrink_to_fit();
         self.scroll.commands.shrink_to_fit();
     }
@@ -258,40 +262,24 @@ impl CommitContext {
         Ok((context, next_base))
     }
 
-    /// The memory of the bindings and states that `base` does not share.
-    pub(crate) fn evidence_bytes_beyond(&self, base: &ContextBase) -> usize {
-        self.target_bindings
-            .bytes_beyond(&base.target_bindings)
-            .saturating_add(self.style_states.bytes_beyond(&base.style_states))
-    }
-
-    /// The memory of the bindings and states that are those of `other` too.
-    pub(crate) fn evidence_bytes_shared_with(&self, other: &Self) -> usize {
-        let targets = self.target_bindings.resident_bytes();
-        let states = self.style_states.resident_bytes();
-        targets
-            .saturating_sub(self.target_bindings.bytes_beyond(&other.target_bindings))
-            .saturating_add(
-                states.saturating_sub(self.style_states.bytes_beyond(&other.style_states)),
-            )
-    }
-
     /// Forget the overlays a solve left out, so that the rest line up with its placements.
     pub(crate) fn keep_presented_overlays(&mut self, layout: &LayoutResult) {
-        // Overlays stand behind the boxes of the page.
-        let presented: BTreeSet<u64> = (0..layout.placements.len())
-            .rev()
-            .map_while(|index| layout.placements.local_at(index).filter(|own| own.is_overlay))
-            .map(|overlay| overlay.id)
-            .collect();
-        if presented.len() == self.overlays.len() {
+        if layout.placements.iter().rev().take_while(|placement| placement.is_overlay).count()
+            == self.overlays.len()
+        {
             return;
         }
+        let presented = layout
+            .placements
+            .iter()
+            .filter(|placement| placement.is_overlay)
+            .map(|placement| placement.id)
+            .collect::<BTreeSet<_>>();
         self.overlays.retain(|overlay| presented.contains(&overlay.id));
         self.overlay_backdrops.retain(|id| presented.contains(id));
     }
 
-    fn geometry_witness(&self, transaction: u64, rows: u32) -> NativeGeometryWitness {
+    pub(crate) fn geometry_witness(&self, transaction: u64, rows: u32) -> NativeGeometryWitness {
         NativeGeometryWitness {
             transaction: transaction.to_string(),
             session_generation: self.session_generation.to_string(),
@@ -302,16 +290,28 @@ impl CommitContext {
         }
     }
 
-    /// The commit that placed `geometry`, with the header of that only: its entries are kept
-    /// apart and told when they are asked for.
+    /// `geometry` is already bound to `target_bindings`; the witness check below
+    /// is the contract that it belongs to this commit.
     pub(crate) fn applied(
         &self,
         transaction: u64,
-        geometry: &KeptGeometry,
+        geometry: NativeInteractionGeometry,
         native_frame: NativeFrameSnapshot,
         ansi_spans: &[sytui_engine::AnsiFrameSpan],
         content_rows: u32,
     ) -> BindingResult<NativeAppliedCommit> {
+        if !geometry.witness_matches(
+            transaction,
+            self.session_generation,
+            self.scene_revision,
+            self.root_epoch,
+            self.columns,
+            content_rows,
+        ) {
+            return Err(BindingError::internal(
+                "native geometry witness does not match the applied commit",
+            ));
+        }
         Ok(NativeAppliedCommit {
             transaction: transaction.to_string(),
             session_generation: self.session_generation.to_string(),
@@ -322,7 +322,7 @@ impl CommitContext {
             content_rows,
             presented: false,
             frame: self.frame.clone().unwrap_or_else(|| native_frame.frame_hash.clone()),
-            geometry: geometry.header(self.geometry_witness(transaction, content_rows)),
+            geometry,
             native_frame,
             ansi_spans: ansi_spans
                 .iter()
@@ -330,7 +330,6 @@ impl CommitContext {
                 .collect::<BindingResult<Vec<_>>>()?,
             motion_wake_delay_micros: None,
             settled_exits: Vec::new(),
-            revealed: Vec::new(),
         })
     }
 }
@@ -340,8 +339,59 @@ impl CommitContext {
 #[derive(Debug, Default)]
 pub(crate) struct ContextBase {
     serial: Option<u64>,
-    target_bindings: Arc<TargetBindings>,
+    target_bindings: Arc<Vec<TargetBinding>>,
     style_states: Arc<StyleStates>,
+}
+
+/// Applies `upserts` and `removed` to `base`, keeping the position of every surviving entry.
+/// New entries follow in input order; a delta that changes nothing shares `base`.
+fn merge_keyed<T: Clone>(
+    base: &Arc<Vec<T>>,
+    key: impl Fn(&T) -> u64,
+    upserts: Vec<T>,
+    removed: &[u64],
+    label: &str,
+) -> BindingResult<Arc<Vec<T>>> {
+    if upserts.is_empty() && removed.is_empty() {
+        return Ok(Arc::clone(base));
+    }
+    let removed_set = removed.iter().copied().collect::<std::collections::HashSet<_>>();
+    if removed_set.len() != removed.len() {
+        return Err(BindingError::invalid_input(format!(
+            "commit context removes a {label} more than once"
+        )));
+    }
+    let mut slots = upserts.into_iter().map(Some).collect::<Vec<_>>();
+    let mut slot_of = std::collections::HashMap::with_capacity(slots.len());
+    for (slot, item) in slots.iter().enumerate() {
+        if let Some(item) = item {
+            slot_of.insert(key(item), slot);
+        }
+    }
+    if removed_set.iter().any(|node| slot_of.contains_key(node)) {
+        return Err(BindingError::invalid_input(format!(
+            "commit context both removes and changes a {label}"
+        )));
+    }
+    let mut merged = Vec::with_capacity(base.len() + slots.len());
+    let mut removed_found = 0_usize;
+    for item in base.iter() {
+        let node = key(item);
+        if removed_set.contains(&node) {
+            removed_found += 1;
+        } else if let Some(slot) = slot_of.get(&node) {
+            merged.extend(slots[*slot].take());
+        } else {
+            merged.push(item.clone());
+        }
+    }
+    if removed_found != removed_set.len() {
+        return Err(BindingError::invalid_input(format!(
+            "commit context removes a {label} that is not in the base"
+        )));
+    }
+    merged.extend(slots.into_iter().flatten());
+    Ok(Arc::new(merged))
 }
 
 /// `base` with `removed` dropped and `upserts` set; a delta that changes nothing shares it.
@@ -393,7 +443,7 @@ fn non_empty_context_frame(frame: Option<String>) -> BindingResult<Option<String
     }
 }
 
-type ContextEvidence = (Arc<TargetBindings>, Arc<StyleStates>, Option<u64>);
+type ContextEvidence = (Arc<Vec<TargetBinding>>, Arc<StyleStates>, Option<u64>);
 
 fn resolve_context_evidence(
     delta: Option<&crate::NativeCommitContextDelta>,
@@ -437,8 +487,21 @@ fn resolve_context_evidence(
     let target_bindings = parse_context_target_bindings(target_bindings)?;
     let (target_bindings, style_states) = if delta_base.is_some() {
         let style_states = parse_style_states(style_states)?;
-        let targets =
-            TargetBindings::merged(&base.target_bindings, target_bindings, &removed_targets)?;
+        let targets = merge_keyed(
+            &base.target_bindings,
+            |binding| binding.public_node,
+            target_bindings,
+            &removed_targets,
+            "target binding",
+        )?;
+        let mut native_nodes = std::collections::HashSet::with_capacity(targets.len());
+        if !Arc::ptr_eq(&targets, &base.target_bindings)
+            && !targets.iter().all(|binding| native_nodes.insert(binding.native_node))
+        {
+            return Err(BindingError::invalid_input(
+                "commit context target bindings contain duplicate native nodes",
+            ));
+        }
         let styles = merge_style_states(&base.style_states, style_states, &removed_styles)?;
         (targets, styles)
     } else {
@@ -446,7 +509,7 @@ fn resolve_context_evidence(
         for (node, generation, state) in parse_style_states(style_states)? {
             states.insert(node, generation, state);
         }
-        (TargetBindings::merged(&Arc::default(), target_bindings, &[])?, Arc::new(states))
+        (Arc::new(target_bindings), Arc::new(states))
     };
     if target_bindings.len() > MAX_TARGET_BINDINGS {
         return Err(BindingError::invalid_input(

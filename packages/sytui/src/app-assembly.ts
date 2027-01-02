@@ -1,4 +1,3 @@
-import { absoluteArtifacts, type AbsoluteArtifactSnapshot } from "./host/absolute-artifacts.ts";
 import { logEvent } from "./core/logging.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import { suspendWithRows } from "./host/captured-output.ts";
@@ -80,7 +79,6 @@ import {
   type JobControlOptions,
 } from "./job-control-boundary.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
-import { terminalVariables } from "./host/process-terminal.ts";
 
 type FacadeInteraction = ReturnType<typeof createFacadeInteractionHost>;
 type InterruptLifecycle = ReturnType<typeof createInterruptLifecycle>;
@@ -285,16 +283,12 @@ export function createSytuiAppInteraction<State>(
   readonly admitHostInputEvents: ReturnType<typeof createPublicInteraction>[4];
 }> {
   const selectionPaint = createSelectionInputRelay();
-  const currentArtifacts = (): AbsoluteArtifactSnapshot | null => {
-    const artifacts = options.currentArtifacts();
-    return artifacts === null ? null : absoluteArtifacts(artifacts);
-  };
   const interactionOptions = createActionInteractionOptions(
     options.existingInteractionOptions,
     options.actions,
     options.actionPolicy,
     options.bindings,
-    currentArtifacts,
+    options.currentArtifacts,
     options.currentFocusedNodeId,
     () => ({ signal: options.interactionLifecycle.signal }),
     options.onHandlerError,
@@ -323,7 +317,7 @@ export function createSytuiAppInteraction<State>(
   mirrorBoundInputFocusAfterInput(
     publicInteraction,
     typeof bindingsSource === "function" ? bindingsSource : () => bindingsSource,
-    currentArtifacts,
+    options.currentArtifacts,
   );
   SELECTION_RELAYS.set(publicInteraction, selectionPaint);
   return {
@@ -464,7 +458,6 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     const nativeApp = attachPublicNativeApp(
       omitUndefinedFor<PublicNativeAppOptions<State>>({
         assembled,
-        variables: terminalVariables(request.advanced),
         consumeInterrupts: request.advanced?.interrupts?.enabled !== false,
         dimensions: request.dimensions,
         interaction: interactionApp,
@@ -488,7 +481,8 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     forceNativeFullFrameAfterNextRoot = nativeApp.forceNativeFullFrameAfterNextRoot;
     const loan = appTerminalLoan(interactionApp);
     if (loan !== undefined) loan.beforeRepaint = nativeApp.forceNativeFullFrameAfterNextRoot;
-    ({ refreshAfterNativeRead, repaint } = nativeApp);
+    refreshAfterNativeRead = nativeApp.refreshAfterNativeRead;
+    repaint = nativeApp.repaint;
     if (nativeSession.terminalOwnership === "native") takeBackAfterStop(request, repaint);
     return Object.freeze({ app: nativeApp.app, resize: nativeApp.resize });
   } catch (cause: unknown) {

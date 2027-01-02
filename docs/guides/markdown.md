@@ -78,8 +78,8 @@ Links in text written by others (a chat, a model's answer) open on a press like 
 
 Without a handler of their own, a `Markdown` link (no `onOpenLink`), an `<a href>` (no `onClick`)
 and a `Link` (no `onPress`) open an `http`, `https` or `mailto` address on Enter or a click, with
-the desktop's opener (`open`, `xdg-open` or `rundll32`). Nothing is opened over SSH, by an
-app on streams of its own, or when the program's standard output is not a terminal (a test run, a server). Any element with an `href` property
+the desktop's opener (`open`, `xdg-open` or `rundll32`). Nothing is opened over SSH, or when the
+program's standard output is not a terminal (a test run, a server). Any element with an `href` property
 links the text beneath it. The link is written only when the output profile sets `osc8` and the
 capability snapshot reports `osc-8` as observed; terminals without OSC 8 never receive the
 sequence. `run()` sets both for terminals known to support it; the `hyperlinks` setting

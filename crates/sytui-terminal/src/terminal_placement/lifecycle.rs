@@ -26,10 +26,9 @@ impl TerminalPlacementLedger {
             .get(&token.id)
             .copied()
             .ok_or(TerminalPlacementError::Missing { placement_id: token.id })?;
-        if let Err(error) = validate_image(images, self.session_generation, current.image) {
-            self.invalidate_stale(images);
-            return Err(error);
-        }
+        let image_validation = validate_image(images, self.session_generation, current.image);
+        self.invalidate_stale(images);
+        image_validation?;
         let mut geometry = update.geometry.unwrap_or(current.geometry);
         if let Some(position) = update.position {
             geometry = geometry.with_position(position);

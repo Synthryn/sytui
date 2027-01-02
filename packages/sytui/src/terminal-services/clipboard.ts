@@ -16,12 +16,10 @@ import { writeSequence, type SequenceSessionSource } from "./send.ts";
 const NO_TERMINAL = "clipboard access needs a native physical terminal";
 /** The longest text either escape-sequence form carries through tmux 3.4 and 3.9 (measured). */
 const TMUX_MAX_TEXT_BYTES = 786_420;
-/** One for each call: reads of several apps in one process must not wait for each other. */
-const detached = (): ClipboardReader =>
-  new ClipboardReader({
-    send: () => Promise.resolve({ written: false, available: false, message: NO_TERMINAL }),
-    environment: detectEnvironment,
-  });
+const detached = new ClipboardReader({
+  send: () => Promise.resolve({ written: false, available: false, message: NO_TERMINAL }),
+  environment: detectEnvironment,
+});
 
 /** Clipboard for an app without a physical native terminal; pasted file paths still resolve. */
 export const UNAVAILABLE_CLIPBOARD: SytuiClipboard = Object.freeze({
@@ -33,30 +31,25 @@ export const UNAVAILABLE_CLIPBOARD: SytuiClipboard = Object.freeze({
         message: "clipboard writes need a native physical terminal",
       }),
     ),
-  read: (options?: SytuiClipboardReadOptions) => detached().read(options),
-  receivePaste: (text: string, options?: SytuiPasteOptions) =>
-    detached().receivePaste(text, options),
+  read: (options?: SytuiClipboardReadOptions) => detached.read(options),
+  receivePaste: (text: string, options?: SytuiPasteOptions) => detached.receivePaste(text, options),
 });
 
 /**
  * OSC 52 writes through the bridge's current native session, wrapped for the detected route. Inside
  * tmux, a system-clipboard write goes through `tmux load-buffer -w` first. When that fails, the
- * sequence is sent both plain and in the DCS passthrough. An app that is `served` to another
- * terminal than the process's own uses neither the tmux nor the clipboard nor the files of this
- * machine.
+ * sequence is sent both plain and in the DCS passthrough.
  */
 export function nativeClipboard(
   bridge: SequenceSessionSource,
   environment: () => SytuiEnvironment,
   tmuxBuffer: TmuxBufferWriter = tmuxBufferWriter(processEnvironment),
   appName?: () => string | undefined,
-  served = false,
 ): SytuiClipboard {
   const reader = new ClipboardReader({
     send: (sequence) => writeSequence(bridge, sequence),
     lent: () => bridge.gate?.lent === true,
     environment,
-    served,
     ...(appName === undefined ? {} : { appName }),
   });
   const clipboard: SytuiClipboard = Object.freeze({
@@ -79,8 +72,7 @@ export function nativeClipboard(
       }
       const known: "expected" | "unconfirmed" =
         environment().clipboard.value === "osc52" ? "expected" : "unconfirmed";
-      const buffered = wrap === "tmux" && options.target !== "primary" && !served;
-      if (buffered && (await tmuxBuffer(text))) {
+      if (wrap === "tmux" && options.target !== "primary" && (await tmuxBuffer(text))) {
         return Object.freeze({ ok: true, transport: "tmux-buffer", acceptance: known });
       }
       // tmux silently drops a longer sequence, wrapped or not.

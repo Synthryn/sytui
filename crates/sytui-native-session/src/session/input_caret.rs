@@ -7,7 +7,7 @@ use super::{
     TargetBinding,
 };
 use crate::session::types::lock_state;
-use crate::{NativeGeometryTarget, NativeId, NativeInputCaretCandidate, NativeInputCaretQuery};
+use crate::{NativeInputCaretCandidate, NativeInputCaretQuery};
 
 fn input_caret_receipt_witness(
     receipt: &NativeHitTestReceipt,
@@ -159,12 +159,11 @@ fn input_caret_point_is_visible_content(
     column: u32,
     row: u32,
 ) -> bool {
-    let named = NativeGeometryTarget {
-        node: NativeId(binding.public_node),
-        generation: NativeId(binding.generation),
-        native_node: NativeId(binding.native_node),
-    };
-    let Some(placement) = applied.applied.geometry.placement_named(&named) else {
+    let Some(placement) = applied.applied.geometry.placements.iter().find(|placement| {
+        placement.native_node.get() == binding.native_node
+            && placement.node.get() == binding.public_node
+            && placement.generation.get() == binding.generation
+    }) else {
         return false;
     };
     if !placement.visible {
@@ -282,11 +281,10 @@ impl NativeSession {
         if !applied.applied.native_frame.contains_cell(query.hit_test.column, query.hit_test.row) {
             return Ok(None);
         }
-        let Some(binding) = applied
-            .context
-            .target_bindings
-            .of_public(public_node)
-            .filter(|binding| binding.generation == generation)
+        let Some(binding) =
+            applied.context.target_bindings.iter().find(|binding| {
+                binding.public_node == public_node && binding.generation == generation
+            })
         else {
             return Ok(None);
         };

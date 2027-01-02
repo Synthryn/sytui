@@ -15,14 +15,12 @@ import type {
 } from "./host/index.ts";
 import type { DirectInputHooks } from "./direct-event-types.ts";
 import { isCtrlCInterruptKey } from "./host/interrupt-key.ts";
-import { lastAppliedWitness } from "./host/native-applied-witness-reader.ts";
 import { withArrival } from "./host/native-input-private.ts";
 import { pointerSign } from "./runtime/sign.ts";
 import {
   routeNativeInputRecordsInOrder,
   tolerateNativeRouteRejection,
 } from "./native-facade-input-records.ts";
-import { append } from "./runtime/append.ts";
 
 interface NativeInputAdmissionContext {
   readonly transaction: string;
@@ -113,10 +111,7 @@ export async function routeNativeInput(
     );
     await routeNativeInputInOrder(state, routeBridge, batch, resolvedAdmissions, work);
     if (pendingAtStart !== null && !pendingAtStart.settled) {
-      append(
-        pendingAtStart.queued,
-        work.pendingEntries.map((entry) => Object.freeze(entry)),
-      );
+      pendingAtStart.queued.push(...work.pendingEntries.map((entry) => Object.freeze(entry)));
       settleNativeInput(state, pendingAtStart);
     }
   } catch (error: unknown) {
@@ -211,10 +206,7 @@ export async function routeNativeInputRecords(
         segmentWork,
       );
       if (pendingAtStart !== null && !pendingAtStart.settled) {
-        append(
-          pendingAtStart.queued,
-          segmentEntries.map((entry) => Object.freeze(entry)),
-        );
+        pendingAtStart.queued.push(...segmentEntries.map((entry) => Object.freeze(entry)));
         settleNativeInput(state, pendingAtStart);
       }
       start = end;
@@ -456,14 +448,14 @@ export function admitNativeInput(
     validateNativeAdmissionCount(eventCount, state.maxAdmissions);
     return;
   }
-  const applied = lastAppliedWitness(state.session) ?? state.lastNativeCommit;
+  const nativeCommit = state.session.lastAppliedCommit?.() ?? state.lastNativeCommit;
   const admissionContext =
-    applied === null
+    nativeCommit === null
       ? null
       : Object.freeze({
-          transaction: applied.transaction,
-          sceneRevision: String(applied.sceneRevision),
-          rootEpoch: String(applied.rootEpoch),
+          transaction: nativeCommit.transaction,
+          sceneRevision: String(nativeCommit.sceneRevision),
+          rootEpoch: String(nativeCommit.rootEpoch),
         });
   const {
     promise: result,

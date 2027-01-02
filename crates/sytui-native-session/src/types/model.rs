@@ -195,7 +195,7 @@ pub struct NativeStyleDataState {
     pub value: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TargetBinding {
     pub(crate) public_node: u64,
     pub(crate) native_node: u64,

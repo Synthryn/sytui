@@ -21,7 +21,6 @@ import type {
   RenderContext,
   ViewportLayoutMeasure,
 } from "./types.ts";
-import { append } from "../runtime/append.ts";
 
 type RawProps = Readonly<object>;
 export type UIComponentIdentity = (props: RawProps) => UIElement;
@@ -384,7 +383,7 @@ function normalizeChildren(value: unknown, depth = 0): readonly UIElement[] {
     if (value.length > MAX_CHILDREN)
       throw new UIInputError("child count exceeds the supported limit");
     const children: UIElement[] = [];
-    for (const child of value) append(children, normalizeChildren(child, depth + 1));
+    for (const child of value) children.push(...normalizeChildren(child, depth + 1));
     return Object.freeze(children);
   }
   throw new UIInputError("children must be text, UIElements, or bounded child arrays");

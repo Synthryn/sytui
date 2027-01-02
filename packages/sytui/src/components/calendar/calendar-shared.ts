@@ -18,8 +18,6 @@ export interface CalendarParts {
   readonly firstDayOfWeek: FirstDayOfWeek | undefined;
   /** The calendar's own `aria-label`; each grid appends the months it shows. */
   readonly label: string | undefined;
-  /** Moves the focus to a day. */
-  readonly focusDay: (day: DirectHandle | null) => void;
   /** Starts following a pointer press on a day of a range, which may turn into a drag. */
   readonly beginDrag: (date: CalendarDate, target: DirectHandle) => void;
   /** Extends the dragged range to `date`; false when no drag is being followed. */

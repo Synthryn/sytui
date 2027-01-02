@@ -4,7 +4,8 @@
 )]
 
 use sytui_engine::{
-    CompositeClip, CrossPlaneClipChain, LayoutRect, MAX_LAYOUT_NODES, PaintSurface, TextCursor,
+    CompositeClip, CompositorError, CrossPlaneClipChain, LayoutRect,
+    MAX_COMPOSITE_BACKGROUND_OVERDRAW, MAX_LAYOUT_NODES, PaintSurface, TextCursor,
     TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, VisualLayer, compose,
     default_unicode_profile,
 };
@@ -258,24 +259,28 @@ fn transparent_surface_preserves_uncovered_underlay() {
 }
 
 #[test]
-fn any_number_of_overlapping_backgrounds_is_composed() {
-    let marker = 1_u64 << 63;
+fn maximum_overlapping_background_placements_fail_before_cell_writes() {
+    let background = TextStyle::new((1_u64 << 63) | (5 << 33));
     let empty = frame("", 1, 0, None);
     let surfaces = (0..MAX_LAYOUT_NODES)
         .map(|order| {
-            let order = u64::try_from(order).expect("paint order");
-            PaintSurface::new(empty.clone(), VisualLayer::Content, order)
-                .with_origin(0, 0)
-                .with_background(
-                    LayoutRect { x: 0, y: 0, width: 1, height: 1 },
-                    TextStyle::new(marker | ((1 + order % 7) << 33)),
-                )
+            PaintSurface::new(
+                empty.clone(),
+                VisualLayer::Content,
+                u64::try_from(order).expect("paint order"),
+            )
+            .with_origin(0, 0)
+            .with_background(LayoutRect { x: 0, y: 0, width: 1, height: 1 }, background)
         })
         .collect::<Vec<_>>();
 
-    let composed = compose(1, 1, &surfaces).expect("backgrounds never fail a frame");
+    let error = compose(1, 1, &surfaces).expect_err("background overdraw must be bounded");
 
-    let last = u64::try_from(MAX_LAYOUT_NODES - 1).expect("paint order");
-    let style = composed.screen().cell(0, 0).expect("cell").style();
-    assert_eq!(style.id(), marker | ((1 + last % 7) << 33), "the last one shows");
+    assert_eq!(
+        error,
+        CompositorError::BackgroundCellLimitExceeded {
+            actual: MAX_COMPOSITE_BACKGROUND_OVERDRAW + 1,
+            maximum: MAX_COMPOSITE_BACKGROUND_OVERDRAW,
+        }
+    );
 }

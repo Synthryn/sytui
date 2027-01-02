@@ -1,11 +1,11 @@
-import { useContext, useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, type RefObject } from "react";
 import {
   focusHostOf,
   instanceOfHandle,
+  latestFocusHost,
   type DirectFocusHost,
   type DirectHandle,
 } from "../../../react/index.ts";
-import { FocusHostContext } from "../../../direct-focus.ts";
 import { useEvent } from "../utils.ts";
 import { instanceOf, isTopmost, within, type Layer } from "./layers.ts";
 
@@ -32,12 +32,11 @@ export function useEarlyEscape(props: UseEarlyEscapeProps): void {
   const { ref, isDisabled } = props;
   const isWaiting = useEvent(props.isWaiting);
   const onEscape = useEvent(props.onEscape);
-  const app = useContext(FocusHostContext);
   useLayoutEffect(() => {
     if (isDisabled) return undefined;
     const handle = ref.current;
     const instance = handle === null ? undefined : instanceOfHandle(handle);
-    const host = (instance === undefined ? undefined : focusHostOf(instance)) ?? app;
+    const host = (instance === undefined ? undefined : focusHostOf(instance)) ?? latestFocusHost();
     if (host === undefined) return undefined;
     const layer: WaitingLayer = { ref, isWaiting };
     const layers = stacks.get(host) ?? [];
@@ -64,5 +63,5 @@ export function useEarlyEscape(props: UseEarlyEscapeProps): void {
       stop();
       layers.splice(layers.indexOf(layer), 1);
     };
-  }, [ref, app, isDisabled, isWaiting, onEscape]);
+  }, [ref, isDisabled, isWaiting, onEscape]);
 }

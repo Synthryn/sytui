@@ -23,13 +23,13 @@ fn sized(id: u64, width: u32, height: u32) -> LayoutNode {
 }
 
 fn cells(result: &LayoutResult, id: u64) -> LayoutRect {
-    result.placements.all().iter().find(|placement| placement.id == id).expect("placement").rect
+    result.placements.iter().find(|placement| placement.id == id).expect("placement").rect
 }
 
 fn exact(result: &LayoutResult, id: u64) -> LayoutRect {
     let (units, placements) = result.placements.exact().expect("placements in units");
     assert_eq!(units, UNITS);
-    placements.all().iter().find(|placement| placement.id == id).expect("placement").rect
+    placements.iter().find(|placement| placement.id == id).expect("placement").rect
 }
 
 #[test]
@@ -136,7 +136,7 @@ fn a_scroll_offset_told_in_rows_keeps_its_exact_value() {
     let scrolled =
         adapter.solve_incremental(&page(5 * UNITS.rows), &mut cache, &[2]).expect("scrolled");
     assert_eq!(exact(&scrolled, 3).y, -(30 * 64));
-    let told = scrolled.placements.all().iter().find(|placement| placement.id == 2).expect("pane");
+    let told = scrolled.placements.iter().find(|placement| placement.id == 2).expect("pane");
     assert_eq!(told.scroll_offset.rows, 2);
     let echoed =
         adapter.solve_incremental(&page(2 * UNITS.rows), &mut cache, &[2]).expect("echoed");

@@ -14,8 +14,6 @@ export function observePointer(
   consumed: Set<number>,
   input: NativePointer,
 ): boolean {
-  // The release of an earlier press that was consumed may be lost.
-  if (input.phase === "press") consumed.delete(input.pointer);
   let taken = false;
   const at = input.target === null ? undefined : graph.resolve(input.target);
   // The host hit an element the app already unmounted (its next frame has not landed): a press on

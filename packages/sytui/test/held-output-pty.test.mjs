@@ -12,27 +12,19 @@ import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-p
 import { until } from "./support/until.mjs";
 
 const CHILD = fileURLToPath(new URL("./held-output-pty-child.mjs", import.meta.url));
-const MENU_CHILD = fileURLToPath(new URL("./tmux-menu-pty-child.mjs", import.meta.url));
 const ENTER_ALT = "\u001b[?1049h";
 const LEAVE_ALT = "\u001b[?1049l";
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
-async function start(
-  t,
-  mode,
-  nodeOptions = [],
-  onStart = () => undefined,
-  env = {},
-  child = CHILD,
-) {
+async function start(t, mode, nodeOptions = [], onStart = () => undefined, env = {}) {
   assert.ok(nodePty, "node-pty is required");
   // Under a shell, as a user runs it: a process that leads the terminal's session takes the
   // terminal with it when it dies, and nothing can be printed afterwards.
   const script = '"$0" "$@"; sleep 1; stty -a; sleep 1';
   const terminal = nodePty.spawn(
     "/bin/sh",
-    ["-c", script, process.execPath, ...nodeOptions, child],
+    ["-c", script, process.execPath, ...nodeOptions, CHILD],
     {
       cols: 100,
       rows: 24,
@@ -67,7 +59,6 @@ function answerAsThemed(terminal) {
     ["\u001b]11;?\u001b\\", () => `\u001b]11;${background}\u001b\\`],
     ["\u001b[?u", () => "\u001b[?9u"],
     ["\u001bP$q q\u001b\\", () => "\u001bP1$r2 q\u001b\\"],
-    ["\u001b[8$p", () => "\u001b[8;2$y"],
     ["\u001b[c", () => "\u001b[?62;22c"],
     ["\u001b]111\u001b\\", () => ((background = "rgb:0000/0000/0000"), "")],
   ];
@@ -87,50 +78,6 @@ function answerAsThemed(terminal) {
     }
     pending = pending.slice(-16);
   });
-}
-
-/** A terminal that names itself Ghostty and has the Kitty keyboard protocol, with no flag set. */
-function answerAsGhostty(terminal) {
-  let pending = "";
-  terminal.onData((chunk) => {
-    pending += chunk;
-    for (const [question, answer] of [
-      ["\u001b[>q", "\u001bP>|ghostty 1.2.0\u001b\\"],
-      ["\u001b[?u", "\u001b[?0u"],
-      ["\u001b[c", "\u001b[?62;22c"],
-    ]) {
-      const parts = pending.split(question);
-      pending = parts.join("");
-      for (let count = 1; count < parts.length; count += 1) terminal.write(answer);
-    }
-    pending = pending.slice(-16);
-  });
-}
-
-/**
- * The modes that are not as they were, by number, and the Kitty keyboard flags of the main screen,
- * which had `outerFlags`: each screen has flags of its own.
- */
-function leftChanged(output, outerFlags = "0") {
-  // Autowrap and the cursor are on in a terminal nobody has changed.
-  const modes = new Map();
-  const flags = new Map([["main", outerFlags]]);
-  let screen = "main";
-  for (const [, set, named, to] of output
-    .replaceAll("\u001b", "<ESC>")
-    .matchAll(/<ESC>\[(?:=(\d+);1u|(\??[\d;]+)([hl]))/g)) {
-    if (set !== undefined) {
-      flags.set(screen, set);
-      continue;
-    }
-    const numbers = named.replace("?", "").split(";");
-    for (const number of numbers) {
-      if (["47", "1047", "1049"].includes(number)) screen = to === "h" ? "other" : "main";
-      modes.set(`${named.startsWith("?") ? "?" : ""}${number}`, to);
-    }
-  }
-  const changed = [...modes].filter(([mode, to]) => to !== (/^\?(?:7|25)$/.test(mode) ? "h" : "l"));
-  return { modes: changed.map(([mode]) => mode), flags: flags.get("main") };
 }
 
 async function seen(t, run, text) {
@@ -220,7 +167,6 @@ for (const [mode, ending] of [
       const go = join(directory, "go");
       const run = await start(t, mode, [], answerAsThemed, { SYTUI_TEST_HELD_GO: go });
       await seen(t, run, "page-up");
-      await seen(t, run, "\u001b[8h");
       if (!mode.startsWith("split")) await seen(t, run, "\u001b]11;#1014");
       writeFileSync(go, "");
       await until(
@@ -239,64 +185,9 @@ for (const [mode, ending] of [
       assert.equal(last(/<ESC>\[\d q/g), "<ESC>[2 q");
       assert.equal(last(/<ESC>\[=\d+;1u/g), "<ESC>[=9;1u");
       assert.ok(!run.output.includes("\u001b[<u"), "nothing was pushed");
-      assert.deepEqual(leftChanged(run.output, "9"), { modes: [], flags: "9" });
     },
   );
 }
-
-test("a killed linear app leaves no mode on and the line mode as it was", { skip }, async (t) => {
-  const run = await start(t, "linear-kill");
-  await until(
-    t.signal,
-    () => run.exited,
-    () => "no exit",
-  );
-  assert.ok(run.output.includes("\u001b[?2004h"), "pastes were never told apart");
-  assert.deepEqual(leftChanged(run.output), { modes: [], flags: "0" });
-  for (const flag of ["icanon", "isig", "echo"]) {
-    assert.match(run.output, new RegExp(`(^|\\s)${flag}(\\s|$)`, "m"), `${flag} is off`);
-  }
-  // Standard error stays where a screen reader follows it.
-  assert.ok(run.output.includes("held-stderr"), "standard error was lost");
-});
-
-test("a killed app leaves no progress on the tab and no link open", { skip }, async (t) => {
-  const run = await start(t, "marks-kill", [], answerAsGhostty, { TERM_PROGRAM: "ghostty" });
-  await until(
-    t.signal,
-    () => run.exited,
-    () => "no exit",
-  );
-  assert.ok(run.output.includes("\u001b]9;4;1;50\u0007"), "no progress was shown");
-  const output = run.output.replaceAll("\u001b", "<ESC>").replaceAll("\u0007", "<BEL>");
-  assert.equal([...output.matchAll(/<ESC>\]9;4;(\d)/g)].at(-1)[1], "0", "progress stays");
-  assert.equal([...output.matchAll(/<ESC>\]8;[^;]*;([^<]*)</g)].at(-1)[1], "", "a link is open");
-});
-
-// Ghostty keeps keyboard flags for each screen, and a tall menu is drawn on the other one.
-test("an app killed under an open menu leaves both screens' keys alone", { skip }, async (t) => {
-  const run = await start(t, "menu", [], answerAsGhostty, { TERM_PROGRAM: "ghostty" }, MENU_CHILD);
-  const shownPid = () => /footer of (\d+)/u.exec(run.output)?.[1];
-  await until(
-    t.signal,
-    () => shownPid() !== undefined && run.output.includes("\u001b[=5;1u"),
-    () => JSON.stringify(run.output.slice(-600)),
-  );
-  const pid = Number(shownPid());
-  process.kill(pid, "SIGUSR2");
-  await seen(t, run, "menu row 8");
-  assert.ok(
-    run.output.lastIndexOf(ENTER_ALT) > run.output.lastIndexOf(LEAVE_ALT),
-    "no menu screen",
-  );
-  process.kill(pid, "SIGKILL");
-  await until(
-    t.signal,
-    () => run.exited,
-    () => "no exit",
-  );
-  assert.deepEqual(leftChanged(run.output), { modes: [], flags: "0" });
-});
 
 // A script that starts the app again shares its process group with it, like the killed one did.
 test("a killed app that a script starts again keeps its raw mode", { skip }, async (t) => {

@@ -20,7 +20,6 @@ import {
 } from "./ssh-session-validation.ts";
 import type { WriterWriteResult } from "./writer.ts";
 import { isPromiseLike } from "../runtime/guards.ts";
-import { append } from "../runtime/append.ts";
 
 export function feedSshInput(
   context: SshRemoteSessionContext,
@@ -57,7 +56,7 @@ export function feedSshInput(
     );
     acceptedBytes += result.acceptedBytes;
     context.inputBytes += result.acceptedBytes;
-    append(events, result.events);
+    events.push(...result.events);
     try {
       emitSshEvents(context, result.events, lifecycleToken);
     } catch (cause: unknown) {

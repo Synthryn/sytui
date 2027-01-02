@@ -48,15 +48,6 @@ python3 scripts/qualification/kitty-centring.py          # --out DIR keeps the s
 It measures the ink of each label in Kitty's own screenshot and fails when one is more than 1.5 px
 off the middle, when controls of one size differ in height, or when a fill has a hole.
 
-Check that the letters beside pictures stay:
-
-```sh
-python3 scripts/qualification/kitty-letters.py
-```
-
-It draws text in cells beside progress bars that are pictures and fails when Kitty's own text of the
-screen misses a letter.
-
 On Linux with X11, check that the window of an input method stays at the caret (needs Pillow and a
 display without a window manager):
 

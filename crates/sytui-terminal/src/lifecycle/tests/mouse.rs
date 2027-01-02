@@ -342,7 +342,6 @@ fn the_bidi_layout_the_session_switched_on_is_off_while_suspended_and_after_the_
     session.acquire_bidi_layout().expect("acquire");
     session.acquire_bidi_layout().expect("a second request writes nothing");
     assert_eq!(session.io().output(), b"\x1b[8h");
-    assert_eq!(session.changed_settings().restore_bytes(), b"\x1b[8l", "for a killed app");
     assert!(session.mode_replay().ends_with(b"\x1b[8h"));
     session.suspend().expect("suspend");
     assert_eq!(session.io().output(), b"\x1b[8h\x1b[8l");
@@ -352,25 +351,11 @@ fn the_bidi_layout_the_session_switched_on_is_off_while_suspended_and_after_the_
 }
 
 #[test]
-fn a_restore_that_failed_still_says_what_is_left_to_undo() {
-    let mut session =
-        TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
-            .expect("fake platform opens");
-    session.acquire_bidi_layout().expect("bidi layout");
-    session.io_mut_for_test().fail_write(TerminalIoError::Failed);
-    session.close().expect_err("the write fails");
-    assert_eq!(session.changed_settings().restore_bytes(), b"\x1b[8l");
-    session.close().expect("the second try");
-    assert_eq!(session.changed_settings().restore_bytes(), b"");
-}
-
-#[test]
 fn a_session_that_did_not_switch_the_bidi_layout_never_writes_the_mode() {
     let mut session =
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
             .expect("fake platform opens");
     session.acquire_focus_reporting().expect("acquire focus reporting");
-    assert_eq!(session.changed_settings().restore_bytes(), b"");
     session.restore().expect("restore");
     assert_eq!(session.io().output(), b"\x1b[?1004h\x1b[?1004l");
 }

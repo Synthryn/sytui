@@ -206,12 +206,7 @@ export class NativeInteractionRouteBridge {
       );
     let checked: InteractionResult<NativeIdentityIndex>;
     try {
-      checked = validateNativeEvidence(
-        artifacts,
-        evidence,
-        this.#sessionGeneration,
-        this.#interaction.evidenceMemory,
-      );
+      checked = validateNativeEvidence(artifacts, evidence, this.#sessionGeneration);
     } catch (cause: unknown) {
       return targetError(
         "interaction.native.publish",
@@ -259,13 +254,7 @@ export class NativeInteractionRouteBridge {
         // The render that committed its own projection of this evidence left nothing to project.
         projected = isRenderProjection(this.#interaction, artifacts, evidence)
           ? artifacts
-          : projectNativeEvidence(
-              artifacts,
-              evidence,
-              this.#sessionGeneration,
-              checked.value,
-              this.#interaction.evidenceMemory,
-            );
+          : projectNativeEvidence(artifacts, evidence, this.#sessionGeneration, checked.value);
       } catch (cause: unknown) {
         return failure(
           routeError(

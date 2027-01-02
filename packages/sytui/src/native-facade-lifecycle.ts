@@ -4,7 +4,7 @@ import { settlesWithin } from "./runtime/settle-within.ts";
 import { ReentrantQueueWaitError } from "./host/interaction-handlers.ts";
 import { NativeInputIdleError } from "./host/native-input-publication-private.ts";
 import { nativeClipboard } from "./terminal-services/clipboard.ts";
-import { detectTerminalEnvironment } from "./terminal-services/environment.ts";
+import { detectEnvironment } from "./terminal-services/environment.ts";
 import { nativeNotify } from "./terminal-services/notify.ts";
 import { nativeProgramStatusSupport } from "./terminal-services/program-status.ts";
 import { nativeTerminalProgress } from "./terminal-services/progress.ts";
@@ -25,11 +25,10 @@ function terminalServices(
   terminal: SequenceSessionSource,
   environment: () => SytuiEnvironment,
   appName: () => string | undefined,
-  { terminalFocus, variables }: Pick<NativeFacadeBridge<unknown>, "terminalFocus" | "variables">,
 ) {
   return {
-    clipboard: nativeClipboard(terminal, environment, undefined, appName, variables !== undefined),
-    notify: nativeNotify(terminal, environment, terminalFocus),
+    clipboard: nativeClipboard(terminal, environment, undefined, appName),
+    notify: nativeNotify(terminal, environment),
     programStatusSupport: nativeProgramStatusSupport(terminal, environment),
     terminalColors: nativeTerminalColors(terminal, environment),
     writeSequence: nativeWriteSequence(terminal, environment),
@@ -143,7 +142,7 @@ export function attachNativeFacade<State>(
       reportedNativeFailure,
     );
   };
-  const environment = () => detectTerminalEnvironment(bridge.variables, app.capabilities);
+  const environment = (): SytuiEnvironment => detectEnvironment({ capabilities: app.capabilities });
   const terminal = gatedTerminal(app, bridge);
   const marks = terminalMarks(terminal, environment);
   bridge.dispose = createNativeFacadeDisposer(bridge, app, () => activeRuns, marks.restore);
@@ -155,7 +154,7 @@ export function attachNativeFacade<State>(
     ...(app.textSelection === undefined ? {} : { textSelection: app.textSelection }),
     capabilities: app.capabilities,
     ...marks.members,
-    ...terminalServices(terminal, environment, marks.windowTitle, bridge),
+    ...terminalServices(terminal, environment, marks.windowTitle),
     get keymap() {
       return app.keymap;
     },

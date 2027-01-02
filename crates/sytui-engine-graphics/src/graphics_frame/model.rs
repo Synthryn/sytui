@@ -360,7 +360,6 @@ pub struct GraphicsFramePlan {
     pub(super) resource_bytes: usize,
     pub(super) surface_count: usize,
     pub(super) placements: Vec<GraphicsFramePlacement>,
-    pub(super) lookup: super::lookup::PlanLookup,
     pub(super) opacity_raster_coverage: BTreeMap<u64, (usize, u64)>,
     /// Text anchors (by placement order) drawn into a visible raster placement.
     pub(super) text_raster_coverage: BTreeMap<u64, (usize, u64)>,
@@ -532,7 +531,8 @@ impl GraphicsFramePlan {
     #[must_use]
     pub fn has_text_raster_coverage(&self, text_order: u64) -> bool {
         self.text_raster_coverage.get(&text_order).is_some_and(|(source_order, revision)| {
-            *revision == self.revision && self.is_placed(*source_order)
+            *revision == self.revision
+                && self.placements.iter().any(|placement| placement.source_order() == *source_order)
         })
     }
 
@@ -556,7 +556,8 @@ impl GraphicsFramePlan {
     #[must_use]
     pub fn has_opacity_raster_coverage(&self, opacity_order: u64) -> bool {
         self.opacity_raster_coverage.get(&opacity_order).is_some_and(|(source_order, revision)| {
-            *revision == self.revision && self.is_placed(*source_order)
+            *revision == self.revision
+                && self.placements.iter().any(|placement| placement.source_order() == *source_order)
         })
     }
 
@@ -580,7 +581,8 @@ impl GraphicsFramePlan {
     #[must_use]
     pub fn has_raster_coverage(&self, order: u64) -> bool {
         self.raster_coverage.get(&order).is_some_and(|(source_order, revision)| {
-            *revision == self.revision && self.is_placed(*source_order)
+            *revision == self.revision
+                && self.placements.iter().any(|placement| placement.source_order() == *source_order)
         })
     }
 
@@ -655,7 +657,9 @@ impl GraphicsFramePlan {
     /// not leave a stale terminal placement visible for that source order.
     #[must_use]
     pub fn has_promotion_fallback(&self, source_order: usize) -> bool {
-        self.promotion.as_ref().is_some_and(|plan| plan.falls_back(source_order))
+        self.promotion.as_ref().is_some_and(|plan| {
+            plan.fallbacks().iter().any(|fallback| fallback.source_order() == source_order)
+        })
     }
 
     /// Return whether a placement may be emitted by a graphics adapter.

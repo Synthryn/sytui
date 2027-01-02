@@ -9,9 +9,6 @@ import { useAscii, useFewColors, useNoColor } from "../../react/root-context.ts"
 /** The glyphs of 1/8 to 7/8 of a cell, filling from the left. */
 export const PARTIAL_BLOCKS = ["▏", "▎", "▍", "▌", "▋", "▊", "▉"] as const;
 
-/** The glyphs of 1/8 to all of a cell, filling from the bottom. */
-export const LOWER_BLOCKS = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"] as const;
-
 /**
  * The glyphs of a track `width` cells wide filled to `fraction` (0..1): `filled` is painted in the
  * fill colour, `rest` in the track colour. Block glyphs fill to 1/8 of a cell; ASCII rounds to a cell.

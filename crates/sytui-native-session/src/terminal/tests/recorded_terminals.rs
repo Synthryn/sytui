@@ -370,25 +370,23 @@ fn ask_again(terminal: &mut NativeTerminal, fake: &mut FakeTerminal) {
     finish_proof(terminal, fake);
 }
 
-/// A page over a limit says nothing about the terminal: its proof stays, and it is not asked.
-#[test]
-fn a_page_over_a_limit_is_told_and_no_question_goes_out() {
-    let (terminal, _) = start(KITTY_0_32_2);
-    let asked = terminal.next_runtime_kitty_reply_deadline();
-    terminal.leave_pictures_for_page("over a limit");
-    assert_eq!(terminal.observation().render_backend, "cell");
-    assert_eq!(terminal.observation().graphics_proof, "cells");
-    assert_eq!(terminal.graphics_loss_field().as_deref(), Some("over a limit"));
-    assert_eq!(terminal.next_runtime_kitty_reply_deadline(), asked, "no question is due");
+fn go_over_a_limit(terminal: &mut NativeTerminal) {
+    terminal.note_frame_without_pictures(Some("over a limit"));
+    terminal.give_up_graphics_for_frame_without_pictures();
+}
 
-    let page = |pictures| sytui_engine::PictureDemand::new(1, pictures, 1, 1);
-    for pictures in [1_000, 1_000, 950] {
-        assert!(!terminal.resume_pictures_for_page(page(pictures)), "{pictures} pictures");
+/// A page over a limit says nothing about the terminal, and it may shrink much later.
+#[test]
+fn a_page_over_a_limit_is_told_and_tried_again_until_it_fits() {
+    let (mut terminal, mut fake) = start(KITTY_0_32_2);
+    for _ in 0..6 {
+        go_over_a_limit(&mut terminal);
         assert_eq!(terminal.observation().render_backend, "cell");
+        assert_eq!(terminal.graphics_loss_field().as_deref(), Some("over a limit"));
+        ask_again(&mut terminal, &mut fake);
+        assert_eq!(terminal.observation().render_backend, "kitty");
+        assert_eq!(terminal.graphics_loss_field(), None);
     }
-    assert!(terminal.resume_pictures_for_page(page(500)));
-    assert_eq!(terminal.observation().render_backend, "kitty");
-    assert_eq!(terminal.graphics_loss_field(), None);
 }
 
 /// The page fits again, but by now the terminal refuses each picture: it is asked as often as one
@@ -396,11 +394,9 @@ fn a_page_over_a_limit_is_told_and_no_question_goes_out() {
 #[test]
 fn a_terminal_that_refuses_pictures_after_a_page_over_a_limit_is_left_alone() {
     let (mut terminal, mut fake) = start(KITTY_0_32_2);
-    for pictures in [5, 4, 3, 2, 1] {
-        let page = |pictures| sytui_engine::PictureDemand::new(1, pictures, 1, 1);
-        terminal.leave_pictures_for_page("over a limit");
-        assert!(!terminal.resume_pictures_for_page(page(pictures)));
-        assert!(terminal.resume_pictures_for_page(page(pictures - 1)));
+    for _ in 0..5 {
+        go_over_a_limit(&mut terminal);
+        ask_again(&mut terminal, &mut fake);
     }
     let mut refuse = |terminal: &mut NativeTerminal| {
         let plan = plan(&terminal.probe_generation(), terminal.resize_generation, &[(1, 0)]);

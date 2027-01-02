@@ -67,8 +67,6 @@ pub enum SplitFooterOp {
         rows: Vec<String>,
         /// The caller's number for this write, higher than those before, to ask about it later.
         ticket: Option<u32>,
-        /// Set for views held out of a frame: the frame is drawn in the same write.
-        hand_over: Option<HandOver>,
     },
     /// Lay rows written above the footer out again. `replaced` are those still right above it,
     /// to be swapped for `rows[kept..]`; when either set does not fit on screen, or `replaced`
@@ -83,15 +81,6 @@ pub enum SplitFooterOp {
     },
     /// Clear the screen and scrollback.
     ClearScrollback,
-}
-
-/// Rows that were in the footer, or never on the screen, until the frame they are painted from.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct HandOver {
-    /// The height of the footer in the last frame.
-    pub footer_rows: u16,
-    /// The last transaction whose views are printed with this.
-    pub transaction: u64,
 }
 
 /// The numbered writes the terminal took, as runs without a gap: few are refused.

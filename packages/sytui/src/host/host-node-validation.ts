@@ -455,10 +455,6 @@ function sameCapabilitySnapshot(left: CapabilitySnapshot, right: CapabilitySnaps
   );
 }
 
-/**
- * A transaction that `writesNothing` only names a frame the native session draws, in bytes that are
- * admitted on their own: a stop or a resize meanwhile makes neither it nor the frame invalid.
- */
 export function assertValidTerminalTransaction(
   transaction: TerminalTransaction,
   context: Readonly<{
@@ -467,7 +463,7 @@ export function assertValidTerminalTransaction(
     readonly probes: ProbeBrokerSnapshot;
     readonly session: TerminalSessionSnapshot;
   }>,
-  writesNothing = false,
+  allowBaselineMismatch = false,
 ): void {
   const validation = validateContractValue("TerminalTransaction", transaction);
   if (
@@ -491,15 +487,15 @@ export function assertValidTerminalTransaction(
   if (!sameCapabilitySnapshot(transaction.capabilitySnapshot, context.capabilities.capabilities)) {
     throw new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
   }
-  if (writesNothing) return;
   if (transaction.modeEpoch !== context.session.mode.epoch) {
     throw new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
   }
   if (
-    (context.session.recoveryState === "full-frame-required" &&
+    !allowBaselineMismatch &&
+    ((context.session.recoveryState === "full-frame-required" &&
       transaction.baselineFrameId !== null) ||
-    (transaction.baselineFrameId !== null &&
-      transaction.baselineFrameId !== context.session.baselineFrameId)
+      (transaction.baselineFrameId !== null &&
+        transaction.baselineFrameId !== context.session.baselineFrameId))
   ) {
     throw new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
   }

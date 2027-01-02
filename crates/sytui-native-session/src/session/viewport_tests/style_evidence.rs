@@ -249,45 +249,6 @@ pub(super) fn repeated_host_witness_rebind_does_not_republish_the_first_native_g
 }
 
 #[test]
-pub(super) fn only_a_reply_the_worker_has_not_read_opens_the_graphics_answer_again() {
-    let hook = RenderDelayHook::new();
-    let session =
-        NativeSession::with_event_limit_and_trusted_graphics_and_render_hook(8, Arc::clone(&hook));
-    session.commit_handle(&root_batch(1)).expect("blocking commit accepted");
-    hook.entered.wait();
-
-    let route = crate::NativeHostRouteWitness {
-        route: String::from("route-a"),
-        route_generation: String::from("generation-a"),
-        epoch: String::from("epoch-a"),
-    };
-    assert!(session.bind_host_route_witness_handle(Some(route.clone())).expect("bind route"));
-    let generation = mark_test_terminal_physical(&session);
-    session.state.lock().expect("session state").native_graphics_evidence =
-        Some(crate::NativeVectorGraphicsEvidence {
-            route: route.route,
-            route_generation: route.route_generation,
-            epoch: route.epoch,
-            native_session_generation: generation.session().to_string(),
-            native_route_generation: generation.route().to_owned(),
-            resize_generation: String::from("0"),
-        });
-    let proven = || session.native_vector_graphics_evidence_handle().expect("evidence").is_some();
-    assert!(proven());
-
-    // A key, a wheel step, a focus report and a paste.
-    for typed in ["j", "\x1b[<65;3;3M", "\x1b[I", "\x1b[200~text\x1b[201~"] {
-        assert!(session.feed_input_handle(typed.as_bytes()).expect("input accepted") > 0);
-        assert!(proven(), "{typed:?} took the answer back");
-    }
-    assert!(session.feed_input_handle(b"\x1b_Gi=17;ERR\x1b\\").expect("reply accepted") > 0);
-    assert!(!proven(), "an unread reply may be a refusal");
-
-    hook.release.wait();
-    session.dispose_handle().expect("dispose");
-}
-
-#[test]
 pub(super) fn contextual_color_profile_is_applied_by_the_native_encoder() {
     let ansi16 = String::from_utf8(styled_output(Some("ansi16"), Some(false)))
         .expect("native ANSI16 output");

@@ -15,7 +15,6 @@ use sytui_protocol::{
 fn placement(result: &sytui_engine::LayoutResult, id: u64) -> sytui_engine::LayoutPlacement {
     result
         .placements
-        .all()
         .iter()
         .find(|candidate| candidate.id == id)
         .copied()

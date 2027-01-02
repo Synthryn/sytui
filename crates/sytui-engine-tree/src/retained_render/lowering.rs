@@ -53,7 +53,7 @@ pub(super) fn build_paint_nodes(
     let radii =
         if lines.is_empty() { corner_radii(node, record) } else { crate::CornerRadii::default() };
     let order = u64::try_from(record.placement.source_order).unwrap_or(u64::MAX);
-    let cell = super::transform::cell_for_drawing(state);
+    let cell = state.cell_pixel_metrics.map_or((8, 16), |cell| (cell.width(), cell.height()));
     let paint = NodePaint {
         state,
         record,

@@ -382,7 +382,6 @@ fn frame_plan(
 ) -> KittyFramePlan {
     KittyFramePlan {
         file_uploads: false,
-        may_wait: false,
         geometry: KittyFrameGeometry {
             session_generation: 7,
             route_generation: String::from(KITTY_ROUTE),

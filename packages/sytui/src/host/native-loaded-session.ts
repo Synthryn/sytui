@@ -1,5 +1,5 @@
 import type { InputCompositionPhase, InputSignal } from "./input-types.ts";
-import { carryAppliedWitness } from "./native-applied-witness-reader.ts";
+import { carryAppliedTransaction } from "./native-applied-witness-reader.ts";
 import { installNativeLoadedComputedStyleMethod } from "./native-computed-style.ts";
 import type { NativeCommitContext } from "./native-context.ts";
 import type { NativeSessionHandle } from "./native-public-types.ts";
@@ -166,7 +166,7 @@ export function installNativeLoadedSessionMethods(
       receiverGuard(this);
       return lastAppliedCommit.call(handle);
     };
-    carryAppliedWitness(read, lastAppliedCommit);
+    carryAppliedTransaction(read, lastAppliedCommit);
     defineProperty(target, "lastAppliedCommit", { value: read });
   }
   installNativeLoadedObservationMethods(target, handle, receiverGuard);
@@ -248,15 +248,9 @@ function installNativeLoadedSplitFooterMethods(
   }
   if (handle.writeAbove !== undefined) {
     defineProperty(target, "writeAbove", {
-      value: function (
-        this: unknown,
-        rows: readonly string[],
-        ticket?: number,
-        footerRows?: number,
-        transaction?: string,
-      ) {
+      value: function (this: unknown, rows: readonly string[], ticket?: number) {
         receiverGuard(this);
-        return handle.writeAbove?.(rows, ticket, footerRows, transaction);
+        return handle.writeAbove?.(rows, ticket);
       },
     });
   }

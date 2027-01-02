@@ -2,10 +2,10 @@
 
 use super::super::{
     BTreeMap, BTreeSet, BindingError, BindingResult, InputEvent, Key, LayoutOverlay,
-    ProtocolSemanticEvent, TerminalInputEvent, VecDeque,
+    NativeGeometryHitRegion, NativeGeometryPlacement, NativeInteractionGeometry,
+    ProtocolSemanticEvent, TargetBinding, TerminalInputEvent, VecDeque,
 };
-use super::{CommitContext, ContextBase, InFlightWork, PendingCommit, PendingInput, PendingWork};
-use crate::types::KeptGeometry;
+use super::{CommitContext, PendingCommit, PendingInput, PendingWork};
 use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
 
 pub(crate) fn add_resident_bytes(total: &mut usize, additional: usize) -> BindingResult<()> {
@@ -73,15 +73,9 @@ pub(crate) fn add_btree_set_resident_bytes<T>(
 }
 
 pub(crate) fn commit_context_allocated_bytes(context: &CommitContext) -> BindingResult<usize> {
-    let mut total = context_bytes_without_evidence(context)?;
-    add_resident_bytes(&mut total, context.target_bindings.resident_bytes())?;
-    add_resident_bytes(&mut total, context.style_states.resident_bytes())?;
-    Ok(total)
-}
-
-fn context_bytes_without_evidence(context: &CommitContext) -> BindingResult<usize> {
     let mut total = 0;
     add_optional_string_capacity(&mut total, context.frame.as_ref())?;
+    add_capacity::<TargetBinding>(&mut total, context.target_bindings.capacity())?;
     add_capacity::<LayoutOverlay>(&mut total, context.overlays.capacity())?;
     add_capacity::<sytui_engine::ScrollCommand>(&mut total, context.scroll.commands.capacity())?;
     add_btree_set_resident_bytes(&mut total, &context.overlay_backdrops)?;
@@ -93,6 +87,7 @@ fn context_bytes_without_evidence(context: &CommitContext) -> BindingResult<usiz
         add_optional_string_capacity(&mut total, snapshot.route.as_ref())?;
         add_string_capacity(&mut total, &snapshot.route_generation)?;
     }
+    add_resident_bytes(&mut total, context.style_states.resident_bytes())?;
     Ok(total)
 }
 
@@ -185,30 +180,46 @@ pub(crate) fn pending_input_resident_bytes(
     Ok(total)
 }
 
-/// What a waiting commit takes. The bindings and states it shares with `base`, the context before
-/// it, are there without it: counted for each commit, those of a few thousand elements let only
-/// one commit wait.
 pub(crate) fn pending_commit_resident_bytes_for(
     batch_bytes: usize,
     context: &CommitContext,
-    base: &ContextBase,
 ) -> BindingResult<usize> {
     let mut total = size_of::<PendingCommit>();
     add_resident_bytes(&mut total, batch_bytes)?;
-    add_resident_bytes(&mut total, context_bytes_without_evidence(context)?)?;
-    add_resident_bytes(&mut total, context.evidence_bytes_beyond(base))?;
+    add_resident_bytes(&mut total, commit_context_allocated_bytes(context)?)?;
     Ok(total)
 }
 
-/// What `geometry` holds, part of which other geometries and the engine share.
-pub(crate) fn kept_geometry_resident_bytes(geometry: &KeptGeometry) -> BindingResult<usize> {
-    let mut total = size_of::<KeptGeometry>();
+/// Heap bytes a hit region owns beyond its inline size: only a rounded mask holds any.
+pub(crate) fn native_geometry_hit_region_resident_bytes(
+    region: &NativeGeometryHitRegion,
+) -> BindingResult<usize> {
+    let mut total = 0;
+    if let Some(mask) = region.rounded_mask.as_ref() {
+        add_resident_bytes(&mut total, mask.data.capacity())?;
+        add_string_capacity(&mut total, &mask.shape_generation)?;
+    }
+    Ok(total)
+}
+
+pub(crate) fn native_interaction_geometry_resident_bytes(
+    geometry: &NativeInteractionGeometry,
+) -> BindingResult<usize> {
+    let mut total = 0;
     add_string_capacity(&mut total, &geometry.geometry_hash)?;
+    add_string_capacity(&mut total, &geometry.witness.transaction)?;
+    add_string_capacity(&mut total, &geometry.witness.session_generation)?;
+    add_string_capacity(&mut total, &geometry.witness.scene_revision)?;
+    add_string_capacity(&mut total, &geometry.witness.root_epoch)?;
     add_capacity::<String>(&mut total, geometry.active_conditions.capacity())?;
     for condition in &geometry.active_conditions {
         add_string_capacity(&mut total, condition)?;
     }
-    add_resident_bytes(&mut total, geometry.entries_resident_bytes())?;
+    add_capacity::<NativeGeometryPlacement>(&mut total, geometry.placements.capacity())?;
+    add_capacity::<NativeGeometryHitRegion>(&mut total, geometry.hit_regions.capacity())?;
+    for region in &geometry.hit_regions {
+        add_resident_bytes(&mut total, native_geometry_hit_region_resident_bytes(region)?)?;
+    }
     Ok(total)
 }
 
@@ -225,24 +236,4 @@ pub(crate) fn queued_rich_bytes(work: &VecDeque<PendingWork>) -> BindingResult<u
             .checked_add(bytes)
             .ok_or_else(|| BindingError::internal("native queued rich-byte accounting overflowed"))
     })
-}
-
-/// The bytes of a commit in `work` or `in_flight` that exceeds `bound` alone, or zero.
-pub(crate) fn oversized_commit_bytes(
-    work: &VecDeque<PendingWork>,
-    in_flight: Option<&InFlightWork>,
-    bound: usize,
-) -> usize {
-    let queued = work.iter().filter_map(|work| match work {
-        PendingWork::Commit(commit) => {
-            Some(commit.resident_bytes.saturating_add(commit.rich_resident_bytes))
-        }
-        _ => None,
-    });
-    // The rich bytes of a commit in flight are charged as execution.
-    let in_flight = match in_flight {
-        Some(InFlightWork::Commit { resident_bytes, .. }) => Some(*resident_bytes),
-        _ => None,
-    };
-    queued.chain(in_flight).find(|bytes| *bytes > bound).unwrap_or(0)
 }

@@ -1,4 +1,3 @@
-import { absoluteArtifacts } from "./absolute-artifacts.ts";
 import type { FocusManager } from "../core/interaction-focus.ts";
 import type { InteractionResult } from "../core/interaction-shared.ts";
 import { projectNativeEvidence, stageRenderProjection } from "./native-interaction-projection.ts";
@@ -306,16 +305,10 @@ function samePresentationArtifacts(
 ): boolean {
   const a = left.lifecycleTargets ?? [],
     b = right.lifecycleTargets ?? [];
-  const { places, ...known } = left,
-    { places: nextPlaces, ...next } = right;
   return (
-    // Where the hit regions are is no plain data: a deep comparison would find any two alike.
-    (places === nextPlaces ||
-      (places !== undefined && nextPlaces?.sameAs(places) === true) ||
-      isDeepStrictEqual(absoluteArtifacts(left).hitRegions, absoluteArtifacts(right).hitRegions)) &&
     a.length === b.length &&
     a.every((value, index) => value.metadata === b[index]?.metadata) &&
-    isDeepStrictEqual(known, next)
+    isDeepStrictEqual(left, right)
   );
 }
 
@@ -354,12 +347,7 @@ export function createNativePresentationPreparer(
       baseline.inFlight !== 0
     )
       throw new Error("native presentation has no settled input authority");
-    const checked = validateNativeEvidence(
-      artifacts,
-      request.evidence,
-      session,
-      host.evidenceMemory,
-    );
+    const checked = validateNativeEvidence(artifacts, request.evidence, session);
     if (!checked.ok) throw new Error(checked.error.remedy);
     const candidate = checked.value,
       next = candidate.commit;
@@ -371,13 +359,7 @@ export function createNativePresentationPreparer(
       BigInt(next.rootEpoch) !== baseline.root
     )
       throw new Error("native presentation changed its accepted scene or transaction");
-    const projected = projectNativeEvidence(
-      artifacts,
-      request.evidence,
-      session,
-      candidate,
-      host.evidenceMemory,
-    );
+    const projected = projectNativeEvidence(artifacts, request.evidence, session, candidate);
     if (!samePresentationArtifacts(artifacts, projected))
       throw new Error("native presentation changed interaction artifacts");
     let used = false,
@@ -636,12 +618,7 @@ export async function stageNativeRenderLayout(
     )
       throw new Error("native render layout does not match its host publication");
     const { prepared } = layout;
-    const checked = validateNativeEvidence(
-      prepared,
-      evidence,
-      prepared.sessionGeneration,
-      host.evidenceMemory,
-    );
+    const checked = validateNativeEvidence(prepared, evidence, prepared.sessionGeneration);
     if (!checked.ok) throw new Error(checked.error.remedy);
     layout.rootEpoch = context.rootEpoch;
     const projected = projectNativeEvidence(
@@ -649,7 +626,6 @@ export async function stageNativeRenderLayout(
       evidence,
       prepared.sessionGeneration,
       checked.value,
-      host.evidenceMemory,
     );
     stageRenderProjection(host, projected, evidence);
     layout.resolve({ artifacts: projected, outdated: runRenderLayoutEffects(host, evidence) });

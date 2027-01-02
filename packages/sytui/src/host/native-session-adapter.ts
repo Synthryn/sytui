@@ -730,14 +730,10 @@ function nativeOptionalSplitFooterMethods(
       : {}),
     ...(isFunction(writeAbove)
       ? {
-          writeAbove: guardedNativeMethod<
-            [readonly string[], number?, number?, string?],
-            Promise<void>
-          >(receiverGuard, (rows, ticket, footerRows, transaction) =>
-            completion(
-              writeAbove.call(value, [...rows], ticket, footerRows, transaction),
-              "scrollback write",
-            ),
+          writeAbove: guardedNativeMethod<[readonly string[], number?], Promise<void>>(
+            receiverGuard,
+            (rows, ticket) =>
+              completion(writeAbove.call(value, [...rows], ticket), "scrollback write"),
           ),
         }
       : {}),

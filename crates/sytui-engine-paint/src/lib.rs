@@ -44,28 +44,29 @@ pub use paint::{
     GradientShape, GradientStop, Image, MAX_GRADIENT_POSITION, MAX_PAINT_CLIP_DEPTH,
     MAX_PAINT_CLIPS, MAX_PAINT_CONTEXTS, MAX_PAINT_DEBUG_BYTES, MAX_PAINT_DEPTH,
     MAX_PAINT_DIMENSION, MAX_PAINT_GRADIENT_STOPS, MAX_PAINT_NODES, MAX_PAINT_PROMOTION_REASONS,
-    MAX_PAINT_RESOURCES, MAX_PAINT_TEXT_BYTES, MAX_PAINT_TEXT_METADATA_BYTES,
-    MAX_PAINT_TEXT_RANGES, MAX_PAINT_TRANSFORM_COMPONENT, MAX_PATH_COMMANDS, MAX_PATH_COORDINATE,
-    MAX_SHADOW_BLUR_RADIUS, NativeTextAnchor, NativeTextPolicy, NativeTextSource, OpacityGroup,
-    PAINT_TRANSFORM_IDENTITY, PATH_UNITS, PaintClip, PaintClipChain, PaintClipChainBuilder,
-    PaintClipChainNode, PaintClipId, PaintClipKind, PaintClipShape, PaintClipSpace, PaintColor,
-    PaintContextEntry, PaintContextId, PaintContextItem, PaintError, PaintErrorKind,
-    PaintEventIter, PaintIR, PaintLimits, PaintNode, PaintNodeIter, PaintNodeKind, PaintOrder,
-    PaintOrderEntry, PaintOrderError, PaintOrderErrorKind, PaintOrderKey, PaintPoint, PaintRect,
-    PaintResourceKind, PaintResourceRef, PaintResourceTable, PaintStackingContext,
-    PaintStackingContextKind, PaintStackingScope, PaintTextRange, PaintTransform,
-    PaintTraversalEvent, PaletteColor, Path, PathCap, PathCommand, PathFill, PathFillRule,
-    PathJoin, PathStroke, RasterPromotionMetadata, RasterPromotionReason, Rect, RoundedRect,
-    Shadow, StackingMetadata, Transform, canvas_path, shadow_extent,
+    MAX_PAINT_RESOURCES, MAX_PAINT_TEXT_BYTES, MAX_PAINT_TEXT_LIST_BYTES,
+    MAX_PAINT_TEXT_LIST_RANGES, MAX_PAINT_TEXT_METADATA_BYTES, MAX_PAINT_TEXT_RANGES,
+    MAX_PAINT_TRANSFORM_COMPONENT, MAX_PATH_COMMANDS, MAX_PATH_COORDINATE, MAX_SHADOW_BLUR_RADIUS,
+    NativeTextAnchor, NativeTextPolicy, NativeTextSource, OpacityGroup, PAINT_TRANSFORM_IDENTITY,
+    PATH_UNITS, PaintClip, PaintClipChain, PaintClipChainBuilder, PaintClipChainNode, PaintClipId,
+    PaintClipKind, PaintClipShape, PaintClipSpace, PaintColor, PaintContextEntry, PaintContextId,
+    PaintContextItem, PaintError, PaintErrorKind, PaintEventIter, PaintIR, PaintLimits, PaintNode,
+    PaintNodeIter, PaintNodeKind, PaintOrder, PaintOrderEntry, PaintOrderError,
+    PaintOrderErrorKind, PaintOrderKey, PaintPoint, PaintRect, PaintResourceKind, PaintResourceRef,
+    PaintResourceTable, PaintStackingContext, PaintStackingContextKind, PaintStackingScope,
+    PaintTextRange, PaintTransform, PaintTraversalEvent, PaletteColor, Path, PathCap, PathCommand,
+    PathFill, PathFillRule, PathJoin, PathStroke, RasterPromotionMetadata, RasterPromotionReason,
+    Rect, RoundedRect, Shadow, StackingMetadata, Transform, canvas_path, shadow_extent,
 };
 pub use raster_promotion::{
     MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_COMPARISONS, MAX_RASTER_PROMOTION_CONTEXTS,
-    MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_TEXT, MAX_RASTER_PROMOTION_WORK,
-    RasterPromotionCapability, RasterPromotionContext, RasterPromotionError,
-    RasterPromotionErrorKind, RasterPromotionFallback, RasterPromotionFallbackReason,
-    RasterPromotionLimits, RasterPromotionModalMarker, RasterPromotionPlan, RasterPromotionPlanner,
-    RasterPromotionProfile, RasterPromotionSearchMatch, RasterPromotionSelection,
-    RasterPromotionText, plan_raster_promotions, plan_raster_promotions_with_modal_marker,
+    MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_TEXT, MAX_RASTER_PROMOTION_TEXT_BYTES,
+    MAX_RASTER_PROMOTION_WORK, RasterPromotionCapability, RasterPromotionContext,
+    RasterPromotionError, RasterPromotionErrorKind, RasterPromotionFallback,
+    RasterPromotionFallbackReason, RasterPromotionLimits, RasterPromotionModalMarker,
+    RasterPromotionPlan, RasterPromotionPlanner, RasterPromotionProfile,
+    RasterPromotionSearchMatch, RasterPromotionSelection, RasterPromotionText,
+    plan_raster_promotions, plan_raster_promotions_with_modal_marker,
     plan_raster_promotions_with_profile,
 };
 pub use rgba_limits::{
@@ -77,4 +78,3 @@ pub use rgba_limits::{
 pub use icons::{glyph, is_known, names, path};
 pub use paint::style_color;
 pub use paint::{arcs_clear_of, corner_squares};
-pub use raster_promotion::NearbyEntries;

@@ -63,7 +63,6 @@ import { LIST_BOX_ITEM_CLASS_NAME, type ListBoxItemProps } from "./list-box-item
 import { LIST_BOX_SECTION_CLASS_NAME, type ListBoxSectionProps } from "./list-box-section.ts";
 import { VirtualFocusContext } from "../shared/collections/virtual-focus.ts";
 import { useRowClassName } from "../shared/lost-fills.ts";
-import { createParent } from "../shared/create-parent.ts";
 
 export interface ListBoxRenderProps extends RenderValues {
   /** The collection has no items. */
@@ -330,16 +329,16 @@ function ListBoxBody<T>(props: ListBoxBodyProps<T>): ReactElement {
       }
       const children = [...(state.collection.getChildren?.(node.key) ?? [])];
       nodes.push(
-        createParent(
+        createElement(
           ListBoxSectionView,
           { key: node.key, node, height: null },
-          children.map((child) => option(child, null)),
+          ...children.map((child) => option(child, null)),
         ),
       );
     }
   }
   if (isEmpty) nodes.push(...emptyRow(content(merged.renderEmptyState?.(values))));
-  return createParent(
+  return createElement(
     "div",
     toIntrinsicProps({
       id: merged.id,
@@ -356,7 +355,8 @@ function ListBoxBody<T>(props: ListBoxBodyProps<T>): ReactElement {
       role: "listbox",
       ref: behavior.rootRef,
     }),
-    [...nodes, ...dragNodes(dnd)],
+    ...nodes,
+    ...dragNodes(dnd),
   );
 }
 

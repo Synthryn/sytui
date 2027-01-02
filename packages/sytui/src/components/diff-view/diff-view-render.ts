@@ -6,7 +6,6 @@ import type { DiffFile, DiffHunk, DiffLine, DiffNote } from "./diff-patch.ts";
 import type { DiffRow } from "./diff-rows.ts";
 import { changedWords, cut } from "./diff-words.ts";
 import { sideOf, tokensOf, type Highlighted, type Side } from "./diff-view-highlight.ts";
-import { createParent } from "../shared/create-parent.ts";
 
 /** What drawing a row needs besides the row. */
 export interface RowContext {
@@ -51,35 +50,33 @@ export const noNewlineNote = (locale: string): string => ` \\ ${diffString(local
 function code(hunk: DiffHunk, line: DiffLine, side: Side, context: RowContext): ReactElement {
   const { classes, wrap } = context;
   const word = line.op === "add" ? classes.wordAdded : classes.wordRemoved;
-  return createParent(
+  return createElement(
     "div",
     {
       key: "code",
       className: `${classes.code} ${wrap ? classes.codeWrapped : classes.codeClipped}`,
       "data-text-line": "",
     },
-    [
-      ...cut(tokensOf(context.highlighted, hunk, line, side), changedWords(hunk, line)).map(
-        ({ token, text, changed }, index) =>
-          createElement(
-            "span",
-            {
-              key: index,
-              className: `${classes.token} ${classes.tokens[token.class]}${changed ? ` ${word}` : ""}`,
-              selectable: true,
-              "data-token": token.class,
-            },
-            text,
-          ),
-      ),
-      line.noNewline === true
-        ? createElement(
-            "span",
-            { key: "eof", className: classes.noNewline },
-            noNewlineNote(context.locale),
-          )
-        : null,
-    ],
+    ...cut(tokensOf(context.highlighted, hunk, line, side), changedWords(hunk, line)).map(
+      ({ token, text, changed }, index) =>
+        createElement(
+          "span",
+          {
+            key: index,
+            className: `${classes.token} ${classes.tokens[token.class]}${changed ? ` ${word}` : ""}`,
+            selectable: true,
+            "data-token": token.class,
+          },
+          text,
+        ),
+    ),
+    line.noNewline === true
+      ? createElement(
+          "span",
+          { key: "eof", className: classes.noNewline },
+          noNewlineNote(context.locale),
+        )
+      : null,
   );
 }
 

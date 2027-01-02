@@ -454,17 +454,6 @@ export function detectEnvironment(options: DetectEnvironmentOptions = {}): Sytui
   });
 }
 
-/** As `detectEnvironment`, for a terminal `variables` describe; without them the process's own. */
-export function detectTerminalEnvironment(
-  variables: Environment | undefined,
-  capabilities?: DetectEnvironmentOptions["capabilities"],
-): SytuiEnvironment {
-  return detectEnvironment({
-    ...(variables === undefined ? {} : { environment: variables }),
-    ...(capabilities === undefined ? {} : { capabilities }),
-  });
-}
-
 /**
  * A reader that returns the same object while the value it reads is unchanged, so a component
  * reading it at every render keeps a stable value.

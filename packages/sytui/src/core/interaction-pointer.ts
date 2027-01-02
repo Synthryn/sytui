@@ -20,7 +20,6 @@ import {
   type PointerButton,
 } from "./interaction-shared.ts";
 import { overColumn } from "./pointer-column.ts";
-import { positionIndex } from "../runtime/incremental-index.ts";
 import { listEdit, patchedArray } from "../runtime/list-edit.ts";
 import { success, failure } from "../runtime/result.ts";
 import { compareOrdinal } from "../runtime/text.ts";
@@ -67,29 +66,6 @@ export interface HitRegion {
   readonly disabled?: boolean;
   readonly roundedMask?: RoundedHitMask | null;
 }
-
-/** The placements a hit region takes its rectangles from, by their names in the native message. */
-export interface HitPlace {
-  readonly placement: string;
-  readonly owner: string | null;
-}
-
-/** Where a hit region is, which a scroll changes, as opposed to what it is. */
-export type HitBox = Pick<HitRegion, "rect" | "clipRect" | "ownerSpan" | "parts" | "visible">;
-
-/** Where the placements of one commit stand. Another commit, were it only a scroll, has another. */
-export interface HitPlaces {
-  /** The names of the placements of which something shows. */
-  readonly inView: readonly string[];
-  boxOf(place: HitPlace): HitBox;
-}
-
-/** A hit region without its rectangles: they are those of `place` in the places of the commit. */
-export interface PlacedHitRegion extends Omit<HitRegion, keyof HitBox | "scrollOffset"> {
-  readonly place: HitPlace;
-}
-
-export type HitRegionRecord = HitRegion | PlacedHitRegion;
 
 export interface HitTestResult {
   readonly targetId: NodeId;
@@ -262,9 +238,9 @@ function isHigherHit(
 }
 
 /** Deeply frozen region -> its validated copy. A region is valid on its own, whatever the tester. */
-const PREPARED_REGIONS = new WeakMap<HitRegionRecord, HitRegionRecord>();
+const PREPARED_REGIONS = new WeakMap<HitRegion, HitRegion>();
 
-function checkHitRegion(region: HitRegionRecord): InteractionResult<HitRegionRecord> {
+function checkHitRegion(region: HitRegion): InteractionResult<HitRegion> {
   replacementValidations.hitRegions += 1;
   if (region.targetId < 0n || region.ownerId < 0n) {
     return failure(
@@ -277,6 +253,20 @@ function checkHitRegion(region: HitRegionRecord): InteractionResult<HitRegionRec
       ),
     );
   }
+  const rect = quantizeInteractionRect(region.rect);
+  if (!rect.ok) return rect;
+  const clip =
+    region.clipRect === undefined || region.clipRect === null
+      ? null
+      : quantizeInteractionRect(region.clipRect);
+  if (clip !== null && !clip.ok) return clip;
+  const ownerSpan =
+    region.ownerSpan === undefined || region.ownerSpan === null
+      ? null
+      : quantizeInteractionRect(region.ownerSpan);
+  if (ownerSpan !== null && !ownerSpan.ok) return ownerSpan;
+  const parts = region.parts === undefined ? undefined : quantizeParts(region.parts);
+  if (parts !== undefined && !parts.ok) return parts;
   const roundedMask =
     region.roundedMask === undefined || region.roundedMask === null
       ? null
@@ -293,28 +283,6 @@ function checkHitRegion(region: HitRegionRecord): InteractionResult<HitRegionRec
       ),
     );
   }
-  const checked = { roundedMask: roundedMask === null ? null : roundedMask.value };
-  if ("place" in region) return success(Object.freeze({ ...region, ...checked }));
-  const box = checkHitBox(region);
-  return box.ok ? success(Object.freeze({ ...region, ...box.value, ...checked })) : box;
-}
-
-/** The rectangles of a region that brings its own, checked. */
-function checkHitBox(region: HitRegion): InteractionResult<Omit<HitBox, "visible">> {
-  const rect = quantizeInteractionRect(region.rect);
-  if (!rect.ok) return rect;
-  const clip =
-    region.clipRect === undefined || region.clipRect === null
-      ? null
-      : quantizeInteractionRect(region.clipRect);
-  if (clip !== null && !clip.ok) return clip;
-  const ownerSpan =
-    region.ownerSpan === undefined || region.ownerSpan === null
-      ? null
-      : quantizeInteractionRect(region.ownerSpan);
-  if (ownerSpan !== null && !ownerSpan.ok) return ownerSpan;
-  const parts = region.parts === undefined ? undefined : quantizeParts(region.parts);
-  if (parts !== undefined && !parts.ok) return parts;
   if (
     region.scrollOffset !== undefined &&
     (!Number.isInteger(region.scrollOffset.column) || !Number.isInteger(region.scrollOffset.row))
@@ -331,10 +299,12 @@ function checkHitBox(region: HitRegion): InteractionResult<Omit<HitBox, "visible
   }
   return success(
     Object.freeze({
+      ...region,
       rect: rect.value,
       clipRect: clip === null ? null : clip.value,
       ownerSpan: ownerSpan === null ? null : ownerSpan.value,
       ...(parts === undefined ? {} : { parts: parts.value }),
+      roundedMask: roundedMask === null ? null : roundedMask.value,
       ...(region.scrollOffset === undefined
         ? {}
         : { scrollOffset: Object.freeze({ ...region.scrollOffset }) }),
@@ -342,28 +312,11 @@ function checkHitBox(region: HitRegion): InteractionResult<Omit<HitBox, "visible
   );
 }
 
-const regionsByPlacement = positionIndex(
-  (regions: readonly HitRegionRecord[], position) => {
-    const region = regions[position];
-    return region !== undefined && "place" in region ? region : undefined;
-  },
-  ({ place }) => place.placement,
-  true,
-);
-
-const NO_PLACES: HitPlaces = Object.freeze({
-  inView: [],
-  boxOf: () => {
-    throw new Error("A hit region names a place of a commit that was not given");
-  },
-});
-
 export class HitTester {
-  #regions: readonly HitRegionRecord[] = [];
-  #places = NO_PLACES;
+  #regions: readonly HitRegion[] = [];
   readonly #maxRegions: number;
   /** The deeply frozen array the regions were last replaced with. */
-  #source: readonly HitRegionRecord[] | null = null;
+  #source: readonly HitRegion[] | null = null;
 
   constructor(options: Readonly<{ readonly maxRegions?: number }> = {}) {
     this.#maxRegions = Math.min(
@@ -376,27 +329,8 @@ export class HitTester {
     return Object.freeze({ maxRegions: this.#maxRegions });
   }
 
-  /** Another tester of the same regions, to be given those of a commit that may come next. */
-  candidate(): HitTester {
-    const next = new HitTester({ maxRegions: this.#maxRegions });
-    next.#regions = this.#regions;
-    next.#source = this.#source;
-    next.#places = this.#places;
-    return next;
-  }
-
-  /**
-   * Takes the regions of a commit and its `places`, which say where they are. After a commit that
-   * only scrolled the regions are the same array, and the places alone change.
-   */
-  replace(
-    regions: readonly HitRegionRecord[],
-    places: HitPlaces = NO_PLACES,
-  ): InteractionResult<boolean> {
-    if (regions === this.#source) {
-      this.#places = places;
-      return success(true);
-    }
+  replace(regions: readonly HitRegion[]): InteractionResult<boolean> {
+    if (regions === this.#source) return success(true);
     if (regions.length > this.#maxRegions) {
       return failure(
         errorRecord(
@@ -412,7 +346,7 @@ export class HitTester {
     // A frozen array that differs in a few regions from the last one keeps the checked form of the
     // rest, so only the new ones are checked.
     const edit = frozen && this.#source !== null ? listEdit(regions, this.#source) : undefined;
-    const checked: HitRegionRecord[] = [];
+    const checked: HitRegion[] = [];
     for (const region of edit?.fresh.flatMap((position) => regions[position] ?? []) ?? regions) {
       let known = PREPARED_REGIONS.get(region);
       if (known === undefined) {
@@ -425,24 +359,7 @@ export class HitTester {
     }
     this.#regions = edit === undefined ? checked : patchedArray(this.#regions, edit, checked);
     this.#source = frozen ? regions : null;
-    this.#places = places;
     return success(true);
-  }
-
-  /** The regions of which something may show, each with where it is. */
-  *#shown(): Generator<HitRegion> {
-    const placed = regionsByPlacement(this.#regions);
-    // Only where each region has a placement of its own do the placements in view name them all.
-    if (placed.size === this.#regions.length) {
-      for (const name of this.#places.inView) {
-        const region = placed.get(name);
-        if (region !== undefined) yield { ...region, ...this.#places.boxOf(region.place) };
-      }
-      return;
-    }
-    for (const region of this.#regions) {
-      yield "place" in region ? { ...region, ...this.#places.boxOf(region.place) } : region;
-    }
   }
 
   hitTest(column: number, row: number): InteractionResult<HitTestResult | null> {
@@ -458,7 +375,7 @@ export class HitTester {
       );
     }
     let selected: { readonly region: HitRegion; readonly visibleRect: InteractionRect } | undefined;
-    for (const region of this.#shown()) {
+    for (const region of this.#regions) {
       if (!region.visible || region.pointerEvents === "none" || region.disabled === true) continue;
       const visibleRect = visibleRegionRect(region);
       if (visibleRect.width > 0 && visibleRect.height > 0 && contains(visibleRect, column, row)) {
@@ -490,26 +407,27 @@ export class HitTester {
 
   /** Whether a target has a visible, non-empty pointer region in this frame. */
   isCaptureEligible(targetId: NodeId): boolean {
-    for (const region of this.#shown()) {
-      if (region.targetId === targetId && takesPointer(region)) return true;
-    }
-    return false;
+    return this.#regions.some((region) => {
+      if (
+        region.targetId !== targetId ||
+        !region.visible ||
+        region.pointerEvents === "none" ||
+        region.disabled === true
+      ) {
+        return false;
+      }
+      const visibleRect = visibleRegionRect(region);
+      return (
+        visibleRect.width > 0 &&
+        visibleRect.height > 0 &&
+        visibleRect.column + visibleRect.width > 0 &&
+        visibleRect.row + visibleRect.height > 0 &&
+        (region.roundedMask === null ||
+          region.roundedMask === undefined ||
+          region.roundedMask.data.some((coverage) => coverage !== 0))
+      );
+    });
   }
-}
-
-/** Whether a pointer can be on `region` somewhere. */
-function takesPointer(region: HitRegion): boolean {
-  if (!region.visible || region.pointerEvents === "none" || region.disabled === true) return false;
-  const visibleRect = visibleRegionRect(region);
-  return (
-    visibleRect.width > 0 &&
-    visibleRect.height > 0 &&
-    visibleRect.column + visibleRect.width > 0 &&
-    visibleRect.row + visibleRect.height > 0 &&
-    (region.roundedMask === null ||
-      region.roundedMask === undefined ||
-      region.roundedMask.data.some((coverage) => coverage !== 0))
-  );
 }
 
 export interface PointerOutcome {

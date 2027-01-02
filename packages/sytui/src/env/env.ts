@@ -7,11 +7,6 @@ export function processEnvironment(): Environment {
   return process.env;
 }
 
-/** The settings of the whole process, for an app on another terminal than the process's own. */
-export function processWideSettings(): Environment {
-  return { SYTUI_LOG: process.env.SYTUI_LOG, SYTUI_PROFILE: process.env.SYTUI_PROFILE };
-}
-
 export function environmentValue(name: string): string | undefined {
   return process.env[name];
 }

@@ -104,8 +104,6 @@ export interface StdioTerminalOptions {
   readonly output?: StdioOutputStream;
   /** Override stream TTY detection when the host has already validated it. */
   readonly outputIsTTY?: boolean;
-  /** Whether this is the terminal the process was started on; told from the streams by default. */
-  readonly processTerminal?: boolean;
   /** Select which terminal region the session owns. */
   readonly screenMode?: ScreenMode;
   /** Requested footer rows when `screenMode` is `split-footer`. */
@@ -226,7 +224,6 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       output: this.#output,
       outputIo: this.#outputIo,
       outputIsTTY: this.#outputIsTTY,
-      processTerminal: configuration.processTerminal,
       rawMode: configuration.rawMode,
       resizeSource: this.#resizeSource,
       screenMode: this.#screen.screenMode,

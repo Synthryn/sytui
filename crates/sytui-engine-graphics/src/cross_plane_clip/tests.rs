@@ -642,7 +642,7 @@ fn placement_batch_resolves_at_the_layout_limit_without_rescans() {
         active_conditions: Vec::new(),
     };
     let visibilities = CrossPlaneClipChain::new()
-        .resolve_in_view(&layout)
+        .resolve_placements(&layout)
         .expect("maximum placement batch should resolve");
 
     assert_eq!(visibilities.len(), crate::MAX_LAYOUT_NODES);

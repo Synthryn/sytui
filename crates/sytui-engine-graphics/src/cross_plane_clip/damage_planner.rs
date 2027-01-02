@@ -1,7 +1,5 @@
 //! Bounded planner that compares old and new paint snapshots into a damage plan.
 
-use std::collections::{BTreeMap, VecDeque};
-
 use super::damage_nodes::{
     add_added_damage, add_removed_damage, collect_damage_nodes, compare_damage_nodes,
     raster_resource_set, same_reorder_identity, same_visual_appearance, union_damage_rects,
@@ -84,34 +82,22 @@ impl CrossPlaneDamagePlanner {
         // Match unchanged visuals before traversal order, so reordering siblings
         // damages placement without regenerating bitmaps.
         let mut matched_new = vec![false; current.len()];
-        let mut by_resource = BTreeMap::<_, VecDeque<usize>>::new();
-        for (index, new) in current.iter().enumerate() {
-            if let Some(resource) = new.resource {
-                by_resource.entry(resource).or_default().push_back(index);
-            }
-        }
         for old in &previous {
-            // A node stands at its source order.
-            let direct = Some(old.source_order).filter(|&index| {
-                current.get(index).is_some_and(|new| new.source_order == old.source_order)
-                    && !matched_new[index]
+            let direct = current
+                .iter()
+                .enumerate()
+                .find(|(index, new)| !matched_new[*index] && new.source_order == old.source_order);
+            let direct_visual =
+                direct.filter(|(_, new)| same_visual_appearance(old.node, new.node));
+            let visual = current.iter().enumerate().find(|(index, new)| {
+                !matched_new[*index] && same_reorder_identity(old.node, new.node)
             });
-            let same_place =
-                direct.filter(|&index| same_visual_appearance(old.node, current[index].node));
-            let found = same_place.or_else(|| {
-                let same_resource = by_resource.get_mut(&old.resource?)?;
-                while same_resource.front().is_some_and(|&index| matched_new[index]) {
-                    same_resource.pop_front();
-                }
-                let mut moved = same_resource.iter().copied().filter(|&index| !matched_new[index]);
-                moved.find(|&index| same_reorder_identity(old.node, current[index].node))
-            });
-            let Some(index) = found.or(direct) else {
+            let Some((index, new)) = direct_visual.or(visual).or(direct) else {
                 add_removed_damage(old, &mut accumulators);
                 continue;
             };
             matched_new[index] = true;
-            compare_damage_nodes(old, &current[index], &mut accumulators);
+            compare_damage_nodes(old, new, &mut accumulators);
         }
         for (index, new) in current.iter().enumerate() {
             if !matched_new[index] {

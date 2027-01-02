@@ -517,18 +517,6 @@ fn a_session_that_never_rests_does_not_fill_the_reply_budget_with_deletes() {
     assert!(terminal.trusted_graphics.is_some());
 }
 
-/// Each picture may be refused, so each is waited for, but many of them are no sign of trouble.
-#[test]
-fn a_frame_of_thousands_of_pictures_keeps_the_pictures() {
-    let mut terminal = trusted_terminal();
-    let pictures = (1..=5_000)
-        .map(|id| format!("\x1b_Ga=t,q=1,i={id};payload\x1b\\\x1b_Ga=p,q=1,i={id},p={id}\x1b\\"));
-    track(&mut terminal, &pictures.chain(["\x1b[5n".to_owned()]).collect::<String>());
-    terminal.observe_probe_record(&sign_of_life(7, "kitty")).expect("query answer");
-    assert_eq!(terminal.observation().render_backend, "kitty");
-    assert!(!terminal.graphics.uploads_held());
-}
-
 #[test]
 fn the_query_answer_stands_in_for_placement_answers_and_silence_still_counts() {
     let commands = "\x1b_Ga=p,q=1,i=1,p=1\x1b\\\x1b[5n";

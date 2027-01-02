@@ -112,9 +112,9 @@ pub(super) fn direct_raster_groups<'a>(
         let index = match last {
             Some(index) if groups[index].0 == key => index,
             _ => {
-                // Only a translucent owner comes back to an earlier group.
-                let earlier = whole.then(|| groups.iter().position(|(known, _)| *known == key));
-                if let Some(index) = earlier.flatten() {
+                if let Some(index) =
+                    groups.iter().position(|(existing, _)| *existing == key && whole)
+                {
                     index
                 } else {
                     groups.push((key, Vec::new()));
@@ -169,9 +169,9 @@ pub(super) fn direct_group_bounds(
 pub(super) fn direct_group_opacity_coverage(
     group: &DirectRasterGroup<'_>,
     promotion: &crate::RasterPromotionPlan,
-    (order, faded): (&PaintOrder<'_>, &[FadedContext]),
+    order: &PaintOrder<'_>,
 ) -> Vec<u64> {
-    let opacity_orders = opacity_orders_covered_by_context(order, faded, group.context);
+    let opacity_orders = opacity_orders_covered_by_context(order, group.context);
     if opacity_orders.is_empty() {
         return opacity_orders;
     }
@@ -183,7 +183,11 @@ pub(super) fn direct_group_opacity_coverage(
     if entries.len() != group.entries.len()
         || !direct_group_contexts_representable(group.context, order)
         || entries.iter().any(|entry| {
-            !direct_graphics_required(**entry, order) || promotion.falls_back(entry.source_order)
+            !direct_graphics_required(**entry, order)
+                || promotion
+                    .fallbacks()
+                    .iter()
+                    .any(|fallback| fallback.source_order() == entry.source_order)
         })
     {
         return Vec::new();
@@ -206,30 +210,19 @@ pub(super) fn direct_group_contexts_representable(
     )
 }
 
-/// A translucent context and its paint order.
-pub(super) type FadedContext = (crate::PaintContextId, u64);
-
-pub(super) fn faded_contexts(order: &PaintOrder<'_>) -> Vec<FadedContext> {
+pub(super) fn opacity_orders_covered_by_context(
+    order: &PaintOrder<'_>,
+    root: crate::PaintContextId,
+) -> Vec<u64> {
     order
         .contexts()
         .iter()
         .filter(|context| {
             context.kind() == crate::PaintStackingContextKind::Opacity
                 && context.opacity() != u8::MAX
+                && context_is_descendant(order, root, context.id())
         })
-        .map(|context| (context.id(), context.order()))
-        .collect()
-}
-
-pub(super) fn opacity_orders_covered_by_context(
-    order: &PaintOrder<'_>,
-    faded: &[FadedContext],
-    root: crate::PaintContextId,
-) -> Vec<u64> {
-    faded
-        .iter()
-        .filter(|(context, _)| context_is_descendant(order, root, *context))
-        .map(|(_, order)| *order)
+        .map(crate::PaintStackingContext::order)
         .collect()
 }
 

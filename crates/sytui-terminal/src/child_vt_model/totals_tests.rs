@@ -4,7 +4,7 @@ use crate::{ChildVtParser, parse_child_vt};
 
 /// How much of `full` a test sends: Miri runs it thousands of times slower and gets `least`, which
 /// still passes the limit under test.
-pub(super) const fn amount(full: usize, least: usize) -> usize {
+const fn amount(full: usize, least: usize) -> usize {
     if cfg!(miri) { least } else { full }
 }
 
