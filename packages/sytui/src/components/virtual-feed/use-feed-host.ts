@@ -16,7 +16,7 @@ import type { LayoutEvent } from "../shared/events.ts";
 import { useEvent } from "../shared/utils.ts";
 import type { Placed, Scene } from "./jump.ts";
 import type { VirtualFeedHandle, VirtualFeedProps } from "./types.ts";
-import { useJump, useJumpMount, useOwnScroll, type FeedJump } from "./use-jump.ts";
+import { useJump, useJumpMount, useOwnScroll, type FeedJump, type Other } from "./use-jump.ts";
 import { planWindow, windowOf, type FeedWindow } from "./window.ts";
 
 export interface FeedHost {
@@ -316,23 +316,47 @@ function useCorrections(scrollTo: (row: number) => void) {
   const askedRef = useRef<Asked | null>(null);
   const passesRef = useRef(0);
   const recheckRef = useRef<() => void>(() => undefined);
+  // A wheel report in the same frame can cancel a move out: no frame follows, so look again.
+  const recheckLater = useCallback((): void => {
+    const pass = passesRef.current;
+    startTimer(
+      () => {
+        if (passesRef.current === pass) recheckRef.current();
+      },
+      CORRECTION_CHECK_MS,
+      { unref: true },
+    );
+  }, []);
   const correct = useCallback(
     (offset: number, to: number): void => {
       askedRef.current = { from: offset, to };
       scrollTo(to);
-      // A wheel report in the same frame can cancel the move out: no frame follows, so look again.
-      const pass = passesRef.current;
-      startTimer(
-        () => {
-          if (passesRef.current === pass) recheckRef.current();
-        },
-        CORRECTION_CHECK_MS,
-        { unref: true },
-      );
+      recheckLater();
     },
-    [scrollTo],
+    [scrollTo, recheckLater],
   );
-  return { askedRef, passesRef, recheckRef, correct };
+  return { askedRef, passesRef, recheckRef, recheckLater, correct };
+}
+
+/** Ends a jump for a scroll that takes over from it, and tells the frames older than that scroll. */
+function useTakeover(root: RefObject<DirectHandle | null>, jump: FeedJump) {
+  /** Where the feed stood at the takeover, until a pass has looked. */
+  const from = useRef<number | null>(null);
+  const release = useCallback(
+    (by: Other): void => {
+      const jumped = jump.phase() !== null;
+      jump.release(by);
+      if (jumped && jump.phase() === null && (by === "scroll" || by === "focus"))
+        from.current = root.current?.getScroll()?.offset.row ?? null;
+    },
+    [root, jump],
+  );
+  const predates = useCallback((offset: number): boolean => {
+    const older = from.current === offset;
+    from.current = null;
+    return older;
+  }, []);
+  return { release, predates };
 }
 
 /**
@@ -384,8 +408,9 @@ export function useFeedHost<T>(
     state.current.following = follows;
   }, []);
   const jump = useJump(root, props, tuning, follow);
-  const scrollTo = useOwnScroll(root, jump.release);
-  const { askedRef, passesRef, recheckRef, correct } = useCorrections(scrollTo);
+  const { release, predates } = useTakeover(root, jump);
+  const scrollTo = useOwnScroll(root, release);
+  const { askedRef, passesRef, recheckRef, recheckLater, correct } = useCorrections(scrollTo);
   const keepFirst = useFirstKept(items, getKey, handles, placement, correct);
 
   /** What the last accepted frame shows, and this render mounts. */
@@ -421,6 +446,8 @@ export function useFeedHost<T>(
     const phase = jump.phase();
     // What a jump just asked for moves the offset: plan the window from the frame that shows it.
     if (jump.run(now) === "moving") return;
+    // So does a scroll that ended one: an older frame still has the jump's items out of sight.
+    if (predates(offset)) return recheckLater();
     const containerRow = root.current?.getRect()?.row ?? 0;
     const { heights, first, into, lastVisible } = scanWindow(current, viewport, now.placed);
     // A jump asks the host for an offset it keeps even when trimming leaves less content: restate
@@ -468,7 +495,7 @@ export function useFeedHost<T>(
       askedRef.current = null;
       jump.start(index, align);
     }),
-    useScrollBy(root, last, askedRef, recheckRef, jump.release),
+    useScrollBy(root, last, askedRef, recheckRef, release),
     items.length,
     state,
   );
