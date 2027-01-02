@@ -2,7 +2,7 @@ import { MAX_INTERACTION_DEPTH } from "../core/interaction-shared.ts";
 import { type EventDispatcher, type InteractionTarget } from "../core/interaction-events.ts";
 import { type FocusManager, type FocusScopeDefinition } from "../core/interaction-focus.ts";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
-import { artifactTarget } from "./native-modal-scope.ts";
+import { artifactTarget, artifactTargetsByNode } from "./native-modal-scope.ts";
 
 type FocusLookup = Pick<FocusManager, "allowsNode" | "state">;
 type TargetLookup = Pick<EventDispatcher, "getTarget">;
@@ -67,9 +67,7 @@ function activeModalTree(
   );
   const activeScope = scopesById.get(activeScopeId);
   if (activeScope === undefined || activeScope.modal !== true) return null;
-  const targets = new Map<string, InteractionTarget>(
-    scopes.targets.map((target) => [target.nodeId.toString(10), target]),
-  );
+  const targets = artifactTargetsByNode(scopes.targets);
   const activeBoundaries = modalScopeBoundaries(activeScope, dispatcher, targets);
   if (activeBoundaries === null) return null;
   const inertBoundaries = new Set<bigint>();
