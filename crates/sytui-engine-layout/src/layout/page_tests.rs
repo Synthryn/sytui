@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
-use std::rc::Rc;
 
 use super::solver::LayoutTree;
 use super::{
@@ -98,7 +97,8 @@ impl Step {
             LayoutOverlay::placed(1_000_000 + node.id, node.id, node.id, rule, 1)
         }));
         let scrolls = |node: &&&LayoutNode| {
-            node.overflow_y.is_some() || node.overflow != LayoutOverflow::Visible
+            node.overflow_x.or(node.overflow_y).is_some()
+                || node.overflow != LayoutOverflow::Visible
         };
         let intents = nodes.iter().filter(scrolls).flat_map(|node| {
             [ScrollAxis::Rows, ScrollAxis::Columns]

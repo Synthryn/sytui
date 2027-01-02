@@ -85,14 +85,19 @@ fn set_class(rng: &mut Rng, node: &mut LayoutNode, wide: bool) {
         2 => (node.margin.left, node.margin.right) = (rng.one(&[-1, 0, 1, 2]), rng.one(&[0, 1])),
         3 => set_position(rng, node),
         4 => {
-            let of = [LayoutLength::Auto, LayoutLength::Fixed(4), LayoutLength::Percent(5_000)];
-            node.width = rng.one(&of);
+            node.width = rng.one(&[
+                LayoutLength::Auto,
+                LayoutLength::Fixed(4),
+                LayoutLength::Percent(3_300),
+                LayoutLength::Percent(5_000),
+            ]);
         }
         5 => {
             node.height = rng.one(&[
                 LayoutLength::Auto,
                 LayoutLength::Fixed(2),
                 LayoutLength::Fixed(6),
+                LayoutLength::Percent(3_300),
                 LayoutLength::Percent(5_000),
                 LayoutLength::Percent(10_000),
             ]);
@@ -137,7 +142,7 @@ fn set_rare_class(rng: &mut Rng, node: &mut LayoutNode) {
         Some(LayoutContentSize::Max),
         Some(LayoutContentSize::Fit),
     ];
-    match rng.below(18) {
+    match rng.below(20) {
         0 => node.rtl = !node.rtl,
         1 => (node.flex_grow, node.flex_shrink) = (rng.below(3), rng.below(2)),
         2 => {
@@ -174,6 +179,11 @@ fn set_rare_class(rng: &mut Rng, node: &mut LayoutNode) {
         }
         15 => (node.margin_auto.left, node.margin_auto.right) = (rng.chance(50), rng.chance(50)),
         16 => node.scrollbar_width = rng.below(2),
+        17 => {
+            let of = [LayoutOverflow::Scroll, LayoutOverflow::Hidden, LayoutOverflow::Visible];
+            node.overflow_x = Some(rng.one(&of));
+        }
+        18 => node.cell_fallback = !node.cell_fallback && node.text.is_none(),
         _ => {
             if let Some(text) = &mut node.text {
                 text.size = 1 + rng.below(2);
@@ -262,10 +272,10 @@ impl Shape {
     /// Mostly small pages, which show a fault in the fewest nodes. A few have blocks enough for
     /// the root to recognise its children in one pass.
     const fn of(seed: u64) -> Self {
-        match seed % 40 {
-            0 => Self { breadth: 2, blocks: 24, steps: 16, column: false },
-            1 => Self { breadth: 1, blocks: 40, steps: 20, column: true },
-            2..20 => Self { breadth: 3, blocks: 2, steps: 12, column: false },
+        match seed % 8 {
+            0 => Self { breadth: 1, blocks: 18, steps: 20, column: true },
+            1 => Self { breadth: 2, blocks: 20, steps: 16, column: false },
+            2 | 3 => Self { breadth: 3, blocks: 2, steps: 12, column: false },
             _ => Self { breadth: 1, blocks: 1, steps: 8, column: false },
         }
     }

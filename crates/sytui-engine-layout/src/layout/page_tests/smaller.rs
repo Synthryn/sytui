@@ -56,7 +56,7 @@ fn edited(steps: &[Step], edit: impl Fn(LayoutNode) -> Vec<Rc<LayoutNode>>) -> V
 type Reset = fn(&mut LayoutNode, &LayoutNode);
 
 /// Each puts one property back to what a plain node has.
-const RESETS: [Reset; 30] = [
+const RESETS: [Reset; 31] = [
     |node, plain| node.padding = plain.padding,
     |node, plain| node.border = plain.border,
     |node, plain| node.margin = plain.margin,
@@ -67,7 +67,8 @@ const RESETS: [Reset; 30] = [
     |node, plain| node.height = plain.height,
     |node, plain| node.inline_flow = plain.inline_flow,
     |node, plain| node.overflow = plain.overflow,
-    |node, plain| node.overflow_y = plain.overflow_y,
+    |node, plain| (node.overflow_x, node.overflow_y) = (plain.overflow_x, plain.overflow_y),
+    |node, plain| node.cell_fallback = plain.cell_fallback,
     |node, plain| node.direction = plain.direction,
     |node, plain| (node.align, node.align_self) = (plain.align, plain.align_self),
     |node, plain| node.justify = plain.justify,
