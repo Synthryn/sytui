@@ -50,6 +50,12 @@ impl SplitFooter {
         self.repaint |= self.together.held.take().is_some();
     }
 
+    /// The same, and hold none back until the lines have caught up.
+    fn give_up_on_lines(&mut self) {
+        self.together.behind = self.together.held.map(|held| held.transaction);
+        self.stop_holding();
+    }
+
     /// The change, and the complete `frame` below it. The footer stands on a screen of `size`.
     fn change_with_frame(
         &mut self,
@@ -89,8 +95,12 @@ impl NativeTerminal {
         let late = self.held_frame_is_due();
         let Some(footer) = &mut self.split_footer else { return false };
         if late {
-            // So that frames which come as fast as their lines are seen too.
-            footer.stop_holding();
+            footer.give_up_on_lines();
+        }
+        if let Some(last) = &mut footer.together.behind {
+            if hands_over {
+                *last = transaction;
+            }
         } else if hands_over && footer.placed.is_some() && !footer.check.is_ended() {
             let due_ms = now.saturating_add(LINES_WAIT_MS);
             let held = footer.together.held.get_or_insert(Held {
@@ -139,23 +149,36 @@ impl NativeTerminal {
     pub(crate) fn give_up_on_lines(&mut self) -> Option<u16> {
         let footer = self.split_footer.as_mut()?;
         let rows = footer.together.held.and_then(|held| held.rows);
-        footer.stop_holding();
+        footer.give_up_on_lines();
         rows
+    }
+
+    /// The lines are printed, and the frame is drawn next.
+    pub(crate) fn stop_holding_frames(&mut self) {
+        if let Some(footer) = &mut self.split_footer {
+            footer.stop_holding();
+        }
     }
 
     /// Whether a frame waits that lines printed for those up to `transaction` are not all there is for. Where
     /// frames are always ahead of their lines it waits for no more than one such print: what is typed
     /// would not be seen.
     pub(crate) fn holds_frame_after(&mut self, transaction: Option<u64>) -> bool {
-        let Some(held) =
-            self.split_footer.as_mut().and_then(|footer| footer.together.held.as_mut())
-        else {
-            return false;
-        };
+        let Some(footer) = &mut self.split_footer else { return false };
+        let together = &mut footer.together;
+        together.behind = together.behind.filter(|last| transaction.is_none_or(|it| it < *last));
+        let Some(held) = &mut together.held else { return false };
         match transaction {
             None => true,
             Some(through) if through >= held.transaction => false,
-            Some(_) => !std::mem::replace(&mut held.passed, true),
+            Some(_) if held.passed => {
+                together.behind = Some(held.transaction);
+                false
+            }
+            Some(_) => {
+                held.passed = true;
+                true
+            }
         }
     }
 

@@ -84,7 +84,6 @@ fn a_frame_waits_for_its_lines_and_no_longer_than_they_may_take() {
     assert!(inline.terminal.holds_frame(3, false), "a key was typed before they came");
     assert!(inline.terminal.holds_frame_after(Some(1)), "lines of an older frame");
     assert!(!inline.terminal.holds_frame_after(Some(2)));
-    assert!(!inline.terminal.holds_frame_after(Some(1)), "lines that never catch up");
     inline.terminal.runtime_kitty_clock.set_for_test(inline.terminal.runtime_now_ms() + 99);
     assert!(!inline.terminal.held_frame_is_due());
     // Painting a long reply takes its time.
@@ -96,4 +95,19 @@ fn a_frame_waits_for_its_lines_and_no_longer_than_they_may_take() {
     assert!(inline.terminal.held_frame_is_due());
     assert!(!inline.terminal.holds_frame(4, false), "the next frame is drawn");
     assert!(inline.terminal.split_footer_needs_repaint(), "in full");
+}
+
+#[test]
+fn frames_are_drawn_at_once_while_lines_do_not_keep_up_with_them() {
+    let mut inline = with_reply(Emulated::Tmux, false);
+    assert!(inline.terminal.holds_frame(2, true));
+    assert!(inline.terminal.holds_frame_after(Some(1)), "lines of an older frame");
+    assert!(inline.terminal.holds_frame(3, true));
+    assert!(!inline.terminal.holds_frame_after(Some(2)), "and of another");
+    inline.terminal.stop_holding_frames();
+    assert!(!inline.terminal.holds_frame(4, true));
+    assert!(!inline.terminal.holds_frame_after(Some(3)));
+    assert!(!inline.terminal.holds_frame(5, true), "4 is not printed yet");
+    assert!(!inline.terminal.holds_frame_after(Some(5)));
+    assert!(inline.terminal.holds_frame(6, true), "they have caught up");
 }

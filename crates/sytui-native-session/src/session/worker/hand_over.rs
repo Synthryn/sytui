@@ -61,7 +61,7 @@ pub(super) fn change_footer(
     }
     print(runtime, change.lines, cancel)?;
     if draws {
-        runtime.terminal.give_up_on_lines();
+        runtime.terminal.stop_holding_frames();
         // Once what the terminal was asked is answered.
         runtime.deferred_uploads = DeferredUploads::redraw(runtime);
     }
