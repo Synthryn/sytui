@@ -1,5 +1,8 @@
 import type { NativeOverlayPlan } from "../jsx/index.ts";
-import { paintOrderOf, paintRankOf } from "./geometry-frames.ts";
+import { patchStep } from "../runtime/array-patch.ts";
+import { carried } from "../runtime/list-edit.ts";
+import { paintOrderOf, paintRankOf, type StoredPlacement } from "./geometry-frames.ts";
+import { NativeEvidenceMemory } from "./native-evidence-memory.ts";
 import type {
   NativeGeometryTarget,
   NativeGeometryVisibleChildAnchor,
@@ -7,6 +10,7 @@ import type {
 } from "./native-geometry-model.ts";
 import {
   PlacementItems,
+  carriedRuns,
   isStored,
   type PlacementIdentity,
   type PlacementRecord,
@@ -16,10 +20,13 @@ import { geometryOf, placementsOf, regionsOf, type HitRegionRecord } from "./pla
 type Binding =
   NativeOverlayPlan["bindings"] extends ReadonlyMap<string, infer Value> ? Value : never;
 
-interface Normalized {
+/** The entries of a commit with the overlays of `plan` in their places. */
+export interface NormalizedOverlays {
   readonly plan: NativeOverlayPlan;
   readonly source: Entries;
   readonly result: Entries;
+  /** The positions of `source` without a placement in `result`, in order. */
+  readonly dropped: readonly number[];
 }
 
 interface Entries {
@@ -27,28 +34,83 @@ interface Entries {
   readonly regions: readonly HitRegionRecord[];
 }
 
-// What an overlay shows stays the same while the page behind it only scrolls.
-let last: Normalized | undefined;
-
-/** Swaps the natural placements of overlay sources for the solved ones. */
+/**
+ * Swaps the natural placements of overlay sources for the solved ones. What an overlay shows stays
+ * the same while the page behind it only scrolls.
+ */
 export function normalizeNativeOverlayGeometry(
   geometry: NativeInteractionGeometry,
   plan: NativeOverlayPlan,
+  memory = new NativeEvidenceMemory(),
 ): NativeInteractionGeometry {
   const list = placementsOf(geometry);
   const source = { items: list.items, regions: regionsOf(geometry) };
+  let last = memory.overlays;
   if (
     last?.plan !== plan ||
     last.source.items !== source.items ||
     last.source.regions !== source.regions
   ) {
-    last = { plan, source, result: normalizedEntries(source, plan) };
+    last = patchedEntries(last, source, plan) ?? normalizedEntries(source, plan);
+    memory.overlays = last;
   }
   const { items, regions } = last.result;
   return geometryOf(geometry, list.with(items), regions);
 }
 
-function normalizedEntries({ items, regions }: Entries, plan: NativeOverlayPlan): Entries {
+/**
+ * What `last` gives for placements that were replaced or moved since where they stand, all else as
+ * it was. `undefined` when one is another than before in what the regions read of it.
+ */
+function patchedEntries(
+  last: NormalizedOverlays | undefined,
+  source: Entries,
+  plan: NativeOverlayPlan,
+): NormalizedOverlays | undefined {
+  const step = patchStep(source.items);
+  if (
+    last === undefined ||
+    step === undefined ||
+    last.plan !== plan ||
+    last.source.regions !== source.regions ||
+    last.source.items !== step.base ||
+    step.changed !== step.gone
+  ) {
+    return undefined;
+  }
+  const { dropped } = last;
+  const replaced = new Map<number, PlacementRecord>();
+  for (const position of step.changed) {
+    const record = source.items.at(position);
+    const before = last.source.items.identityAt(position);
+    // An absolute copy takes an anchor from the node it shows, wherever that stands.
+    if (record === undefined || before === undefined || !isStored(record)) return undefined;
+    if (!sameForRegions(before, record)) return undefined;
+    if (plan.retainedNativeNodes.has(record.nativeNode)) continue;
+    const binding = plan.bindings.get(record.nativeNode);
+    const [at = position] = carried([position], dropped, []);
+    replaced.set(at, binding === undefined ? record : namedAsShown(record, binding, undefined));
+  }
+  const items = last.result.items.revised(carriedRuns(step.shifts, dropped), { replaced });
+  return { plan, source, dropped, result: { items, regions: last.result.regions } };
+}
+
+/** Whether `after` names the same nodes and lies as high as `before`. */
+const sameForRegions = (before: PlacementIdentity, after: StoredPlacement): boolean =>
+  before.node === after.node &&
+  before.generation === after.generation &&
+  before.owner === after.owner &&
+  before.nativeNode === after.nativeNode &&
+  before.nativeOwner === after.nativeOwner &&
+  before.isOverlay === after.isOverlay &&
+  (before.backdrop ?? false) === (after.backdrop ?? false) &&
+  before.modalScope?.nativeNode === after.modalScope?.nativeNode &&
+  before.sourceOrder === after.sourceOrder &&
+  "paintRank" in before &&
+  before.paintRank === after.paintRank;
+
+function normalizedEntries(source: Entries, plan: NativeOverlayPlan): NormalizedOverlays {
+  const { items, regions } = source;
   const records = items.toArray();
   const shown = new Map<string, PlacementRecord>();
   for (const record of records) {
@@ -63,8 +125,15 @@ function normalizedEntries({ items, regions }: Entries, plan: NativeOverlayPlan)
         : namedAsShown(record, binding, shown.get(binding.nativeNode));
     });
   return {
-    items: PlacementItems.of(Object.freeze(placements)),
-    regions: normalizedRegions(regions, records, placements, plan),
+    plan,
+    source,
+    dropped: records.flatMap(({ nativeNode }, position) =>
+      plan.retainedNativeNodes.has(nativeNode) ? [position] : [],
+    ),
+    result: {
+      items: PlacementItems.of(Object.freeze(placements)),
+      regions: normalizedRegions(regions, records, placements, plan),
+    },
   };
 }
 

@@ -66,6 +66,18 @@ export function patchShifts(
   return patch?.base === base ? patch.shifts : undefined;
 }
 
+/** What `find` knows of `list`, or else of the nearest list it came from by patches. */
+export function nearest<Found>(
+  list: Entries<unknown>,
+  find: (list: Entries<unknown>) => Found | undefined,
+): Found | undefined {
+  for (let at: Entries<unknown> | undefined = list; at !== undefined; at = PATCHES.get(at)?.base) {
+    const found = find(at);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 /** The array `next` was patched from and the positions it replaced, one step back. */
 export function patchStep(next: Entries<unknown>): ArrayPatch | undefined {
   return PATCHES.get(next);
