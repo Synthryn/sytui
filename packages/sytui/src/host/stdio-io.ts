@@ -1,3 +1,4 @@
+import { ReadStream } from "node:tty";
 import { shiftClickSetting } from "../env/env.ts";
 import { startImmediate } from "../runtime/timers.ts";
 import { CapturedOutput } from "./captured-output.ts";
@@ -240,7 +241,11 @@ export class StdioOutputIo {
    * for queued output to drain.
    */
   #setRaw(enabled: boolean): void {
-    const own = this.#input === process.stdin && (enabled || this.#nativeRaw);
+    // The module acts on descriptor 0: only for the stream Node itself reads it with.
+    const own =
+      this.#input === process.stdin &&
+      this.#input instanceof ReadStream &&
+      (enabled || this.#nativeRaw);
     if (own && setNativeConsoleRaw(enabled)) this.#nativeRaw = enabled;
     else this.#input.setRawMode?.(enabled);
   }
