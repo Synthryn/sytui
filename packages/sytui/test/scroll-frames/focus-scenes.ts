@@ -405,4 +405,30 @@ export const FOCUS_SCENES: readonly FocusScene[] = [
       ),
     ),
   },
+  {
+    name: "a box that sticks above the one that clips it",
+    size: { columns: 16, rows: 9 },
+    pictures: false,
+    field: 31,
+    startAt: {},
+    offsets: { 2: { row: 13, column: 0 } },
+    shown: "1,4 11x2",
+    root: box(
+      1,
+      {},
+      box(
+        2,
+        { scroll: "rows", height: 144 },
+        box(3, { height: 256 }),
+        box(
+          28,
+          { scroll: "clip", flow: "column-reverse", height: 96, frame: "border" },
+          box(29, { height: 80 }),
+          box(31, { place: "sticky", inset: { top: 16 }, scroll: "rows", width: 88, height: 72 }),
+          box(33, { height: 16 }),
+        ),
+        box(37, { height: 160 }),
+      ),
+    ),
+  },
 ];

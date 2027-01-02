@@ -301,7 +301,7 @@ impl FocusGeometry {
         let mut sought = DrawnRegion::from(target.rect);
         // The boxes around the target that are out of view, from the inside out.
         let mut hidden: Vec<HiddenBox> = Vec::new();
-        // Whether `sought` is the inside of a container out of view, and not the target in it.
+        // Whether `sought` is the inside of a box around the target, and not the target in it.
         let mut stands_in = false;
         let mut inner_id = target_id;
         let mut owner_id = around(&target);
@@ -318,7 +318,7 @@ impl FocusGeometry {
                 sought = sought.drawn(by);
                 move_all(&mut hidden, |region| region.drawn(by));
             }
-            inner_id = current_id;
+            let inner_id = std::mem::replace(&mut inner_id, current_id);
             let scrolls = current.scroll_axes.columns || current.scroll_axes.rows;
             let passed_by = if scrolls {
                 !placements.scrolled_by(target_index, current_id)
@@ -328,14 +328,14 @@ impl FocusGeometry {
             if passed_by {
                 continue;
             }
-            let Some(viewport) = effective_viewport(&current)? else {
-                // A clipped-away owner has no viewport to scroll: carry its own box upward. Where it
-                // scrolls it moves the target yet, and the place for its content stands in for that:
-                // in its border nothing shows.
-                if scrolls {
-                    sought = current.content_rect.into();
-                    stands_in = true;
-                }
+            let viewport = effective_viewport(&current)?;
+            // The place for its content, not its border, stands in for the target: where it is out of
+            // view and scrolls, as it moves the target yet, and where it cuts all of that off.
+            if scrolls && viewport.is_none() || cuts_off(placements, &current, inner_id, sought) {
+                sought = current.content_rect.into();
+                stands_in = true;
+            }
+            let Some(viewport) = viewport else {
                 hidden.push(HiddenBox { region: current.rect.into(), has_room: [true; 2] });
                 continue;
             };
@@ -572,6 +572,28 @@ fn nearest((start, extent): (i64, u32), (view_start, view_extent): (i64, u32)) -
     let (nearer, farther) = (to_start.min(to_end), to_start.max(to_end));
     // Both edges lie on one side of the view; else it holds the target or is covered by it.
     if nearer > 0 { nearer } else { farther.min(0) }
+}
+
+/// Whether `current` does not scroll and shows nothing of `target`, which is in its child `inner_id`,
+/// wherever the containers around it are scrolled to: a box with `overflow: clip` beside which the
+/// target stands.
+fn cuts_off(
+    placements: &LayoutPlacements,
+    current: &LayoutPlacement,
+    inner_id: u64,
+    target: DrawnRegion,
+) -> bool {
+    if current.scroll_axes.columns || current.scroll_axes.rows {
+        return false;
+    }
+    let clip_in = |id| placements.reachable_at(placements.index_of(id)?)?.inherited_clip;
+    let clip = clip_in(inner_id).filter(|clip| clip_in(current.id) != Some(*clip));
+    clip.map(DrawnRegion::from).is_some_and(|clip| {
+        target.right <= clip.left
+            || target.left >= clip.right
+            || target.bottom <= clip.top
+            || target.top >= clip.bottom
+    })
 }
 
 /// A box around the target of a reveal that is out of view.
