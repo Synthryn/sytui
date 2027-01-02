@@ -94,9 +94,6 @@ pub struct KittyFramePlan {
     pub file_uploads: bool,
     /// Whether the frame on the screen may stay until every image of this one is there.
     pub may_wait: bool,
-    /// Whether the screen would stand still for too long if this frame waited. Where pictures on the
-    /// screen move, it is then shown with those that are there.
-    pub overdue: bool,
 }
 
 /// What reading the pixels of a large picture told, for as long as frames show it: a frame that

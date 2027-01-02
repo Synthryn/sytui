@@ -395,12 +395,10 @@ impl NativeTerminal {
             .cloned()
             .ok_or_else(|| BindingError::internal("native Kitty reply expectation changed"))?;
         if payload == "OK" {
-            let (bytes, submitted_at) = (frame.bytes, frame.submitted_at);
             frame.expectations.remove(expectation_index);
             if frame.expectations.is_empty() {
                 let _ = self.runtime_kitty_frames.remove(frame_index);
             }
-            self.pace.answered(bytes, self.observed_now_ms().saturating_sub(submitted_at));
             self.note_kitty_answer();
             return Ok(None);
         }
@@ -480,10 +478,6 @@ impl NativeTerminal {
         else {
             return;
         };
-        if let Some(frame) = self.runtime_kitty_frames.get(answered) {
-            let (bytes, submitted_at) = (frame.bytes, frame.submitted_at);
-            self.pace.answered(bytes, self.observed_now_ms().saturating_sub(submitted_at));
-        }
         for frame in self.runtime_kitty_frames.iter_mut().take(answered + 1) {
             frame
                 .expectations

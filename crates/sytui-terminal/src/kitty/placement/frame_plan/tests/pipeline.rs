@@ -234,7 +234,6 @@ fn local_kitty_plan(plan: &GraphicsFramePlan) -> KittyFramePlan {
     KittyFramePlan {
         file_uploads: false,
         may_wait: false,
-        overdue: false,
         geometry: local_kitty_geometry(identity),
         resources,
         placements,
@@ -400,7 +399,6 @@ fn assert_native_hover_emits_no_graphics(viewport: LayoutViewport) {
     let native_plan = KittyFramePlan {
         file_uploads: false,
         may_wait: false,
-        overdue: false,
         geometry: local_kitty_geometry(&native_pixels.identity()),
         resources: Vec::new(),
         placements: Vec::new(),

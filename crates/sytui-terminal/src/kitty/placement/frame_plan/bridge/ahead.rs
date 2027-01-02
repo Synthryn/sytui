@@ -5,9 +5,6 @@
 //! it keeps them instead, as a browser keeps the last frame until the next one is ready: each
 //! write sends some of the missing images, and the one that sends the last also shows the frame.
 //! Only photographs beside other content are not waited for.
-//!
-//! What moves with each key or wheel step cannot wait for long: the screen would stand still. Once
-//! a frame is overdue, the pictures that are there move at once and cells stand in for the others.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,11 +28,6 @@ pub(super) const AHEAD_BYTES: usize = 32 * 1024;
 const MAX_REPLACED_FRAMES: u32 = 8;
 /// What a frame may still send by the estimate where its images do not fit beside the shown ones.
 const MAX_REST_BYTES: usize = 4 * MAX_FRAME_TRANSFER_BYTES;
-/// The pictures that move or change in a frame besides the spinners and carets in it.
-const FEW_PICTURES: usize = 3;
-/// New images a frame carries, by the estimate, that moves the page before they are all there. The
-/// next step of the same movement waits behind them.
-const MOVING_BYTES: usize = 16 * 1024;
 
 /// What is on the screen and what it waits for.
 #[derive(Clone, Debug, Default)]
@@ -45,16 +37,6 @@ pub(super) struct Progress {
     waiting: Option<Waiting>,
     /// How much is still to come, falling with every write.
     owed: usize,
-    behind: Option<Behind>,
-}
-
-/// A page that moved ahead of its pictures, until they are all there.
-#[derive(Clone, Debug)]
-struct Behind {
-    /// Writes since it last moved.
-    writes: u32,
-    /// Its images, the missing ones too, and where they are seen.
-    cells: BTreeMap<(u64, u64), ScreenCell>,
 }
 
 /// A frame whose images are on their way.
@@ -69,17 +51,7 @@ struct Waiting {
 impl Progress {
     /// A frame is on the screen; `owed` of its pictures follow later.
     pub(super) const fn shown(whole: bool, owed: usize) -> Self {
-        Self { stands: whole, waiting: None, owed, behind: None }
-    }
-
-    /// A frame is on the screen, `whole` or with cells for the pictures it lacks. `moved`: it was
-    /// shown before they came because the page moves.
-    pub(super) fn shown_with_cells(&self, plan: &KittyFramePlan, whole: bool, moved: bool) -> Self {
-        let writes = if moved { Some(0) } else { self.behind.as_ref().map(|behind| behind.writes) };
-        let behind = writes
-            .filter(|_| !whole)
-            .map(|writes| Behind { writes: writes + 1, cells: first_cells(plan) });
-        Self { behind, ..Self::shown(whole, 0) }
+        Self { stands: whole, waiting: None, owed }
     }
 
     /// The images of the frame that waits and the cells they will be seen in.
@@ -165,43 +137,6 @@ impl KittyFrameBridge {
             })
             && self.fits_when_shown(plan)
             && self.progress.admits(&first_cells(plan))
-            && !self.moves_ahead(plan)
-    }
-
-    /// Whether `plan` shows the page at another place than the last frame, sent or shown: more than
-    /// a few of its pictures are elsewhere or, in place of a frame that waits, new.
-    #[must_use]
-    pub fn moves_page(&self, plan: &KittyFramePlan) -> bool {
-        let cells = first_cells(plan);
-        let moved = if let Some(before) = &self.progress.waiting {
-            cells.iter().filter(|(key, at)| before.cells.get(key) != Some(at)).count()
-        } else if let Some(before) = &self.progress.behind {
-            let elsewhere = |(key, at)| before.cells.get(key).is_some_and(|before| before != at);
-            cells.iter().filter(|entry| elsewhere(*entry)).count()
-        } else {
-            let held = self.held_by_cell();
-            let shown = held.values().flatten().collect::<BTreeSet<_>>();
-            cells
-                .iter()
-                .filter(|(key, at)| {
-                    shown.contains(key) && !held.get(at).is_some_and(|keys| keys.contains(key))
-                })
-                .count()
-        };
-        moved > FEW_PICTURES
-    }
-
-    /// Whether `plan` is shown before its images are there, because the page moves.
-    pub(super) fn moves_ahead(&self, plan: &KittyFramePlan) -> bool {
-        plan.may_wait && plan.overdue && self.moves_page(plan)
-    }
-
-    /// How many bytes of new images a frame of `plan` may carry while the page is ahead of its
-    /// pictures. Once it stands again each write carries more, so that no cells stay.
-    pub(super) fn moving_budget(&self, plan: &KittyFramePlan) -> Option<usize> {
-        let behind = self.progress.behind.as_ref().map(|behind| behind.writes);
-        let writes = if self.moves_ahead(plan) { Some(0) } else { behind };
-        writes.map(|writes| (MOVING_BYTES << writes.min(8)).min(MAX_FRAME_TRANSFER_BYTES))
     }
 
     fn fits_when_shown(&self, plan: &KittyFramePlan) -> bool {

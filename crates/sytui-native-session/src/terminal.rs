@@ -455,7 +455,6 @@ pub(super) struct NativeTerminal {
     frame_clears: std::cell::Cell<bool>,
     /// The frame whose pictures are still on their way.
     waiting_frame: Option<commit::WaitingFrame>,
-    pace: commit::Pace,
     /// The frame last composed left every picture out (see `picture_limit.rs`).
     frame_without_pictures: std::cell::Cell<Option<&'static str>>,
     graphics_evidence_closed: bool,

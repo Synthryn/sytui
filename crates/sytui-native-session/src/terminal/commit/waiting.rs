@@ -26,10 +26,9 @@ impl WaitingFrame {
 }
 
 impl NativeTerminal {
-    /// A frame is composed next. Tells whether it clears the screen.
-    pub(crate) fn begin_frame(&self, clears: bool) {
+    /// Tells whether the frame composed next clears the screen.
+    pub(crate) fn note_frame_clears(&self, clears: bool) {
         self.frame_clears.set(clears);
-        self.pace.begin(self.runtime_now_ms());
     }
 
     /// What is still to come for the frame last written, of which `deferred` surfaces were
@@ -75,7 +74,6 @@ impl NativeTerminal {
         })?;
         let (cells, plan) = (waiting.cells.clone(), Arc::clone(&waiting.plan));
         let encoded_bytes = waiting.maximum_encoded_bytes;
-        self.pace.begin(self.runtime_now_ms());
         let limits =
             self.begin_graphics_frame(maximum_writes, cancel, cursor_requires_physical_proof).map(
                 |output_bytes| FrameLimits { output_bytes, writes: maximum_writes, encoded_bytes },

@@ -75,7 +75,6 @@ pub(super) fn scene_plan(geometry: KittyFrameGeometry, offset: i32) -> KittyFram
     KittyFramePlan {
         file_uploads: false,
         may_wait: false,
-        overdue: false,
         geometry,
         resources: vec![
             KittyFrameResource {

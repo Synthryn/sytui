@@ -59,9 +59,6 @@ SYTUI_TEXT=terminal node app.js
   The page stays as it is while they are sent in small parts, and the dialog appears once the last
   one is there. What you type meanwhile goes into it. Photos are not waited for: the rest of the page
   appears first. In a split footer and in tmux the change shows in cells until its pictures are there.
-- **Scrolling.** What you scroll or filter moves at once. Where its pictures would take longer than
-  about a tenth of a second, the ones already there move first and cells stand in for the others. They
-  follow as soon as you stop. SyTUI measures how long the terminal takes to answer to tell which.
 - **Pictures without an answer.** After 5 seconds without an answer, SyTUI sends no new pictures and
   leaves the ones on the screen. If the silence goes on for 30 seconds, plus one second for each
   megabyte not yet answered, the app goes on in cells.
