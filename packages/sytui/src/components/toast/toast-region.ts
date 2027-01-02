@@ -1,6 +1,7 @@
 import {
   Fragment,
   createElement,
+  useContext,
   useLayoutEffect,
   useRef,
   useState,
@@ -15,12 +16,12 @@ import {
   focusHostOf,
   instanceOfHandle,
   useRenderContext,
-  latestFocusHost,
   publicInstanceOf,
   type DirectHandle,
   type DirectInstance,
 } from "../../react/index.ts";
-import { focusFirst } from "../../direct-focus.ts";
+import type { DirectFocusOptions } from "../../react/direct/public-instance.ts";
+import { FocusHostContext, focusFirst } from "../../direct-focus.ts";
 import type { StateEvent } from "../shared/events.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { isWithin } from "../shared/list-collection.ts";
@@ -139,9 +140,9 @@ function toastsIn(region: DirectHandle): DirectInstance[] {
 }
 
 /** Focuses `handle` if it is still mounted. */
-function giveBack(handle: DirectHandle | null): boolean {
+function giveBack(handle: DirectHandle | null, options?: DirectFocusOptions): boolean {
   if (handle === null || instanceOfHandle(handle) === undefined) return false;
-  handle.focus();
+  handle.focus(options);
   return true;
 }
 
@@ -165,7 +166,7 @@ function useToastFocus<Content>(
     if (own === null || visibleToasts.length === 0) {
       // The last toast took the region with it.
       focused.current = null;
-      giveBack(origin.current);
+      giveBack(origin.current, { preventScroll: true });
       return;
     }
     // A new toast leaves the focus where it is.
@@ -175,13 +176,14 @@ function useToastFocus<Content>(
     if (next !== undefined) focusFirst(publicInstanceOf(next));
   }, [region, visibleToasts, drawn]);
   const shown = visibleToasts.length > 0;
+  const app = useContext(FocusHostContext);
   // F6 is the landmark key: from outside it moves focus into the region, from inside it returns
   // to where it came from. After each frame and before each key, what holds focus outside the
   // region is kept as that place, however the focus then gets in.
   useLayoutEffect(() => {
     const handle = region.current;
     const instance = handle === null ? undefined : instanceOfHandle(handle);
-    const host = (instance === undefined ? undefined : focusHostOf(instance)) ?? latestFocusHost();
+    const host = (instance === undefined ? undefined : focusHostOf(instance)) ?? app;
     if (!shown || host === undefined) return undefined;
     const remember = (): void => {
       const own = region.current;
@@ -207,7 +209,7 @@ function useToastFocus<Content>(
       stopCommits();
       stopKeys();
     };
-  }, [region, shown]);
+  }, [region, shown, app]);
   /** `inside` took focus: keeps which toast it is in. */
   const track = (inside: DirectHandle): void => {
     const own = region.current;

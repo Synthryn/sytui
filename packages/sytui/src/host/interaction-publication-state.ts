@@ -14,7 +14,11 @@ import {
   type InputInteractionArtifactSnapshot,
   type InputInteractionArtifacts,
 } from "./interaction-artifacts.ts";
-import { freezeArtifactSnapshot, freezeHitRegions } from "./interaction-artifact-sharing.ts";
+import {
+  artifactSharing,
+  freezeArtifactSnapshot,
+  freezeHitRegions,
+} from "./interaction-artifact-sharing.ts";
 import {
   InputInteractionPublicationLeaseManager,
   type InputInteractionPublicationLease,
@@ -34,6 +38,8 @@ const BARRED_REQUEST_PUBLICATIONS = 8;
 interface FocusRequest {
   readonly nodeId: bigint;
   readonly focusedWhenRequested: bigint | null;
+  /** An element asked for it as it mounted (`autoFocus`), not the application. */
+  readonly atMount: boolean;
   /** Publications left once an open modal barred the target; null while no commit has met it. */
   readonly barredPublicationsLeft: number | null;
 }
@@ -47,6 +53,7 @@ export class InputInteractionPublicationState {
   readonly #preparations = new WeakSet<InputInteractionArtifactPreparation>();
   readonly #unchanged = new WeakSet<InputInteractionArtifactPreparation>();
   readonly #validated = new ArtifactValidationMemo();
+  readonly #sharing = artifactSharing();
   #focusRequest: FocusRequest | null = null;
   #fallbackFocus: bigint | null = null;
   #revealedFocus: bigint | null = null;
@@ -62,10 +69,12 @@ export class InputInteractionPublicationState {
 
   /**
    * Applied at the next commit only if eligible there and focus has not moved since this call. A
-   * target an open modal bars stays pending for a few publications.
+   * target an open modal bars stays pending for a few publications. `atMount` is an `autoFocus`:
+   * that focus is not scrolled to.
    */
-  requestFocusOnPublication(nodeId: bigint): void {
+  requestFocusOnPublication(nodeId: bigint, atMount = false): void {
     this.#focusRequest = {
+      atMount,
       nodeId,
       focusedWhenRequested: this.#registries.focus.state.focusedNodeId,
       barredPublicationsLeft: null,
@@ -135,7 +144,7 @@ export class InputInteractionPublicationState {
     }
     let frozen: InputInteractionArtifactSnapshot;
     try {
-      frozen = freezeArtifactSnapshot(artifacts, this.#snapshot ?? undefined);
+      frozen = freezeArtifactSnapshot(artifacts, this.#snapshot ?? undefined, this.#sharing);
     } catch (cause: unknown) {
       return failure(
         artifactError(
@@ -229,6 +238,7 @@ export class InputInteractionPublicationState {
       preparation.artifacts,
       {
         request: requested,
+        atMount: this.#focusRequest?.atMount === true,
         defaultTarget: this.#registries.defaultFocusTarget?.() ?? null,
         fallback: this.#fallbackFocus,
       },
@@ -276,6 +286,7 @@ export class InputInteractionPublicationState {
     this.#focusRequest = barred
       ? {
           nodeId: request.nodeId,
+          atMount: request.atMount,
           focusedWhenRequested: reseated ? focused : request.focusedWhenRequested,
           barredPublicationsLeft: left,
         }

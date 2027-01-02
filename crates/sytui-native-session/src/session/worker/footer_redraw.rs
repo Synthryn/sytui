@@ -71,11 +71,13 @@ mod tests {
 
     use sytui_terminal::InputParser;
 
+    use super::super::dispatch::WakeNotifier;
+    use super::super::hand_over::change_footer;
     use super::*;
     use crate::session::types::{CommitContext, ParsedTerminalModes};
     use crate::terminal::split_footer::tests::screen::{Emulated, Screen};
     use crate::terminal::split_footer::tests::{answer, leave, tell_device};
-    use crate::terminal::{NativeTerminal, NativeTerminalMode, SplitFooterSettings};
+    use crate::terminal::{FooterChange, NativeTerminal, NativeTerminalMode, SplitFooterSettings};
 
     const ROWS: [&str; 2] = ["first", "second"];
     const VIEWPORT: ViewportSnapshot = ViewportSnapshot { columns: 10, rows: 2 };
@@ -210,6 +212,25 @@ mod tests {
         let (mut runtime, _) = shown_with_pictures(true);
         redraw_kept_footer(&Arc::default(), &mut runtime, false);
         assert_eq!(runtime.terminal.take_output(usize::MAX).expect("output"), b"");
+    }
+
+    /// What the terminal answers to such a write cannot be told. The app would send the lines again.
+    #[test]
+    fn lines_with_half_a_picture_command_count_as_printed_with_their_frame() {
+        let (mut runtime, _) = shown_with_pictures(false);
+        let state = Arc::<Mutex<SessionState>>::default();
+        let notifier =
+            WakeNotifier { handler: Arc::default(), dispatch: Arc::default(), hook: None };
+        let change = FooterChange { rows: Some(3), lines: &["printed \x1b_Gi=1".to_owned()] };
+        let cancel = AtomicBool::new(false);
+        change_footer(&state, &Arc::default(), &notifier, &mut runtime, &cancel, change, None)
+            .expect("they are on the terminal");
+        let output: Vec<u8> = crate::lock::lock(&state)
+            .output
+            .iter()
+            .flat_map(|record| record.bytes.clone())
+            .collect();
+        assert_eq!(String::from_utf8_lossy(&output).matches("printed").count(), 1);
     }
 
     /// What goes on around a resize, one piece of the worker's work or the terminal's at a time.

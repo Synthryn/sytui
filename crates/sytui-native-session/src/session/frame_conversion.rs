@@ -122,6 +122,7 @@ pub(crate) struct CompactNativeAppliedCommit {
     ansi_spans: Vec<NativeAnsiSpan>,
     motion_wake_delay_micros: Option<String>,
     settled_exits: Vec<String>,
+    revealed: Vec<String>,
 }
 
 impl CompactNativeAppliedCommit {
@@ -149,6 +150,7 @@ impl CompactNativeAppliedCommit {
             ansi_spans,
             motion_wake_delay_micros,
             settled_exits,
+            revealed,
             ..
         } = applied;
         Self {
@@ -173,6 +175,7 @@ impl CompactNativeAppliedCommit {
             ansi_spans,
             motion_wake_delay_micros,
             settled_exits,
+            revealed,
         }
     }
 
@@ -242,6 +245,7 @@ impl CompactNativeAppliedCommit {
             ansi_spans: self.ansi_spans.clone(),
             motion_wake_delay_micros: self.motion_wake_delay_micros.clone(),
             settled_exits: self.settled_exits.clone(),
+            revealed: self.revealed.clone(),
         }
     }
 }
@@ -262,9 +266,11 @@ pub(crate) fn compact_native_applied_resident_bytes(
     if let Some(wake) = &applied.motion_wake_delay_micros {
         add_string_capacity(&mut total, wake)?;
     }
-    add_capacity::<String>(&mut total, applied.settled_exits.capacity())?;
-    for node in &applied.settled_exits {
-        add_string_capacity(&mut total, node)?;
+    for nodes in [&applied.settled_exits, &applied.revealed] {
+        add_capacity::<String>(&mut total, nodes.capacity())?;
+        for node in nodes {
+            add_string_capacity(&mut total, node)?;
+        }
     }
     add_resident_bytes(&mut total, kept_geometry_resident_bytes(&applied.geometry)?)?;
     add_capacity::<NativeAnsiSpan>(&mut total, applied.ansi_spans.capacity())?;

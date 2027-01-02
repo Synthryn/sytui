@@ -18,8 +18,8 @@ interface Step {
 /**
  * The nodes whose placements came, went, show differently or crossed the edge of the screen without
  * showing. That is all the projection of targets reads of them, while the scroll owners they are
- * revealed through stay. `undefined` when a placement moved in the tree, names a modal scope, or
- * started or stopped revealing what it clips.
+ * revealed through stay. `undefined` when a placement moved in the tree, or started or stopped
+ * revealing what it clips.
  *
  * What a scroll box reveals can be focused in view and out of it, so whatever moves in one that
  * reveals in both commits changes nothing: a scroll costs its frames and not what they hold.
@@ -38,9 +38,7 @@ export function changedVisibility(
   const nodes: string[] = [];
   for (const position of edit.fresh) {
     const now = after.at(position);
-    if (now === undefined || (now.modalScope !== undefined && now.modalScope !== null)) {
-      return undefined;
-    }
+    if (now === undefined) return undefined;
     const was = replaced.get(now.node);
     replaced.delete(now.node);
     if (was !== undefined) {

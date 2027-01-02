@@ -5,6 +5,7 @@ import { useOpenLinks } from "../../react/root-context.ts";
 import { isOpenable } from "../../terminal-services/open-address.ts";
 import { terminalSafe } from "../../terminal-services/terminal-safe.ts";
 import type { MarkdownClasses } from "./markdown-defaults.ts";
+import { createParent } from "../shared/create-parent.ts";
 
 /** What the inline renderer needs besides the tree. */
 export interface MarkdownInlineOptions {
@@ -26,7 +27,13 @@ interface AnchorProps {
 }
 
 /** A link element; it reads the open handler from context so a new handler never redraws a document. */
-function MarkdownAnchor({ href, title, className, kind, children }: AnchorProps): ReactElement {
+export function MarkdownAnchor({
+  href,
+  title,
+  className,
+  kind,
+  children,
+}: AnchorProps): ReactElement {
   const open = useContext(OpenLinkContext);
   const opens = useOpenLinks() && isOpenable(href);
   return createElement(
@@ -93,17 +100,15 @@ function link(
   // A refused address is shown beside the label so that the reader sees where it leads.
   if (isRefused(node, options.appLinkSchemes ?? [])) {
     const address = refusedAddress(node);
-    return createElement(
-      "span",
-      { key, className, "data-markdown": node.kind },
+    return createParent("span", { key, className, "data-markdown": node.kind }, [
       ...content,
       ...(address === "" ? [] : [run(` (${address})`, content.length)]),
-    );
+    ]);
   }
-  return createElement(
+  return createParent(
     MarkdownAnchor,
     { key, href: node.text, title: node.info, className, kind: node.kind },
-    ...content,
+    content,
   );
 }
 
@@ -172,10 +177,10 @@ export function inline(
     } else if (depth < MAX_NESTED && style !== null) {
       const [tag, className] = style;
       children.push(
-        createElement(
+        createParent(
           tag,
           { key, className, "data-markdown": node.kind },
-          ...inline(node.children, options, depth + 1),
+          inline(node.children, options, depth + 1),
         ),
       );
     } else {

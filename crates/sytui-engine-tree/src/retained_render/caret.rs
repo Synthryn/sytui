@@ -41,8 +41,8 @@ pub(super) fn place(
     let Some((position, entry, anchor)) = focused_text(order, resources.text) else {
         return Ok(None);
     };
-    let on_cells = !resources.text.will_draw(order, entry)
-        || promotion.fallbacks().iter().any(|text| text.source_order() == entry.source_order);
+    let on_cells =
+        !resources.text.will_draw(order, entry) || promotion.falls_back(entry.source_order);
     let room = budget.max_placements.min(budget.max_resources).min(budget.max_surfaces);
     if on_cells || items.len() >= room {
         return Ok(None);

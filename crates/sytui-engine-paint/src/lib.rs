@@ -77,3 +77,4 @@ pub use rgba_limits::{
 pub use icons::{glyph, is_known, names, path};
 pub use paint::style_color;
 pub use paint::{arcs_clear_of, corner_squares};
+pub use raster_promotion::NearbyEntries;

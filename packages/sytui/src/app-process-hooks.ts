@@ -1,6 +1,7 @@
 import { constants } from "node:os";
 import { runExitSaves } from "./core/exit-saves.ts";
 import { TerminalAppError } from "./host/app-error.ts";
+import { forgetListener } from "./host/loan-signals.ts";
 import type {
   SytuiInterruptOptions,
   SytuiOwnedProcessHooks,
@@ -58,7 +59,10 @@ export function requireOwnedProcessHooks(processHooks: SytuiProcessHooks): Sytui
 function defaultProcessHooks(): SytuiProcessHooks {
   return {
     on: (signal, listener) => process.on(signal, listener),
-    removeListener: (signal, listener) => process.removeListener(signal, listener),
+    removeListener: (signal, listener) => {
+      forgetListener(signal, listener);
+      return process.removeListener(signal, listener);
+    },
     supportedSignals: processSupportedSignals(process.platform),
     raise: (signal): void => {
       // Windows cannot send itself SIGHUP or SIGBREAK, and what it can send ends the process

@@ -2,8 +2,7 @@ import { createElement, useContext, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { latestFocusHost, type DirectFocusHost, type DirectHandle } from "../src/react/index.ts";
 import {
-  DirectFocusContext,
-  type DirectFocusApi,
+  FocusHostContext,
   focusFirst,
   focusLast,
   focusNext,
@@ -251,16 +250,15 @@ describe("focus model", () => {
       expect(focusedId()).toBe("a");
     });
 
-    it("reaches the same functions through DirectFocusContext", async () => {
-      let api: DirectFocusApi | null = null;
+    it("walks the app a component finds in its context", async () => {
+      let host: DirectFocusHost | undefined;
       const Probe = (): ReactElement => {
-        api = useContext(DirectFocusContext);
+        host = useContext(FocusHostContext);
         return createElement("text", null, "probe");
       };
       await mount(createElement("view", null, stop("a"), createElement(Probe)));
-      const bound = api as DirectFocusApi | null;
-      expect(bound?.focusFirst()?.id).toBe("a");
-      expect(bound?.getFocused()?.id).toBe("a");
+      expect(focusFirst(host)?.id).toBe("a");
+      expect(getFocused(host)?.id).toBe("a");
     });
   });
 

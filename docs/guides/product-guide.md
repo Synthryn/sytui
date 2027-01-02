@@ -246,8 +246,8 @@ await run(
 
 When a `Modal` or `Sheet` opens, focus goes to the first descendant with `autoFocus`; failing that,
 to the element named by its `initialFocus` ref; failing that, to the first focusable element. Closing
-returns focus to the element that opened it. Give a text field `autoFocus` (or point `initialFocus`
-at it) so a Close button above it does not take focus first.
+returns focus to the element that opened it, without scrolling to it. Give a text field `autoFocus`
+(or point `initialFocus` at it) so a Close button above it does not take focus first.
 
 `Toast` renders inside a `ToastRegion` that reads a `ToastQueue`; add to the
 queue from any handler and the region announces and dismisses each notice. It draws at most five,
@@ -380,7 +380,10 @@ host. On the alternate screen of a program that does not ask for the mouse,
 such as `less`, the wheel sends arrow keys. On its normal screen the surface keeps up to 1,024
 rows of history, which the wheel scrolls; typing returns to the live screen. Colours, the alternate
 screen, scroll regions, application cursor keys, mouse reporting (SGR and legacy) and bracketed
-paste work. Images and other string protocols (DCS, APC, and other OSC) are consumed and dropped.
+paste work. Text the child conceals (SGR 8), such as a password, is drawn as blanks in the background of its
+cells. Your app never receives it: selecting and copying it gives spaces, and screen readers and
+tests read spaces too. (xterm leaves concealed text out of a copy; Kitty does not know SGR 8 and shows it.)
+Images and other string protocols (DCS, APC, and other OSC) are consumed and dropped.
 
 What the child says besides drawing reaches your app through callbacks, never the terminal:
 

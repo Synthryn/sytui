@@ -264,6 +264,7 @@ impl NativeTerminal {
             self.colors_again_ms.map(|due| Duration::from_millis(due.saturating_sub(now))),
             self.tmux_clients_due_ms().map(|due| Duration::from_millis(due.saturating_sub(now))),
             self.footer_check_due_ms().map(|due| Duration::from_millis(due.saturating_sub(now))),
+            self.held_frame_due_ms().map(|due| Duration::from_millis(due.saturating_sub(now))),
             self.held_lines_due_ms().map(|due| Duration::from_millis(due.saturating_sub(now))),
             self.tmux_losses_due_ms().map(|due| Duration::from_millis(due.saturating_sub(now))),
         ]

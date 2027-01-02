@@ -129,7 +129,8 @@ export function requestSuspend(options: JobControlOptions, platform: string): vo
         platform === "win32"
           ? "suspend is not available on Windows"
           : "suspend needs a job-control boundary",
-      remedy: "set interrupts.jobControl: true on a POSIX terminal",
+      remedy:
+        "set interrupts.jobControl: true on a POSIX terminal; with streams of your own also advanced.remote: false if they lead to the terminal of the process, or else interrupts.jobControlSource and jobControlStop",
     });
   }
   if (options.stop === undefined) {
