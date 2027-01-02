@@ -116,27 +116,28 @@ fn a_text_follows_what_scrolls_sideways_around_it() {
     assert_fresh(vec![page(clip), page(scroll), page(clip)]);
 }
 
-/// A box that gets a new parent in between is that parent's from then on, and no longer one of the
-/// children its old parent lists.
+/// A flex box with `content`, if any.
+fn flexed(content: Option<&str>) -> LayoutNode {
+    element(4, LayoutDisplay::Flex, content.map(|content| text(5, content)).into_iter().collect())
+}
+
+/// A page with an inline box around `inside` and `beside` after it.
+fn wrapping(inside: Vec<LayoutNode>, beside: Vec<LayoutNode>) -> LayoutNode {
+    let mut children = vec![element(3, LayoutDisplay::Inline, inside)];
+    children.extend(beside);
+    element(1, LayoutDisplay::Block, children)
+}
+
 #[test]
-fn a_box_wrapped_in_a_new_one_keeps_up_with_what_is_in_it() {
-    let inner = |content: Option<&str>| {
-        element(
-            4,
-            LayoutDisplay::Flex,
-            content.map(|content| text(5, content)).into_iter().collect(),
-        )
-    };
-    let beside = |wrapped| {
-        let outer = element(3, LayoutDisplay::Inline, vec![wrapped]);
-        element(1, LayoutDisplay::Block, vec![outer])
-    };
-    let apart = |content| {
-        let outer = element(3, LayoutDisplay::Inline, vec![]);
-        element(1, LayoutDisplay::Block, vec![outer, inner(content)])
-    };
-    assert_fresh(vec![apart(Some("a")), beside(inner(Some("a"))), beside(inner(None))]);
-    assert_fresh(vec![apart(None), beside(inner(None)), {
-        element(1, LayoutDisplay::Block, vec![element(3, LayoutDisplay::Inline, vec![])])
-    }]);
+fn a_box_that_is_wrapped_keeps_up_with_what_is_in_it() {
+    let apart = wrapping(vec![], vec![flexed(Some("a"))]);
+    let wrapped = wrapping(vec![flexed(Some("a"))], vec![]);
+    assert_fresh(vec![apart, wrapped, wrapping(vec![flexed(None)], vec![])]);
+}
+
+#[test]
+fn a_box_that_was_wrapped_can_go() {
+    let apart = wrapping(vec![], vec![flexed(None)]);
+    let wrapped = wrapping(vec![flexed(None)], vec![]);
+    assert_fresh(vec![apart, wrapped, wrapping(vec![], vec![])]);
 }

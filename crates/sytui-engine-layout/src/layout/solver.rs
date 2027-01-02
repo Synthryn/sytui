@@ -623,19 +623,16 @@ impl LayoutTree {
             entry.kids = kids;
             return Ok(entry.node);
         }
-        let created = match &leaf {
-            Some(context) => {
-                Self::runtime(self.tree.new_leaf_with_context(style.clone(), context.clone()))?
-            }
-            None => {
-                // The runtime would leave a child of another node listed there too.
-                for kid in &kids {
-                    if let Some(held) = self.tree.parent(*kid) {
-                        Self::runtime(self.tree.remove_child(held, *kid))?;
-                    }
+        let created = if let Some(context) = &leaf {
+            Self::runtime(self.tree.new_leaf_with_context(style.clone(), context.clone()))?
+        } else {
+            // The runtime would leave a child of another node listed there too.
+            for kid in &kids {
+                if let Some(held) = self.tree.parent(*kid) {
+                    Self::runtime(self.tree.remove_child(held, *kid))?;
                 }
-                Self::runtime(self.tree.new_with_children(style.clone(), &kids))?
             }
+            Self::runtime(self.tree.new_with_children(style.clone(), &kids))?
         };
         self.entries.insert(
             node.id,
