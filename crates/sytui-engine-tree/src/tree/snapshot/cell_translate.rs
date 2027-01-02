@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use sytui_protocol::{NodeId, PropertyValue};
 
 use super::LayoutResult;
-use crate::retained_render::{Affine, UNCLIPPED};
+use crate::retained_render::{Affine, OffCells, UNCLIPPED};
 use crate::tree::RetainedNode;
 use crate::{
     EngineState, LayoutPlacement, LayoutPosition, LayoutRect, LayoutShift, PaintRect,
@@ -177,6 +177,32 @@ impl Drawn {
         let (top, bottom) = along((rect.y, rect.height), (to.y, to.height), height);
         Edges { left, top, right, bottom }
     }
+
+    /// `edges` of the box of `rect` that is also half a row off its cells, `painted` with both. Two
+    /// halves are a row: it has every row it is painted over and none it is not painted on. A row it
+    /// is painted on in part stays as the transform alone has it.
+    fn under(self, edges: Edges, rect: LayoutRect, painted: Affine) -> Edges {
+        let to = self.device(rect, painted);
+        if to.height == 0 {
+            return edges;
+        }
+        let size = i64::from(self.cell().1);
+        let (from, until) = (i64::from(to.y), i64::from(to.y) + i64::from(to.height));
+        let near = |edge: i32, pixel: i64| {
+            let (least, most) = (pixel.div_euclid(size), (pixel + size - 1).div_euclid(size));
+            i64::from(edge).clamp(least, most)
+        };
+        let cells = edges.of(rect);
+        let (first, last) = (near(cells.y, from), near(end(cells.y, cells.height), until));
+        let (first, last) = if first < last {
+            (first, last)
+        } else {
+            let middle = (from + until).div_euclid(2 * size);
+            (middle, middle + 1)
+        };
+        let by = |to: i64, start: i32| i32::try_from(to - i64::from(start)).unwrap_or(0);
+        Edges { top: by(first, rect.y), bottom: by(last, end(rect.y, rect.height)), ..edges }
+    }
 }
 
 fn intersection(a: LayoutRect, b: LayoutRect) -> Option<LayoutRect> {
@@ -252,6 +278,10 @@ pub(crate) fn cell_offsets(
         let id = NodeId::new(id?).ok()?;
         state.nodes.get(&id).map(|node| (id, node))
     };
+    let off_cells = match drawn {
+        Drawn::Cells => None,
+        Drawn::Pictures(cell) => Some(OffCells::of(state, result, cell)),
+    };
     let mut moved = BTreeMap::<NodeId, Moved>::new();
     let mut offsets = Vec::new();
     for (index, placement) in result.placements.iter().enumerate() {
@@ -270,7 +300,12 @@ pub(crate) fn cell_offsets(
         // The parts of an inline box lie where its full size has them.
         let parts = result.placements.fragments(placement.id).is_some();
         let letters = parts || crate::frame_pipeline::text_for_node(node).is_some();
-        let rect = drawn.edges(placement.rect, through, parts);
+        let below = off_cells.as_ref().map_or(0, |off_cells| off_cells.below(index, placement));
+        let painted = through.after(Affine::shift(0.0, f64::from(below)));
+        let mut rect = drawn.edges(placement.rect, through, parts);
+        if below != 0 && !parts {
+            rect = drawn.under(rect, placement.rect, painted);
+        }
         let content = drawn.edges(placement.content_rect, through, letters);
         let layout = state.layout_cache.node(id.get(), placement.generation);
         let position = layout.map_or(LayoutPosition::Static, |layout| layout.position);
@@ -290,7 +325,7 @@ pub(crate) fn cell_offsets(
         let clip = window.map(|window| window.cells);
         let cut_away = !letters
             && window.is_some_and(|window| {
-                intersection(drawn.device(placement.rect, through), window.pixels).is_none()
+                intersection(drawn.device(placement.rect, painted), window.pixels).is_none()
             });
         if rect != stays || content != stays || clip != placement.inherited_clip {
             let source = !placement.visible

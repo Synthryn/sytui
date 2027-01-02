@@ -45,7 +45,7 @@ mod stacking_tests;
 mod text_promotion_tests;
 
 pub use half_rows::HalfRows;
-pub(crate) use half_rows::half_rows;
+pub(crate) use half_rows::{OffCells, half_rows};
 pub(crate) use off_grid::OffGrid;
 pub(crate) use planning::{
     PlannedRasters, SurfaceGrid, build_retained_paint, derive_graphics_plan_with_budget,

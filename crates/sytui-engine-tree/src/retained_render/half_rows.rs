@@ -92,6 +92,38 @@ impl HalfRows {
     }
 }
 
+/// How far the boxes of a layout are painted off their cells, for the cells under those that a
+/// transform moves as well.
+pub(crate) enum OffCells {
+    /// Text is cells: a box moves alone, around what it holds.
+    Lifts(LengthScale),
+    Pixels(Option<HalfRows>),
+}
+
+impl OffCells {
+    pub(crate) fn of(
+        state: &EngineState,
+        layout: &LayoutResult,
+        cell: crate::PixelDimensions,
+    ) -> Self {
+        if state.pixel_text {
+            Self::Pixels(half_rows(state, layout))
+        } else {
+            Self::Lifts(LengthScale::new(cell.height()))
+        }
+    }
+
+    /// How many pixels below its cells the box of `placement`, the one at `index`, is painted.
+    pub(crate) fn below(&self, index: usize, placement: &LayoutPlacement) -> i32 {
+        match self {
+            Self::Lifts(scale) => lift_pixels(*scale, placement),
+            Self::Pixels(half_rows) => {
+                half_rows.as_ref().and_then(|half_rows| half_rows.below(index)).unwrap_or(0)
+            }
+        }
+    }
+}
+
 struct Boxes<'a> {
     state: &'a EngineState,
     placements: &'a [LayoutPlacement],
