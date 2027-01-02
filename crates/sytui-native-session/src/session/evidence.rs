@@ -3,6 +3,7 @@
 #[cfg(feature = "napi")]
 use super::Function;
 use super::input::native_hit_test_receipt;
+use super::inspection::{applied_witness, witness_wire};
 use super::semantic_observables::place_semantics;
 #[cfg(test)]
 use super::types::CompletedInput;
@@ -23,7 +24,7 @@ use super::{
 #[cfg(any(feature = "napi", test))]
 use super::{WakeHandlerReleaseError, release_wake_handler};
 use crate::session::types::lock_state;
-use crate::types::KeptGeometry;
+use crate::types::{KeptGeometry, NativeStyleInspectionWitness};
 #[cfg(feature = "napi")]
 #[cfg(test)]
 use std::sync::atomic::AtomicU64;
@@ -80,17 +81,19 @@ impl NativeSession {
         state.last_applied_commit.as_ref().map(|applied| applied.applied.to_native()).transpose()
     }
 
-    /// Return the transaction of the retained applied commit without marshalling its frame.
+    /// Return which commit was applied last without marshalling its frame.
     ///
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    pub fn last_applied_commit_transaction_handle(&self) -> BindingResult<Option<String>> {
+    pub fn last_applied_commit_witness_handle(
+        &self,
+    ) -> BindingResult<Option<NativeStyleInspectionWitness>> {
         let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        Ok(state.last_applied_commit.as_ref().map(|applied| applied.applied.transaction.clone()))
+        Ok(state.last_applied_commit.as_ref().map(|applied| witness_wire(applied_witness(applied))))
     }
 
     /// Return a counter that changes whenever the applied commit witness changes.

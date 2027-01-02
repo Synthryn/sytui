@@ -470,7 +470,7 @@ pub(crate) fn applied_witness(applied: &AppliedCommit) -> InspectionWitness {
     }
 }
 
-fn witness_wire(witness: InspectionWitness) -> NativeStyleInspectionWitness {
+pub(crate) fn witness_wire(witness: InspectionWitness) -> NativeStyleInspectionWitness {
     NativeStyleInspectionWitness {
         transaction: witness.transaction.to_string(),
         session_generation: witness.session_generation.to_string(),

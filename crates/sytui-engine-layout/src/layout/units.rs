@@ -63,6 +63,11 @@ impl LayoutUnits {
         if self.is_cell() { width } else { width.saturating_add(1) / self.columns }
     }
 
+    /// The whole rows that `height` units hold, as [`Self::whole_columns`].
+    pub(super) const fn whole_rows(self, height: u32) -> u32 {
+        if self.is_cell() { height } else { height.saturating_add(1) / self.rows }
+    }
+
     /// A viewport of `cells` in units.
     #[must_use]
     pub const fn viewport(self, cells: LayoutViewport) -> LayoutViewport {

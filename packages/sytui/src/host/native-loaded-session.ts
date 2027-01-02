@@ -1,5 +1,5 @@
 import type { InputCompositionPhase, InputSignal } from "./input-types.ts";
-import { carryAppliedTransaction } from "./native-applied-witness-reader.ts";
+import { carryAppliedWitness } from "./native-applied-witness-reader.ts";
 import { installNativeLoadedComputedStyleMethod } from "./native-computed-style.ts";
 import type { NativeCommitContext } from "./native-context.ts";
 import type { NativeSessionHandle } from "./native-public-types.ts";
@@ -166,7 +166,7 @@ export function installNativeLoadedSessionMethods(
       receiverGuard(this);
       return lastAppliedCommit.call(handle);
     };
-    carryAppliedTransaction(read, lastAppliedCommit);
+    carryAppliedWitness(read, lastAppliedCommit);
     defineProperty(target, "lastAppliedCommit", { value: read });
   }
   installNativeLoadedObservationMethods(target, handle, receiverGuard);

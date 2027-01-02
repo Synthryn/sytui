@@ -11,7 +11,7 @@ use owner_validation::{GeometryIndex, validate_placement};
 /// Maximum number of placements and focus metadata admitted by one query.
 pub const MAX_FOCUS_TARGETS: usize = 65_536;
 /// Maximum owner ancestry traversed while checking focus eligibility.
-pub const MAX_FOCUS_DEPTH: usize = 64;
+pub const MAX_FOCUS_DEPTH: usize = crate::MAX_LAYOUT_DEPTH;
 
 /// A direction used for geometric focus navigation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

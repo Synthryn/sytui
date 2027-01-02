@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
 
 use super::styles::COMPACTIONS;
+use super::totals_tests::amount;
 use super::*;
 use crate::parse_child_vt;
 
@@ -41,13 +42,19 @@ fn new_colours_stay_cheap_when_every_cell_of_the_largest_pane_has_its_own() {
 
 #[test]
 fn a_program_with_a_colour_for_every_letter_keeps_its_history() {
-    let mut model = ChildVtModel::new(80, 24).expect("model");
+    // More colours than the table holds before it looks for unused ones, also under Miri.
+    let columns = amount(80, 5);
+    let mut model = ChildVtModel::new(columns, 24).expect("model");
     // 1,100 full rows: more than the history and the screen hold.
-    write_colours(&mut model, 1, 1_100 * 80);
+    write_colours(&mut model, 1, 1_100 * columns);
     assert_eq!(model.scrollback_len(), DEFAULT_CHILD_VT_MAX_SCROLLBACK);
+    let colour = |number: usize| {
+        let [_, red, green, blue] = u32::try_from(number).expect("a colour").to_be_bytes();
+        [38, 2, u32::from(red), u32::from(green), u32::from(blue)]
+    };
     let oldest = model.scrollback()[0][0].style();
-    // Row 53 is the oldest that is left, and its first letter was number 52 * 80 + 1.
-    assert_eq!(model.style(oldest).expect("style").params, [38, 2, 0, 16, 65]);
-    let newest = model.style_at(23, 79).expect("the last letter");
-    assert_eq!(newest.params, [38, 2, 1, 87, 192]);
+    // Row 53 is the oldest that is left.
+    assert_eq!(model.style(oldest).expect("style").params, colour(52 * columns + 1));
+    let newest = model.style_at(23, columns - 1).expect("the last letter");
+    assert_eq!(newest.params, colour(1_100 * columns));
 }

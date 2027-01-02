@@ -450,17 +450,23 @@ const fn native_rect(rect: LayoutRect) -> NativeGeometryRect {
     NativeGeometryRect { column: rect.x, row: rect.y, width: rect.width, height: rect.height }
 }
 
-/// The cells a pointer finds a node in before clipping: its box, and its text past the right edge
-/// of that.
+/// The cells a pointer finds a node in before clipping: its box, and its text past the right and
+/// the bottom edge of that.
 fn hit_rect(placement: &LayoutPlacement) -> NativeGeometryRect {
-    let end = |rect: LayoutRect| i64::from(rect.x) + i64::from(rect.width);
-    let rect = native_rect(placement.rect);
-    let past = end(placement.content_rect) - end(placement.rect);
-    if placement.content_rect.width == 0 || past <= 0 {
-        return rect;
+    let (rect, content) = (placement.rect, placement.content_rect);
+    if content.width == 0 || content.height == 0 {
+        return native_rect(rect);
     }
-    let past = u32::try_from(past).unwrap_or(u32::MAX);
-    NativeGeometryRect { width: rect.width.saturating_add(past), ..rect }
+    let reaching = |start: i32, size: u32, content: i32, content_size: u32| {
+        let past =
+            i64::from(content) + i64::from(content_size) - i64::from(start) - i64::from(size);
+        size.saturating_add(u32::try_from(past.max(0)).unwrap_or(u32::MAX))
+    };
+    NativeGeometryRect {
+        width: reaching(rect.x, rect.width, content.x, content.width),
+        height: reaching(rect.y, rect.height, content.y, content.height),
+        ..native_rect(rect)
+    }
 }
 
 fn part_rect(part: &InlineFragment) -> Option<NativeGeometryRect> {

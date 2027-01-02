@@ -189,7 +189,7 @@ impl SolveContext<'_, '_> {
             owner_id: Some(owner_id),
             frame: inside,
             clip,
-            scrolls_columns: self.scrolls_columns,
+            scrolls: self.scrolls,
             ..Item::of(node, rect, content_rect)
         });
         let around = self.around;
