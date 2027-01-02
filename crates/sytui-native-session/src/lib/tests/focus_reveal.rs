@@ -203,7 +203,7 @@ fn revealed_focus_scrolls_its_owner_just_enough_and_the_offset_persists() {
     assert_eq!(revealed.revealed, ["2"]);
     let later = commit(&session, &touch(3), context(Some(12), None));
     assert_eq!(offset_rows(&later, 2), 7);
-    assert!(later.revealed.is_empty());
+    assert_eq!(later.revealed, [] as [std::string::String; 0]);
     session.dispose_handle().assert_value("dispose");
 }
 
