@@ -630,11 +630,15 @@ async function endWhileStalled(t, mode, after) {
     terminal.resume();
     if (!ended) terminal.kill("SIGKILL");
   });
-  await seen(t, run, "page-up");
-  await seen(t, run, "\u001b[8h");
-  // A split footer draws no background of its own.
-  if (!mode.includes("split")) await seen(t, run, "\u001b]11;#1014");
-  await seen(t, run, "\u001b]9;4;1;50");
+  // A linear app draws no page: it has only turned bracketed paste on.
+  if (mode.includes("linear")) await seen(t, run, "\u001b[?2004h");
+  else {
+    await seen(t, run, "page-up");
+    await seen(t, run, "\u001b[8h");
+    // A split footer draws no background of its own.
+    if (!mode.includes("split")) await seen(t, run, "\u001b]11;#1014");
+    await seen(t, run, "\u001b]9;4;1;50");
+  }
   terminal.pause();
   writeFileSync(go, "");
   await until(
@@ -681,6 +685,19 @@ for (const [mode, ending] of [
     );
   });
 }
+
+test("a linear app leaves no paste mode on after process.exit()", { skip }, async (t) => {
+  const run = await endWhileStalled(
+    t,
+    "stalled-linear-exit",
+    `"$0" "$@"; echo $? > "$CODE"; exec sleep 600`,
+  );
+  await until(
+    t.signal,
+    () => leftChanged(run.output, "9").modes.length === 0,
+    () => `not put back: ${JSON.stringify(leftChanged(run.output, "9"))}`,
+  );
+});
 
 test("a program started since the app ended is not written into", { skip }, async (t) => {
   // With job control the shell gives the next program the terminal.
