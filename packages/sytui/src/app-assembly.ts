@@ -375,6 +375,20 @@ function outputCallbacks<State>(request: PublicAppAssemblyRequest<State>) {
   return { capturedRows, finishOutput, onAcceptedAppliedCommit, onAcceptedMotionCommit };
 }
 
+/** Lets a loan of the terminal have the last frame at once, and the whole screen drawn after it. */
+function bindTerminalLoan(
+  app: Parameters<typeof appTerminalLoan>[0],
+  lease: { readonly session: NativeSessionHandle | null },
+  beforeRepaint: () => void,
+): void {
+  const loan = appTerminalLoan(app);
+  if (loan === undefined) return;
+  loan.beforeRepaint = beforeRepaint;
+  loan.allowPictureWait = (allowed) => {
+    if (lease.session !== null) allowNativePictureWait(lease.session, allowed);
+  };
+}
+
 export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State>): Readonly<{
   readonly app: SytuiApp<State>;
   readonly resize: (columns: number, rows: number) => void;
@@ -482,13 +496,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       throw new Error("application selection binding is unavailable");
     selectionPaint.bind(nativeApp.requestSelectionPaint);
     forceNativeFullFrameAfterNextRoot = nativeApp.forceNativeFullFrameAfterNextRoot;
-    const loan = appTerminalLoan(interactionApp);
-    if (loan !== undefined) {
-      loan.beforeRepaint = nativeApp.forceNativeFullFrameAfterNextRoot;
-      loan.allowPictureWait = (allowed) => {
-        if (lease.session !== null) allowNativePictureWait(lease.session, allowed);
-      };
-    }
+    bindTerminalLoan(interactionApp, lease, forceNativeFullFrameAfterNextRoot);
     ({ refreshAfterNativeRead, repaint } = nativeApp);
     if (nativeSession.terminalOwnership === "native") takeBackAfterStop(request, repaint);
     return Object.freeze({ app: nativeApp.app, resize: nativeApp.resize });

@@ -4,17 +4,13 @@
  */
 
 import type { NativeKey } from "./direct-event-records.ts";
+import { reachable } from "./direct-focus.ts";
+import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
+import type { DirectScroll } from "./direct-scroll.ts";
 import type { DirectInstance } from "./react/index.ts";
 
 /** Presses of one key that follow each other faster than this come from holding it down. */
 const HELD_MS = 200;
-
-export interface KeyGuardOptions {
-  /** Whether the user sees `target` and can reach it. */
-  readonly isShown: (target: DirectInstance) => boolean;
-  /** Milliseconds on a monotonic clock. */
-  readonly now: () => number;
-}
 
 type PressKey = "enter" | "space";
 
@@ -26,20 +22,30 @@ const PRESS_KEYS: ReadonlyMap<string, PressKey> = new Map([
 ]);
 
 export class KeyGuard {
-  readonly #options: KeyGuardOptions;
+  readonly #graph: Pick<DirectInteractionGraph, "focusedNode" | "pendingFocusTarget" | "topModal">;
+  /** Places what the page on the screen has, and nothing else. */
+  readonly #layout: Pick<DirectScroll, "rect">;
+  /** Milliseconds on a monotonic clock. */
+  readonly #now: () => number;
   /** The last press that was refused, until another key or a pause. Terminals do not tell a held key. */
   #refused: { readonly key: PressKey; readonly at: number } | null = null;
   /** The field, not shown yet, that the user has typed or moved in: a palette runs the match then. */
   #typedIn: DirectInstance | null = null;
 
-  constructor(options: KeyGuardOptions) {
-    this.#options = options;
+  constructor(
+    graph: DirectInteractionGraph,
+    layout: Pick<DirectScroll, "rect">,
+    now = (): number => performance.now(),
+  ) {
+    this.#graph = graph;
+    this.#layout = layout;
+    this.#now = now;
   }
 
   /** Text, or a key that presses nothing, went to `target`. */
   typed(target: DirectInstance): void {
     this.#refused = null;
-    this.#typedIn = target.kind === "input" && !this.#options.isShown(target) ? target : null;
+    this.#typedIn = target.kind === "input" && !this.#isShown(target) ? target : null;
   }
 
   /** Whether `input` would press `target` although it is not on the screen, or is such a press held on. */
@@ -64,15 +70,26 @@ export class KeyGuard {
   }
 
   #refusesPress(key: PressKey, repeats: boolean, target: DirectInstance): boolean {
-    const at = this.#options.now();
+    const at = this.#now();
     const last = this.#refused;
     const held = last?.key === key && (repeats || at - last.at <= HELD_MS);
-    if (!held && (this.#options.isShown(target) || target === this.#typedIn)) {
+    if (!held && (this.#isShown(target) || target === this.#typedIn)) {
       this.#refused = null;
       this.#typedIn = null;
       return false;
     }
     this.#refused = { key, at };
     return true;
+  }
+
+  /** False for an element whose focus waits for its frame, and for one that the next frame covers. */
+  #isShown(target: DirectInstance): boolean {
+    const isPlaced = ({ handle }: DirectInstance): boolean =>
+      this.#layout.rect(handle.node) !== null;
+    const { node } = target.handle;
+    if (this.#graph.pendingFocusTarget() === node) return isPlaced(target);
+    if (this.#graph.focusedNode() !== node) return true;
+    const modal = this.#graph.topModal();
+    return modal === undefined || reachable(target, modal) || isPlaced(modal);
   }
 }

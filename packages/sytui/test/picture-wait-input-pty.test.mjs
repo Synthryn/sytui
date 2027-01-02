@@ -22,8 +22,12 @@ const MOVES = 20;
 const READ = "\u001b[15~";
 const MIDDLE = `${SIZE.cols / 2};${SIZE.rows / 2 + 1}`;
 const CLICK = `\u001b[<0;${MIDDLE}M\u001b[<0;${MIDDLE}m`;
-/** A picture put on the screen. One sent ahead has a placement that shows nothing. */
-const SHOWN = /\u001b_Ga=p(?![^;\u001b]*,U=1)/u;
+/** Whether a picture was put on the screen. One sent ahead has a placement that shows nothing. */
+const showsPicture = (output) =>
+  output
+    .split("\u001b_Ga=p")
+    .slice(1)
+    .some((rest) => rest.includes("\u001b") && !rest.split("\u001b", 1)[0].includes(",U=1"));
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
 function start(t) {
@@ -83,7 +87,7 @@ function start(t) {
         t.signal,
         () =>
           performance.now() - changedAt >= 400 &&
-          SHOWN.test(output) &&
+          showsPicture(output) &&
           !screen.snapshot().rows.some((row) => /[a-z]{2}/iu.test(row)),
         describe,
       ),
@@ -111,7 +115,7 @@ for (const { name, input, pressed } of [
     const app = start(t);
     await app.settled();
     const from = app.output().length;
-    const isShown = () => SHOWN.test(app.output().slice(from));
+    const isShown = () => showsPicture(app.output().slice(from));
     const held = app.held();
     app.terminal.write("\r");
     await held;
