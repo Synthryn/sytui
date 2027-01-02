@@ -49,6 +49,7 @@ const OWN_STEPS = {
     step("artifacts", ["pnpm", "--filter=@synthryn/sytui", "run", "artifacts:check"]),
     step("wire", ["pnpm", "--filter=@synthryn/sytui", "run", "wire:check"]),
     step("semantic", ["pnpm", "--filter=@synthryn/sytui", "run", "semantic:check"]),
+    step("style-source", ["pnpm", "--filter=@synthryn/sytui", "run", "style-source:check"]),
     // The tests and fixtures typecheck against the built package output.
     step("build-typescript", pnpm("build:typescript")),
     step("typecheck", pnpm("typecheck")),
@@ -78,9 +79,33 @@ const OWN_STEPS = {
     step("cross-targets", ["node", "scripts/check/check-targets.mjs"]),
     step("build", pnpm("build")),
     step("rust-tests", ["node", "scripts/check/check-rust.mjs", "--tests"]),
+    step("protocol", ["pnpm", "--filter=@synthryn/sytui", "run", "protocol:check"]),
     step("unit-slow", pnpm("test:release:slow")),
     step("unit-tests", pnpm("test:prepared:unit")),
+    step("native-test-helper", [
+      "node",
+      "scripts/check/run-each-script.mjs",
+      "packages/sytui#build:native-test",
+      "packages/sytui#test:native-helper:node",
+    ]),
     step("pack", pnpm("pack")),
+    // What a person installs: packed, installed without a registry, and run in a terminal.
+    ...["node", "bun"].map((runtime) =>
+      step(`packed-install-${runtime}`, [
+        "pnpm",
+        "--filter=@synthryn/sytui",
+        "run",
+        `pack:install:${runtime}`,
+      ]),
+    ),
+    step("runtime-smokes", [
+      "node",
+      "scripts/check/run-each-script.mjs",
+      "packages/sytui#runtime:smoke:slice:node",
+      "packages/sytui#runtime:smoke:slice:bun",
+      "showcase#smoke",
+      "showcase#smoke:bun",
+    ]),
     step("pty", pnpm("test:prepared:pty")),
     step("unicode-contract", [
       "pnpm",
@@ -204,10 +229,22 @@ export const SHARDS = Object.freeze({
       "spec-hashes",
     ],
   },
-  rust: { steps: ["rust-tests"] },
+  rust: { steps: ["rust-tests", "protocol"] },
   targets: { steps: ["cross-targets"] },
-  unit: { needs: ["build"], steps: ["unit-slow", "unit-tests"] },
-  pty: { steps: ["build", "pack", "pty", "unicode-contract", "key-to-screen", "counts"] },
+  unit: { needs: ["build"], steps: ["unit-slow", "unit-tests", "native-test-helper"] },
+  pty: {
+    steps: [
+      "build",
+      "pack",
+      "packed-install-node",
+      "packed-install-bun",
+      "runtime-smokes",
+      "pty",
+      "unicode-contract",
+      "key-to-screen",
+      "counts",
+    ],
+  },
   "asan-integration-a-l": asanShard(...ASAN_WORKSPACE, "--test", "[a-l]*"),
   "asan-integration-m-z": asanShard(...ASAN_WORKSPACE, "--test", "[!a-l]*"),
   "asan-engine-units": asanShard(

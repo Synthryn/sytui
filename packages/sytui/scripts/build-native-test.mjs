@@ -39,11 +39,12 @@ const cargoArgs = [
   ...(TARGET === undefined ? [] : ["--target", TARGET]),
   ...(PROFILE === "release" ? ["--release"] : []),
 ];
-const cargoEnvironment = rustDevEnvironment(
-  process.env.SYTUI_LOCAL_VALIDATION_LIMITS === "1"
-    ? { ...process.env, CARGO_BUILD_JOBS: "1" }
-    : process.env,
-);
+const cargoEnvironment = rustDevEnvironment({
+  ...process.env,
+  // With debug information the executable is three times as large as `createNativeTestHelper` takes.
+  CARGO_PROFILE_DEV_DEBUG: "0",
+  ...(process.env.SYTUI_LOCAL_VALIDATION_LIMITS === "1" ? { CARGO_BUILD_JOBS: "1" } : {}),
+});
 const built = spawnSync("cargo", cargoArgs, {
   cwd: REPOSITORY_ROOT,
   env: cargoEnvironment,
