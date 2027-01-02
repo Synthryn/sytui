@@ -402,7 +402,11 @@ async function startFlood(t, mode, redirect = "") {
   terminal.onData((chunk) => {
     run.output += chunk;
   });
-  t.after(() => terminal.kill("SIGKILL"));
+  t.after(() => {
+    // A paused terminal never reads its end, and would keep the test file running.
+    terminal.resume();
+    terminal.kill("SIGKILL");
+  });
   await seen(t, run, "page-up");
   return run;
 }
@@ -463,13 +467,13 @@ for (const [mode, ending] of [
       away += 1;
       run.terminal.pause();
       // lint-tests-allow no-real-sleep: how long the reader stays away is what is tested
-      void pause(20).then(() => run.terminal.resume());
+      void pause(50).then(() => run.terminal.resume());
     });
     writeFileSync(run.files.go, "");
     assert.equal(await exitCode(t, run), "7");
     await seen(t, run, "flood-999-");
-    // 20 ms away each time: over a second in all.
-    assert.ok(away > 50, `the reader was away only ${away} times`);
+    // 50 ms away each time: over a second in all.
+    assert.ok(away > 20, `the reader was away only ${away} times`);
     for (let line = 0; line < 1000; line += 1) {
       assert.ok(run.output.includes(`flood-${line}-${"x".repeat(150)}-end`), `line ${line}`);
     }
