@@ -1,14 +1,14 @@
 //! Layout solving over the retained tree, and the commit fork that reuses layout state.
 
-use super::cell_translate;
+use super::cell_translate::{self, Translated};
 use super::{
     BTreeMap, CommittedFrame, Engine, IntrinsicMeasurementStats, LayoutAdapter, LayoutError,
     LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport,
     LayoutVisibleChildAnchor, LayoutWorkStats,
 };
-use crate::LayoutOverlayGeometry;
 use crate::layout_mapping::{PROPERTY_OFFSET_COLUMN, PROPERTY_OFFSET_ROW};
-use sytui_protocol::PropertyValue;
+use crate::{LayoutOverlayGeometry, LayoutScrollAsk, LayoutScrollAxes, LayoutUnits};
+use sytui_protocol::{NodeId, PropertyValue};
 
 impl Engine {
     /// Builds the layout request for the visible retained roots.
@@ -47,22 +47,16 @@ impl Engine {
 
     /// Moves what the cell route translates; a change of those moves changes what a pointer hits.
     fn translate_cells(&mut self, result: LayoutResult) -> Result<LayoutResult, LayoutError> {
-        let offsets = if self.state.frame_route == crate::tree::FrameRoute::Cells {
-            cell_translate::cell_offsets(&self.state, &result)
+        let steps = if self.state.frame_route == crate::tree::FrameRoute::Cells {
+            cell_translate::cell_steps(&self.state, &result)
         } else {
             Vec::new()
         };
-        if offsets != self.state.cell_offsets {
-            self.state.hit_style_revision += 1;
-            self.state.cell_offsets = offsets;
-        }
-        let result = cell_translate::moved(result, &self.state.cell_offsets);
-        self.state.cell_anchors = if self.state.cell_offsets.is_empty() {
-            Vec::new()
-        } else {
-            self.state.layout_cache.visible_scroll_anchors_for_moved(&result.placements)?
-        };
-        Ok(result)
+        let held = self.state.translated.take();
+        let before = held.as_ref().map_or(&[][..], |held| held.steps());
+        self.state.hit_style_revision += u64::from(steps != before);
+        self.state.translated = Translated::of(&result.placements, steps, held)?;
+        Ok(self.state.as_drawn(result))
     }
 
     /// `layout` with its boxes where layout put them, when `translate` moved any on cells.
@@ -70,9 +64,7 @@ impl Engine {
     /// What is inside a scroll box scrolls the same wherever the box is drawn, so a focus
     /// reveal reads these: a box sliding in from off screen still reveals what it holds.
     pub fn untranslated_layout(&self, layout: &LayoutResult) -> Option<LayoutResult> {
-        if self.state.cell_offsets.is_empty() {
-            return None;
-        }
+        self.state.translated.as_ref()?;
         let columns = u16::try_from(layout.viewport.columns).ok()?;
         self.state.layout_cache.result_for_columns(columns)
     }
@@ -117,7 +109,33 @@ impl Engine {
             return Ok(result);
         }
         let _span = crate::Span::start(crate::Stage::Layout);
-        self.map_and_solve(viewport, Vec::new(), &dirty_ids)
+        self.map_and_solve(viewport, Vec::new(), dirty_ids)
+    }
+
+    /// The last solve with its containers scrolled to where the host wants them, when nothing else
+    /// has changed since and that moves frames only.
+    fn scroll_layout(
+        &mut self,
+        (viewport, units): (LayoutViewport, LayoutUnits),
+        overlays: &[LayoutOverlay],
+    ) -> Result<Option<LayoutResult>, LayoutError> {
+        let mapper = self.layout_mapper();
+        let mut asks = Vec::new();
+        for id in self.state.scrolled_nodes() {
+            let node = NodeId::new(id).ok().and_then(|id| self.state.nodes.get(&id));
+            let Some(node) = node else { continue };
+            let mut named = LayoutScrollAxes::default();
+            for intent in &self.state.pending_scroll_intents {
+                if intent.node_id == id {
+                    named.rows |= intent.axis == crate::ScrollAxis::Rows;
+                    named.columns |= intent.axis == crate::ScrollAxis::Columns;
+                }
+            }
+            let scroll = mapper.scroll_offset(node).map_err(LayoutError::from)?;
+            let generation = node.handle.generation().get();
+            asks.push(LayoutScrollAsk { node_id: id, generation, scroll, named });
+        }
+        self.state.layout_cache.scroll((viewport, units, overlays), &asks)
     }
 
     /// Solve the retained tree with overlays, each clipped and painted by its retained owner node.
@@ -146,7 +164,7 @@ impl Engine {
         // A popup opens against its anchor where that is drawn, which only the solve before
         // this one could tell.
         let changed = placed && {
-            let shifts = cell_translate::shifts(&result, &self.state.cell_offsets);
+            let shifts = cell_translate::shifts(&result.placements, &overlays);
             self.state.layout_cache.set_shifts(shifts)
         };
         if !changed {
@@ -164,17 +182,31 @@ impl Engine {
         self.diagnostics.enter(crate::FramePhase::Layout);
         self.state.validate_overlay_owners(&overlays)?;
         let dirty_ids = self.state.layout_dirty_ids();
-        self.map_and_solve(viewport, overlays, &dirty_ids)
+        self.map_and_solve(viewport, overlays, dirty_ids)
     }
 
     fn map_and_solve(
         &mut self,
         viewport: LayoutViewport,
         overlays: Vec<LayoutOverlay>,
-        dirty_ids: &[u64],
+        mut dirty_ids: Vec<u64>,
     ) -> Result<LayoutResult, LayoutError> {
         let limits = self.state.layout_limits();
         let units = self.state.layout_units();
+        if !self.state.pending_scroll_intents.is_empty() {
+            if dirty_ids.is_empty()
+                && let Some(result) = self.scroll_layout((viewport, units), &overlays)?
+            {
+                self.note_solved();
+                return Ok(result);
+            }
+            let mut scrolled = self.state.scrolled_nodes();
+            for id in &*dirty_ids {
+                scrolled.remove(id);
+            }
+            dirty_ids.extend(scrolled);
+        }
+        let dirty_ids = &*dirty_ids;
         let (root, mapped_nodes) = self
             .layout_mapper()
             .map_state_with_count(
@@ -198,11 +230,15 @@ impl Engine {
             &scroll_intents,
             &mut self.state.intrinsic_measurements,
         )?;
+        self.state.layout_cache.record_mapped_nodes(mapped_nodes);
+        self.note_solved();
+        Ok(result)
+    }
+
+    fn note_solved(&mut self) {
         self.state.pending_scroll_intents.clear();
         self.state.render_cache.clear();
-        self.state.layout_cache.record_mapped_nodes(mapped_nodes);
         self.state.layout_revision = self.state.revision;
-        Ok(result)
     }
 
     /// Install or remove the running phase trace.
@@ -258,22 +294,18 @@ impl Engine {
     /// The result must match the retained geometry exactly, and no engine edits
     /// or scroll intents may be pending. This prevents stale layout snapshots
     /// from supplying anchors to a later commit.
-    pub fn visible_scroll_anchors(
+    pub fn visible_scroll_anchors<'layout>(
         &self,
-        layout: &LayoutResult,
-    ) -> Option<&[LayoutVisibleChildAnchor]> {
+        layout: &'layout LayoutResult,
+    ) -> Option<&'layout [LayoutVisibleChildAnchor]> {
         if self.state.layout_revision != self.state.revision
             || !self.state.pending_scroll_intents.is_empty()
         {
             return None;
         }
-        if self.state.cell_offsets.is_empty() {
-            return self.state.layout_cache.visible_scroll_anchors_for_result(layout);
-        }
-        // The cache holds the boxes where layout put them.
-        let solved = self.untranslated_layout(layout)?;
-        (cell_translate::moved(solved, &self.state.cell_offsets) == *layout)
-            .then_some(self.state.cell_anchors.as_slice())
+        let columns = u16::try_from(layout.viewport.columns).ok()?;
+        let current = self.state.current_layout_for_columns(columns)?;
+        (current == *layout).then(|| layout.placements.scroll_anchors())
     }
 
     /// Where the placement of `node` stands among those of the last solve.
