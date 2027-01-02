@@ -15,12 +15,15 @@ import {
   type PointerPlace,
   type PointerPoint,
   publicInstanceOf,
+  type ScrollRequestListener,
+  type ScrollRequestSource,
   unbindInstanceFocus,
   type NativeStyleProblem,
 } from "./react/index.ts";
 import { hasHandler, isDisabled, isFocusable, propFunction } from "./direct-interaction-props.ts";
 import { watchHandlerResult } from "./runtime/handler-result.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
+import { TerminalFocus } from "./runtime/terminal-focus.ts";
 import { hasArea, reachable, topModal, topModalScopeId } from "./direct-focus.ts";
 import { buildSnapshot, type SnapshotMemo } from "./direct-interaction-snapshot.ts";
 
@@ -48,8 +51,11 @@ export interface PropagatingEvent {
 export interface DirectInteractionGraphOptions {
   /** The host's focused native node; read at every snapshot and dispatch. */
   readonly focusedNode?: () => bigint | null;
-  /** Moves native focus to a node (`host.requestFocus`); `ref.focus()` throws without it. */
-  readonly requestFocus?: (node: bigint) => void;
+  /**
+   * Moves native focus to a node (`host.requestFocus`); `ref.focus()` throws without it. `atMount`
+   * is the focus an element takes with `autoFocus` as it mounts, which takes no reader along.
+   */
+  readonly requestFocus?: (node: bigint, atMount: boolean) => void;
   /** After each `ref.focus()`: the move needs a frame of its own when no input event follows it. */
   readonly onFocusRequest?: () => void;
   /** Clears native focus (`host.focusNode(null)`); `ref.blur()` only calls it while the element is focused. */
@@ -106,6 +112,8 @@ export interface DirectInteractionGraph
   ): void;
   /** Tells the commit observers that a commit reached the terminal. */
   observeCommit(): void;
+  /** Tells the observers of scroll requests which containers one may move, and what it comes from. */
+  observeScrollRequest(moves: (container: bigint) => boolean, source: ScrollRequestSource): void;
   /** Hands one scrolled container to the scroll observers. */
   observeScroll(scrolled: DirectInstance): void;
   /** The mounted elements with an `onLayoutChange` or `onScroll` handler, by native node. */
@@ -138,6 +146,7 @@ export interface DirectInteractionGraph
 const FOCUS_FLUSH_ATTEMPTS = 8;
 
 class Graph implements DirectInteractionGraph {
+  readonly terminalFocus = new TerminalFocus();
   readonly #options: DirectInteractionGraphOptions;
   readonly #mounted = new Map<bigint, DirectInstance>();
   /** The previous build: untouched subtrees are copied from it, unchanged records reused by identity. */
@@ -145,6 +154,10 @@ class Graph implements DirectInteractionGraph {
   #preventedScroll: bigint | null = null;
   #heldOffset: bigint | null = null;
   #pendingFocus: bigint | null = null;
+  /** The node that last asked for the focus as it mounted (`autoFocus`), until focus leaves it. */
+  #mountFocus: bigint | null = null;
+  /** Elements whose `autoFocus` is the next focus asked for inside them, until the next commit. */
+  readonly #mounting = new Set<DirectInstance>();
   readonly #asked = new WeakSet<DirectInstance>();
   readonly #shown = new WeakSet<DirectInstance>();
   #focusFlushes = 0;
@@ -167,6 +180,7 @@ class Graph implements DirectInteractionGraph {
   readonly #pointerListeners = new Set<(event: DirectPointerObservation) => void>();
   readonly #arrivals = new Map<bigint, (rect: DirectRect) => void>();
   readonly #commitListeners = new Set<() => void>();
+  readonly #requestListeners = new Set<ScrollRequestListener>();
   readonly #scrollListeners = new Set<(scrolled: DirectInstance) => void>();
 
   constructor(options: DirectInteractionGraphOptions) {
@@ -221,6 +235,7 @@ class Graph implements DirectInteractionGraph {
   focusLeft(node: bigint | null): void {
     if (node === this.#preventedScroll) this.#preventedScroll = null;
     if (node === this.#heldOffset) this.#heldOffset = null;
+    if (node === this.#mountFocus) this.#mountFocus = null;
   }
 
   pendingFocusTarget(): bigint | null {
@@ -254,7 +269,7 @@ class Graph implements DirectInteractionGraph {
       return;
     }
     try {
-      this.#options.requestFocus?.(node);
+      this.#options.requestFocus?.(node, this.#mountFocus === node);
       this.#pendingFocus = null;
     } catch {
       // The publication that just landed may predate the node (the request is made while the
@@ -353,6 +368,13 @@ class Graph implements DirectInteractionGraph {
     };
   }
 
+  subscribeScrollRequest(listener: ScrollRequestListener): () => void {
+    this.#requestListeners.add(listener);
+    return () => {
+      this.#requestListeners.delete(listener);
+    };
+  }
+
   subscribeScroll(listener: (scrolled: DirectInstance) => void): () => void {
     this.#scrollListeners.add(listener);
     return () => {
@@ -376,7 +398,23 @@ class Graph implements DirectInteractionGraph {
   }
 
   observeCommit(): void {
+    this.#mounting.clear();
     for (const listener of Array.from(this.#commitListeners)) listener();
+  }
+
+  observeScrollRequest(moves: (container: bigint) => boolean, source: ScrollRequestSource): void {
+    // Nobody asked to be taken to what focused itself as it mounted.
+    if (source === "reveal" && this.#mountFocus !== null && this.focusedNode() === this.#mountFocus)
+      return;
+    for (const listener of Array.from(this.#requestListeners)) listener(moves, source);
+  }
+
+  /** Whether `instance` stands in an element that handed its `autoFocus` on; the first to ask gets it. */
+  #takeMounting(instance: DirectInstance): boolean {
+    if (this.#mounting.size === 0) return false;
+    for (let at: DirectInstance | null = instance; at !== null; at = at.parent)
+      if (this.#mounting.delete(at)) return true;
+    return false;
   }
 
   observeScroll(scrolled: DirectInstance): void {
@@ -430,17 +468,19 @@ class Graph implements DirectInteractionGraph {
     this.#mounted.set(node, instance);
     const { requestFocus, releaseFocus, onFocusRequest } = this.#options;
     bindInstanceFocus(instance, {
-      focus: (options): void => {
+      focus: (options, given = false): void => {
         if (requestFocus === undefined) {
           throw new TypeError("this host does not accept focus requests");
         }
+        const atMount = this.#takeMounting(instance) || given;
         // A repeat call for the node that has focus moves nothing, so it does not take back the first's wish.
         this.#asked.add(instance);
         if (this.focusedNode() !== node) {
           this.#preventedScroll = options?.preventScroll === true ? node : null;
+          this.#mountFocus = atMount ? node : null;
         }
         try {
-          requestFocus(node);
+          requestFocus(node, atMount);
           this.#pendingFocus = null;
         } catch {
           // Not focusable yet; the latest request wins and the next publication retries it.
@@ -449,13 +489,18 @@ class Graph implements DirectInteractionGraph {
           this.#builtFrom = undefined;
           this.#focusFlushes = 0;
         }
+        // A frame that shows it scrolls the containers around it: announced here, in the order asked.
+        if (options?.preventScroll !== true && !atMount)
+          this.observeScrollRequest((container) => isWithin(instance, container), "focus");
         onFocusRequest?.();
       },
+      handOnMountFocus: () => void this.#mounting.add(instance),
       blur: (): void => {
         if (this.#pendingFocus === node) this.#pendingFocus = null;
         if (this.focusedNode() === node) releaseFocus?.();
       },
       focusStaysPut: (): boolean => this.#focusStaysPut(node),
+      focusedAtMount: (): boolean => this.#mountFocus === node,
       rect: (): DirectRect | null => this.#geometry.rect(node),
       place: (point) => this.#geometry.place(node, point),
       scroll: (): DirectScrollInfo | null => this.#scrollOf(node),
@@ -555,6 +600,13 @@ class Graph implements DirectInteractionGraph {
     const report = this.#options.onHandlerError;
     if (report !== undefined) watchHandlerResult(result, report);
   }
+}
+
+function isWithin(instance: DirectInstance, container: bigint): boolean {
+  for (let at = instance.parent; at !== null; at = at.parent) {
+    if (at.handle.node === container) return true;
+  }
+  return false;
 }
 
 export function createDirectInteractionGraph(

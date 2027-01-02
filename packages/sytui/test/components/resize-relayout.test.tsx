@@ -1,6 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SytuiFrameAccessibility } from "../../src/facade-types.ts";
+import { standForProcessOutput } from "../../src/host/process-terminal.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
 import { eventually } from "../support/eventually.ts";
 import { cornerButton, mount, unmountAll, type Mounted } from "./support.ts";
@@ -91,6 +92,7 @@ describe("first resize of a fresh session", () => {
         columns: 60,
         rows: 20,
         painted: true,
+        onOutput: standForProcessOutput,
         tailwind: { theme: componentThemeCss() },
       });
       const before = view.writes();
@@ -104,6 +106,7 @@ describe("first resize of a fresh session", () => {
         columns: 60,
         rows: 20,
         painted: true,
+        onOutput: standForProcessOutput,
         tailwind: { theme: componentThemeCss() },
       });
       const alone = await resizeWrites(view, { columns: 40, rows: 12 }, () => undefined);

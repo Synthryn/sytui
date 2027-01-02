@@ -17,6 +17,7 @@ import {
   type ScrollbackSource,
   type ScrollbackTarget,
 } from "../../react/index.ts";
+import { createParent } from "../shared/create-parent.ts";
 
 export interface ScrollbackProps<T> {
   /**
@@ -124,10 +125,10 @@ export function Scrollback<T>({ items, children, mark }: ScrollbackProps<T>): Re
 
   const start = retain === 0 ? emitted : Math.max(emitted - retain, floorState);
   if (!split) {
-    return createElement(
+    return createParent(
       Fragment,
       null,
-      ...items.map((item, index) => createElement(Fragment, { key: index }, children(item, index))),
+      items.map((item, index) => createElement(Fragment, { key: index }, children(item, index))),
     );
   }
   return createElement(

@@ -261,6 +261,19 @@ test("a killed linear app leaves no mode on and the line mode as it was", { skip
   assert.ok(run.output.includes("held-stderr"), "standard error was lost");
 });
 
+test("a killed app leaves no progress on the tab and no link open", { skip }, async (t) => {
+  const run = await start(t, "marks-kill", [], answerAsGhostty, { TERM_PROGRAM: "ghostty" });
+  await until(
+    t.signal,
+    () => run.exited,
+    () => "no exit",
+  );
+  assert.ok(run.output.includes("\u001b]9;4;1;50\u0007"), "no progress was shown");
+  const output = run.output.replaceAll("\u001b", "<ESC>").replaceAll("\u0007", "<BEL>");
+  assert.equal([...output.matchAll(/<ESC>\]9;4;(\d)/g)].at(-1)[1], "0", "progress stays");
+  assert.equal([...output.matchAll(/<ESC>\]8;[^;]*;([^<]*)</g)].at(-1)[1], "", "a link is open");
+});
+
 // Ghostty keeps keyboard flags for each screen, and a tall menu is drawn on the other one.
 test("an app killed under an open menu leaves both screens' keys alone", { skip }, async (t) => {
   const run = await start(t, "menu", [], answerAsGhostty, { TERM_PROGRAM: "ghostty" }, MENU_CHILD);
@@ -599,6 +612,8 @@ async function endWhileStalled(t, mode, after) {
       SYTUI_TEST_HELD: mode,
       SYTUI_TEST_HELD_GO: go,
       CODE: code,
+      // A terminal that shows progress.
+      TERM_PROGRAM: "ghostty",
     },
     name: "xterm-256color",
   });
@@ -619,6 +634,7 @@ async function endWhileStalled(t, mode, after) {
   await seen(t, run, "\u001b[8h");
   // A split footer draws no background of its own.
   if (!mode.includes("split")) await seen(t, run, "\u001b]11;#1014");
+  await seen(t, run, "\u001b]9;4;1;50");
   terminal.pause();
   writeFileSync(go, "");
   await until(
@@ -647,12 +663,16 @@ for (const [mode, ending] of [
       ...leftChanged(run.output, "9"),
       background: mode.includes("split") ? null : last(/<ESC>\]11(?:1|;#\w+)/g),
       cursor: last(/<ESC>\[\d q/g),
+      progress: last(/<ESC>\]9;4;\d/g),
+      link: last(/<ESC>\]8;[^;]*;[^<]*</g),
     });
     const before = {
       modes: [],
       flags: "9",
       background: mode.includes("split") ? null : "<ESC>]11;#203050",
       cursor: "<ESC>[2 q",
+      progress: "<ESC>]9;4;0",
+      link: "<ESC>]8;;<",
     };
     await until(
       t.signal,

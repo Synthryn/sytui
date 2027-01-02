@@ -69,16 +69,25 @@ error boundary keeps 1/64 of the limits free for its fallback and for the rest o
 
 The 96 MiB are a ceiling: nothing is reserved for it.
 
-`Markdown` does not fail. It shows the beginning of a text that is too long and a line that says how
-many lines are shown. Measured with nothing else in the app, it shows whole:
+`Markdown` shows the beginning of a text that is too long and a line that says how many lines are
+shown. It shows more once other content goes. Measured with nothing else in the app, it shows whole:
 
 | Document                                                       | Lines, blank ones included |
 | -------------------------------------------------------------- | -------------------------- |
-| One-line paragraphs with a bold word and a code word           | 18,400                     |
-| A reference guide with headings, lists, tables, links and code | 10,900                     |
-| One list of short items                                        | 10,000                     |
+| One-line paragraphs with a bold word and a code word           | 17,300                     |
+| A reference guide with headings, lists, tables, links and code | 9,300                      |
+| One list of short items                                        | 11,600                     |
 
-A long transcript costs memory long before that: window it.
+When many `Markdown`s are too much together, the newest ones, the last in the document, are shown
+whole. One above them shows its beginning, and every older one only the line "There is no room to
+show this text." A text as short as that line is always shown. While the newest one streams, the
+older ones give way to it in steps, and they come back when other content goes. All of them together
+take at most 15/16 of what your other content leaves, so that the app around them can still change.
+
+Even that line is an element, and your own elements around each message count too, so a list that
+grows without end still reaches the limit, and then fails like any other content. Use `VirtualFeed`
+for a long chat or a transcript: every message can be read by scrolling to it, only what is near the
+screen is mounted, and it costs less memory long before the limit.
 
 ## Keep your app fast
 

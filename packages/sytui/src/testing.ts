@@ -38,6 +38,7 @@ import { TestInputStream, TestOutputStream } from "./testing-streams.ts";
 import { createUser, type User } from "./testing-user.ts";
 import { screenAnsi, screenHtml } from "./testing-export.ts";
 import { registerUsableProbe } from "./testing-usable.ts";
+import { append } from "./runtime/append.ts";
 
 export type {
   PointerAction,
@@ -218,7 +219,10 @@ function recordedScreen(written: string[], setFooterRows: (rows: number) => void
   return {
     writeAbove: (lines, _underway, frame) => {
       if (frame !== undefined) setFooterRows(frame.footerRows);
-      written.push(...lines.map((line) => stripVTControlCharacters(line)));
+      append(
+        written,
+        lines.map((line) => stripVTControlCharacters(line)),
+      );
       return Promise.resolve();
     },
     setFooterRows: (next) => {

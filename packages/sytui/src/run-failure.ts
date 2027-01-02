@@ -49,9 +49,12 @@ export function reportHandlerFailure(error: unknown): void {
   );
 }
 
-/** Say why the app ended, once the terminal is restored, and make the process fail. */
-export function reportRunFailure(error: unknown): void {
+/**
+ * Say why the app ended, once the terminal is restored, and make the process fail: not a server,
+ * which goes on when the app of one person ends.
+ */
+export function reportRunFailure(error: unknown, served = false): void {
   say(`\nThe terminal app ended because of an error.\n\n${describe(error)}\n`);
   // Not `??=`: a status preset to 0 would stay 0.
-  if (!process.exitCode) process.exitCode = 1;
+  if (!served && !process.exitCode) process.exitCode = 1;
 }

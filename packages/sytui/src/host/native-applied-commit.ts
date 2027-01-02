@@ -50,7 +50,7 @@ export function nativeAppliedCommit(
       artifactPath,
     );
   }
-  const settledExits = nodeIds(value.settledExits, artifactPath, invalidArtifact);
+  const lists = nodeLists(value, artifactPath, invalidArtifact);
   const geometry =
     geometryAssembler === undefined
       ? parseNativeGeometry(value.geometry, artifactPath, invalidArtifact)
@@ -72,7 +72,7 @@ export function nativeAppliedCommit(
     ...(typeof frame === "string" && frame.length > 0 ? { frame } : {}),
     ...(ansiSpans === undefined ? {} : { ansiSpans }),
     ...(typeof motionWake === "string" ? { motionWakeDelayMicros: motionWake } : {}),
-    ...(settledExits.length === 0 ? {} : { settledExits }),
+    ...lists,
     ...(geometry === null ? {} : { geometry }),
     ...(nativeFrame === null ? {} : { nativeFrame }),
   });
@@ -82,16 +82,27 @@ function isNodeId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9]\d*$/u.test(value);
 }
 
-function nodeIds(
-  value: unknown,
+/** The lists of nodes a commit names, and how a malformed one is reported; an empty one is left out. */
+const NODE_LISTS = [
+  ["settledExits", "settled exits"],
+  ["revealed", "revealed containers"],
+] as const;
+
+function nodeLists(
+  value: Readonly<Record<string, unknown>>,
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
-): readonly string[] {
-  if (value === undefined) return [];
-  if (!Array.isArray(value) || !value.every(isNodeId)) {
-    throw invalidArtifact("the artifact returned malformed settled exits", artifactPath);
+): Pick<NativeAppliedCommit, (typeof NODE_LISTS)[number][0]> {
+  const lists: { settledExits?: readonly string[]; revealed?: readonly string[] } = {};
+  for (const [name, what] of NODE_LISTS) {
+    const nodes = value[name];
+    if (nodes === undefined) continue;
+    if (!Array.isArray(nodes) || !nodes.every(isNodeId)) {
+      throw invalidArtifact(`the artifact returned malformed ${what}`, artifactPath);
+    }
+    if (nodes.length > 0) lists[name] = nodes;
   }
-  return value;
+  return lists;
 }
 
 function isPositiveCount(value: unknown): value is number {

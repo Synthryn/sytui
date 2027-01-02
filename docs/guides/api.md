@@ -414,8 +414,14 @@ next frame commits, if the target is visible, enabled and focusable and the
 user has not moved focus since the call; otherwise focus stays where it was.
 `ref.blur()` on the focused element leaves nothing focused until focus is given again.
 
+What moves the focus decides whether something scrolls. `ref.focus()` scrolls the containers of the
+element to it, as in a browser, unless you pass `{ preventScroll: true }`. `autoFocus` in an item that
+a `VirtualFeed` mounts out of view scrolls nothing. Nor does the focus that goes back when a dialog,
+popover or menu closes.
+
 `FocusScope` wraps a group of elements (a panel, a custom popup): `contain` keeps Tab inside it,
-`autoFocus` focuses its first element on mount and `restoreFocus` returns focus on unmount. Inside
+`autoFocus` focuses its first element on mount and `restoreFocus` returns focus on unmount, without
+scrolling to it. Inside
 it, `useFocusManager()` returns `focusNext`, `focusPrevious`, `focusFirst` and `focusLast`.
 
 Where the terminal reports window focus, `onFocus` is told of each change.
@@ -510,9 +516,13 @@ the same way. On Windows only writes through `process.stderr` are held, so nativ
 process restores the terminal and prints the held text. A child program's standard output is not held: pipe
 it, or run the program inside `useApp().withTerminal`.
 [Serve an app over SSH](serving-over-ssh.md) describes what injected streams need.
-Custom streams can set `advanced.remote` to avoid inheriting local terminal
-environment hints and must call the returned app's resize path when their
+An app whose input and output are both custom streams, neither open on the terminal the process was
+started on (as `/dev/tty` is), takes nothing from the terminal, environment or
+signals of the process, unless `advanced.remote: false` says that they lead to that terminal. Custom
+streams must call the returned app's resize path when their
 dimensions change.
+Close a terminal stream you opened (`input.destroy()`) once the app has ended: Node goes on reading it, and
+the process stays.
 
 ### Native session ownership
 
@@ -598,7 +608,8 @@ Before an
 owned fatal signal or uncaught process failure is re-raised, SyTUI closes the
 app and restores modes owned by the app. Borrowed native modes remain
 caller-owned and require explicit native-session disposal after app cleanup.
-Use `signalPolicy: "caller"` when an embedding process owns those policies.
+Use `signalPolicy: "caller"` when an embedding process owns those policies; an app that is not on the
+terminal of the process has it by default.
 An owned signal received during startup waits for the initial publication and
 run handoff before retiring native output and restoring the terminal.
 
@@ -1038,6 +1049,11 @@ hook returns the same object while nothing detected has changed. It subscribes t
 ledger, so evidence that arrives after the first render (a graphics probe answer) re-renders the
 component; the app never polls.
 
+Use `value` to choose what to draw, and do not hide or replace content while `confidence` is not
+`observed`: an answer can be open again for a moment after a resize or another reply of the
+terminal, then `confidence` falls back to `inferred` and `value` stays. An app that waits for the first answer
+keeps in state that it came.
+
 ### `usePixelLayout()`
 
 `true` where the app runs with `layout: "pixels"` and pixels draw its text, so boxes stand at their
@@ -1050,6 +1066,7 @@ Returns the live capability inspection (`snapshot`, `pointer`, `get(feature)`, `
 `subscribe(listener)`). The component re-renders whenever evidence changes (a probe reply, a new route
 or epoch, a native session that can now prove images), and the returned object is new for each
 change, so a memoized child sees it. `subscribe` is the same signal for code outside React.
+The same holds here: `supports("images")` can be `false` for a moment after it was `true`.
 
 | Field               | Values                                                                                                                                 | Rules                                                                                                                                                                                                                                                       |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1323,7 +1340,7 @@ likely to meet:
 | Accessibility nodes           | 4,096                 |
 | Elements mounted in one app   | 65,536                |
 | Text mounted in one app       | 4 MiB of UTF-8        |
-| Markdown guide shown whole    | about 10,900 lines    |
+| Markdown guide shown whole    | about 9,300 lines     |
 
 A `span` whose text is over its limit draws a notice naming the limit instead, and the notice is
 logged; the rest of the screen draws.
@@ -1360,17 +1377,22 @@ different heights that grow while they stream, is a `VirtualFeed`.
 `VirtualFeed` is a scroll view of items with different heights, such as a conversation: only the items
 near the viewport are mounted, and it follows the newest item while you are at the end.
 
-| Prop                                   | Default  | What it does                                                          |
-| -------------------------------------- | -------- | --------------------------------------------------------------------- |
-| `items`, `getKey`, `renderItem`        | required | The whole list, oldest first; a stable key; one item's element.       |
-| `followTail`                           | `true`   | Keep following the end while the viewport is at it.                   |
-| `initialPosition`                      | `"tail"` | Open at the newest item (`"tail"`) or the oldest (`"head"`).          |
-| `overscan`                             | 1        | Pages kept mounted above and below the viewport.                      |
-| `estimatedItemHeight`, `initialItems`  | 4, 24    | Rows assumed, and items mounted, before the layout is known.          |
-| `onStartReached`                       |          | Near the oldest item: load an older page and prepend it.              |
-| `onTailChange`, `onLeaveTail`          |          | The viewport reached or left the end.                                 |
-| `onVisibleRangeChange`                 |          | The items in view changed.                                            |
-| `className`, `id`, `aria-label`, `ref` |          | The ref has `jumpToTail`, `scrollToIndex`, `scrollBy` and `isAtTail`. |
+| Prop                                   | Default  | What it does                                                           |
+| -------------------------------------- | -------- | ---------------------------------------------------------------------- |
+| `items`, `getKey`, `renderItem`        | required | The whole list, oldest first; a stable key; one item's element.        |
+| `followTail`                           | `true`   | Keep following the end while the viewport is at it.                    |
+| `initialPosition`                      | `"tail"` | Open at the newest item (`"tail"`) or the oldest (`"head"`).           |
+| `overscan`                             | 1        | Pages kept mounted above and below the viewport.                       |
+| `estimatedItemHeight`, `initialItems`  | 4, 24    | Rows assumed, and items mounted (one or more), before layout is known. |
+| `onStartReached`                       |          | Near the oldest item: load an older page and prepend it.               |
+| `onTailChange`, `onLeaveTail`          |          | The viewport reached or left the end.                                  |
+| `onVisibleRangeChange`                 |          | The items in view changed.                                             |
+| `className`, `id`, `aria-label`, `ref` |          | The ref has `jumpToTail`, `scrollToIndex`, `scrollBy` and `isAtTail`.  |
+
+`jumpToTail()` goes to the end and keeps it in view while the newest items are still getting their
+heights; any other scroll, or a press on the feed, ends that at once. With `followTail={false}` it
+stays with the item that was newest until that has not grown for one second, for three seconds at
+most, and does not go on to later ones.
 
 ```tsx
 import { VirtualFeed } from "@synthryn/sytui";

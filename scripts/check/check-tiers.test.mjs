@@ -56,20 +56,7 @@ void test("every tier includes the tier below it", () => {
   assert.equal(new Set(heavy).size, heavy.length, "step ids are unique");
 });
 
-/** Tests and checks that only a person starts, and what each is for. */
-const STARTED_BY_HAND = {
-  "packages/sytui/test/controllers/text-input-performance.stress.test.ts":
-    "work per key in long fields",
-  "packages/sytui/test/controllers/text-input-property.stress.test.ts": "20,000 random field edits",
-  "packages/sytui/test/host/native-slice-smoke.mjs": "one raw native session, in Node and Bun",
-  "packages/sytui/test/host/native-test-helper-smoke.mjs": "the native test helper",
-  "packages/sytui/test/pty/packed-install-smoke.mjs": "the packed package in a terminal",
-  "packages/sytui#protocol:check": "the written contracts against both mirrors",
-  "packages/sytui#style-source:check": "the generated style tables",
-  "showcase/test/runtime-smoke.mjs": "the built showcase, in Node and Bun",
-};
-
-void test("every test, smoke and check is run by a tier or a workflow, or is known not to be", () => {
+void test("every test, smoke and check is run by a tier or a workflow", () => {
   const packages = ["", "packages/sytui/", "showcase/"];
   const scripts = new Map(
     packages.map((at) => [at, readJson(join(ROOT, at, "package.json")).scripts]),
@@ -113,7 +100,7 @@ void test("every test, smoke and check is run by a tier or a workflow, or is kno
       .map((name) => `${at.slice(0, -1)}#${name}`),
   );
   const unrun = [...checks, ...checkScripts].filter((id) => !reached.has(id));
-  assert.deepEqual(new Set(unrun), new Set(Object.keys(STARTED_BY_HAND)));
+  assert.deepEqual(unrun, []);
 });
 
 // The heavy tier holds every step, so running the branch's tier runner covers them all.

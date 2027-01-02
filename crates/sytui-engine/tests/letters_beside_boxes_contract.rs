@@ -401,8 +401,27 @@ fn boxes(random: &mut Random) -> Vec<Mutation> {
             _ => mutations.push(style(node, "background", text("blue"))),
         }
         mutations.push(style(node, "radius", int(radius)));
-        if random.below(3) == 0 {
-            mutations.push(style(node, "overflow", text("hidden")));
+        match random.below(6) {
+            0 | 1 => mutations.push(style(node, "overflow", text("hidden"))),
+            2 => {
+                let name = BoundedText::try_from_str("offsetRow", MAX_TEXT_BYTES).expect("name");
+                let value = int(random.between(0, 2));
+                mutations.push(style(node, "overflow", text("scroll")));
+                mutations.push(Mutation::SetProperty { handle: node, name, value });
+            }
+            _ => {}
+        }
+        // What is in the middle of an even number of rows lifts its box by half a row.
+        if random.below(2) == 0 {
+            let inside = handle(node.node().get() + 10);
+            mutations.extend([
+                style(node, "direction", text("row")),
+                style(node, "align-items", text("center")),
+                Mutation::CreateView { handle: inside, parent: node },
+                style(inside, "width", int(1)),
+                style(inside, "height", int(1)),
+                Mutation::Append { parent: node, child: inside },
+            ]);
         }
         if random.below(3) != 0 {
             let (name, value) = motion(random);
@@ -416,7 +435,30 @@ fn boxes(random: &mut Random) -> Vec<Mutation> {
     mutations
 }
 
-/// Any boxes, at rest, moved and scaled, in one another, and after one of them has moved on.
+/// A box drawn half a row above its cells, as around something in its middle.
+fn lifted_box(motion: (&str, &str)) -> Vec<Mutation> {
+    let around = [("background", "blue"), ("direction", "row"), ("align-items", "center"), motion];
+    let mut mutations = place(3, 1, [4, 3, 3, 2], &around);
+    mutations.extend(place(4, 3, [0, 0, 1, 1], &[("position", "relative")]));
+    mutations
+}
+
+#[test]
+fn a_box_half_a_row_off_takes_the_letters_it_is_drawn_over() {
+    let gone = |motion| {
+        let frame = kitty_frame_on(&mut page(CELL, lifted_box(motion)), CELL, &NoGraphicsDeferral);
+        let taken = |line: &String| line.contains("...");
+        let left = letters(&frame);
+        (0..left.len()).filter(|row| taken(&left[*row])).collect::<Vec<_>>()
+    };
+    // A small move leaves it on part of the line above, which keeps its letters.
+    assert_eq!(gone(("translate", "0 0 0 -2 0 0")), [3, 4]);
+    // Half a row more, and it is drawn on the rows 2 and 3 alone.
+    assert_eq!(gone(("translate", "0 0 0 -8 0 0")), [2, 3]);
+}
+
+/// Any boxes, at rest, moved and scaled, scrolled, half a row off, in one another, and after one of
+/// them has moved on.
 #[test]
 fn a_letter_is_gone_where_a_box_is_drawn_and_nowhere_else() {
     let whole = letters(&kitty_frame(&mut page(CELL, Vec::new())));

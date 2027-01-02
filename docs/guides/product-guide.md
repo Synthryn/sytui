@@ -246,8 +246,8 @@ await run(
 
 When a `Modal` or `Sheet` opens, focus goes to the first descendant with `autoFocus`; failing that,
 to the element named by its `initialFocus` ref; failing that, to the first focusable element. Closing
-returns focus to the element that opened it. Give a text field `autoFocus` (or point `initialFocus`
-at it) so a Close button above it does not take focus first.
+returns focus to the element that opened it, without scrolling to it. Give a text field `autoFocus`
+(or point `initialFocus` at it) so a Close button above it does not take focus first.
 
 `Toast` renders inside a `ToastRegion` that reads a `ToastQueue`; add to the
 queue from any handler and the region announces and dismisses each notice. It draws at most five,

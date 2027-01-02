@@ -1,11 +1,13 @@
 import type { SliceHandle, SliceMutation, SlicePropertyValue } from "../../jsx/index.ts";
-import { lastWrites } from "../../jsx/last-writes.ts";
 
 import { StyleEvidenceMap, styleEvidenceOf } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, shownText, validateText } from "../host-props.ts";
-import { tooDeep, writtenIn } from "./element-room.ts";
+import { ElementRoom } from "./element-room.ts";
+import { PendingWrites } from "./pending-writes.ts";
+import { tooDeep, writtenIn } from "./fiber.ts";
+import { Weights } from "./weights.ts";
 import { graphemeCount } from "../../runtime/graphemes.ts";
-import { ElementLimitError, excess, Load, type Arrival } from "./load.ts";
+import { ElementLimitError, Load, type Arrival } from "./load.ts";
 import { PROGRAM_LIMITS } from "../../jsx/program-slice.ts";
 import { PAGE_CLASS_NAME } from "../../jsx/class-names.ts";
 import { contextOf } from "./class-origin.ts";
@@ -46,8 +48,6 @@ import {
 import type { WebRewrite } from "./web-preset.ts";
 
 type Props = Readonly<Record<string, unknown>>;
-/** Gathered operations between two takes are merged from this count on, and at each doubling. */
-const MERGE_FROM = 1_024;
 const NOTHING = new Load();
 const NO_PROGRAMS: readonly number[] = Object.freeze([]);
 
@@ -121,14 +121,12 @@ export class DirectSink {
   readonly classNodes = new Map<bigint, DirectInstance>();
   /** What the emitted nodes, the root among them, and the next commit take of the limits. */
   readonly load = new Load();
+  readonly room = new ElementRoom(this.load, () => this.#pending.compact());
+  readonly weights = new Weights();
   readonly #options: DirectSinkOptions;
 
-  #operations: SliceMutation[] = [];
-  /** The instances written since the last take. React may commit many times before the host takes. */
-  readonly #written = new Set<DirectInstance>();
-  #rewritten = false;
-  /** The count of operations from which the replaced ones are dropped before the take. */
-  #mergeAt = MERGE_FROM;
+  readonly #pending = new PendingWrites(this.load);
+  readonly #operations = this.#pending.operations;
   #revision = 0n;
   #mounted = 0;
   #unmounted = 0;
@@ -291,18 +289,7 @@ export class DirectSink {
       if (owner !== null) this.#detach(owner, child);
     }
     this.#release(child);
-  }
-
-  /** `instance` is about to be written. */
-  #noteWrite(instance: DirectInstance): void {
-    if (!this.#written.has(instance)) {
-      this.#written.add(instance);
-      return;
-    }
-    this.#rewritten = true;
-    if (this.#operations.length < this.#mergeAt) return;
-    this.#operations = lastWrites(this.#operations);
-    this.#mergeAt = Math.max(MERGE_FROM, this.#operations.length * 2);
+    this.#pending.merge();
   }
 
   update(instance: DirectInstance, previous: Props, next: Props): void {
@@ -320,13 +307,14 @@ export class DirectSink {
       change();
     } finally {
       this.load.add(instance, "mounted");
+      this.weights.forget(instance);
     }
-    const limit = excess(this.load, NOTHING, 0);
-    if (limit !== null) throw new ElementLimitError(limit);
+    const measure = this.#pending.excess();
+    if (measure !== null) throw new ElementLimitError({ measure, shares: 0 }, this.load, NOTHING);
   }
 
   #update(instance: DirectInstance, previous: Props, next: Props): void {
-    this.#noteWrite(instance);
+    this.#pending.note(instance);
     instance.props = next;
     if (instance.kind === "scope") {
       if (previous.scopeId !== next.scopeId) {
@@ -429,7 +417,7 @@ export class DirectSink {
   setInputValue(instance: DirectInstance, value: string): void {
     validateText(value);
     if (instance.kind !== "input" || instance.props.value !== undefined) return;
-    this.#noteWrite(instance);
+    this.#pending.note(instance);
     const before = this.#typed.get(instance);
     this.#typed.set(instance, value);
     const shown = this.#shown(instance, instance.props, value);
@@ -446,7 +434,7 @@ export class DirectSink {
   /** Records the caret the host reports for an input; native offsets are bytes of its current value. */
   setInputCaret(instance: DirectInstance, caret: DirectInputCaret): void {
     if (instance.kind !== "input") return;
-    this.#noteWrite(instance);
+    this.#pending.note(instance);
     this.#carets.set(instance, caret);
     this.#emitCaret(instance);
   }
@@ -526,7 +514,7 @@ export class DirectSink {
   /** Sets the scroll row or column the host chose; it outlives re-renders until the author changes `offsetRow`/`offsetColumn`. */
   scrollTo(instance: DirectInstance, offset: number, axis?: "x"): void {
     if (!instance.emitted || instance.hidden || !Number.isSafeInteger(offset)) return;
-    this.#noteWrite(instance);
+    this.#pending.note(instance);
     this.#operations.push({
       kind: "set-property",
       handle: instance.handle,
@@ -536,7 +524,7 @@ export class DirectSink {
   }
 
   updateText(instance: DirectInstance, text: string): void {
-    this.#noteWrite(instance);
+    this.#pending.note(instance);
     this.#reweigh(instance, () => {
       instance.text = this.#syncText(instance, shownText(text, this.#options.onTextCut));
     });
@@ -624,15 +612,10 @@ export class DirectSink {
     const operations = [
       ...flush.register,
       ...this.#scopeHead,
-      ...(this.#rewritten ? lastWrites(this.#operations) : this.#operations),
+      ...this.#pending.take(),
       ...flush.retire,
       ...this.#scopeTail,
     ];
-    this.#operations = [];
-    this.load.sentFrame();
-    this.#written.clear();
-    this.#rewritten = false;
-    this.#mergeAt = MERGE_FROM;
     this.#scopeHead = [];
     this.#scopeTail = [];
     return sealCommit(
@@ -701,7 +684,7 @@ export class DirectSink {
 
   /** Creates the native nodes of a detached subtree, parents before children. */
   #emit(instance: DirectInstance, parent: DirectInstance, depth: number): void {
-    if (depth > MAX_DEPTH) throw tooDeep(instance);
+    if (depth > MAX_DEPTH) throw tooDeep(instance, MAX_DEPTH);
     if (instance.kind === "scope") {
       // A theme scope has no node: its members go straight under the native parent.
       instance.emitted = true;
@@ -713,6 +696,7 @@ export class DirectSink {
     const before = nextShown(instance);
     this.#count(instance, before === null ? "new" : "inserted");
     const { handle, kind } = instance;
+    this.#pending.made(handle.node);
     const operations = this.#operations;
 
     instance.native = handle;
@@ -760,21 +744,29 @@ export class DirectSink {
   /** Counts a node before it is made. React's own were counted as it built them; this is the last guard. */
   #count(instance: DirectInstance, arrival: Arrival): void {
     this.load.add(instance, arrival);
-    const limit = excess(this.load, NOTHING, 0);
-    if (limit === null) return;
+    const measure = this.#pending.excess();
+    if (measure === null) return;
     this.load.add(instance, "mounted", -1);
-    throw new ElementLimitError(limit);
+    const made = new Load();
+    made.add(instance, arrival);
+    throw new ElementLimitError({ measure, shares: 0 }, this.load, made);
   }
 
   /** Marks a removed subtree as gone, children first. */
   #release(instance: DirectInstance): void {
-    for (const child of instance.children) this.#release(child);
+    for (const child of instance.children) {
+      // A hidden element has left its native parent, which does not take it along.
+      if (child.hidden && child.kind !== "scope" && child.native !== null)
+        this.#operations.push({ kind: "delete", handle: child.native });
+      this.#release(child);
+    }
     this.overlays.delete(instance);
 
     if (!instance.emitted) return;
     instance.emitted = false;
     if (instance.kind === "scope") return;
     instance.native = null;
+    this.#pending.gone(instance.handle.node);
     this.load.add(instance, "mounted", -1);
     this.#stamp += 1;
     instance.placed = this.#stamp;

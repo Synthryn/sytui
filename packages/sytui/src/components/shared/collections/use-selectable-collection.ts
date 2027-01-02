@@ -3,6 +3,8 @@ import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import type { Key, ListState } from "react-stately";
 import { focusReveals, takeKeyRun } from "../../../direct-event-records.ts";
 import type { DirectKeyEvent } from "../../../direct-event-types.ts";
+import type { DirectHandle } from "../../../react/index.ts";
+import { handOnMountFocus } from "../../../react/direct/public-instance.ts";
 import type { KeyboardEvent, StateEvent } from "../events.ts";
 import { useKeyboard } from "../keyboard.ts";
 import { useEvent } from "../utils.ts";
@@ -17,6 +19,8 @@ export type CollectionSelectionManager = ListState<unknown>["selectionManager"];
 export interface UseSelectableCollectionProps {
   selectionManager: CollectionSelectionManager;
   keyboardDelegate: KeyboardDelegate;
+  /** The element the items are in: an item of it that takes the focus on mount scrolls nothing. */
+  root?: { readonly current: DirectHandle | null };
   /** Focus an item when the collection mounts: its first or last, or the first selected one. */
   autoFocus?: boolean | "first" | "last" | undefined;
   /** Up at the first item goes to the last, and the reverse. */
@@ -342,7 +346,10 @@ export function useSelectableCollection(
     const selected = manager.firstSelectedKey;
     if (selected !== null && manager.canSelectItem(selected)) key = selected;
     manager.setFocused(true);
-    manager.setFocusedKey(key ?? tabStopOf(manager, delegate));
+    const focused = key ?? tabStopOf(manager, delegate);
+    // The item focuses itself once it hears of it.
+    if (focused !== null) handOnMountFocus(props.root?.current ?? null);
+    manager.setFocusedKey(focused);
   });
   useEffect(() => focusOnMount(), []);
 

@@ -15,6 +15,11 @@ export class HeldButtons {
     return this.#held.get(pointer)?.mask ?? 0;
   }
 
+  /** The pointers with a button down. */
+  pointers(): Iterable<number> {
+    return this.#held.keys();
+  }
+
   forget(pointer: number): void {
     this.#held.delete(pointer);
   }
