@@ -173,7 +173,7 @@ class Graph implements DirectInteractionGraph {
   #focusStaysPut: (node: bigint) => boolean = () => false;
   #select: (instance: DirectInstance, start: number, end: number) => void = () => {};
   readonly #layoutWatchers = new Map<bigint, DirectInstance>();
-  /** Mounted overlays on the modal layer: empty for most of a session, which spares `topModal` its tree walk. */
+  /** Mounted overlays on the modal layer: rarely more than one, which spares `topModal` its tree walk. */
   readonly #modals = new Set<DirectInstance>();
   readonly #keyListeners = new Set<(event: DirectKeyObservation) => void>();
   readonly #pointerListeners = new Set<(event: DirectPointerObservation) => void>();
@@ -307,11 +307,16 @@ class Graph implements DirectInteractionGraph {
   }
 
   topModal(): DirectInstance | undefined {
-    return this.#modals.size === 0 ? undefined : topModal(this);
+    const [modal, ...others] = this.#modals;
+    if (modal === undefined) return undefined;
+    // Only among several does the tree say which one is on top.
+    if (others.length > 0) return topModal(this);
+    return reachable(modal, undefined) ? modal : undefined;
   }
 
   topModalScopeId(): string | null {
-    return this.#modals.size === 0 ? null : topModalScopeId(this);
+    if (this.#modals.size > 1) return topModalScopeId(this);
+    return this.topModal() === undefined ? null : "modal";
   }
 
   roots(): readonly DirectInstance[] {

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { accessibilityByNode } from "./host/accessibility-index.ts";
 import type { AbsoluteArtifactSnapshot } from "./host/absolute-artifacts.ts";
 import { DEFAULT_TERMINAL_DIMENSIONS } from "./host/platform-adapter.ts";
@@ -7,6 +8,7 @@ import {
   SLICE_PROTOCOL_REVISION,
   encodeSliceMutationCommit,
   lastWrites,
+  type NativeOverlayPlan,
   type SliceMutation,
 } from "./jsx/index.ts";
 import type { DirectCommit, InteractionDelta, ReactRootCommittedObserver } from "./react/index.ts";
@@ -83,6 +85,7 @@ export class DirectFramePublisher {
   /** Each published frame's mutations (commit last) while it may still be given back. */
   readonly #operations = new WeakMap<DirectFramePayload, readonly SliceMutation[]>();
   #latest: DirectFramePayload | null = null;
+  #overlayPlan: NativeOverlayPlan | null = null;
   #paintedFocus: bigint | null = null;
   #peeked: {
     readonly commit: DirectCommit | null;
@@ -168,7 +171,7 @@ export class DirectFramePublisher {
       encoded,
       changed,
       submitted: false,
-      overlayPlan: settled(() => planDirectOverlays(this.#options.overlays())),
+      overlayPlan: settled(() => this.#planned()),
       restore: () => this.#restore(direct),
     };
     this.#operations.set(direct, operations);
@@ -182,6 +185,13 @@ export class DirectFramePublisher {
       direct,
       onAbort: (): void => this.#abandon(direct),
     });
+  }
+
+  /** The last plan itself while the overlays are as they were: what was made by it then holds. */
+  #planned(): NativeOverlayPlan | null {
+    const plan = planDirectOverlays(this.#options.overlays());
+    if (!isDeepStrictEqual(plan, this.#overlayPlan)) this.#overlayPlan = plan;
+    return this.#overlayPlan;
   }
 
   #artifacts(commit: DirectCommit | null, revision: bigint): AbsoluteArtifactSnapshot {
